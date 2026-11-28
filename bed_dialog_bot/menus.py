@@ -5,6 +5,7 @@ file_ids are cached in bot_data after the first upload so later edits reuse
 them instead of re-uploading.
 """
 import os
+import random
 import time
 from datetime import datetime
 
@@ -42,15 +43,44 @@ def _fmt_dt(ts):
         return "надолго"
 
 
+_VIBES = (
+    "⚡ ты здесь главный", "🕶 режим босса активен", "👑 все карты у тебя",
+    "🔥 сегодня ты в ударе", "🥷 тихо. незаметно. мощно", "💫 вайб на максимум",
+    "🎯 ни одно сообщение не ускользнёт", "🧠 ты видишь всё", "😈 власть в кармане",
+    "🚀 погнали наводить порядок", "🪄 магия диалогов включена",
+)
+
+
+def _greeting() -> str:
+    h = ((int(time.time()) + 3 * 3600) // 3600) % 24  # MSK hour
+    if 5 <= h < 12:
+        return "☀️ доброе утро"
+    if 12 <= h < 17:
+        return "🌤 добрый день"
+    if 17 <= h < 23:
+        return "🌆 добрый вечер"
+    return "🌙 доброй ночи"
+
+
 def cap_main(uid, storage, bot_username) -> str:
+    badge = ("🔱 ULTRA" if storage.is_ultra(uid)
+             else "💎 Премиум" if storage.is_premium(uid) else "🆓 Free")
+    bed = storage.get_bed(uid)
+    vibe = random.choice(_VIBES)
+    connected = storage.get_bcid_for_owner(uid)
+    conn_line = "🟢 бот на связи" if connected else "🔌 подключи бота — /start"
+    disc = ("\n\n🐞 <b>СКИДКА на ULTRA активна!</b> Успей — /menu → 🔱 ULTRA"
+            if config.bug_discount_active() else "")
     return (
-        "<b>🏛 Главное</b>\n"
-        "<i>Бот подключён и следит за вашими диалогами.</i>\n\n"
-        "<blockquote>🗑 Удалённые и изменённые сообщения\n"
-        "🕓 Одноразовые фото, видео и кружки\n"
-        "⚡️ Команды прямо в чате (.help)\n"
-        "🆕 Уникальные функции бота</blockquote>\n"
-        "Выберите раздел ниже 👇"
+        f"<b>👑 BED DIALOG</b> · <i>{_greeting()}</i>\n"
+        f"<i>{vibe}</i>\n\n"
+        f"<blockquote>🎖 Статус: <b>{badge}</b> · {conn_line}\n"
+        f"🪙 Баланс: <b>{bed} BED</b></blockquote>"
+        "<blockquote>🗑 Удалёнки и правки · 🕓 одноразки\n"
+        "🥷 Слежка · ⚡️ команды в чате (.help)\n"
+        "🔥 50+ функций — всё по полочкам</blockquote>"
+        f"{disc}\n"
+        "Выбирай раздел 👇"
     )
 
 
