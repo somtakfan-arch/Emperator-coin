@@ -67,20 +67,12 @@ def cap_main(uid, storage, bot_username) -> str:
              else "💎 Премиум" if storage.is_premium(uid) else "🆓 Free")
     bed = storage.get_bed(uid)
     vibe = random.choice(_VIBES)
-    connected = storage.get_bcid_for_owner(uid)
-    conn_line = "🟢 бот на связи" if connected else "🔌 подключи бота — /start"
-    disc = ("\n\n🐞 <b>СКИДКА на ULTRA активна!</b> Успей — /menu → 🔱 ULTRA"
-            if config.bug_discount_active() else "")
+    disc = ("\n🐞 <b>скидка на ULTRA активна</b>" if config.bug_discount_active() else "")
     return (
-        f"<b>👑 BED DIALOG</b> · <i>{_greeting()}</i>\n"
-        f"<i>{vibe}</i>\n\n"
-        f"<blockquote>🎖 Статус: <b>{badge}</b> · {conn_line}\n"
-        f"🪙 Баланс: <b>{bed} BED</b></blockquote>"
-        "<blockquote>🗑 Удалёнки и правки · 🕓 одноразки\n"
-        "🥷 Слежка · ⚡️ команды в чате (.help)\n"
-        "🔥 50+ функций — всё по полочкам</blockquote>"
-        f"{disc}\n"
-        "Выбирай раздел 👇"
+        f"<b>{vibe}</b>\n\n"
+        f"🎖 <b>{badge}</b>   🪙 <b>{bed} BED</b>"
+        f"{disc}\n\n"
+        "погнали 👇"
     )
 
 
