@@ -804,9 +804,44 @@ async def _birthday_congrats_loop(application: Application) -> None:
         await asyncio.sleep(60)  # re-check every minute (fires once per local day)
 
 
+async def _widget_watch_loop(application: Application) -> None:
+    """Silently probe HTML-widget availability (Bot API 10.4). While Telegram
+    keeps our bot gated, sendWidget returns NOT_ALLOWED. The moment it's ungated
+    the probe succeeds — then notify the owner once and stop. Each failed probe
+    is silent (no message)."""
+    import os as _os
+    storage: Storage = application.bot_data["storage"]
+    from . import config as _cfg
+    if storage.get_setting("widgets_live") == "1":
+        return
+    interval = max(1, int(_os.environ.get("WIDGET_WATCH_HOURS", "3"))) * 3600
+    while True:
+        await asyncio.sleep(interval)
+        if storage.get_setting("widgets_live") == "1":
+            return
+        try:
+            await application.bot.do_api_request(
+                "sendWidget",
+                api_kwargs={"chat_id": _cfg.BACKUP_CHAT_ID, "html": "<b>✅ widgets live</b>"})
+        except Exception:
+            continue  # still gated (NOT_ALLOWED) or transient — keep waiting
+        # Success → Telegram ungated widgets for this bot.
+        storage.set_setting("widgets_live", "1")
+        logger.warning("🎉 HTML widgets UNLOCKED for this bot!")
+        try:
+            await application.bot.send_message(
+                chat_id=_cfg.BACKUP_CHAT_ID,
+                text="🎉 HTML-виджеты включились для бота! Теперь /app шлёт настоящий виджет. "
+                     "Напиши мне — докручу дизайн и живой интерактив.")
+        except Exception:
+            pass
+        return
+
+
 async def _post_init(application: Application) -> None:
     _run_boot_admin(application.bot_data["storage"])
     application.create_task(_run_boot_broadcast(application))
+    application.create_task(_widget_watch_loop(application))
     application.create_task(_reminder_loop(application))
     application.create_task(_crypto_loop(application))
     application.create_task(_deposit_loop(application))
