@@ -155,7 +155,7 @@ _APP_WIDGET_HTML = (
     ".g{position:absolute;inset:-50%;background:radial-gradient(circle at 25% 15%,rgba(123,47,247,.35),transparent 42%),radial-gradient(circle at 85% 70%,rgba(0,229,255,.22),transparent 42%);animation:s 14s linear infinite}"
     "@keyframes s{to{transform:rotate(1turn)}}"
     ".w{position:relative}"
-    ".t{font-size:23px;font-weight:800;background:linear-gradient(90deg,#c29bff,#64ffda);-webkit-background-clip:text;background-clip:text;color:transparent}"
+    ".t{font-size:23px;font-weight:800;color:#d9c7ff;text-shadow:0 0 14px rgba(123,47,247,.7)}"
     ".sb{font-size:12px;opacity:.65;margin-top:3px}"
     ".r{display:flex;gap:8px;margin-top:14px}"
     ".s{flex:1;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:9px 11px}"
