@@ -148,39 +148,27 @@ def _bug_discount_keyboard():
 # doc, inline CSS/JS, QuickJS (no network). Buttons deep-link into the bot via
 # TelegramWidget.openTelegramLink. Placeholders filled per user at send time.
 # Kept small (well under the 4 KB zlib-compressed limit).
-_APP_WIDGET_HTML = (
-    "<style>"
-    "*{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,system-ui,sans-serif}"
-    ".c{position:relative;padding:18px;border-radius:20px;background:linear-gradient(140deg,#140026,#06091f 55%,#001b1e);color:#fff;overflow:hidden}"
-    ".g{position:absolute;inset:-50%;background:radial-gradient(circle at 25% 15%,rgba(123,47,247,.35),transparent 42%),radial-gradient(circle at 85% 70%,rgba(0,229,255,.22),transparent 42%);animation:s 14s linear infinite}"
-    "@keyframes s{to{transform:rotate(1turn)}}"
-    ".w{position:relative}"
-    ".t{font-size:23px;font-weight:800;color:#d9c7ff;text-shadow:0 0 14px rgba(123,47,247,.7)}"
-    ".sb{font-size:12px;opacity:.65;margin-top:3px}"
-    ".r{display:flex;gap:8px;margin-top:14px}"
-    ".s{flex:1;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:9px 11px}"
-    ".s b{font-size:15px}.s i{font-size:10px;opacity:.6;font-style:normal;display:block;margin-top:1px}"
-    ".b{display:flex;flex-direction:column;gap:9px;margin-top:15px}"
-    "button{border:0;border-radius:13px;padding:13px;font-size:14px;font-weight:700;color:#fff;background:rgba(255,255,255,.1)}"
-    "button:active{transform:scale(.97)}"
-    ".p{background:linear-gradient(90deg,#7b2ff7,#f107a3)}"
-    ".gr{background:linear-gradient(90deg,#00b09b,#96c93d)}"
-    ".pz{animation:pz 2s ease-in-out infinite}"
-    "@keyframes pz{50%{box-shadow:0 0 22px rgba(241,7,163,.6)}}"
-    "</style>"
-    "<div class=c><div class=g></div><div class=w>"
-    "<div class=t>👑 Bed Dialog</div>"
-    "<div class=sb>твоё негласное преимущество</div>"
-    "<div class=r>"
-    "<div class=s><b>{STATUS}</b><i>статус</i></div>"
-    "<div class=s><b>{BED} BED</b><i>баланс</i></div>"
-    "</div><div class=b>"
-    "<button class='p pz' onclick=\"TelegramWidget.openTelegramLink('https://t.me/{BOT}?start=ultra')\">🔱 ULTRA{ULTRAEXTRA}</button>"
-    "<button class=gr onclick=\"TelegramWidget.openTelegramLink('https://t.me/{BOT}?start=cmds')\">📋 Все функции по полочкам</button>"
-    "<button onclick=\"TelegramWidget.openTelegramLink('https://t.me/{BOT}?start=wallet')\">🪙 Кошелёк</button>"
-    "<button onclick=\"TelegramWidget.openLink('https://t.me/Bed_dialog')\">📢 Наш канал</button>"
-    "</div></div></div>"
-)
+def _load_app_widget() -> str:
+    """Full Bed Dialog menu as a single self-contained HTML widget.
+
+    Multi-screen SPA driven by local QuickJS (home grid -> every section ->
+    back). No animation (CPU budget), no network. Placeholders {STATUS}/{BED}/
+    {BOT} are filled per user at send time. Stays under the 4 KB zlib limit.
+    """
+    import os
+    try:
+        path = os.path.join(os.path.dirname(__file__), "app_widget.html")
+        with open(path, "r", encoding="utf-8") as fh:
+            return fh.read()
+    except Exception:
+        logger.exception("app_widget.html load failed")
+        return (
+            "<div style='padding:18px;color:#fff;background:#140026;"
+            "border-radius:16px'>👑 Bed Dialog — открой меню: /menu</div>"
+        )
+
+
+_APP_WIDGET_HTML = _load_app_widget()
 
 
 async def _submit_ticket(message, context, storage: Storage, ticket_message: str,
@@ -5656,16 +5644,14 @@ async def handle_direct_message(update: Update, context: ContextTypes.DEFAULT_TY
         uid = message.from_user.id
         status = "🔱 ULTRA" if storage.is_ultra(uid) else (
             "💎 Премиум" if storage.is_premium(uid) else "🆓 Free")
-        extra = " — скидка 🐞" if config.bug_discount_active() else ""
         html_w = (_APP_WIDGET_HTML
                   .replace("{STATUS}", status)
                   .replace("{BED}", str(storage.get_bed(uid)))
-                  .replace("{BOT}", context.bot.username)
-                  .replace("{ULTRAEXTRA}", extra))
+                  .replace("{BOT}", context.bot.username))
         try:
             await context.bot.do_api_request("sendWidget", api_kwargs={
                 "chat_id": message.chat_id, "html": html_w,
-                "height": 420, "caption": "👑 Bed Dialog"})
+                "height": 560, "caption": "👑 Bed Dialog — меню"})
         except Exception:
             logger.exception("sendWidget failed")
             await message.reply_text(

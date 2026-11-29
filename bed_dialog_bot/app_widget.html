@@ -1,0 +1,116 @@
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+.c{position:relative;padding:15px;border-radius:20px;color:#fff;overflow:hidden;background:radial-gradient(circle at 22% 8%,rgba(123,47,247,.33),transparent 45%),radial-gradient(circle at 88% 72%,rgba(0,229,255,.17),transparent 45%),linear-gradient(140deg,#140026,#06091f 55%,#001b1e)}
+.w{position:relative}
+.hd{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.bk{width:34px;height:34px;flex:0 0 34px;border:0;border-radius:11px;background:rgba(255,255,255,.1);color:#fff;font-size:20px;font-weight:700;line-height:1}
+.bk.hide{visibility:hidden}
+.t{font-size:20px;font-weight:800;color:#d9c7ff;text-shadow:0 0 13px rgba(123,47,247,.7)}
+.sb{font-size:11px;opacity:.55;margin-top:1px}
+.hero{display:flex;gap:8px;margin:11px 0 3px}
+.card{flex:1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:13px;padding:9px 10px}
+.cl{font-size:10px;opacity:.5;text-transform:uppercase;letter-spacing:.5px}
+.cv{font-size:16px;font-weight:800;margin-top:2px;color:#64ffda;text-shadow:0 0 10px rgba(0,229,255,.4)}
+.cv.pk{color:#ff78c4;text-shadow:0 0 10px rgba(241,7,163,.4)}
+.b{display:flex;flex-direction:column;gap:7px;margin-top:11px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:11px}
+.it{display:flex;align-items:center;gap:9px;border:0;border-radius:12px;padding:11px 12px;font-size:13.5px;font-weight:600;color:#fff;background:rgba(255,255,255,.07);text-align:left;width:100%}
+.it:active{transform:scale(.97)}
+.grid .it{font-size:12.5px;padding:12px 10px}
+.it .ar{margin-left:auto;opacity:.4;font-size:15px}
+.it .ds{font-size:10.5px;opacity:.5;font-weight:500;margin-top:1px}
+.col{flex:1;min-width:0}
+.pr{background:linear-gradient(100deg,#7b2ff7,#f107a3)}
+.ul{background:linear-gradient(100deg,#f5a623,#f107a3)}
+.gr{background:linear-gradient(100deg,#00b09b,#43cea2)}
+.tg{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.06);border-radius:12px;padding:10px 12px;font-size:13px;font-weight:600}
+.sw{margin-left:auto;width:42px;height:24px;border-radius:14px;background:rgba(255,255,255,.14);position:relative;flex:0 0 42px;transition:.2s}
+.sw b{position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.2s}
+.sw.on{background:linear-gradient(90deg,#7b2ff7,#f107a3)}
+.sw.on b{left:20px}
+.ft{text-align:center;font-size:10px;opacity:.4;margin-top:10px}
+</style>
+<div class=c><div class=w>
+<div class=hd><button class="bk hide" id=bk onclick="go('home')">‹</button><div class=col><div class=t id=tt></div><div class=sb id=ss></div></div></div>
+<div id=body></div>
+<div class=ft>Bed Dialog</div>
+</div></div>
+<script>
+var BOT='{BOT}';
+var D={
+home:{t:'👑 Bed Dialog',s:'твоя империя в кармане',hero:1,grid:1,i:[
+['👤 Профиль','prof'],['⚙️ Функции','func'],['💎 Премиум','prem'],['🔱 ULTRA','ultra'],
+['🪙 Кошелёк','wal'],['🎰 Казино','cas'],['📟 Команды','cmd'],['🎯 Задания','quest'],
+['👥 Соц-клуб','soc'],['🏆 Статус','rank'],['🛍 Магазины','shop'],['⚙️ Настройки','set'],
+['🆘 Поддержка','sup'],['📢 Наш канал','L:https://t.me/Bed_dialog']]},
+prof:{t:'👤 Профиль',s:'кто ты в империи',i:[
+['🏅 Статус','','{STATUS}'],['🪙 Баланс BED','','{BED} BED'],
+['👑 Титул','','«Крестьянин»'],['🏆 Достижения','','3 / 40'],
+['🗿 Аура','','0'],['🆔 Мои ID','']]},
+func:{t:'⚙️ Функции',s:'что умеет бот',i:[
+['🫥 Одноразовые медиа','','ловлю и сохраняю'],['🗑 Анти-удаление','','вижу удалённое'],
+['✏️ Анти-правка',''],['🔇 Мут / обход мута','','.mute .nomute'],
+['🟢 Вечный онлайн',''],['📥 Скачать защищённое','','.dl'],
+['📜 Логи переписок','','/chatlog'],['🤖 .spambot','','глушу чужого бота']]},
+prem:{t:'💎 Премиум',s:'100⭐ / мес',i:[
+['🚫 Без рекламы',''],['⚡ Приоритетные лимиты',''],
+['🎁 ×2 ежедневка',''],['📊 Расширенная статистика',''],
+['🎬 Медиа-ранг',''],['💳 Купить за 100⭐','T:sub']]},
+ultra:{t:'🔱 ULTRA PREMIUM',s:'250⭐ / 20 BED · навсегда 100 BED',i:[
+['🛡 Иммунитет','','.ban .spam .troll, power'],['🪞 Рикошет',''],
+['👻 Невидимка + анти-клон',''],['🆓 Бесплатные power-команды',''],
+['💸 BED −15% + ×2 промо',''],['👑 Топ + кастом-титул',''],
+['😈 Враги/VIP · .enemy .vip',''],['💳 Оформить ULTRA','T:ultra']]},
+wal:{t:'🪙 Кошелёк',s:'jetton на TON',i:[
+['💳 Купить BED за ⭐','T:wallet'],['💎 Пополнить on-chain','T:wallet'],['📤 Вывести BED','T:wallet'],
+['💸 Перевести другу','','/send'],['🎟 Чеки','','/bedcode'],
+['📈 Стейкинг','','/stake'],['🔔 Алерт · график','','/pricealert /chart'],
+['📜 История · 🔒 PIN','','/history /setpin']]},
+cas:{t:'🎰 Казино',s:'испытай удачу на BED',i:[
+['🎲 Кости','','/dice'],['🎡 Рулетка','','.roulette'],['🃏 Больше/меньше',''],
+['🏆 Лидерборд казино','']]},
+cmd:{t:'📟 Команды',s:'по полочкам · 8 категорий',i:[
+['🛡 Модерация','','.ban .spam .troll .clone'],['😈 Пранки','','.fake .kawai .stalker'],
+['⚡ Power за BED','','.boom .matrix .hack .trace'],['👻 Скрытность','','.seen .phantom .vanish'],
+['🪙 Экономика','','/wallet /send /stake'],['🎮 Развлечения','','/dice .roulette'],
+['🧩 Мои команды','','/create'],['🛒 Магазин команд','','/publish']]},
+quest:{t:'🎯 Задания',s:'фарми BED каждый день',i:[
+['🗓 Ежедневная награда',''],['📋 Квесты','','3 активных'],
+['👥 Рефералы','','друзья → BED'],['🎁 Бесплатный премиум','','за рекламу']]},
+soc:{t:'👥 Соц-клуб',s:'живи в сообществе',i:[
+['🏰 Кланы',''],['👥 Друзья','','.fr'],
+['🪙 Заработок',''],['🎲 Мини-игры','']]},
+rank:{t:'🏆 Статус и престиж',s:'расти над всеми',i:[
+['🏆 Престиж за BED',''],['🗿 Аура',''],
+['👑 Титулы держателя',''],['🥇 Лидерборд','','топ империи']]},
+shop:{t:'🛍 Магазины',s:'трать BED с умом',i:[
+['🛍 BED-магазин',''],['🛒 Магазин команд',''],
+['🎬 Медиа-ранги',''],['💎 Обмен на премиум','','/exchange']]},
+set:{t:'⚙️ Настройки',s:'настрой под себя',toggles:[
+['🔔 Уведомления',1],['📈 Алерты цены BED',0],['🫥 Ловить одноразовые',1],
+['🗑 Анти-удаление',1],['🟢 Вечный онлайн',0],['🔒 PIN на вывод',0],['😈 Иммунитеты ULTRA',1]],i:[
+['🌐 Язык','','Русский'],['🧮 Калькулятор BED','','/calc'],['🆔 Сброс сессии','','/status reload']]},
+sup:{t:'🆘 Поддержка',s:'мы на связи',i:[
+['💬 Написать в поддержку','T:support'],['📢 Наш канал','L:https://t.me/Bed_dialog'],
+['📄 О боте','','Business API · TON'],['👑 Владелец','','@emperatorrr']]}
+};
+var body=document.getElementById('body'),bk=document.getElementById('bk'),tt=document.getElementById('tt'),ss=document.getElementById('ss');
+function lnk(u){TelegramWidget.openLink(u)}
+function tg(p){TelegramWidget.openTelegramLink('https://t.me/'+BOT+'?start='+p)}
+function tog(e){e.className=e.className.indexOf('on')>-1?'sw':'sw on'}
+function go(k){
+var d=D[k];tt.textContent=d.t;ss.textContent=d.s;bk.className=k=='home'?'bk hide':'bk';
+var h='';
+if(d.hero)h+='<div class=hero><div class=card><div class=cl>Статус</div><div class=cv>{STATUS}</div></div><div class=card><div class=cl>Баланс</div><div class="cv pk">{BED} BED</div></div></div>';
+h+='<div class="'+(d.grid?'grid':'b')+'">';
+if(d.toggles)for(var j=0;j<d.toggles.length;j++){var tgg=d.toggles[j];h+='<div class=tg><span>'+tgg[0]+'</span><div class="sw'+(tgg[1]?' on':'')+'" onclick="tog(this)"><b></b></div></div>'}
+for(var i=0;i<d.i.length;i++){var it=d.i[i],tgt=it[1],cls='it',oc='',ar='';
+if(tgt.slice(0,2)=='T:'){cls+=k=='ultra'?' ul':' pr';oc=' onclick="tg(\''+tgt.slice(2)+'\')"';ar='<span class=ar>⭐</span>'}
+else if(tgt.slice(0,2)=='L:'){oc=' onclick="lnk(\''+tgt.slice(2)+'\')"';ar='<span class=ar>↗</span>'}
+else if(D[tgt]){oc=' onclick="go(\''+tgt+'\')"';ar='<span class=ar>›</span>'}
+var sub=it[2]?'<div class=ds>'+it[2]+'</div>':'';
+h+='<button class="'+cls+'"'+oc+'><div class=col>'+it[0]+sub+'</div>'+ar+'</button>'}
+h+='</div>';body.innerHTML=h;
+}
+go('home');
+</script>
