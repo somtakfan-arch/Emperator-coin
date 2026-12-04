@@ -1,0 +1,92 @@
+{
+ "саша к": {
+  "name": "Саша К",
+  "iv": "WUda/ikjhPe7+yNu",
+  "tag": "9qk7zRnJjCUbO0hiGeo2RA==",
+  "ct": "V/WOYXQBfMk="
+ },
+ "дуня": {
+  "name": "Дуня",
+  "iv": "7b3vMMq9EW4/fEbU",
+  "tag": "sUY1i8oEar+6IappS/O56g==",
+  "ct": "oePEGEOBdE4="
+ },
+ "ваня": {
+  "name": "Ваня",
+  "iv": "awHDAzAU1xSLo1ly",
+  "tag": "yBzA0y1+yHutxHvr5NLfsw==",
+  "ct": "d7jn3yHATE+naw=="
+ },
+ "арина": {
+  "name": "Арина",
+  "iv": "5E6vLTm0BHIb0WKi",
+  "tag": "pOEy8NmDzHu3l+2mObOxzg==",
+  "ct": "lj6wTKGemHs="
+ },
+ "вова": {
+  "name": "Вова",
+  "iv": "PH+cFUjtHNLAaq0k",
+  "tag": "DDRJqrxAsFVWKt3+2RFudA==",
+  "ct": "HN+5Gkv2lQuKkA=="
+ },
+ "максим": {
+  "name": "Максим",
+  "iv": "bdVFAtDWeFFSyeOM",
+  "tag": "zcDg/K91yspKwbU/deCRbA==",
+  "ct": "rGVj8oz5KPtHC70="
+ },
+ "петя": {
+  "name": "Петя",
+  "iv": "YLUbcApYs57jI7Lq",
+  "tag": "WfJh3XDDjf7mob84zeDHng==",
+  "ct": "02q41SH8bcg="
+ },
+ "саша м": {
+  "name": "Саша М",
+  "iv": "SWDT8hx7PiHIgqmI",
+  "tag": "ikkoUqUuVPCSYdDwR1iOVw==",
+  "ct": "Uz4IBwatnfqFQW0="
+ },
+ "айлин": {
+  "name": "Айлин",
+  "iv": "sSWyaooLMnmmsrLG",
+  "tag": "5bkzvoaJGNkukhM406gv2w==",
+  "ct": "l4sFBDNx9Vc="
+ },
+ "даня": {
+  "name": "Даня",
+  "iv": "K6l9Ay6s7+MouCJm",
+  "tag": "VEElGxHpmAxMkEWDqyne0Q==",
+  "ct": "Obocy6niDqk="
+ },
+ "алена": {
+  "name": "Алёна",
+  "iv": "FXtSe6Wjof+7yuHf",
+  "tag": "/fveT1SYKP7e6kM4Lvi8hg==",
+  "ct": "BOCB62qsd5Z9+w=="
+ },
+ "андрей": {
+  "name": "Андрей",
+  "iv": "As6vLQVrn6rQtWW9",
+  "tag": "XXd2CnA9hvosR+mvD4LIOA==",
+  "ct": "J+5ken8vQELA+Q=="
+ },
+ "степа": {
+  "name": "Стёпа",
+  "iv": "9LI1lhHcMkemI9gi",
+  "tag": "W4qksf/hUCVGrkCiPP1Bkw==",
+  "ct": "RkLcrOiJ7kKpWw=="
+ },
+ "настя": {
+  "name": "Настя",
+  "iv": "ImAtSojR+2tvV2iS",
+  "tag": "YqUkGpzkhtMhQnAVjVe5hQ==",
+  "ct": "nFord2aeiv1inhjb"
+ },
+ "тася": {
+  "name": "Тася",
+  "iv": "ArnTG1WHgZP+J4ok",
+  "tag": "ndA2D1URiR+MzzutmHZO5A==",
+  "ct": "Hfhe3i/pI1HGTdOh"
+ }
+}

@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { config } from './config.js';
 import { db, tx, upsertUser, credit, getUser } from './db.js';
 import * as weblogin from './weblogin.js';
+import * as santa from './santa.js';
 
 export const bot = { username: '' };
 
@@ -125,6 +126,9 @@ async function onMessage(msg) {
   const text = msg.text || '';
   const chat = msg.chat.id;
   if (msg.from) upsertUser(msg.from);
+  // тайный Санта (секретная команда, в меню её нет)
+  const santaReply = santa.handle(chat, text);
+  if (santaReply) return api('sendMessage', { chat_id: chat, text: santaReply });
   if (text.startsWith('/start')) {
     const arg = text.split(' ')[1] || '';
     // пришёл по приглашению друга: бонус новичку, дружба, награда пригласившему — после 20 раздач
