@@ -1,0 +1,51 @@
+# Стартовый баланс нового игрока, USDT
+start-balance: 10000
+
+# Комиссия за сделку (0.001 = 0,1%). При покупке берётся в монете, при продаже — в USDT
+fee: 0.001
+
+# Минимальная сумма сделки и перевода, USDT
+min-total: 1
+
+# Как часто обновлять цены, секунд (не ставь меньше 5)
+price-refresh-seconds: 10
+
+# Сколько последних сделок хранить в истории игрока
+history-size: 50
+
+# Источники цен по порядку: если первый не ответил, берётся следующий
+price-sources:
+  - "https://data-api.binance.vision"
+  - "https://api.binance.com"
+  # Последний запасной вариант — CoinGecko (включается сам, если Binance недоступен)
+
+# Монеты. icon — предмет в меню (названия из org.bukkit.Material), cg — id на CoinGecko
+pairs:
+  BTC:  { name: "Bitcoin",      icon: GOLD_BLOCK,        cg: bitcoin }
+  ETH:  { name: "Ethereum",     icon: DIAMOND,           cg: ethereum }
+  SOL:  { name: "Solana",       icon: AMETHYST_SHARD,    cg: solana }
+  BNB:  { name: "BNB",          icon: GOLD_NUGGET,       cg: binancecoin }
+  XRP:  { name: "XRP",          icon: IRON_INGOT,        cg: ripple }
+  DOGE: { name: "Dogecoin",     icon: BONE,              cg: dogecoin }
+  TON:  { name: "Toncoin",      icon: LAPIS_LAZULI,      cg: the-open-network }
+  ADA:  { name: "Cardano",      icon: PRISMARINE_CRYSTALS, cg: cardano }
+  AVAX: { name: "Avalanche",    icon: REDSTONE,          cg: avalanche-2 }
+  LINK: { name: "Chainlink",    icon: CHAIN,             cg: chainlink }
+  DOT:  { name: "Polkadot",     icon: PINK_DYE,          cg: polkadot }
+  LTC:  { name: "Litecoin",     icon: IRON_NUGGET,       cg: litecoin }
+  TRX:  { name: "TRON",         icon: RED_DYE,           cg: tron }
+  SHIB: { name: "Shiba Inu",    icon: ORANGE_DYE,        cg: shiba-inu }
+  PEPE: { name: "Pepe",         icon: SLIME_BALL,        cg: pepe }
+  NEAR: { name: "NEAR",         icon: LIME_DYE,          cg: near }
+  SUI:  { name: "Sui",          icon: HEART_OF_THE_SEA,  cg: sui }
+  APT:  { name: "Aptos",        icon: QUARTZ,            cg: aptos }
+  ARB:  { name: "Arbitrum",     icon: LIGHT_BLUE_DYE,    cg: arbitrum }
+  OP:   { name: "Optimism",     icon: REDSTONE_BLOCK,    cg: optimism }
+  ATOM: { name: "Cosmos",       icon: ENDER_EYE,         cg: cosmos }
+  UNI:  { name: "Uniswap",      icon: MAGENTA_DYE,       cg: uniswap }
+  BCH:  { name: "Bitcoin Cash", icon: EMERALD,           cg: bitcoin-cash }
+  XLM:  { name: "Stellar",      icon: NETHER_STAR,       cg: stellar }
+  WIF:  { name: "dogwifhat",    icon: LEATHER_HELMET,    cg: dogwifcoin }
+  FIL:  { name: "Filecoin",     icon: PAPER,             cg: filecoin }
+  ICP:  { name: "Internet Computer", icon: ENDER_PEARL,  cg: internet-computer }
+  HBAR: { name: "Hedera",       icon: COPPER_INGOT,      cg: hedera-hashgraph }

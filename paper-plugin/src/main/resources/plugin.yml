@@ -1,0 +1,17 @@
+name: EmperatorExchange
+version: '${version}'
+main: com.emperator.exchange.ExchangePlugin
+api-version: '1.21'
+description: Симулятор криптобиржи с живыми ценами Binance. Виртуальные USDT, без реальных денег.
+authors: [somtakfan]
+commands:
+  exchange:
+    description: Биржа — меню, торговля, кошелёк
+    aliases: [ex, birzha]
+    usage: /exchange help
+    permission: exchange.use
+permissions:
+  exchange.use:
+    default: true
+  exchange.admin:
+    default: op
