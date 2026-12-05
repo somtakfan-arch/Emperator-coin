@@ -1,0 +1,19 @@
+name: SkinDeep
+version: '${version}'
+main: fr.skindeep.paper.SkinDeepPlugin
+api-version: '1.21.11'
+description: Тело игрока рассыпается на рой вокселей с цветами его скина. Порт мода Skin Deep на Paper.
+authors: [sh4de0]
+commands:
+  skindeep:
+    description: Skin Deep — формы роя
+    aliases: [sd]
+    usage: /skindeep help
+    permission: skindeep.use
+permissions:
+  skindeep.use:
+    description: Пользоваться силами роя
+    default: true
+  skindeep.admin:
+    description: Перезагрузка конфига и управление чужими формами
+    default: op
