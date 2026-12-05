@@ -219,31 +219,14 @@ public final class Powers {
         s.lastFall = p.getFallDistance();
         s.wasOnGround = onGround;
 
-        if (s.aiming) {
-            tickAim(s);
-            return;
-        }
-        if (s.busy > 0) return;
+        if (s.aiming) tickAim(s);
+    }
 
-        // На воде — лодка
-        if (p.isInWater() && !p.isSneaking() && s.boatCooldown <= 0 && !p.isInsideVehicle()) {
-            board(s);
-            return;
-        }
-
-        org.bukkit.Input in = p.getCurrentInput();
-        // Лазание: подержать прыжок, упираясь в стену
-        if (in.isJump() && wallContact(p) != null) {
-            if (++s.jumpHold >= 4) {
-                climb(s);
-                return;
-            }
-        } else {
-            s.jumpHold = 0;
-        }
-
-        if (in.isForward() && onGround) tickSqueeze(s);
-        else s.pushTicks = 0;
+    /** Сила с предмета работает только в форме роя; иначе подсказка. */
+    private Session swarmOnly(Player p) {
+        Session s = session(p);
+        if (s == null) plugin.say(p, "need-swarm");
+        return s;
     }
 
     // ═════════ жёсткое приземление и удары ═════════
@@ -281,7 +264,7 @@ public final class Powers {
     // ═════════ перенос ═════════
 
     public void transferKey(Player p) {
-        Session s = session(p);
+        Session s = swarmOnly(p);
         if (s == null) return;
         if (s.form != Form.CUBE || s.busy > 0 || !onGround(p)) {
             if (s.aiming) go(s);
@@ -401,7 +384,6 @@ public final class Powers {
     private void climb(Session s) {
         Player p = s.player;
         s.form = Form.CLIMB;
-        s.jumpHold = 0;
         s.lastClimbVy = 0;
         setScale(p, CLIMB_SCALE);
         AttributeInstance grav = p.getAttribute(Attribute.GRAVITY);
@@ -411,15 +393,29 @@ public final class Powers {
         plugin.say(p, "climb-on");
     }
 
-    /** Включить или выключить лазание командой. */
-    public void climbCommand(Player p) {
-        Session s = session(p);
-        if (s == null || (s.form != Form.CUBE && s.form != Form.CLIMB)) {
+    /** Липкая мембрана: прицепиться к стене или потолку, повторно — отцепиться. */
+    public void climbItem(Player p) {
+        Session s = swarmOnly(p);
+        if (s == null) return;
+        if (s.form == Form.CLIMB) {
+            unclimb(s, true);
+            return;
+        }
+        if (s.form != Form.CUBE || s.busy > 0) {
             plugin.say(p, "climb-needs-swarm");
             return;
         }
-        if (s.form == Form.CLIMB) unclimb(s, true);
-        else climb(s);
+        if (wallContact(p) == null && !touches(p, 0, 0.12, 0)) {
+            plugin.say(p, "climb-no-wall");
+            return;
+        }
+        climb(s);
+    }
+
+    /** Отцепиться (Shift). */
+    public void detach(Player p) {
+        Session s = session(p);
+        if (s != null && s.form == Form.CLIMB) unclimb(s, true);
     }
 
     private void unclimb(Session s, boolean say) {
@@ -473,14 +469,48 @@ public final class Powers {
 
     // ═════════ лодка ═════════
 
-    private void board(Session s) {
+    /** Вёсла роя: у воды — лодка, в лодке — на берег. */
+    public void boatItem(Player p) {
+        Session s = swarmOnly(p);
+        if (s == null) return;
+        if (s.form == Form.BOAT) {
+            unboat(s, true);
+            return;
+        }
+        if (s.form != Form.CUBE || s.busy > 0) return;
+        Block water = nearWater(p);
+        if (water == null) {
+            plugin.say(p, "boat-no-water");
+            return;
+        }
+        board(s, water);
+    }
+
+    /** Вода под ногами, вокруг или там, куда смотрит игрок (до 4 блоков). */
+    private Block nearWater(Player p) {
+        Block feet = p.getLocation().getBlock();
+        if (feet.getType() == Material.WATER) return feet;
+        if (feet.getRelative(BlockFace.DOWN).getType() == Material.WATER) return feet.getRelative(BlockFace.DOWN);
+        RayTraceResult hit = p.getWorld().rayTraceBlocks(p.getEyeLocation(), p.getEyeLocation().getDirection(), 4,
+                FluidCollisionMode.SOURCE_ONLY, true);
+        if (hit != null && hit.getHitBlock() != null && hit.getHitBlock().getType() == Material.WATER) return hit.getHitBlock();
+        return null;
+    }
+
+    private void board(Session s, Block water) {
         Player p = s.player;
-        Block b = p.getLocation().getBlock();
+        Block b = water;
         int guard = 0;
         while (b.getRelative(BlockFace.UP).getType() == Material.WATER && guard++ < 8) b = b.getRelative(BlockFace.UP);
         if (!b.getRelative(BlockFace.UP).isPassable()) return;
         Location at = b.getLocation().add(0.5, 0.95, 0.5);
         at.setYaw(p.getLocation().getYaw());
+        if (at.distanceSquared(p.getLocation()) > 0.25) {
+            Location seat = at.clone().add(0, 0.2, 0);
+            seat.setPitch(p.getLocation().getPitch());
+            plugin.allowTeleport(p);
+            p.teleport(seat);
+        }
         Boat boat = (Boat) p.getWorld().spawnEntity(at, EntityType.OAK_BOAT);
         boat.setPersistent(false);
         boat.setInvisible(true);
@@ -544,42 +574,35 @@ public final class Powers {
 
     // ═════════ просачивание сквозь тонкие преграды ═════════
 
-    private void tickSqueeze(Session s) {
+    /** Сито: просочиться сквозь тонкую преграду, к которой игрок стоит вплотную. */
+    public void squeezeItem(Player p) {
+        Session s = swarmOnly(p);
+        if (s == null) return;
+        if (s.form != Form.CUBE || s.busy > 0 || !onGround(p)) return;
+        if (!trySqueeze(s)) plugin.say(p, "squeeze-nothing");
+    }
+
+    private boolean trySqueeze(Session s) {
         Player p = s.player;
         BlockFace face = p.getFacing();
-        if (!face.isCartesian() || face.getModY() != 0) {
-            s.pushTicks = 0;
-            return;
-        }
+        if (!face.isCartesian() || face.getModY() != 0) return false;
         Location loc = p.getLocation();
         Block front = loc.getBlock().getRelative(face);
         double[] extent = obstacle(front, face);
-        if (extent == null) {
-            s.pushTicks = 0;
-            return;
-        }
+        if (extent == null) return false;
         // Упираемся ли вплотную: расстояние от центра игрока до ближней стороны преграды
         double pos = face.getModX() != 0 ? loc.getX() : loc.getZ();
         int sign = face.getModX() + face.getModZ();
         double near = sign > 0 ? extent[0] : extent[1];
         double gap = (near - pos) * sign;
-        if (gap > 0.3) {
-            s.pushTicks = 0;
-            return;
-        }
-        if (s.pushFace != face) {
-            s.pushFace = face;
-            s.pushTicks = 0;
-        }
-        if (++s.pushTicks < plugin.getConfig().getInt("squeeze.push-ticks", 6)) return;
-        s.pushTicks = 0;
+        if (gap > 0.3) return false;
 
         double far = sign > 0 ? extent[1] : extent[0];
         double along = far + sign * 0.2;
         double x = face.getModX() != 0 ? along : loc.getX();
         double z = face.getModZ() != 0 ? along : loc.getZ();
         Location land = standingSpot(p.getWorld(), x, loc.getY() + 1, z, 4, 0.0625, 0.3, 0.9);
-        if (land == null || land.getY() > loc.getY() + 1.01 || land.getY() < loc.getY() - 3) return;
+        if (land == null || land.getY() > loc.getY() + 1.01 || land.getY() < loc.getY() - 3) return false;
         land.setYaw(loc.getYaw());
         land.setPitch(loc.getPitch());
 
@@ -600,6 +623,7 @@ public final class Powers {
             s.form = Form.CUBE;
             s.swarm.morph(cube, 6, null);
         }, 10);
+        return true;
     }
 
     /** Протяжённость преграды по оси движения [min, max] в мировых координатах, если она тоньше лимита. */
@@ -620,25 +644,32 @@ public final class Powers {
 
     // ═════════ блок и жидкость ═════════
 
-    /** Shift + ПКМ с предметом. true — действие наше, событие надо отменить. */
-    public boolean useItem(Player p, ItemStack item) {
-        Session s = session(p);
-        if (s == null || s.busy > 0) return false;
+    /** Слепок: ПКМ по блоку — стать им, повторно — обратно в куб. */
+    public void blockItem(Player p, Block clicked) {
+        Session s = swarmOnly(p);
+        if (s == null || s.busy > 0) return;
         if (s.form == Form.BLOCK || s.form == Form.FLUID) {
             undisguise(s, true);
-            return true;
+            return;
         }
-        if (s.form != Form.CUBE) return false;
-        Material m = item == null ? Material.AIR : item.getType();
-        if (m == Material.WATER_BUCKET || m == Material.LAVA_BUCKET) {
-            disguiseFluid(s, m == Material.WATER_BUCKET ? Material.WATER : Material.LAVA);
-            return true;
+        if (s.form != Form.CUBE) return;
+        if (clicked == null || clicked.getType().isAir()) {
+            plugin.say(p, "disguise-need-block");
+            return;
         }
-        if (m.isBlock() && !m.isAir()) {
-            disguiseBlock(s, m);
-            return true;
+        disguiseBlock(s, clicked.getBlockData().clone());
+    }
+
+    /** Капля: вода (с Shift — лава), повторно — обратно в куб. */
+    public void fluidItem(Player p, boolean lava) {
+        Session s = swarmOnly(p);
+        if (s == null || s.busy > 0) return;
+        if (s.form == Form.BLOCK || s.form == Form.FLUID) {
+            undisguise(s, true);
+            return;
         }
-        return false;
+        if (s.form != Form.CUBE) return;
+        disguiseFluid(s, lava ? Material.LAVA : Material.WATER);
     }
 
     private Block disguiseCell(Session s) {
@@ -659,9 +690,9 @@ public final class Powers {
         return cell;
     }
 
-    private void disguiseBlock(Session s, Material m) {
+    private void disguiseBlock(Session s, BlockData data) {
         Player p = s.player;
-        BlockData data = m.createBlockData();
+        Material m = data.getMaterial();
         if (!m.isSolid() || !m.isOccluding() || data.createBlockState() instanceof TileState) {
             plugin.say(p, "disguise-unusable");
             return;
@@ -795,8 +826,13 @@ public final class Powers {
     // ═════════ форма моба ═════════
 
     public boolean mobForm(Player p, Entity target) {
-        Session s = session(p);
-        if (s == null || s.form != Form.CUBE || s.busy > 0) return false;
+        Session s = swarmOnly(p);
+        if (s == null) return true;
+        if (s.form == Form.MOB) {
+            leaveMob(p);
+            return true;
+        }
+        if (s.form != Form.CUBE || s.busy > 0) return true;
         if (!(target instanceof LivingEntity living) || target instanceof Player || target instanceof EnderDragon
                 || target instanceof Wither || target instanceof ArmorStand || Swarm.isOurs(target)) {
             plugin.say(p, "mob-unusable");

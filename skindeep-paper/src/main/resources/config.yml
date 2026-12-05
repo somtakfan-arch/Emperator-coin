@@ -1,14 +1,60 @@
 # Skin Deep для Paper. Клиентский мод не нужен: рой собирается из BlockDisplay.
 #
-# Управление (клавиш V/J/B/G мода у сервера нет, поэтому так):
-#   Shift + F                         — форма роя / человеческая форма
-#   F (в форме роя, стоя)             — прицел переноса; F или ПКМ — лететь, ЛКМ — отмена
-#   Прыжок у стены (в форме роя)      — лазание по стенам и потолку, Shift — отцепиться
-#   Shift + ПКМ с блоком в руке       — стать блоком (повтор — обратно в куб)
-#   Shift + ПКМ с ведром воды/лавы    — стать жидкостью
-#   Shift + ПКМ по мобу               — принять форму моба (Shift + ПКМ по воздуху — обратно)
-#   Упереться в тонкую преграду       — просочиться сквозь неё (двери, панели, заборы)
-#   В воде                            — рой сам становится лодкой, Shift — выйти
+# Каждая сила — отдельный предмет, без него ничего не работает (ПКМ — применить):
+#   Ядро роя        — форма роя / человеческая форма
+#   Эхо переноса    — прицел, ПКМ ещё раз — лететь, ЛКМ — отмена
+#   Липкая мембрана — прицепиться к стене или потолку (ПКМ ещё раз или Shift — отцепиться)
+#   Слепок          — ПКМ по блоку: стать таким же блоком, ПКМ ещё раз — обратно в куб
+#   Капля           — стать водой (с Shift — лавой), ПКМ ещё раз — обратно
+#   Мимик           — ПКМ по мобу: принять его форму, ПКМ по воздуху — обратно
+#   Вёсла роя       — у воды: стать лодкой, ПКМ ещё раз или Shift — выйти
+#   Сито            — ПКМ вплотную к двери, панели или забору: просочиться насквозь
+# Все силы, кроме ядра, работают только в форме роя. Выдать: /skindeep give <ник> <id|all>
+
+# Крафт предметов (рецепты без формы — ингредиенты в любом порядке)
+recipes: true
+
+items:
+  swarm:
+    material: HEART_OF_THE_SEA
+    name: "<gradient:#b48cff:#6fd3ff>Ядро роя"
+    lore: ["<gray>ПКМ — рассыпаться на рой", "<gray>или собраться обратно в тело"]
+    recipe: [AMETHYST_SHARD, AMETHYST_SHARD, SLIME_BALL, SLIME_BALL, ENDER_PEARL]
+  transfer:
+    material: ECHO_SHARD
+    name: "<gradient:#6fd3ff:#b48cff>Эхо переноса"
+    lore: ["<gray>ПКМ — прицелиться, ПКМ ещё раз — лететь", "<gray>ЛКМ — отмена. До 50 блоков"]
+    recipe: [AMETHYST_SHARD, ENDER_PEARL, FEATHER]
+  climb:
+    material: PHANTOM_MEMBRANE
+    name: "<green>Липкая мембрана"
+    lore: ["<gray>ПКМ у стены — прицепиться", "<gray>Ползи куда угодно, Shift — отцепиться"]
+    recipe: [AMETHYST_SHARD, SLIME_BALL, SPIDER_EYE]
+  block:
+    material: PRISMARINE_SHARD
+    name: "<gold>Слепок"
+    lore: ["<gray>ПКМ по блоку — стать таким же блоком", "<gray>ПКМ ещё раз — обратно в куб"]
+    recipe: [AMETHYST_SHARD, CLAY_BALL, BRICK]
+  fluid:
+    material: NAUTILUS_SHELL
+    name: "<aqua>Капля"
+    lore: ["<gray>ПКМ — стать водой, Shift + ПКМ — лавой", "<gray>ПКМ ещё раз — обратно в куб"]
+    recipe: [AMETHYST_SHARD, PRISMARINE_SHARD, KELP]
+  mob:
+    material: GHAST_TEAR
+    name: "<light_purple>Мимик"
+    lore: ["<gray>ПКМ по мобу — принять его форму", "<gray>ПКМ по воздуху — обратно в куб"]
+    recipe: [AMETHYST_SHARD, ROTTEN_FLESH, BONE]
+  boat:
+    material: STICK
+    name: "<yellow>Вёсла роя"
+    lore: ["<gray>ПКМ у воды — стать лодкой", "<gray>ПКМ ещё раз или Shift — выйти на берег"]
+    recipe: [AMETHYST_SHARD, STICK, OAK_PLANKS]
+  squeeze:
+    material: SLIME_BALL
+    name: "<dark_green>Сито"
+    lore: ["<gray>ПКМ вплотную к двери, панели или забору —", "<gray>просочиться на ту сторону"]
+    recipe: [AMETHYST_SHARD, SLIME_BALL, PAPER]
 
 # Сколько пикселей скина в одном вокселе: 2 — около 200 вокселей на игрока, 1 — около 1300 (тяжело для клиентов)
 voxel-pixels: 2
@@ -33,7 +79,6 @@ fall:
 
 squeeze:
   max-thickness: 0.5   # самая толстая преграда, сквозь которую можно просочиться
-  push-ticks: 6
 
 # Сообщения (MiniMessage). <name> — название блока, моба или клавиши
 messages:
@@ -42,7 +87,7 @@ messages:
   no-room: "<red>Не хватает места, чтобы развернуться"
   disguise-on: "<gray>Маскировка: <white><name>"
   disguise-off: "<gray>Форма куба"
-  disguise-need-block: "<red>Возьми блок в руку"
+  disguise-need-block: "<red>Нажми ПКМ Слепком по блоку, которым хочешь стать"
   disguise-no-room: "<red>Тут нет места для этого блока"
   disguise-no-ground: "<red>Встань на блок, чтобы стать им"
   disguise-unusable: "<red>Этим блоком стать нельзя"
@@ -51,11 +96,15 @@ messages:
   mob-on: "<gray>Форма: <white><name>"
   mob-no-room: "<red>Тут не хватит места для этого моба"
   mob-unusable: "<red>Этого моба не повторить"
-  transfer-aim: "<gray>Целься: <white>F</white> или <white>ПКМ</white> — лететь, <white>ЛКМ</white> — отмена"
+  transfer-aim: "<gray>Целься: <white>ПКМ</white> — лететь, <white>ЛКМ</white> — отмена"
   transfer-no-target: "<red>Там некуда приземлиться"
-  transfer-needs-swarm: "<red>Перенос — только в форме роя и стоя"
+  transfer-needs-swarm: "<red>Перенос — только в форме куба и стоя"
   climb-needs-swarm: "<red>Лазать можно только в форме роя"
   climb-on: "<gray>Лазание: двигайся по любой поверхности, <white>Shift</white> — отцепиться"
   climb-off: "<gray>Форма роя"
-  boat-on: "<gray>Лодка: <white>Shift</white> — выйти"
+  boat-on: "<gray>Лодка: <white>Shift</white> или <white>ПКМ</white> вёслами — выйти"
+  need-swarm: "<red>Сначала стань роем — Ядро роя"
+  climb-no-wall: "<red>Подойди вплотную к стене или под потолок"
+  boat-no-water: "<red>Рядом нет воды"
+  squeeze-nothing: "<red>Упрись в тонкую преграду: дверь, панель, забор"
   no-permission: "<red>Нет прав"

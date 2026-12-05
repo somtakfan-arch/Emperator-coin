@@ -1,8 +1,12 @@
 package fr.skindeep.paper.power;
 
 import fr.skindeep.paper.SkinDeepPlugin;
+import fr.skindeep.paper.item.Power;
 import fr.skindeep.paper.swarm.Swarm;
 import org.bukkit.Location;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.inventory.PrepareItemCraftEvent;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -17,7 +21,7 @@ import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.util.Vector;
 
-/** Перевод событий сервера в силы роя. Клавиши мода заменены тем, что сервер видит сам. */
+/** Перевод событий сервера в силы роя. Каждая сила включается своим предметом. */
 public final class PowerListener implements Listener {
     private final SkinDeepPlugin plugin;
     private final Powers powers;
@@ -27,62 +31,78 @@ public final class PowerListener implements Listener {
         this.powers = powers;
     }
 
-    // ───────── управление ─────────
+    // ───────── управление: только предметами ─────────
 
-    /** F: с Shift — форма роя, без Shift в рое — перенос. */
-    @EventHandler(ignoreCancelled = true)
-    public void onSwap(PlayerSwapHandItemsEvent e) {
+    @EventHandler(priority = EventPriority.LOW)
+    public void onInteract(PlayerInteractEvent e) {
+        if (e.getAction() == Action.PHYSICAL) return;
         Player p = e.getPlayer();
-        if (p.isSneaking()) {
-            if (!p.hasPermission("skindeep.use")) return;
+        boolean left = e.getAction() == Action.LEFT_CLICK_AIR || e.getAction() == Action.LEFT_CLICK_BLOCK;
+
+        // ЛКМ любым предметом отменяет прицел переноса
+        if (left && powers.aiming(p)) {
+            powers.cancelAim(p);
             e.setCancelled(true);
-            powers.toggle(p);
             return;
         }
-        if (powers.inSwarm(p)) {
-            e.setCancelled(true);
-            powers.transferKey(p);
+        Power power = plugin.items().of(e.getItem());
+        if (power == null) return;
+        // Предмет силы не ставится, не бросается и не используется по-обычному
+        e.setCancelled(true);
+        if (left) return;
+        if (!p.hasPermission("skindeep.use")) {
+            plugin.say(p, "no-permission");
+            return;
+        }
+        // ПКМ приходит дважды (по разу на руку) — берём одну
+        if (e.getHand() == EquipmentSlot.OFF_HAND && power == plugin.items().of(p.getInventory().getItemInMainHand())) return;
+
+        switch (power) {
+            case SWARM -> powers.toggle(p);
+            case TRANSFER -> powers.transferKey(p);
+            case CLIMB -> powers.climbItem(p);
+            case BLOCK -> powers.blockItem(p, e.getAction() == Action.RIGHT_CLICK_BLOCK ? e.getClickedBlock() : null);
+            case FLUID -> powers.fluidItem(p, p.isSneaking());
+            case MOB -> {
+                if (!powers.leaveMob(p) && powers.form(p) != Form.MOB) plugin.say(p, powers.inSwarm(p) ? "mob-unusable" : "need-swarm");
+            }
+            case BOAT -> powers.boatItem(p);
+            case SQUEEZE -> powers.squeezeItem(p);
         }
     }
 
     @EventHandler(priority = EventPriority.LOW)
-    public void onInteract(PlayerInteractEvent e) {
-        Player p = e.getPlayer();
-        if (!powers.inSwarm(p)) return;
-        Action a = e.getAction();
-        if (a == Action.PHYSICAL) return;
-        if (powers.aiming(p)) {
-            if (e.getHand() != EquipmentSlot.HAND) {
-                e.setCancelled(true);
-                return;
-            }
-            if (a == Action.LEFT_CLICK_AIR || a == Action.LEFT_CLICK_BLOCK) powers.cancelAim(p);
-            else powers.confirmAim(p);
-            e.setCancelled(true);
-            return;
-        }
-        if (!p.isSneaking() || e.getHand() != EquipmentSlot.HAND) return;
-        if (a != Action.RIGHT_CLICK_AIR && a != Action.RIGHT_CLICK_BLOCK) return;
-        if (p.getInventory().getItemInMainHand().isEmpty() && powers.leaveMob(p)) {
-            e.setCancelled(true);
-            return;
-        }
-        if (powers.useItem(p, p.getInventory().getItemInMainHand())) e.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true)
     public void onInteractEntity(PlayerInteractEntityEvent e) {
         Player p = e.getPlayer();
-        if (e.getHand() != EquipmentSlot.HAND || !p.isSneaking() || !powers.inSwarm(p)) return;
-        if (powers.form(p) != Form.CUBE) return;
-        if (powers.mobForm(p, e.getRightClicked())) e.setCancelled(true);
+        ItemStack item = p.getInventory().getItem(e.getHand());
+        Power power = plugin.items().of(item);
+        if (power == null) return;
+        e.setCancelled(true);
+        if (e.getHand() != EquipmentSlot.HAND || !p.hasPermission("skindeep.use")) return;
+        if (power == Power.MOB) powers.mobForm(p, e.getRightClicked());
+        else if (power == Power.SWARM) powers.toggle(p);
+    }
+
+    /** Предмет силы не ставится как блок (на случай, если материал — блок). */
+    @EventHandler(ignoreCancelled = true)
+    public void onPlace(BlockPlaceEvent e) {
+        if (plugin.items().of(e.getItemInHand()) != null) e.setCancelled(true);
+    }
+
+    /** И не тратится в крафтах как обычный предмет. */
+    @EventHandler(ignoreCancelled = true)
+    public void onCraft(PrepareItemCraftEvent e) {
+        for (ItemStack it : e.getInventory().getMatrix()) {
+            if (plugin.items().of(it) != null) {
+                e.getInventory().setResult(null);
+                return;
+            }
+        }
     }
 
     @EventHandler
     public void onInput(PlayerInputEvent e) {
-        // Ввод читается в тике через getCurrentInput(); событие нужно только чтобы сразу отцепиться по Shift
-        Player p = e.getPlayer();
-        if (e.getInput().isSneak() && powers.form(p) == Form.CLIMB) powers.climbCommand(p);
+        if (e.getInput().isSneak() && powers.form(e.getPlayer()) == Form.CLIMB) powers.detach(e.getPlayer());
     }
 
     /** В формах блока, жидкости и в полёте игрок стоит на месте, но может крутить головой. */

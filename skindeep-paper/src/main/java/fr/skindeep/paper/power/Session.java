@@ -2,7 +2,6 @@ package fr.skindeep.paper.power;
 
 import fr.skindeep.paper.swarm.Swarm;
 import org.bukkit.Location;
-import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Boat;
 import org.bukkit.entity.BlockDisplay;
@@ -36,12 +35,7 @@ final class Session {
     int aimHint;
 
     // лазание
-    int jumpHold;
     double lastClimbVy;
-
-    // просачивание
-    BlockFace pushFace;
-    int pushTicks;
 
     // блок / жидкость
     Location cell;

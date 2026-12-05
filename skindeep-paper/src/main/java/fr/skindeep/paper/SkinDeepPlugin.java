@@ -1,5 +1,6 @@
 package fr.skindeep.paper;
 
+import fr.skindeep.paper.item.PowerItems;
 import fr.skindeep.paper.power.PowerListener;
 import fr.skindeep.paper.power.Powers;
 import fr.skindeep.paper.skin.Skins;
@@ -22,6 +23,7 @@ import java.util.UUID;
 public final class SkinDeepPlugin extends JavaPlugin {
     private Skins skins;
     private Powers powers;
+    private PowerItems items;
     private final Set<UUID> ownTeleports = new HashSet<>();
 
     @Override
@@ -30,6 +32,8 @@ public final class SkinDeepPlugin extends JavaPlugin {
         Swarm.TAG = new NamespacedKey(this, "swarm");
         skins = new Skins(this);
         powers = new Powers(this);
+        items = new PowerItems(this);
+        items.registerRecipes();
 
         PluginCommand cmd = getCommand("skindeep");
         if (cmd != null) {
@@ -47,16 +51,22 @@ public final class SkinDeepPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (powers != null) powers.endAll();
+        if (items != null) items.unregisterRecipes();
     }
 
     public void reload() {
         reloadConfig();
         skins.reload();
+        items.registerRecipes();
         for (Player p : Bukkit.getOnlinePlayers()) skins.preload(p);
     }
 
     public Skins skins() {
         return skins;
+    }
+
+    public PowerItems items() {
+        return items;
     }
 
     public Powers powers() {
