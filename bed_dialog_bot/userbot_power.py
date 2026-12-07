@@ -17,6 +17,8 @@ Features (each gated by its own env flag):
                                   restricted / it's protected content.
         .purge N                — delete your own last N messages in this chat.
         .join <link>            — join a channel/group by link or invite.
+        .grab <t.me link>       — download ALL videos from that post/album
+                                  (even protected) and send them to Saved.
 
 Enabled only when USERBOT_SESSION + TG_API_ID + TG_API_HASH are set.
 Secrets live only in the environment, never in git.
@@ -26,6 +28,7 @@ import io
 import logging
 import os
 import re
+import tempfile
 import time
 from collections import OrderedDict
 
@@ -44,8 +47,21 @@ COMMANDS = os.environ.get("USERBOT_COMMANDS", "1") == "1"
 SPAM_MAX = int(os.environ.get("USERBOT_SPAM_MAX", "30"))
 SPAM_INTERVAL = float(os.environ.get("USERBOT_SPAM_INTERVAL", "1.0"))
 _SPAM_RE = re.compile(r"^\.spam\s+(\d+)\s+(.+)$", re.DOTALL)
+# t.me links: public (t.me/<name>/<id>) and private (t.me/c/<internal>/<id>).
+_TME_RE = re.compile(r"(?:https?://)?t\.me/(c/)?([^/\s?]+)/(\d+)")
+GRAB_MAX = int(os.environ.get("USERBOT_GRAB_MAX", "40"))
 ONLINE = userbot.ALWAYS_ONLINE
 ONLINE_PING_SEC = userbot.ONLINE_PING_SEC
+
+
+def _is_video(m) -> bool:
+    """True if a Telethon message carries a video (incl. restricted/protected)."""
+    if m is None:
+        return False
+    if getattr(m, "video", None):
+        return True
+    mt = getattr(getattr(m, "file", None), "mime_type", "") or ""
+    return mt.startswith("video/")
 
 # ---- in-memory message cache for anti-delete (bounded LRU) --------------------
 _CACHE_MAX = 6000
@@ -305,6 +321,77 @@ async def run(application=None) -> None:
                     await _notify(f"➕ Вступил: {link}")
                 except Exception as e:
                     await _notify(f"➕ .join не вышло: {e!r}")
+                return
+
+            # .grab <link> — download ALL videos from a post/album at a t.me
+            # link and send them to Saved Messages. Works on public channels
+            # (auto-joins if needed) and on private ones the account is in.
+            if low.startswith(".grab") or low.startswith(".видео") or low.startswith(".vid"):
+                try:
+                    await event.message.delete()
+                except Exception:
+                    pass
+                lm = _TME_RE.search(text)
+                if not lm:
+                    await _notify("🎬 .grab: дай ссылку вида https://t.me/<канал>/<id>")
+                    return
+                is_priv, chan, mid = lm.group(1), lm.group(2), int(lm.group(3))
+                peer = int("-100" + chan) if is_priv else chan
+                try:
+                    entity = await event.client.get_entity(peer)
+                except Exception as e1:
+                    if is_priv:
+                        await _notify(f"🎬 .grab: приватный канал недоступен ({e1!r}). "
+                                      "Сначала вступи: .join <инвайт-ссылка>")
+                        return
+                    try:
+                        await event.client(JoinChannelRequest(chan))
+                        entity = await event.client.get_entity(peer)
+                    except Exception as e2:
+                        await _notify(f"🎬 .grab: не могу открыть канал ({e2!r}).")
+                        return
+                # Fetch a window so a whole album (grouped media) is captured.
+                ids = list(range(max(1, mid - 10), mid + 11))
+                try:
+                    msgs = await event.client.get_messages(entity, ids=ids)
+                except Exception as e:
+                    await _notify(f"🎬 .grab: не смог получить сообщения ({e!r}).")
+                    return
+                tgt = next((m for m in msgs if m and m.id == mid), None)
+                if tgt is None:
+                    await _notify("🎬 .grab: сообщение по ссылке не найдено.")
+                    return
+                gid = getattr(tgt, "grouped_id", None)
+                group = ([m for m in msgs if m and getattr(m, "grouped_id", None) == gid]
+                         if gid else [tgt])
+                vids = [m for m in group if _is_video(m)][:GRAB_MAX]
+                if not vids:
+                    await _notify("🎬 .grab: в этом посте видео не нашёл.")
+                    return
+                await _notify(f"🎬 .grab: нашёл {len(vids)} видео — качаю и шлю в Избранное…")
+                ok = 0
+                for idx, m in enumerate(vids, 1):
+                    path = None
+                    try:
+                        fd, path = tempfile.mkstemp(suffix=".mp4")
+                        os.close(fd)
+                        await event.client.download_media(m, file=path)
+                        cap = (m.message or "")[:900] or f"🎬 {idx}/{len(vids)}"
+                        await event.client.send_file(
+                            LOG_TARGET, path, caption=cap, supports_streaming=True)
+                        ok += 1
+                    except FloodWaitError as fw:
+                        wait = min(getattr(fw, "seconds", 5), 60) + 1
+                        await asyncio.sleep(wait)
+                    except Exception:
+                        logger.exception("userbot_power: .grab item failed")
+                    finally:
+                        if path:
+                            try:
+                                os.remove(path)
+                            except Exception:
+                                pass
+                await _notify(f"🎬 .grab: готово — отправлено {ok} из {len(vids)} в Избранное.")
                 return
         except Exception:
             logger.exception("userbot_power: on_owner_command error")
