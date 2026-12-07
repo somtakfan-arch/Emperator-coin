@@ -323,60 +323,84 @@ async def run(application=None) -> None:
                     await _notify(f"➕ .join не вышло: {e!r}")
                 return
 
-            # .grab <link> — download ALL videos from a post/album at a t.me
-            # link and send them to Saved Messages. Works on public channels
-            # (auto-joins if needed) and on private ones the account is in.
+            # .grab <link> [<link> ...] — download ALL videos from one or more
+            # t.me posts/albums and send them to Saved Messages. Works on public
+            # channels (auto-joins if needed) and private ones the account is in.
             if low.startswith(".grab") or low.startswith(".видео") or low.startswith(".vid"):
                 try:
                     await event.message.delete()
                 except Exception:
                     pass
-                lm = _TME_RE.search(text)
-                if not lm:
-                    await _notify("🎬 .grab: дай ссылку вида https://t.me/<канал>/<id>")
+                # Collect every t.me link in the message (dedup, keep order).
+                links, seen_links = [], set()
+                for lm in _TME_RE.finditer(text):
+                    key = (lm.group(1), lm.group(2), int(lm.group(3)))
+                    if key not in seen_links:
+                        seen_links.add(key)
+                        links.append(key)
+                if not links:
+                    await _notify("🎬 .grab: дай ссылку(и) вида https://t.me/<канал>/<id>")
                     return
-                is_priv, chan, mid = lm.group(1), lm.group(2), int(lm.group(3))
-                peer = int("-100" + chan) if is_priv else chan
-                try:
-                    entity = await event.client.get_entity(peer)
-                except Exception as e1:
-                    if is_priv:
-                        await _notify(f"🎬 .grab: приватный канал недоступен ({e1!r}). "
-                                      "Сначала вступи: .join <инвайт-ссылка>")
-                        return
+
+                ent_cache = {}
+                collected = []        # (entity, msg)
+                seen_msg = set()      # (peer, msg_id) — dedup album overlaps
+                errors = []
+                for (is_priv, chan, mid) in links:
+                    peer = int("-100" + chan) if is_priv else chan
+                    pkey = str(peer)
+                    entity = ent_cache.get(pkey)
+                    if entity is None:
+                        try:
+                            entity = await event.client.get_entity(peer)
+                        except Exception as e1:
+                            if is_priv:
+                                errors.append(f"c/{chan}/{mid}: приватный — нужен .join")
+                                continue
+                            try:
+                                await event.client(JoinChannelRequest(chan))
+                                entity = await event.client.get_entity(peer)
+                            except Exception as e2:
+                                errors.append(f"{chan}/{mid}: канал недоступен ({e2!r})")
+                                continue
+                        ent_cache[pkey] = entity
+                    ids = list(range(max(1, mid - 10), mid + 11))
                     try:
-                        await event.client(JoinChannelRequest(chan))
-                        entity = await event.client.get_entity(peer)
-                    except Exception as e2:
-                        await _notify(f"🎬 .grab: не могу открыть канал ({e2!r}).")
-                        return
-                # Fetch a window so a whole album (grouped media) is captured.
-                ids = list(range(max(1, mid - 10), mid + 11))
-                try:
-                    msgs = await event.client.get_messages(entity, ids=ids)
-                except Exception as e:
-                    await _notify(f"🎬 .grab: не смог получить сообщения ({e!r}).")
+                        msgs = await event.client.get_messages(entity, ids=ids)
+                    except Exception as e:
+                        errors.append(f"{chan}/{mid}: не получил ({e!r})")
+                        continue
+                    tgt = next((m for m in msgs if m and m.id == mid), None)
+                    if tgt is None:
+                        errors.append(f"{chan}/{mid}: сообщение не найдено")
+                        continue
+                    gid = getattr(tgt, "grouped_id", None)
+                    group = ([m for m in msgs if m and getattr(m, "grouped_id", None) == gid]
+                             if gid else [tgt])
+                    for m in group:
+                        if not _is_video(m):
+                            continue
+                        dk = (pkey, m.id)
+                        if dk in seen_msg:
+                            continue
+                        seen_msg.add(dk)
+                        collected.append((entity, m))
+
+                collected = collected[:GRAB_MAX]
+                if not collected:
+                    tail = ("\n" + "\n".join(errors)) if errors else ""
+                    await _notify("🎬 .grab: видео не нашёл." + tail)
                     return
-                tgt = next((m for m in msgs if m and m.id == mid), None)
-                if tgt is None:
-                    await _notify("🎬 .grab: сообщение по ссылке не найдено.")
-                    return
-                gid = getattr(tgt, "grouped_id", None)
-                group = ([m for m in msgs if m and getattr(m, "grouped_id", None) == gid]
-                         if gid else [tgt])
-                vids = [m for m in group if _is_video(m)][:GRAB_MAX]
-                if not vids:
-                    await _notify("🎬 .grab: в этом посте видео не нашёл.")
-                    return
-                await _notify(f"🎬 .grab: нашёл {len(vids)} видео — качаю и шлю в Избранное…")
+                await _notify(f"🎬 .grab: ссылок {len(links)}, нашёл {len(collected)} видео — "
+                              "качаю и шлю в Избранное…")
                 ok = 0
-                for idx, m in enumerate(vids, 1):
+                for idx, (entity, m) in enumerate(collected, 1):
                     path = None
                     try:
                         fd, path = tempfile.mkstemp(suffix=".mp4")
                         os.close(fd)
                         await event.client.download_media(m, file=path)
-                        cap = (m.message or "")[:900] or f"🎬 {idx}/{len(vids)}"
+                        cap = (m.message or "")[:900] or f"🎬 {idx}/{len(collected)}"
                         await event.client.send_file(
                             LOG_TARGET, path, caption=cap, supports_streaming=True)
                         ok += 1
@@ -391,7 +415,9 @@ async def run(application=None) -> None:
                                 os.remove(path)
                             except Exception:
                                 pass
-                await _notify(f"🎬 .grab: готово — отправлено {ok} из {len(vids)} в Избранное.")
+                tail = ("\nПроблемы:\n" + "\n".join(errors)) if errors else ""
+                await _notify(f"🎬 .grab: готово — отправлено {ok} из {len(collected)} "
+                              f"в Избранное.{tail}")
                 return
         except Exception:
             logger.exception("userbot_power: on_owner_command error")
