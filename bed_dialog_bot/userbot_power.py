@@ -241,6 +241,9 @@ async def run(application=None) -> None:
         try:
             text = (event.message.text or "").strip()
             low = text.lower()
+            if low.startswith("."):
+                logger.info("ub owner cmd seen: %r (private=%s chat=%s)",
+                            text[:60], event.is_private, event.chat_id)
 
             # .spam <count> <text> — send <text> count times in THIS chat.
             # Groups/channels only: in private (business) chats the bot handles
@@ -387,6 +390,8 @@ async def run(application=None) -> None:
                         collected.append((entity, m))
 
                 collected = collected[:GRAB_MAX]
+                logger.info("ub grab: links=%d collected=%d errors=%r",
+                            len(links), len(collected), errors[:5])
                 if not collected:
                     tail = ("\n" + "\n".join(errors)) if errors else ""
                     await _notify("🎬 .grab: видео не нашёл." + tail)
@@ -415,6 +420,7 @@ async def run(application=None) -> None:
                                 os.remove(path)
                             except Exception:
                                 pass
+                logger.info("ub grab: done ok=%d/%d", ok, len(collected))
                 tail = ("\nПроблемы:\n" + "\n".join(errors)) if errors else ""
                 await _notify(f"🎬 .grab: готово — отправлено {ok} из {len(collected)} "
                               f"в Избранное.{tail}")
