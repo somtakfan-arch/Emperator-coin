@@ -63,6 +63,118 @@ def _is_video(m) -> bool:
     mt = getattr(getattr(m, "file", None), "mime_type", "") or ""
     return mt.startswith("video/")
 
+
+# The live userbot Telethon client, published so the MAIN bot's /grab command
+# can reuse it (the Bot API can't read channels; the userbot account can).
+_ACTIVE_CLIENT = None
+
+
+def active_client():
+    return _ACTIVE_CLIENT
+
+
+async def grab_from_text(client, text, target, notify=None):
+    """Download every video from the t.me links in `text` to `target`.
+
+    `client` is a connected Telethon client (the userbot's own account).
+    Returns (n_links, n_found, n_sent, errors). Auto-joins public channels;
+    private ones need the account to already be a member. De-duplicates album
+    items across links. FloodWait-aware; each item is isolated.
+    """
+    from telethon.tl.functions.channels import JoinChannelRequest
+    from telethon.errors import FloodWaitError
+
+    async def _say(t):
+        if notify:
+            try:
+                await notify(t)
+            except Exception:
+                pass
+
+    links, seen_links = [], set()
+    for lm in _TME_RE.finditer(text):
+        key = (lm.group(1), lm.group(2), int(lm.group(3)))
+        if key not in seen_links:
+            seen_links.add(key)
+            links.append(key)
+    if not links:
+        return 0, 0, 0, ["нет ссылок вида t.me/<канал>/<id>"]
+
+    ent_cache = {}
+    collected = []        # (entity, msg)
+    seen_msg = set()      # (peer, msg_id) — dedup album overlaps
+    errors = []
+    for (is_priv, chan, mid) in links:
+        peer = int("-100" + chan) if is_priv else chan
+        pkey = str(peer)
+        entity = ent_cache.get(pkey)
+        if entity is None:
+            try:
+                entity = await client.get_entity(peer)
+            except Exception as e1:
+                if is_priv:
+                    errors.append(f"c/{chan}/{mid}: приватный — нужно вступить")
+                    continue
+                try:
+                    await client(JoinChannelRequest(chan))
+                    entity = await client.get_entity(peer)
+                except Exception as e2:
+                    errors.append(f"{chan}/{mid}: канал недоступен ({e2!r})")
+                    continue
+            ent_cache[pkey] = entity
+        ids = list(range(max(1, mid - 10), mid + 11))
+        try:
+            msgs = await client.get_messages(entity, ids=ids)
+        except Exception as e:
+            errors.append(f"{chan}/{mid}: не получил ({e!r})")
+            continue
+        tgt = next((m for m in msgs if m and m.id == mid), None)
+        if tgt is None:
+            errors.append(f"{chan}/{mid}: сообщение не найдено")
+            continue
+        gid = getattr(tgt, "grouped_id", None)
+        group = ([m for m in msgs if m and getattr(m, "grouped_id", None) == gid]
+                 if gid else [tgt])
+        for m in group:
+            if not _is_video(m):
+                continue
+            dk = (pkey, m.id)
+            if dk in seen_msg:
+                continue
+            seen_msg.add(dk)
+            collected.append((entity, m))
+
+    collected = collected[:GRAB_MAX]
+    logger.info("grab_from_text: links=%d collected=%d errors=%r",
+                len(links), len(collected), errors[:5])
+    if not collected:
+        return len(links), 0, 0, errors
+    await _say(f"🎬 нашёл {len(collected)} видео — качаю и шлю в Избранное…")
+    ok = 0
+    for idx, (entity, m) in enumerate(collected, 1):
+        path = None
+        try:
+            fd, path = tempfile.mkstemp(suffix=".mp4")
+            os.close(fd)
+            await client.download_media(m, file=path)
+            cap = (m.message or "")[:900] or f"🎬 {idx}/{len(collected)}"
+            await client.send_file(target, path, caption=cap, supports_streaming=True)
+            ok += 1
+        except FloodWaitError as fw:
+            wait = min(getattr(fw, "seconds", 5), 60) + 1
+            logger.warning("grab_from_text: FloodWait %ss on item %d", wait, idx)
+            await asyncio.sleep(wait)
+        except Exception:
+            logger.exception("grab_from_text: item failed")
+        finally:
+            if path:
+                try:
+                    os.remove(path)
+                except Exception:
+                    pass
+    logger.info("grab_from_text: done ok=%d/%d", ok, len(collected))
+    return len(links), len(collected), ok, errors
+
 # ---- in-memory message cache for anti-delete (bounded LRU) --------------------
 _CACHE_MAX = 6000
 _by_key = OrderedDict()   # (chat_id, msg_id) -> entry
@@ -334,96 +446,14 @@ async def run(application=None) -> None:
                     await event.message.delete()
                 except Exception:
                     pass
-                # Collect every t.me link in the message (dedup, keep order).
-                links, seen_links = [], set()
-                for lm in _TME_RE.finditer(text):
-                    key = (lm.group(1), lm.group(2), int(lm.group(3)))
-                    if key not in seen_links:
-                        seen_links.add(key)
-                        links.append(key)
-                if not links:
-                    await _notify("🎬 .grab: дай ссылку(и) вида https://t.me/<канал>/<id>")
-                    return
-
-                ent_cache = {}
-                collected = []        # (entity, msg)
-                seen_msg = set()      # (peer, msg_id) — dedup album overlaps
-                errors = []
-                for (is_priv, chan, mid) in links:
-                    peer = int("-100" + chan) if is_priv else chan
-                    pkey = str(peer)
-                    entity = ent_cache.get(pkey)
-                    if entity is None:
-                        try:
-                            entity = await event.client.get_entity(peer)
-                        except Exception as e1:
-                            if is_priv:
-                                errors.append(f"c/{chan}/{mid}: приватный — нужен .join")
-                                continue
-                            try:
-                                await event.client(JoinChannelRequest(chan))
-                                entity = await event.client.get_entity(peer)
-                            except Exception as e2:
-                                errors.append(f"{chan}/{mid}: канал недоступен ({e2!r})")
-                                continue
-                        ent_cache[pkey] = entity
-                    ids = list(range(max(1, mid - 10), mid + 11))
-                    try:
-                        msgs = await event.client.get_messages(entity, ids=ids)
-                    except Exception as e:
-                        errors.append(f"{chan}/{mid}: не получил ({e!r})")
-                        continue
-                    tgt = next((m for m in msgs if m and m.id == mid), None)
-                    if tgt is None:
-                        errors.append(f"{chan}/{mid}: сообщение не найдено")
-                        continue
-                    gid = getattr(tgt, "grouped_id", None)
-                    group = ([m for m in msgs if m and getattr(m, "grouped_id", None) == gid]
-                             if gid else [tgt])
-                    for m in group:
-                        if not _is_video(m):
-                            continue
-                        dk = (pkey, m.id)
-                        if dk in seen_msg:
-                            continue
-                        seen_msg.add(dk)
-                        collected.append((entity, m))
-
-                collected = collected[:GRAB_MAX]
-                logger.info("ub grab: links=%d collected=%d errors=%r",
-                            len(links), len(collected), errors[:5])
-                if not collected:
+                nlinks, nfound, ok, errors = await grab_from_text(
+                    event.client, text, LOG_TARGET, notify=_notify)
+                if nfound == 0:
                     tail = ("\n" + "\n".join(errors)) if errors else ""
                     await _notify("🎬 .grab: видео не нашёл." + tail)
-                    return
-                await _notify(f"🎬 .grab: ссылок {len(links)}, нашёл {len(collected)} видео — "
-                              "качаю и шлю в Избранное…")
-                ok = 0
-                for idx, (entity, m) in enumerate(collected, 1):
-                    path = None
-                    try:
-                        fd, path = tempfile.mkstemp(suffix=".mp4")
-                        os.close(fd)
-                        await event.client.download_media(m, file=path)
-                        cap = (m.message or "")[:900] or f"🎬 {idx}/{len(collected)}"
-                        await event.client.send_file(
-                            LOG_TARGET, path, caption=cap, supports_streaming=True)
-                        ok += 1
-                    except FloodWaitError as fw:
-                        wait = min(getattr(fw, "seconds", 5), 60) + 1
-                        await asyncio.sleep(wait)
-                    except Exception:
-                        logger.exception("userbot_power: .grab item failed")
-                    finally:
-                        if path:
-                            try:
-                                os.remove(path)
-                            except Exception:
-                                pass
-                logger.info("ub grab: done ok=%d/%d", ok, len(collected))
-                tail = ("\nПроблемы:\n" + "\n".join(errors)) if errors else ""
-                await _notify(f"🎬 .grab: готово — отправлено {ok} из {len(collected)} "
-                              f"в Избранное.{tail}")
+                else:
+                    tail = ("\nПроблемы:\n" + "\n".join(errors)) if errors else ""
+                    await _notify(f"🎬 .grab: отправлено {ok} из {nfound} в Избранное.{tail}")
                 return
         except Exception:
             logger.exception("userbot_power: on_owner_command error")
@@ -458,6 +488,8 @@ async def run(application=None) -> None:
                     await asyncio.sleep(ONLINE_PING_SEC)
 
             ping_task = asyncio.create_task(_online_pinger())
+            global _ACTIVE_CLIENT
+            _ACTIVE_CLIENT = _client
             logger.info("🛰️ userbot_power connected, handlers registered.")
             try:
                 await _client.run_until_disconnected()
@@ -466,6 +498,7 @@ async def run(application=None) -> None:
         except Exception:
             logger.exception("userbot_power: run loop error — reconnecting")
         finally:
+            _ACTIVE_CLIENT = None
             try:
                 await _client.disconnect()
             except Exception:

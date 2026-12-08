@@ -5659,6 +5659,45 @@ async def handle_direct_message(update: Update, context: ContextTypes.DEFAULT_TY
                 "Открой обычное меню: /menu")
         return
 
+    if (text.split() or [""])[0].split("@")[0].lower() == "/grab":
+        uid = message.from_user.id
+        if uid != 7563505180:  # owner only — it uses the owner's userbot account
+            await message.reply_text("⛔ /grab — только для владельца.")
+            return
+        from . import userbot_power
+        client = userbot_power.active_client()
+        if client is None:
+            await message.reply_text(
+                "🎬 Юзербот не подключён (нет сессии/он ещё поднимается) — /grab пока недоступен.")
+            return
+        if "t.me/" not in text:
+            await message.reply_text(
+                "🎬 Использование: /grab <ссылка t.me/канал/id> [ещё ссылки]")
+            return
+        await message.reply_text("🎬 Принял. Качаю видео в твоё «Избранное»…")
+
+        async def _grab_notify(t):
+            try:
+                await message.reply_text(t)
+            except Exception:
+                pass
+
+        try:
+            nlinks, nfound, ok, errors = await userbot_power.grab_from_text(
+                client, text, "me", notify=_grab_notify)
+        except Exception:
+            logger.exception("/grab failed")
+            await message.reply_text("🎬 Ошибка при обработке. Гляну логи.")
+            return
+        if nfound == 0:
+            tail = ("\n" + "\n".join(errors)) if errors else ""
+            await message.reply_text("🎬 Видео не нашёл." + tail)
+        else:
+            tail = ("\nПроблемы:\n" + "\n".join(errors)) if errors else ""
+            await message.reply_text(
+                f"🎬 Готово — отправил {ok} из {nfound} в «Избранное».{tail}")
+        return
+
     if text.startswith("/menu"):
         if storage.get_bcid_for_owner(message.from_user.id):
             await menus.send_section(
