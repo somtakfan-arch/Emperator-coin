@@ -104,11 +104,18 @@ function initData(){return (TG&&TG.initData)||''}
 function open_tg(u){ if(TG&&TG.openTelegramLink){TG.openTelegramLink(u)} else {location.href=u} }
 function lnk(u){ open_tg(u) }
 function deep(p){ open_tg('https://t.me/'+BOT+'?start='+p) }
+function fmtNum(n){
+n=Number(n)||0;var a=Math.abs(n);
+if(a>=1e12)return (n/1e12).toFixed(1).replace(/\.0$/,'')+'T';
+if(a>=1e9)return (n/1e9).toFixed(1).replace(/\.0$/,'')+'B';
+if(a>=1e6)return (n/1e6).toFixed(1).replace(/\.0$/,'')+'M';
+return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,' ');
+}
 function val(x){
 if(x=='$status')return STATE.status;
-if(x=='$bed')return STATE.bed+' BED';
+if(x=='$bed')return fmtNum(STATE.bed)+' BED';
 if(x=='$rank')return STATE.rank||'—';
-if(x=='$aura')return (STATE.aura||0)+' очков';
+if(x=='$aura')return fmtNum(STATE.aura)+' очков';
 return x;
 }
 function togOn(key,def){ return (STATE.toggles&&key in STATE.toggles)?!!STATE.toggles[key]:!!def }
@@ -122,7 +129,7 @@ function go(k){
 CUR=k;var d=D[k];tt.textContent=d.t;ss.textContent=d.s;bk.className=k=='home'?'bk hide':'bk';
 if(TG&&TG.BackButton){ if(k=='home')TG.BackButton.hide(); else TG.BackButton.show(); }
 var h='';
-if(d.hero)h+='<div class=hero><div class=card><div class=cl>Статус</div><div class=cv>'+esc(STATE.status)+'</div></div><div class=card><div class=cl>Баланс</div><div class="cv pk">'+esc(STATE.bed)+' BED</div></div></div>';
+if(d.hero)h+='<div class=hero><div class=card><div class=cl>Статус</div><div class=cv>'+esc(STATE.status)+'</div></div><div class=card><div class=cl>Баланс</div><div class="cv pk">'+esc(fmtNum(STATE.bed))+' BED</div></div></div>';
 h+='<div class="'+(d.grid?'grid':'b')+'">';
 if(d.toggles)for(var j=0;j<d.toggles.length;j++){var tgg=d.toggles[j];var on=togOn(tgg[2],tgg[1]);h+='<div class=tg><span>'+tgg[0]+'</span><div class="sw'+(on?' on':'')+'" onclick="setTog(this,\''+tgg[2]+'\')"><b></b></div></div>'}
 for(var i=0;i<d.i.length;i++){var it=d.i[i],tgt=it[1]||'',cls='it',oc='',ar='';
