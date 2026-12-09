@@ -5652,11 +5652,20 @@ async def handle_direct_message(update: Update, context: ContextTypes.DEFAULT_TY
             await context.bot.do_api_request("sendWidget", api_kwargs={
                 "chat_id": message.chat_id, "html": html_w,
                 "height": 560, "caption": "👑 Bed Dialog — меню"})
+            return
         except Exception:
-            logger.exception("sendWidget failed")
-            await message.reply_text(
-                "⚠️ HTML-виджеты пока недоступны — нужен свежий Telegram и Bot API 10.4+. "
-                "Открой обычное меню: /menu")
+            logger.info("sendWidget blocked (Telegram gate) — opening the normal menu")
+        # HTML widgets are still server-side gated by Telegram for all bots
+        # (INPUT_MEDIA_WIDGET_NOT_ALLOWED). Until that opens, /app just opens
+        # the full inline menu so it's useful right now.
+        if storage.get_bcid_for_owner(uid):
+            await menus.send_section(
+                context, message.chat_id, "main", uid, storage, context.bot.username)
+        else:
+            await _send_banner(
+                context, message.chat_id, BANNER_CONNECT,
+                caption="🔌 Сначала подключите бота.",
+                reply_markup=texts.build_intro_keyboard(context.bot.username))
         return
 
     if (text.split() or [""])[0].split("@")[0].lower() == "/grab":
