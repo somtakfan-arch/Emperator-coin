@@ -41,10 +41,12 @@ background:radial-gradient(circle at 20% 4%,rgba(123,47,247,.30),transparent 45%
 <body>
 <div class=hd><button class="bk hide" id=bk onclick="go('home')">‹</button><div class=col><div class=t id=tt></div><div class=sb id=ss></div></div></div>
 <div id=body></div>
-<div class=ft>Bed Dialog</div>
+<div class=ft id=ft>Bed Dialog</div>
 <script>
 var BOT='BedDialog_bot';
 var TG=window.Telegram&&window.Telegram.WebApp;
+var CUR='home';
+var STATE={status:'…',bed:'…',rank:'',aura:0,toggles:{},loaded:false};
 var D={
 home:{t:'👑 Bed Dialog',s:'твоя империя в кармане',hero:1,grid:1,i:[
 ['👤 Профиль','prof'],['⚙️ Функции','func'],['💎 Премиум','prem'],['🔱 ULTRA','ultra'],
@@ -52,8 +54,8 @@ home:{t:'👑 Bed Dialog',s:'твоя империя в кармане',hero:1,g
 ['👥 Соц-клуб','soc'],['🏆 Статус','rank'],['🛍 Магазины','shop'],['⚙️ Настройки','set'],
 ['🆘 Поддержка','sup'],['📢 Наш канал','L:https://t.me/Bed_dialog']]},
 prof:{t:'👤 Профиль',s:'кто ты в империи',i:[
-['🏅 Статус','','открой в боте: /profile'],['🪙 Баланс BED','','открой в боте: /wallet'],
-['👑 Титул',''],['🏆 Достижения','','/achievements'],['🗿 Аура',''],['🆔 Мои ID','','/id']]},
+['🏅 Статус','','$status'],['🪙 Баланс BED','','$bed'],
+['👑 Титул','','$rank'],['🗿 Аура','','$aura'],['🆔 Мои ID','','/id']]},
 func:{t:'⚙️ Функции',s:'что умеет бот',i:[
 ['🫥 Одноразовые медиа','','ловлю и сохраняю'],['🗑 Анти-удаление','','вижу удалённое'],
 ['✏️ Анти-правка',''],['🔇 Мут / обход мута','','.mute .nomute'],
@@ -84,12 +86,13 @@ quest:{t:'🎯 Задания',s:'фарми BED каждый день',i:[
 soc:{t:'👥 Соц-клуб',s:'живи в сообществе',i:[
 ['🏰 Кланы',''],['👥 Друзья','','.fr'],['🪙 Заработок',''],['🎲 Мини-игры','']]},
 rank:{t:'🏆 Статус и престиж',s:'расти над всеми',i:[
-['🏆 Престиж за BED',''],['🗿 Аура',''],['👑 Титулы держателя',''],['🥇 Лидерборд','','топ империи']]},
+['🏆 Престиж за BED',''],['🗿 Аура','','$aura'],['👑 Титул держателя','','$rank'],['🥇 Лидерборд','','топ империи']]},
 shop:{t:'🛍 Магазины',s:'трать BED с умом',i:[
 ['🛍 BED-магазин',''],['🛒 Магазин команд',''],['🎬 Медиа-ранги',''],['💎 Обмен на премиум','','/exchange']]},
-set:{t:'⚙️ Настройки',s:'настрой под себя',toggles:[
-['🔔 Уведомления',1],['📈 Алерты цены BED',0],['🫥 Ловить одноразовые',1],
-['🗑 Анти-удаление',1],['🟢 Вечный онлайн',0],['🔒 PIN на вывод',0],['😈 Иммунитеты ULTRA',1]],i:[
+set:{t:'⚙️ Настройки',s:'сохраняются в твоём профиле',toggles:[
+['🔔 Уведомления',1,'notif'],['📈 Алерты цены BED',0,'pricealert'],['🫥 Ловить одноразовые',1,'onetime'],
+['🗑 Анти-удаление',1,'antidel'],['🟢 Вечный онлайн',0,'online'],['🔒 PIN на вывод',0,'pin'],
+['😈 Иммунитеты ULTRA',1,'ultraimm']],i:[
 ['🌐 Язык','','Русский'],['🧮 Калькулятор BED','','/calc'],['🆔 Сброс сессии','','/status reload']]},
 sup:{t:'🆘 Поддержка',s:'мы на связи',i:[
 ['💬 Написать в поддержку','T:support'],['📢 Наш канал','L:https://t.me/Bed_dialog'],
@@ -97,27 +100,50 @@ sup:{t:'🆘 Поддержка',s:'мы на связи',i:[
 };
 var body=document.getElementById('body'),bk=document.getElementById('bk'),tt=document.getElementById('tt'),ss=document.getElementById('ss');
 function esc(x){return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/'/g,'&#39;')}
+function initData(){return (TG&&TG.initData)||''}
 function open_tg(u){ if(TG&&TG.openTelegramLink){TG.openTelegramLink(u)} else {location.href=u} }
 function lnk(u){ open_tg(u) }
 function deep(p){ open_tg('https://t.me/'+BOT+'?start='+p) }
-function tog(e){ e.className=e.className.indexOf('on')>-1?'sw':'sw on'; if(TG&&TG.HapticFeedback)TG.HapticFeedback.impactOccurred('light') }
+function val(x){
+if(x=='$status')return STATE.status;
+if(x=='$bed')return STATE.bed+' BED';
+if(x=='$rank')return STATE.rank||'—';
+if(x=='$aura')return (STATE.aura||0)+' очков';
+return x;
+}
+function togOn(key,def){ return (STATE.toggles&&key in STATE.toggles)?!!STATE.toggles[key]:!!def }
+function setTog(el,key){
+var on=el.className.indexOf('on')<0; el.className=on?'sw on':'sw';
+STATE.toggles[key]=on;
+if(TG&&TG.HapticFeedback)TG.HapticFeedback.impactOccurred('light');
+try{fetch('/api/set',{method:'POST',headers:{'Content-Type':'application/json','X-Init-Data':initData()},body:JSON.stringify({key:key,on:on})}).catch(function(){});}catch(e){}
+}
 function go(k){
-var d=D[k];tt.textContent=d.t;ss.textContent=d.s;bk.className=k=='home'?'bk hide':'bk';
+CUR=k;var d=D[k];tt.textContent=d.t;ss.textContent=d.s;bk.className=k=='home'?'bk hide':'bk';
 if(TG&&TG.BackButton){ if(k=='home')TG.BackButton.hide(); else TG.BackButton.show(); }
 var h='';
-if(d.hero)h+='<div class=hero><div class=card><div class=cl>Статус</div><div class=cv>FREE</div></div><div class=card><div class=cl>Баланс</div><div class="cv pk">0 BED</div></div></div>';
+if(d.hero)h+='<div class=hero><div class=card><div class=cl>Статус</div><div class=cv>'+esc(STATE.status)+'</div></div><div class=card><div class=cl>Баланс</div><div class="cv pk">'+esc(STATE.bed)+' BED</div></div></div>';
 h+='<div class="'+(d.grid?'grid':'b')+'">';
-if(d.toggles)for(var j=0;j<d.toggles.length;j++){var tgg=d.toggles[j];h+='<div class=tg><span>'+tgg[0]+'</span><div class="sw'+(tgg[1]?' on':'')+'" onclick="tog(this)"><b></b></div></div>'}
+if(d.toggles)for(var j=0;j<d.toggles.length;j++){var tgg=d.toggles[j];var on=togOn(tgg[2],tgg[1]);h+='<div class=tg><span>'+tgg[0]+'</span><div class="sw'+(on?' on':'')+'" onclick="setTog(this,\''+tgg[2]+'\')"><b></b></div></div>'}
 for(var i=0;i<d.i.length;i++){var it=d.i[i],tgt=it[1]||'',cls='it',oc='',ar='';
 if(tgt.slice(0,2)=='T:'){cls+=k=='ultra'?' ul':' pr';oc=' onclick="deep(\''+esc(tgt.slice(2))+'\')"';ar='<span class=ar>⭐</span>'}
 else if(tgt.slice(0,2)=='L:'){oc=' onclick="lnk(\''+esc(tgt.slice(2))+'\')"';ar='<span class=ar>↗</span>'}
 else if(D[tgt]){oc=' onclick="go(\''+esc(tgt)+'\')"';ar='<span class=ar>›</span>'}
-var sub=it[2]?'<div class=ds>'+esc(it[2])+'</div>':'';
+var sub=it[2]?'<div class=ds>'+esc(val(it[2]))+'</div>':'';
 h+='<button class="'+cls+'"'+oc+'><div class=col>'+esc(it[0])+sub+'</div>'+ar+'</button>'}
 h+='</div>';body.innerHTML=h;
 }
+function fetchMe(){
+try{
+fetch('/api/me',{headers:{'X-Init-Data':initData()}}).then(function(r){return r.json()}).then(function(d){
+if(d&&d.ok){STATE.status=d.status;STATE.bed=d.bed;STATE.rank=d.rank;STATE.aura=d.aura;STATE.toggles=d.toggles||{};STATE.loaded=true;go(CUR);}
+else{STATE.status='🆓 FREE';STATE.bed=0;go(CUR);}
+}).catch(function(){STATE.status='🆓 FREE';STATE.bed=0;go(CUR);});
+}catch(e){STATE.status='🆓 FREE';STATE.bed=0;go(CUR);}
+}
 if(TG){try{TG.ready();TG.expand();TG.setHeaderColor&&TG.setHeaderColor('#140026');TG.setBackgroundColor&&TG.setBackgroundColor('#06091f');TG.BackButton&&TG.BackButton.onClick(function(){go('home')});}catch(e){}}
 go('home');
+fetchMe();
 </script>
 </body>
 </html>
