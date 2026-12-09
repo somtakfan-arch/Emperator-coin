@@ -848,6 +848,17 @@ async def _post_init(application: Application) -> None:
         logger.info("🌐 Mini App web server scheduled.")
     except Exception:
         logger.exception("webserver scheduling failed")
+    # 🧩 Make the chat "Menu" button open the Mini App (web_app) for everyone.
+    try:
+        from telegram import MenuButtonWebApp, WebAppInfo
+        from . import config as _cfg
+        if _cfg.MINIAPP_URL:
+            await application.bot.set_chat_menu_button(
+                menu_button=MenuButtonWebApp(
+                    text="Меню", web_app=WebAppInfo(url=_cfg.MINIAPP_URL)))
+            logger.info("🧩 Default menu button → Mini App.")
+    except Exception:
+        logger.exception("set_chat_menu_button failed")
     application.create_task(_run_boot_broadcast(application))
     application.create_task(_widget_watch_loop(application))
     application.create_task(_reminder_loop(application))

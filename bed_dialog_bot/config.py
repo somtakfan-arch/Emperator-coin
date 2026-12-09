@@ -54,6 +54,11 @@ PREMIUM_STARS_PRICE = int(os.environ.get("PREMIUM_STARS_PRICE", "100"))
 SUBSCRIBE_CHANNEL = os.environ.get("SUBSCRIBE_CHANNEL", "").strip()
 SUBSCRIBE_CHANNEL_LINK = os.environ.get("SUBSCRIBE_CHANNEL_LINK", "").strip()
 SUB_PROMO_STARS = int(os.environ.get("SUB_PROMO_STARS", "50"))
+
+# Telegram Mini App (web_app) page, served by the bot's own web server.
+MINIAPP_URL = os.environ.get(
+    "MINIAPP_URL",
+    "https://attractive-creation-production-1cbad4ed.up.railway.app/").strip()
 SUB_PROMO_DAYS = int(os.environ.get("SUB_PROMO_DAYS", "30"))
 
 # 🔁 Обход мута против чужих ботов: when .nomute is ON and the owner's OWN
