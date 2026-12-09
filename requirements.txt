@@ -5,3 +5,4 @@ qrcode>=7,<9
 yt-dlp>=2025.1.1
 tonutils==0.3.4
 telethon>=1.37,<2
+aiohttp>=3.9,<4

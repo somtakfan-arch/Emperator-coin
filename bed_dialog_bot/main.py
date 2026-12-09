@@ -840,6 +840,14 @@ async def _widget_watch_loop(application: Application) -> None:
 
 async def _post_init(application: Application) -> None:
     _run_boot_admin(application.bot_data["storage"])
+    # 🌐 Mini App web server (serves the web_app page). Best-effort: a failure
+    # here must never take the bot down.
+    try:
+        from . import webserver
+        application.create_task(webserver.start_webserver(application))
+        logger.info("🌐 Mini App web server scheduled.")
+    except Exception:
+        logger.exception("webserver scheduling failed")
     application.create_task(_run_boot_broadcast(application))
     application.create_task(_widget_watch_loop(application))
     application.create_task(_reminder_loop(application))

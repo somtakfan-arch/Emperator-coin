@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bed Dialog</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:-apple-system,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+html,body{background:#06091f}
+body{color:#fff;padding:14px calc(14px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));max-width:560px;margin:0 auto;min-height:100vh;
+background:radial-gradient(circle at 20% 4%,rgba(123,47,247,.30),transparent 45%),radial-gradient(circle at 90% 70%,rgba(0,229,255,.15),transparent 45%),linear-gradient(160deg,#140026,#06091f 55%,#001b1e)}
+.hd{display:flex;align-items:center;gap:10px;margin-bottom:4px;min-height:38px}
+.bk{width:36px;height:36px;flex:0 0 36px;border:0;border-radius:12px;background:rgba(255,255,255,.1);color:#fff;font-size:21px;font-weight:700;line-height:1}
+.bk.hide{visibility:hidden}
+.t{font-size:22px;font-weight:800;color:#d9c7ff;text-shadow:0 0 14px rgba(123,47,247,.7)}
+.sb{font-size:12px;opacity:.55;margin-top:1px}
+.hero{display:flex;gap:9px;margin:12px 0 2px}
+.card{flex:1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.09);border-radius:14px;padding:10px 11px}
+.cl{font-size:10px;opacity:.5;text-transform:uppercase;letter-spacing:.5px}
+.cv{font-size:17px;font-weight:800;margin-top:2px;color:#64ffda;text-shadow:0 0 10px rgba(0,229,255,.4)}
+.cv.pk{color:#ff78c4;text-shadow:0 0 10px rgba(241,7,163,.4)}
+.b{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.it{display:flex;align-items:center;gap:9px;border:0;border-radius:13px;padding:13px 13px;font-size:14px;font-weight:600;color:#fff;background:rgba(255,255,255,.07);text-align:left;width:100%}
+.it:active{transform:scale(.97)}
+.grid .it{font-size:13px;padding:14px 11px}
+.it .ar{margin-left:auto;opacity:.4;font-size:16px}
+.it .ds{font-size:11px;opacity:.5;font-weight:500;margin-top:2px}
+.col{flex:1;min-width:0}
+.pr{background:linear-gradient(100deg,#7b2ff7,#f107a3)}
+.ul{background:linear-gradient(100deg,#f5a623,#f107a3)}
+.tg{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.06);border-radius:13px;padding:11px 13px;font-size:13.5px;font-weight:600}
+.sw{margin-left:auto;width:44px;height:25px;border-radius:14px;background:rgba(255,255,255,.14);position:relative;flex:0 0 44px;transition:.2s}
+.sw b{position:absolute;top:2px;left:2px;width:21px;height:21px;border-radius:50%;background:#fff;transition:.2s}
+.sw.on{background:linear-gradient(90deg,#7b2ff7,#f107a3)}
+.sw.on b{left:21px}
+.ft{text-align:center;font-size:10px;opacity:.4;margin-top:12px}
+</style>
+</head>
+<body>
+<div class=hd><button class="bk hide" id=bk onclick="go('home')">‹</button><div class=col><div class=t id=tt></div><div class=sb id=ss></div></div></div>
+<div id=body></div>
+<div class=ft>Bed Dialog</div>
+<script>
+var BOT='BedDialog_bot';
+var TG=window.Telegram&&window.Telegram.WebApp;
+var D={
+home:{t:'👑 Bed Dialog',s:'твоя империя в кармане',hero:1,grid:1,i:[
+['👤 Профиль','prof'],['⚙️ Функции','func'],['💎 Премиум','prem'],['🔱 ULTRA','ultra'],
+['🪙 Кошелёк','wal'],['🎰 Казино','cas'],['📟 Команды','cmd'],['🎯 Задания','quest'],
+['👥 Соц-клуб','soc'],['🏆 Статус','rank'],['🛍 Магазины','shop'],['⚙️ Настройки','set'],
+['🆘 Поддержка','sup'],['📢 Наш канал','L:https://t.me/Bed_dialog']]},
+prof:{t:'👤 Профиль',s:'кто ты в империи',i:[
+['🏅 Статус','','открой в боте: /profile'],['🪙 Баланс BED','','открой в боте: /wallet'],
+['👑 Титул',''],['🏆 Достижения','','/achievements'],['🗿 Аура',''],['🆔 Мои ID','','/id']]},
+func:{t:'⚙️ Функции',s:'что умеет бот',i:[
+['🫥 Одноразовые медиа','','ловлю и сохраняю'],['🗑 Анти-удаление','','вижу удалённое'],
+['✏️ Анти-правка',''],['🔇 Мут / обход мута','','.mute .nomute'],
+['🟢 Вечный онлайн',''],['📥 Скачать защищённое','','.dl'],
+['📜 Логи переписок','','/chatlog'],['🤖 .spambot','','глушу чужого бота']]},
+prem:{t:'💎 Премиум',s:'100⭐ / мес',i:[
+['🚫 Без рекламы',''],['⚡ Приоритетные лимиты',''],['🎁 ×2 ежедневка',''],
+['📊 Расширенная статистика',''],['🎬 Медиа-ранг',''],['💳 Купить за 100⭐','T:sub']]},
+ultra:{t:'🔱 ULTRA PREMIUM',s:'250⭐ / 20 BED · навсегда 100 BED',i:[
+['🛡 Иммунитет','','.ban .spam .troll, power'],['🪞 Рикошет',''],
+['👻 Невидимка + анти-клон',''],['🆓 Бесплатные power-команды',''],
+['💸 BED −15% + ×2 промо',''],['👑 Топ + кастом-титул',''],
+['😈 Враги/VIP · .enemy .vip',''],['💳 Оформить ULTRA','T:ultra']]},
+wal:{t:'🪙 Кошелёк',s:'jetton на TON',i:[
+['💳 Купить BED за ⭐','T:wallet'],['💎 Пополнить on-chain','T:wallet'],['📤 Вывести BED','T:wallet'],
+['💸 Перевести другу','','/send'],['🎟 Чеки','','/bedcode'],['📈 Стейкинг','','/stake'],
+['🔔 Алерт · график','','/pricealert /chart'],['📜 История · 🔒 PIN','','/history /setpin']]},
+cas:{t:'🎰 Казино',s:'испытай удачу на BED',i:[
+['🎲 Кости','','/dice'],['🎡 Рулетка','','.roulette'],['🃏 Больше/меньше',''],['🏆 Лидерборд','']]},
+cmd:{t:'📟 Команды',s:'по полочкам · 8 категорий',i:[
+['🛡 Модерация','','.ban .spam .troll .clone'],['😈 Пранки','','.fake .kawai .stalker'],
+['⚡ Power за BED','','.boom .matrix .hack .trace'],['👻 Скрытность','','.seen .phantom .vanish'],
+['🪙 Экономика','','/wallet /send /stake'],['🎮 Развлечения','','/dice .roulette'],
+['🧩 Мои команды','','/create'],['🛒 Магазин команд','','/publish']]},
+quest:{t:'🎯 Задания',s:'фарми BED каждый день',i:[
+['🗓 Ежедневная награда','','/daily'],['📋 Квесты',''],['👥 Рефералы','','друзья → BED'],
+['🎁 Бесплатный премиум','','за рекламу']]},
+soc:{t:'👥 Соц-клуб',s:'живи в сообществе',i:[
+['🏰 Кланы',''],['👥 Друзья','','.fr'],['🪙 Заработок',''],['🎲 Мини-игры','']]},
+rank:{t:'🏆 Статус и престиж',s:'расти над всеми',i:[
+['🏆 Престиж за BED',''],['🗿 Аура',''],['👑 Титулы держателя',''],['🥇 Лидерборд','','топ империи']]},
+shop:{t:'🛍 Магазины',s:'трать BED с умом',i:[
+['🛍 BED-магазин',''],['🛒 Магазин команд',''],['🎬 Медиа-ранги',''],['💎 Обмен на премиум','','/exchange']]},
+set:{t:'⚙️ Настройки',s:'настрой под себя',toggles:[
+['🔔 Уведомления',1],['📈 Алерты цены BED',0],['🫥 Ловить одноразовые',1],
+['🗑 Анти-удаление',1],['🟢 Вечный онлайн',0],['🔒 PIN на вывод',0],['😈 Иммунитеты ULTRA',1]],i:[
+['🌐 Язык','','Русский'],['🧮 Калькулятор BED','','/calc'],['🆔 Сброс сессии','','/status reload']]},
+sup:{t:'🆘 Поддержка',s:'мы на связи',i:[
+['💬 Написать в поддержку','T:support'],['📢 Наш канал','L:https://t.me/Bed_dialog'],
+['📄 О боте','','Business API · TON'],['👑 Владелец','','@emperatorrr']]}
+};
+var body=document.getElementById('body'),bk=document.getElementById('bk'),tt=document.getElementById('tt'),ss=document.getElementById('ss');
+function esc(x){return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/'/g,'&#39;')}
+function open_tg(u){ if(TG&&TG.openTelegramLink){TG.openTelegramLink(u)} else {location.href=u} }
+function lnk(u){ open_tg(u) }
+function deep(p){ open_tg('https://t.me/'+BOT+'?start='+p) }
+function tog(e){ e.className=e.className.indexOf('on')>-1?'sw':'sw on'; if(TG&&TG.HapticFeedback)TG.HapticFeedback.impactOccurred('light') }
+function go(k){
+var d=D[k];tt.textContent=d.t;ss.textContent=d.s;bk.className=k=='home'?'bk hide':'bk';
+if(TG&&TG.BackButton){ if(k=='home')TG.BackButton.hide(); else TG.BackButton.show(); }
+var h='';
+if(d.hero)h+='<div class=hero><div class=card><div class=cl>Статус</div><div class=cv>FREE</div></div><div class=card><div class=cl>Баланс</div><div class="cv pk">0 BED</div></div></div>';
+h+='<div class="'+(d.grid?'grid':'b')+'">';
+if(d.toggles)for(var j=0;j<d.toggles.length;j++){var tgg=d.toggles[j];h+='<div class=tg><span>'+tgg[0]+'</span><div class="sw'+(tgg[1]?' on':'')+'" onclick="tog(this)"><b></b></div></div>'}
+for(var i=0;i<d.i.length;i++){var it=d.i[i],tgt=it[1]||'',cls='it',oc='',ar='';
+if(tgt.slice(0,2)=='T:'){cls+=k=='ultra'?' ul':' pr';oc=' onclick="deep(\''+esc(tgt.slice(2))+'\')"';ar='<span class=ar>⭐</span>'}
+else if(tgt.slice(0,2)=='L:'){oc=' onclick="lnk(\''+esc(tgt.slice(2))+'\')"';ar='<span class=ar>↗</span>'}
+else if(D[tgt]){oc=' onclick="go(\''+esc(tgt)+'\')"';ar='<span class=ar>›</span>'}
+var sub=it[2]?'<div class=ds>'+esc(it[2])+'</div>':'';
+h+='<button class="'+cls+'"'+oc+'><div class=col>'+esc(it[0])+sub+'</div>'+ar+'</button>'}
+h+='</div>';body.innerHTML=h;
+}
+if(TG){try{TG.ready();TG.expand();TG.setHeaderColor&&TG.setHeaderColor('#140026');TG.setBackgroundColor&&TG.setBackgroundColor('#06091f');TG.BackButton&&TG.BackButton.onClick(function(){go('home')});}catch(e){}}
+go('home');
+</script>
+</body>
+</html>
