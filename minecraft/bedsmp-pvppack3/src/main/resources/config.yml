@@ -1,0 +1,9 @@
+# Отладка в консоль (то же самое переключает /p3debug)
+debug: false
+
+# Взрывы (взрывной лук, снежок-бомба, кровати) ломают блоки вне регионов WorldGuard
+explosions-break-blocks: true
+explosions-set-fire: false
+
+# Из чего строится мост из яйца (блоки остаются навсегда)
+bridge-block: COBBLESTONE

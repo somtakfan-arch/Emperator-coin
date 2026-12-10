@@ -1,0 +1,25 @@
+name: BedSMPPvpPack3
+version: '${version}'
+main: dev.bedsmp.pvppack3.PvpPack3
+api-version: '1.21'
+author: BedSMP
+description: 50 PvP items (PDC-based) for BedSMP
+softdepend: [WorldGuard, WorldEdit]
+commands:
+  pvpitem3:
+    description: Выдать предмет из пака
+    usage: /pvpitem3 <id> [игрок] [кол-во]
+    permission: bedsmp.pvp3.give
+  pvpall3:
+    description: Выдать все 50 предметов
+    usage: /pvpall3 [игрок]
+    permission: bedsmp.pvp3.give
+  p3debug:
+    description: Вкл/выкл отладку в консоль
+    usage: /p3debug
+    permission: bedsmp.pvp3.debug
+permissions:
+  bedsmp.pvp3.give:
+    default: op
+  bedsmp.pvp3.debug:
+    default: op
