@@ -755,41 +755,84 @@ export function createCity(kit, api) {
     });
   }
 
-  // полоса со стрелкой: попасть в зелёную зону hits раз
-  function skillBar({ title, text, hits = 3, zone = 0.2, speed = 1.1, onWin, onFail, quit = "Бросить" }) {
+  // кнопочный замок: жми на подсвеченную кнопку, пока не кончилось время.
+  // Промах ничего не ломает, только отнимает полсекунды.
+  function skillBar({ title, text, hits = 3, onWin, onFail, quit = "Бросить" }) {
     const wrap = document.createElement("div");
-    wrap.className = "crack";
-    wrap.innerHTML = '<div class="crack-bar"><div class="crack-zone"></div><div class="crack-needle"></div></div><p class="crack-count"></p>';
-    const zoneEl = wrap.querySelector(".crack-zone"), needle = wrap.querySelector(".crack-needle"), count = wrap.querySelector(".crack-count");
-    let got = 0, t = 0, raf = 0, last = performance.now(), z0 = 0.4, p = 0;
-    const w = () => Math.max(0.08, zone - got * 0.03);
-    const placeZone = () => { z0 = 0.08 + Math.random() * (0.84 - w()); zoneEl.style.left = z0 * 100 + "%"; zoneEl.style.width = w() * 100 + "%"; };
-    placeZone();
-    count.textContent = text;
+    wrap.className = "pad-wrap";
+    wrap.innerHTML = '<div class="loot-bar"><div class="loot-fill"></div></div><div class="pad"></div><p class="crack-count"></p>';
+    const fill = wrap.querySelector(".loot-fill"), pad = wrap.querySelector(".pad"), count = wrap.querySelector(".crack-count");
+    const total = 3 + hits * 1.6;
+    let left = total, got = 0, lit = -1, raf = 0, last = performance.now(), over = false;
+    const keys = [];
+    for (let k = 0; k < 9; k++) {
+      const b = document.createElement("button");
+      b.className = "pad-key";
+      b.type = "button";
+      b.textContent = String(k + 1);
+      b.addEventListener("pointerdown", (e) => { e.preventDefault(); press(k); });
+      pad.append(b);
+      keys.push(b);
+    }
+    const light = () => {
+      let k; do { k = Math.floor(Math.random() * 9); } while (k === lit);
+      if (lit >= 0) keys[lit].classList.remove("lit");
+      lit = k; keys[k].classList.add("lit");
+    };
+    const end = (win) => { if (over) return; over = true; closeDialog(); (win ? onWin : onFail)(); };
+    function press(k) {
+      if (over) return;
+      if (k === lit) {
+        got++; api.sfx.coin();
+        if (got >= hits) { end(true); return; }
+        light();
+      } else left -= 0.5;
+      count.textContent = `${text} Есть ${got} из ${hits}.`;
+    }
+    light();
+    count.textContent = `${text} Есть 0 из ${hits}.`;
     const tick = (now) => {
-      t += ((now - last) / 1000) * (speed + got * 0.45); last = now;
-      p = (Math.sin(t * 2.2) + 1) / 2;
-      needle.style.left = p * 100 + "%";
+      left -= (now - last) / 1000; last = now;
+      fill.style.width = Math.max(0, (left / total) * 100) + "%";
+      wrap.classList.toggle("warn", left < 1.5);
+      if (left <= 0) { end(false); return; }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    const tryHit = () => {
-      if (p >= z0 && p <= z0 + w()) {
-        got++; api.sfx.coin();
-        if (got >= hits) { closeDialog(); onWin(); return; }
-        count.textContent = `Есть ${got} из ${hits}`;
-        placeZone();
-      } else { closeDialog(); onFail(); }
+    dialog({ title, body: wrap, cleanup: () => { over = true; cancelAnimationFrame(raf); }, options: [{ label: quit }] });
+  }
+
+  // драка: долби кнопку, пока шкала не дойдёт до конца, противник её отжимает
+  function mash({ title, text, onWin, onFail, quit }) {
+    const wrap = document.createElement("div");
+    wrap.className = "mash";
+    wrap.innerHTML = '<div class="loot-bar"><div class="loot-fill"></div></div><p class="crack-count"></p>';
+    const fill = wrap.querySelector(".loot-fill"), count = wrap.querySelector(".crack-count");
+    let power = 0.35, left = 7, raf = 0, last = performance.now(), over = false;
+    const end = (win) => { if (over) return; over = true; closeDialog(); (win ? onWin : onFail)(); };
+    count.textContent = text;
+    const tick = (now) => {
+      const dt = (now - last) / 1000; last = now;
+      left -= dt; power = Math.max(0, power - dt * 0.1);
+      fill.style.width = power * 100 + "%";
+      count.textContent = `${text} Осталось ${Math.max(0, Math.ceil(left))} с.`;
+      if (power <= 0 || left <= 0) { end(false); return; }
+      raf = requestAnimationFrame(tick);
     };
-    dialog({ title, body: wrap, cleanup: () => cancelAnimationFrame(raf), options: [
-      { label: "Щёлк", main: true, keep: true, fn: tryHit },
+    raf = requestAnimationFrame(tick);
+    dialog({ title, body: wrap, cleanup: () => { over = true; cancelAnimationFrame(raf); }, options: [
+      { label: "Бей", main: true, keep: true, fn: () => {
+        if (over) return;
+        power += 0.09; api.sfx.coin();
+        if (power >= 1) end(true);
+      } },
       { label: quit },
     ] });
   }
 
   function crack(b) {
     dutyCrime();
-    skillBar({ title: "Касса: " + b.name, text: "Попади три раза. Промах включит сигнализацию.",
+    skillBar({ title: "Касса: " + b.name, text: "Жми на горящую кнопку, пока не сработала сигнализация.", hits: 4,
       onWin: () => robbed(b),
       onFail: () => { api.sfx.hit(); addHeat(2.5); alertCops(40); if (b.owner && OWNERS[b.owner].gang) angerGang(b.owner, 1); api.toast("Сигнализация, валим", 1800); },
     });
@@ -1051,7 +1094,7 @@ export function createCity(kit, api) {
   function stealCar(c) {
     if (shift) { api.toast("Ты на смене, не до этого", 1400); return; }
     if (c.open) { enterCar(c); return; }
-    skillBar({ title: "Угон", text: "Вскрой замок: попади два раза. Промах, и заорёт сигналка.", hits: 2, zone: 0.22, speed: 1.3, quit: "Отойти",
+    skillBar({ title: "Угон", text: "Подбери код к замку: жми на горящую кнопку.", hits: 3, quit: "Отойти",
       onWin: () => { enterCar(c); addHeat(0.8); api.sfx.big(); api.toast("Заводится. Гони на разборку", 1800); },
       onFail: () => { addHeat(1.5); alertCops(30); api.sfx.hit(); api.toast("Сигналка орёт на всю улицу", 1800); },
     });
@@ -1075,7 +1118,7 @@ export function createCity(kit, api) {
         : `«Опа, ты на нашей земле. Тут платят ${O.bossTo}. Гони ${fmt(toll)} и гуляй».`,
       options: [
         { label: `Отдать ${fmt(toll)}`, disabled: C.cash < toll, fn: () => { C.cash -= toll; st.paid = Date.now() + 180000; st.anger = 0; api.persist(); api.toast("Заплатил. Три минуты не тронут"); } },
-        { label: "Драться", main: true, sub: "попади три раза", fn: () => fight(n) },
+        { label: "Драться", main: true, sub: "долби кнопку", fn: () => fight(n) },
         { label: "Свалить", sub: "побежит за тобой", fn: () => { n.cool = 1.5; n.state = "hunt"; } },
       ],
     });
@@ -1083,7 +1126,7 @@ export function createCity(kit, api) {
 
   function fight(n) {
     const g = n.gang, O = OWNERS[g];
-    skillBar({ title: "Драка: " + O.gang, text: "Бей, когда стрелка в зелёной зоне. Промах, и тебя отпинают.", hits: 3, zone: 0.26, speed: 1.15, quit: "Убежать",
+    mash({ title: "Драка: " + O.gang, text: "Долби «Бей», пока шкала не дойдёт до конца.", quit: "Убежать",
       onWin: () => {
         const v = 80 + Math.floor(Math.random() * 180);
         C.cash += v; C.gang[g].beaten++; C.gang[g].anger = Math.min(5, C.gang[g].anger + 0.5);

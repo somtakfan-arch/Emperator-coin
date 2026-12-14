@@ -244,6 +244,21 @@ h2 { font-size: 28px; }
 .crack-zone { position: absolute; top: 0; bottom: 0; background: var(--money); }
 .crack-needle { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; background: var(--paper); }
 .crack-count { margin: 8px 0 0; font-size: var(--fs-small); color: var(--dim); }
+.pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.pad-key {
+  height: 64px;
+  font-family: var(--font-head);
+  font-size: 22px;
+  color: var(--paper);
+  background: var(--asphalt);
+  border: 2px solid rgba(243, 238, 230, 0.15);
+  border-radius: var(--r-btn);
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.pad-key.lit { background: var(--money); border-color: var(--money); color: #10240f; }
+.pad-wrap.warn .loot-fill, .mash .loot-fill { background: var(--sodium); }
+.pad-wrap.warn .loot-fill { background: var(--siren); }
 
 /* итоги */
 .result { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
