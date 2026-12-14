@@ -46,18 +46,45 @@
   <p id="toast" class="toast" role="status"></p>
 </div>
 
+<div id="city-hud" hidden>
+  <div class="city-top">
+    <div class="stat"><span class="stat-label">В кармане</span><b id="c-cash">0</b></div>
+    <div class="stat stat-safe"><span class="stat-label">В сейфе</span><b id="c-safe">0</b></div>
+    <button id="city-menu-btn" class="icon-btn" aria-label="Меню">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="4" y="6" width="16" height="2.5" rx="1"/><rect x="4" y="11" width="16" height="2.5" rx="1"/><rect x="4" y="16" width="16" height="2.5" rx="1"/></svg>
+    </button>
+  </div>
+  <div class="heat" id="c-heat" aria-label="Уровень розыска"><span>Розыск</span><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="quest">
+    <b id="c-quest"></b>
+    <span id="c-hint"></span>
+  </div>
+  <div id="joy" class="joy" aria-label="Джойстик"><div id="joy-knob" class="joy-knob"></div></div>
+  <button id="act-btn" class="act-btn" hidden></button>
+</div>
+
+<section id="dlg" class="screen screen-dim dlg" hidden>
+  <div class="panel">
+    <h2 id="dlg-title"></h2>
+    <p id="dlg-text" class="dlg-text"></p>
+    <div id="dlg-body"></div>
+    <div id="dlg-opts" class="dlg-opts"></div>
+  </div>
+</section>
+
 <main id="menu" class="screen screen-menu">
   <header class="menu-head">
     <h1>Хапуга</h1>
-    <p class="lead">Хватай, что плохо лежит, и неси в тайник. Копы на хвосте, а мешок с каждой монетой тяжелее.</p>
+    <p class="lead">Приехал в город с одной сумкой. Тяни кошельки, обноси кассы Толика, заводи свой бизнес и не попадайся майору Кравцу.</p>
   </header>
   <div class="panel">
     <label class="field">
       <span>Твой ник</span>
       <input id="nick" maxlength="16" autocomplete="nickname" placeholder="Например, Шустрый" />
     </label>
-    <p class="purse">На руках <b id="m-coins">0</b> <span class="dim">· рекорд недели <b id="m-best">0</b></span></p>
-    <button id="play-btn" class="btn btn-main">Бежать</button>
+    <p class="purse">В сейфе <b id="m-coins">0</b> <span class="dim">· рекорд недели <b id="m-best">0</b></span></p>
+    <button id="city-btn" class="btn btn-main">В город</button>
+    <button id="play-btn" class="btn">Забег недели</button>
     <div class="btn-row">
       <button id="shop-btn" class="btn">Магазин</button>
       <button id="board-btn" class="btn">Таблица недели</button>
@@ -74,7 +101,7 @@
   <div class="panel panel-tall">
     <div class="panel-head">
       <h2>Магазин</h2>
-      <p class="purse">На руках <b id="s-coins">0</b></p>
+      <p class="purse">В сейфе <b id="s-coins">0</b></p>
     </div>
     <ul id="shop-list" class="shop-list"></ul>
     <button class="btn back-btn">В меню</button>
@@ -97,6 +124,10 @@
   <div class="panel panel-tall">
     <h2>Как играть</h2>
     <ul class="help-list">
+      <li><b>Город.</b> Джойстик слева, кнопка действия справа. Цветные круги на тротуаре: зелёный твой дом, жёлтый твой бизнес, белый продаётся, красный чужой, его можно обнести.</li>
+      <li><b>Налик и сейф.</b> Деньги в кармане копы могут отжать. Неси домой, в сейф. Сейф растёт вместе с домом.</li>
+      <li><b>Стопнули</b>: отдай налик, сунь взятку, наплети или рвани. Рванул — начинается погоня, добеги до тайника.</li>
+      <li><b>Бизнес</b> копит выручку, даже когда ты не в игре. Без охраны его могут обнести.</li>
       <li><b>Свайп влево или вправо</b> меняет дорожку, вверх прыжок, вниз подкат.</li>
       <li><b>Добыча падает в мешок.</b> Чем он тяжелее, тем медленнее бежишь, и копы догоняют.</li>
       <li><b>Тайник</b> встречается каждые 400 метров. Пробежал через ворота, и всё из мешка твоё навсегда.</li>

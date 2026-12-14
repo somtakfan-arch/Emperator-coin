@@ -780,5 +780,5 @@ export function createRenderer(canvas, G) {
     renderer.render(scene, camera);
   }
 
-  return { render, resize, setGhosts, project };
+  return { render, resize, setGhosts, project, kit: { THREE, renderer, makeHuman, pose, facadeMat, colorMat, M, boxUV, CELLS } };
 }

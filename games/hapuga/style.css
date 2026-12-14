@@ -173,6 +173,64 @@ h2 { font-size: 28px; }
 
 .help-list { display: flex; flex-direction: column; gap: 10px; line-height: 1.4; }
 
+/* город */
+#city-hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+.city-top { display: flex; gap: 8px; padding: max(10px, env(safe-area-inset-top)) 10px 0; }
+.city-top .stat:first-child b { color: var(--sodium); }
+.stat-safe b { color: var(--money); }
+.quest {
+  margin: 8px 10px 0;
+  max-width: 340px;
+  background: rgba(23, 24, 28, 0.78);
+  border-radius: var(--r-btn);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.quest b { font-size: 15px; }
+.quest span { font-size: var(--fs-small); color: var(--dim); }
+.joy {
+  pointer-events: auto;
+  touch-action: none;
+  position: absolute;
+  left: max(18px, env(safe-area-inset-left));
+  bottom: max(26px, env(safe-area-inset-bottom));
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: rgba(23, 24, 28, 0.45);
+  border: 2px solid rgba(243, 238, 230, 0.35);
+  display: grid;
+  place-items: center;
+}
+.joy-knob { width: 56px; height: 56px; border-radius: 50%; background: rgba(243, 238, 230, 0.85); }
+.act-btn {
+  pointer-events: auto;
+  position: absolute;
+  right: 16px;
+  bottom: max(40px, env(safe-area-inset-bottom));
+  max-width: 46vw;
+  font-family: var(--font-head);
+  font-size: 18px;
+  color: #1a1206;
+  background: var(--sodium);
+  border: 0;
+  border-radius: var(--r-panel);
+  padding: 18px 20px;
+  cursor: pointer;
+}
+.dlg { z-index: 30; }
+.dlg-text { margin: 0; line-height: 1.45; }
+.dlg-opts { display: flex; flex-direction: column; gap: 8px; }
+.dlg-opts .btn { text-align: left; }
+.dlg-opts .btn-main { text-align: center; }
+.dlg-opts small { display: block; font-family: var(--font-body); font-size: 12px; font-weight: 400; opacity: 0.8; }
+.crack-bar { position: relative; height: 36px; background: var(--asphalt); border-radius: var(--r-btn); overflow: hidden; }
+.crack-zone { position: absolute; top: 0; bottom: 0; background: var(--money); }
+.crack-needle { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; background: var(--paper); }
+.crack-count { margin: 8px 0 0; font-size: var(--fs-small); color: var(--dim); }
+
 /* итоги */
 .result { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .result div { background: var(--asphalt); border-radius: var(--r-btn); padding: 10px 12px; }

@@ -1,5 +1,6 @@
 import * as net from "./net.js";
 import { createRenderer } from "./render3d.js";
+import { createCity } from "./city.js";
 
 const $ = (s) => document.querySelector(s);
 const canvas = $("#game");
@@ -155,6 +156,7 @@ function chunk(ci) {
 
 // ───────── экран ─────────
 let W = 0, H = 0, DPR = 1;
+let city = null;
 const R = createRenderer(canvas, { chunk, CHUNK, districtIndex, districtAt, DISTRICTS, laneX, ihash });
 
 function resize() {
@@ -162,6 +164,7 @@ function resize() {
   W = window.innerWidth; H = window.innerHeight;
   fx.width = Math.round(W * DPR); fx.height = Math.round(H * DPR);
   R.resize(W, H);
+  if (city) city.resize(W, H);
 }
 window.addEventListener("resize", resize);
 resize();
@@ -305,7 +308,7 @@ window.addEventListener("keydown", (e) => {
     else return;
     e.preventDefault();
   } else if (mode === "paused" && (k === "escape" || k === "p")) resume();
-  else if ((mode === "menu" || mode === "over") && k === "enter") startRun();
+  else if (mode === "over" && k === "enter") startRun();
 });
 
 document.addEventListener("visibilitychange", () => { if (document.hidden && mode === "run") pause(); });
@@ -383,6 +386,7 @@ function caught() {
     return;
   }
   r.lost += r.bagValue;
+  if (r.chase) { endChase(false); return; }
   endRun("Повязали");
 }
 
@@ -579,6 +583,7 @@ function spawnRoadblock() {
 
 function bankBag() {
   const r = run;
+  if (r.chase) { endChase(true); return; }
   if (r.bagValue > 0) {
     r.bank += r.bagValue;
     floatText(`В тайник +${r.bagValue}`, "#4cc178");
@@ -854,6 +859,8 @@ function renderShop() {
 
 // кнопки
 $("#play-btn").addEventListener("click", startRun);
+$("#city-btn").addEventListener("click", enterCity);
+$("#city-menu-btn").addEventListener("click", () => { city.leave(); mode = "menu"; refreshMenu(); show("menu"); });
 $("#again-btn").addEventListener("click", startRun);
 $("#menu-btn").addEventListener("click", () => { mode = "menu"; refreshMenu(); show("menu"); });
 $("#shop-btn").addEventListener("click", () => { cleanNick(); renderShop(); show("shop"); });
@@ -866,12 +873,57 @@ $("#board-btn").addEventListener("click", async () => {
 });
 $("#help-btn").addEventListener("click", () => show("help"));
 $("#mute-btn").addEventListener("click", () => { save.muted = !save.muted; persist(); refreshMenu(); });
-document.querySelectorAll(".back-btn").forEach((b) => b.addEventListener("click", () => { refreshMenu(); show("menu"); }));
+document.querySelectorAll(".back-btn").forEach((b) => b.addEventListener("click", () => {
+  if (mode === "city") { show(null); return; }
+  refreshMenu(); show("menu");
+}));
 $("#pause-btn").addEventListener("click", pause);
 $("#resume-btn").addEventListener("click", resume);
-$("#quit-btn").addEventListener("click", () => { mode = "run"; run.lost += run.bagValue; endRun("Сдался"); });
+$("#quit-btn").addEventListener("click", () => { mode = "run"; run.lost += run.bagValue; if (run.chase) { show(null); endChase(false); return; } endRun("Сдался"); });
 $("#smoke-btn").addEventListener("click", () => act("smoke"));
 $("#nick").addEventListener("change", cleanNick);
+
+// ───────── город и погоня ─────────
+city = createCity(R.kit, {
+  save, persist, toast, sfx,
+  skinColor: () => skinColor(save.skin),
+  resetClock: () => { lastT = performance.now(); },
+  openShop: () => { renderShop(); show("shop"); },
+  startChase,
+});
+city.resize(W, H);
+
+function enterCity() {
+  cleanNick();
+  audio();
+  mode = "city";
+  show(null);
+  city.enter();
+}
+
+function startChase(cash, cb) {
+  city.leave();
+  ghosts = []; R.setGhosts([]);
+  run = newRun();
+  run.chase = { cb };
+  run.bagValue = cash;
+  run.bagCount = Math.min(Math.round(capacity() * 1.1), Math.ceil(cash / 30));
+  run.gap = 28;
+  particles = []; floaters = [];
+  mode = "run";
+  show(null);
+  toast("Добеги до тайника, там не найдут", 2200);
+}
+
+function endChase(ok) {
+  const r = run, cb = r.chase.cb;
+  const kept = r.bagValue;
+  sfx[ok ? "stash" : "caught"]();
+  mode = "city";
+  show(null);
+  city.enter();
+  cb(ok, kept);
+}
 
 // ───────── цикл ─────────
 let lastT = performance.now();
@@ -887,7 +939,12 @@ function frame(now) {
   } else if (mode === "menu") {
     demoDist += dt * 9; demoPhase += dt * 9;
   }
-  draw(now);
+  if (mode === "city") {
+    if ($("#shop").hidden) city.update(dt);
+    city.render(now);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+  } else draw(now);
   requestAnimationFrame(frame);
 }
 
@@ -901,4 +958,4 @@ if ("serviceWorker" in navigator && location.protocol === "https:") {
 }
 
 // для отладки из консоли
-window.__hapuga = { save, get run() { return run; }, act, WEEK, chunk, CHUNK, fillOf };
+window.__hapuga = { save, get run() { return run; }, act, WEEK, chunk, CHUNK, fillOf, get city() { return city; } };
