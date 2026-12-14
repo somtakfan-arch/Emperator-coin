@@ -114,6 +114,7 @@ export function createCity(kit, api) {
   save.city = Object.assign({ cash: 0, goods: 0, home: 0, biz: {}, npc: {}, shops: {}, gang: {}, quest: 0, intro: false, lastSeen: Date.now() }, save.city || {});
   const C = save.city;
   C.goods = C.goods || 0;
+  if (C.picks == null) C.picks = 3;
   C.shops = C.shops || {};
   C.gang = C.gang || {};
   for (const g of GANGS) C.gang[g] = Object.assign({ anger: 0, paid: 0, beaten: 0 }, C.gang[g] || {});
@@ -705,7 +706,8 @@ export function createCity(kit, api) {
         text: `Уровень ${st.lvl}, охрана ${st.guard} из 3. Касса ${fmt(reg)}, капает ${fmt(bizRate(b, st))} в минуту, даже когда тебя нет в игре.`,
         options: [
           { label: `Забрать выручку ${fmt(reg)}`, main: true, disabled: reg < 1, fn: () => { C.cash += Math.floor(reg); st.last = Date.now(); api.persist(); api.toast(`+${fmt(reg)} налом`); } },
-          ...(b.id === "pawn" ? [fenceOption(1)] : []),
+          ...(b.id === "pawn" ? [fenceOption(1), picksOption()] : []),
+          ...(b.id === "kiosk" ? [picksOption()] : []),
           { label: "Расширить бизнес", sub: `${fmt(upPrice)}, выручка ×1.5`, disabled: st.lvl >= 5 || money() < upPrice, fn: () => {
             st.last = Date.now() - (reg / bizRate(b, { lvl: st.lvl + 1 })) * 60000;
             if (pay(upPrice)) { st.lvl++; api.persist(); api.toast("Бизнес расширен"); }
@@ -726,9 +728,9 @@ export function createCity(kit, api) {
           ? `Точка банды «${O.gang}», держит ${O.boss}. В кассе примерно ${fmt(reg)}. Обнесёшь, и вся банда выйдет тебя искать.${beaten ? " Тебя тут уже побаиваются, отжать дешевле." : ""}`
           : `Хозяин: ${O.boss}. В кассе примерно ${fmt(reg)}. Обнесёшь, поднимется розыск, копы будут рядом.`,
         options: [
-          ...(b.id === "pawn" ? [fenceOption(0.7)] : []),
+          ...(b.id === "pawn" ? [fenceOption(0.7), picksOption()] : []),
           ...(b.id === "casino" ? gambleOptions() : []),
-          { label: "Вскрыть кассу", main: true, disabled: reg < 20, sub: reg < 20 ? "касса пустая, зайди позже" : "", fn: () => crack(b) },
+          { label: "Вскрыть кассу", main: true, disabled: reg < 20, sub: reg < 20 ? "касса пустая, зайди позже" : `нужна отмычка, у тебя ${C.picks}`, fn: () => crack(b) },
           { label: `Отжать у ${O.gang ? "банды" : "Толика"}`, sub: `${fmt(buyout)}`, disabled: money() < buyout, fn: () => {
             if (!pay(buyout)) return;
             C.npc[b.id + ":taken"] = true; C.biz[b.id] = { lvl: 1, guard: 0, last: Date.now() };
@@ -750,56 +752,76 @@ export function createCity(kit, api) {
           C.biz[b.id] = { lvl: 1, guard: 0, last: Date.now() }; api.persist(); refreshMarkers();
           api.toast("Бизнес твой", 1800); event("buy:" + b.id);
         } },
+        ...(b.id === "kiosk" ? [picksOption()] : []),
         { label: "Не сейчас" },
       ],
     });
   }
 
-  // кнопочный замок: жми на подсвеченную кнопку, пока не кончилось время.
-  // Промах ничего не ломает, только отнимает полсекунды.
-  function skillBar({ title, text, hits = 3, onWin, onFail, quit = "Бросить" }) {
+  // отмычки: продаются у Толика и в Табачке
+  const PICKS_PRICE = 150;
+  function picksOption() {
+    return { label: `Купить 3 отмычки за ${PICKS_PRICE}`, sub: `сейчас у тебя ${C.picks}`, disabled: money() < PICKS_PRICE, fn: () => {
+      if (pay(PICKS_PRICE)) { C.picks += 3; api.persist(); api.sfx.coin(); api.toast(`Отмычек теперь ${C.picks}`); }
+    } };
+  }
+  const noPicks = () => say("Нет отмычек", "Без отмычки замок не открыть. Купи их в ломбарде Толика или в Табачке, по 3 штуки за 150.");
+
+  // взлом: двигаешь отмычку ползунком и пробуешь повернуть замок.
+  // Чем ближе к нужному месту, тем сильнее замок поддаётся. Мимо — отмычка изнашивается и ломается.
+  function lockpick({ title, tol = 10, onWin, quit = "Бросить" }) {
+    if (C.picks < 1) { noPicks(); return; }
+    const sweet = 15 + Math.random() * 150;
+    let wear = 0, busyTurn = false, over = false;
     const wrap = document.createElement("div");
-    wrap.className = "pad-wrap";
-    wrap.innerHTML = '<div class="loot-bar"><div class="loot-fill"></div></div><div class="pad"></div><p class="crack-count"></p>';
-    const fill = wrap.querySelector(".loot-fill"), pad = wrap.querySelector(".pad"), count = wrap.querySelector(".crack-count");
-    const total = 3 + hits * 1.6;
-    let left = total, got = 0, lit = -1, raf = 0, last = performance.now(), over = false;
-    const keys = [];
-    for (let k = 0; k < 9; k++) {
-      const b = document.createElement("button");
-      b.className = "pad-key";
-      b.type = "button";
-      b.textContent = String(k + 1);
-      b.addEventListener("pointerdown", (e) => { e.preventDefault(); press(k); });
-      pad.append(b);
-      keys.push(b);
-    }
-    const light = () => {
-      let k; do { k = Math.floor(Math.random() * 9); } while (k === lit);
-      if (lit >= 0) keys[lit].classList.remove("lit");
-      lit = k; keys[k].classList.add("lit");
+    wrap.className = "lock";
+    wrap.innerHTML = `
+      <div class="lock-face">
+        <div class="lock-core"><div class="lock-hole"></div></div>
+        <div class="lock-pick"></div>
+      </div>
+      <input class="lock-slider" type="range" min="0" max="180" step="1" value="90" aria-label="Положение отмычки">
+      <div class="lock-wear"><div class="lock-wear-fill"></div></div>
+      <p class="crack-count"></p>`;
+    const core = wrap.querySelector(".lock-core"), pick = wrap.querySelector(".lock-pick"), slider = wrap.querySelector(".lock-slider");
+    const wearFill = wrap.querySelector(".lock-wear-fill"), count = wrap.querySelector(".crack-count");
+    const angle = () => +slider.value;
+    const setPick = () => { pick.style.transform = `rotate(${angle() - 90}deg)`; };
+    const info = (msg) => { count.textContent = `${msg} Отмычек: ${C.picks}.`; wearFill.style.width = wear * 100 + "%"; };
+    slider.addEventListener("input", setPick);
+    setPick();
+    info("Двигай отмычку и жми «Повернуть». Чем сильнее замок поддаётся, тем ты ближе.");
+    const turn = () => {
+      if (busyTurn || over) return;
+      const d = Math.abs(angle() - sweet);
+      const amount = d <= tol ? 1 : Math.max(0, 1 - (d - tol) / 55);
+      busyTurn = true;
+      core.style.transform = `rotate(${Math.round(amount * 90)}deg)`;
+      if (amount >= 1) {
+        api.sfx.big(); over = true;
+        setTimeout(() => { closeDialog(); onWin(); }, 450);
+        return;
+      }
+      wear += 0.28 + (1 - amount) * 0.1;
+      setTimeout(() => {
+        core.style.transform = "";
+        busyTurn = false;
+        const hint = amount > 0.75 ? `Почти! Замок поддался на ${Math.round(amount * 100)}%.` : amount > 0.35 ? `Теплее, поддался на ${Math.round(amount * 100)}%.` : "Не туда, замок стоит мёртво.";
+        if (wear >= 1) {
+          C.picks--; wear = 0; api.sfx.hit(); api.persist();
+          wrap.classList.add("snap"); setTimeout(() => wrap.classList.remove("snap"), 300);
+          if (C.picks < 1) { over = true; closeDialog(); say("Отмычки кончились", "Последняя сломалась. Купи ещё в ломбарде или в Табачке."); return; }
+          info(hint + " Хрусь, отмычка сломалась, достал новую.");
+        } else {
+          api.sfx.coin();
+          info(hint);
+        }
+      }, 420);
     };
-    const end = (win) => { if (over) return; over = true; closeDialog(); (win ? onWin : onFail)(); };
-    function press(k) {
-      if (over) return;
-      if (k === lit) {
-        got++; api.sfx.coin();
-        if (got >= hits) { end(true); return; }
-        light();
-      } else left -= 0.5;
-      count.textContent = `${text} Есть ${got} из ${hits}.`;
-    }
-    light();
-    count.textContent = `${text} Есть 0 из ${hits}.`;
-    const tick = (now) => {
-      left -= (now - last) / 1000; last = now;
-      fill.style.width = Math.max(0, (left / total) * 100) + "%";
-      wrap.classList.toggle("warn", left < 1.5);
-      if (left <= 0) { end(false); return; }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    dialog({ title, body: wrap, cleanup: () => { over = true; cancelAnimationFrame(raf); }, options: [{ label: quit }] });
+    dialog({ title, body: wrap, options: [
+      { label: "Повернуть", main: true, keep: true, fn: turn },
+      { label: quit },
+    ] });
   }
 
   // драка: долби кнопку, пока шкала не дойдёт до конца, противник её отжимает
@@ -832,10 +854,7 @@ export function createCity(kit, api) {
 
   function crack(b) {
     dutyCrime();
-    skillBar({ title: "Касса: " + b.name, text: "Жми на горящую кнопку, пока не сработала сигнализация.", hits: 4,
-      onWin: () => robbed(b),
-      onFail: () => { api.sfx.hit(); addHeat(2.5); alertCops(40); if (b.owner && OWNERS[b.owner].gang) angerGang(b.owner, 1); api.toast("Сигнализация, валим", 1800); },
-    });
+    lockpick({ title: "Касса: " + b.name, tol: 9, onWin: () => robbed(b) });
   }
 
   function robbed(b) {
@@ -1094,9 +1113,8 @@ export function createCity(kit, api) {
   function stealCar(c) {
     if (shift) { api.toast("Ты на смене, не до этого", 1400); return; }
     if (c.open) { enterCar(c); return; }
-    skillBar({ title: "Угон", text: "Подбери код к замку: жми на горящую кнопку.", hits: 3, quit: "Отойти",
+    lockpick({ title: "Угон", tol: 12, quit: "Отойти",
       onWin: () => { enterCar(c); addHeat(0.8); api.sfx.big(); api.toast("Заводится. Гони на разборку", 1800); },
-      onFail: () => { addHeat(1.5); alertCops(30); api.sfx.hit(); api.toast("Сигналка орёт на всю улицу", 1800); },
     });
   }
 
@@ -1494,7 +1512,7 @@ export function createCity(kit, api) {
     } else {
       for (const c of cars) {
         const d = Math.hypot(P.x - c.x, P.z - c.z);
-        if (d < 2.8) near(d + 0.5, { label: c.open ? "Сесть в тачку" : "Угнать тачку", fn: () => stealCar(c) });
+        if (d < 2.8) near(d + 0.5, { label: c.open ? "Сесть в тачку" : `Угнать тачку (отмычек ${C.picks})`, fn: () => stealCar(c) });
       }
     }
 

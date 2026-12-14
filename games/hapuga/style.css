@@ -244,21 +244,37 @@ h2 { font-size: 28px; }
 .crack-zone { position: absolute; top: 0; bottom: 0; background: var(--money); }
 .crack-needle { position: absolute; top: -2px; bottom: -2px; width: 4px; margin-left: -2px; background: var(--paper); }
 .crack-count { margin: 8px 0 0; font-size: var(--fs-small); color: var(--dim); }
-.pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
-.pad-key {
-  height: 64px;
-  font-family: var(--font-head);
-  font-size: 22px;
-  color: var(--paper);
-  background: var(--asphalt);
-  border: 2px solid rgba(243, 238, 230, 0.15);
-  border-radius: var(--r-btn);
-  touch-action: manipulation;
-  cursor: pointer;
+.mash .loot-fill { background: var(--sodium); }
+.lock { display: flex; flex-direction: column; gap: 12px; }
+.lock-face { position: relative; height: 150px; overflow: hidden; }
+.lock-core {
+  position: absolute;
+  left: 50%;
+  bottom: -70px;
+  width: 140px;
+  height: 140px;
+  margin-left: -70px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #c9a227 0 55%, #8a6a17 56% 100%);
+  border: 6px solid #3a3d44;
+  transition: transform 0.35s ease-out;
 }
-.pad-key.lit { background: var(--money); border-color: var(--money); color: #10240f; }
-.pad-wrap.warn .loot-fill, .mash .loot-fill { background: var(--sodium); }
-.pad-wrap.warn .loot-fill { background: var(--siren); }
+.lock-hole { position: absolute; left: 50%; top: 22px; width: 12px; height: 34px; margin-left: -6px; border-radius: 6px; background: #17181c; }
+.lock-pick {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 4px;
+  height: 140px;
+  margin-left: -2px;
+  background: linear-gradient(#f3eee6, #9aa0aa);
+  border-radius: 2px;
+  transform-origin: 50% 100%;
+}
+.lock.snap .lock-pick { background: var(--siren); }
+.lock-slider { width: 100%; height: 36px; accent-color: var(--sodium); }
+.lock-wear { height: 8px; background: var(--asphalt); border-radius: 4px; overflow: hidden; }
+.lock-wear-fill { height: 100%; width: 0; background: var(--siren); }
 
 /* итоги */
 .result { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
