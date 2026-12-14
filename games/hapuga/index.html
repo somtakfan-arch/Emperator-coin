@@ -51,6 +51,9 @@
     <div class="stat"><span class="stat-label">В кармане</span><b id="c-cash">0</b></div>
     <div class="stat stat-safe"><span class="stat-label">В сейфе</span><b id="c-safe">0</b></div>
     <div class="stat stat-goods" id="c-goods-box" hidden><span class="stat-label">Хабар</span><b id="c-goods">0</b></div>
+    <button id="c-car-btn" class="icon-btn car-btn" aria-label="Своя тачка" hidden>
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 11l1.6-4.2A2 2 0 0 1 8.5 5.5h7a2 2 0 0 1 1.9 1.3L19 11h.5A1.5 1.5 0 0 1 21 12.5V16h-1.5a2 2 0 0 1-4 0h-7a2 2 0 0 1-4 0H3v-3.5A1.5 1.5 0 0 1 4.5 11zm2.2 0h9.6l-1.1-3.1a.6.6 0 0 0-.6-.4H8.9a.6.6 0 0 0-.6.4z"/></svg>
+    </button>
     <button id="city-menu-btn" class="icon-btn" aria-label="Меню">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="4" y="6" width="16" height="2.5" rx="1"/><rect x="4" y="11" width="16" height="2.5" rx="1"/><rect x="4" y="16" width="16" height="2.5" rx="1"/></svg>
     </button>
@@ -95,6 +98,7 @@
       <button id="help-btn" class="btn btn-quiet">Как играть</button>
       <button id="mute-btn" class="btn btn-quiet">Звук: вкл</button>
     </div>
+    <button id="code-open-btn" class="btn btn-quiet">Ввести код</button>
     <p class="week dim">Город недели <span id="m-week"></span>. Трасса одна на всех до понедельника.</p>
   </div>
 </main>
@@ -131,6 +135,7 @@
       <li><b>Налёт на магазин.</b> Чем дольше гребёшь из кассы, тем больше унесёшь. Как только кассир тянется под прилавок, жми «Валить», иначе сработает сигнализация.</li>
       <li><b>Заработок:</b> карманка, налёты, касса чужих точек, доставка посылок, угон тачек на разборку, драки с бандами, казино. Хабар (золото, телефоны) сдаёшь Толику в ломбард.</li>
       <li><b>Отмычки</b> нужны, чтобы вскрыть кассу или тачку. Двигай отмычку ползунком и жми «Повернуть»: чем сильнее замок поддаётся, тем ты ближе. Мимо, и отмычка изнашивается, потом ломается. Купить их можно у Толика в ломбарде и в Табачке.</li>
+      <li><b>Своя тачка.</b> В автосалоне продаются машины от Диги до Бугатти. Кнопка с машинкой вверху подаёт её прямо к тебе. Ламба и Бугатти быстрее полиции.</li>
       <li><b>Честная работа.</b> В отделении можно выйти в патруль и ловить воров в оранжевом. На «Доставке» есть смена почтальона. На жёлтой стоянке у парка садишься в такси и возишь клиентов. Попался на краже в форме, и тебя уволят.</li>
       <li><b>Банды</b> Спортики и Шакалы держат восток. Трясут тех, у кого налик, и мстят за налёты на их точки. Отпинал троих, их бизнесы отжимаются дешевле.</li>
       <li><b>Налик и сейф.</b> Деньги в кармане копы могут отжать. Неси домой, в сейф. Сейф растёт вместе с домом.</li>
@@ -148,6 +153,23 @@
       <li><b>Призраки</b> на трассе показывают лучшие забеги других игроков этой недели.</li>
       <li>На компьютере: стрелки или WASD, пробел сбрасывает мешок, F тянет сумку, E кидает шашку.</li>
     </ul>
+    <button class="btn back-btn">В меню</button>
+  </div>
+</section>
+
+<section id="code" class="screen" hidden>
+  <div class="panel">
+    <h2>Код</h2>
+    <label class="field">
+      <span>Код</span>
+      <input id="code-in" maxlength="16" autocomplete="off" autocapitalize="characters" />
+    </label>
+    <label class="field">
+      <span>Сколько положить в сейф</span>
+      <input id="code-sum" type="number" min="1" max="1000000" value="10000" inputmode="numeric" />
+    </label>
+    <p id="code-note" class="dim"></p>
+    <button id="code-btn" class="btn btn-main">Выдать деньги</button>
     <button class="btn back-btn">В меню</button>
   </div>
 </section>

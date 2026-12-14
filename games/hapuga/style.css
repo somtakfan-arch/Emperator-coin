@@ -179,6 +179,8 @@ h2 { font-size: 28px; }
 .city-top .stat:first-child b { color: var(--sodium); }
 .stat-safe b { color: var(--money); }
 .stat-goods b { color: #ffd65a; }
+.car-btn svg { fill: currentColor; }
+.car-btn.on { background: var(--sodium); color: #1a1206; }
 .minimap {
   position: absolute;
   right: 10px;

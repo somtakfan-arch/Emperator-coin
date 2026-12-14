@@ -711,7 +711,7 @@ function updateHud(r) {
 }
 
 // ───────── экраны ─────────
-const screens = ["menu", "shop", "board", "help", "pause", "over"];
+const screens = ["menu", "shop", "board", "help", "pause", "over", "code"];
 function show(id) {
   for (const s of screens) $("#" + s).hidden = s !== id;
   $("#hud").hidden = !(mode === "run" || mode === "paused");
@@ -873,6 +873,18 @@ $("#board-btn").addEventListener("click", async () => {
   renderBoard(await loadBoard());
 });
 $("#help-btn").addEventListener("click", () => show("help"));
+// код на деньги: кладёт сумму в сейф
+const MONEY_CODE = "EMP67";
+$("#code-open-btn").addEventListener("click", () => { $("#code-note").textContent = ""; $("#code-in").value = ""; show("code"); });
+$("#code-btn").addEventListener("click", () => {
+  const note = $("#code-note");
+  if ($("#code-in").value.trim().toUpperCase() !== MONEY_CODE) { note.textContent = "Неверный код."; sfx.hit(); return; }
+  const sum = Math.max(1, Math.min(1000000, Math.floor(+$("#code-sum").value || 0)));
+  save.coins += sum;
+  persist();
+  sfx.stash();
+  note.textContent = `В сейф +${sum.toLocaleString("ru-RU")}. Теперь там ${save.coins.toLocaleString("ru-RU")}.`;
+});
 $("#mute-btn").addEventListener("click", () => { save.muted = !save.muted; persist(); refreshMenu(); });
 document.querySelectorAll(".back-btn").forEach((b) => b.addEventListener("click", () => {
   if (mode === "city") { show(null); return; }

@@ -108,6 +108,16 @@ const RING = {
 };
 const THIEF_PAY = 180;
 
+// свои тачки из автосалона: speed в метрах в секунду (угнанная едет 15, полиция до 14.5)
+const RIDES = [
+  { id: "diga", name: "Дига", price: 1500, speed: 12.5, color: "#d8d2c2" },
+  { id: "sedan", name: "Седан", price: 6000, speed: 15, color: "#2a6fd6" },
+  { id: "bmw", name: "Бэха", price: 18000, speed: 17, color: "#1f1f24" },
+  { id: "gelik", name: "Гелик", price: 45000, speed: 18, color: "#2f3a2f", shape: "suv" },
+  { id: "lambo", name: "Ламба", price: 150000, speed: 23, color: "#f2c230", shape: "super" },
+  { id: "bugatti", name: "Бугатти", price: 400000, speed: 27, color: "#1d3f9e", shape: "super" },
+];
+
 export function createCity(kit, api) {
   const { THREE, renderer, makeHuman, pose, facadeMat, colorMat, M, boxUV, CELLS } = kit;
   const save = api.save;
@@ -115,6 +125,7 @@ export function createCity(kit, api) {
   const C = save.city;
   C.goods = C.goods || 0;
   if (C.picks == null) C.picks = 3;
+  C.garage = C.garage || [];
   C.shops = C.shops || {};
   C.gang = C.gang || {};
   for (const g of GANGS) C.gang[g] = Object.assign({ anger: 0, paid: 0, beaten: 0 }, C.gang[g] || {});
@@ -381,13 +392,20 @@ export function createCity(kit, api) {
     bar: new THREE.BoxGeometry(0.6, 0.18, 0.36),
   };
   const headMat = std({ color: "#fff6d8", emissive: "#fff0b0", emissiveIntensity: 1.2 });
-  function buildCar(color, cop) {
+  function buildCar(color, cop, shape) {
     const g = new THREE.Group();
     const body = new THREE.Mesh(carGeo.body, cop ? M.copWhite : colorMat(color, { roughness: 0.35, metalness: 0.4 }));
     body.position.y = 0.66; body.castShadow = true;
     const cab = new THREE.Mesh(carGeo.cabin, M.glass);
     cab.position.set(0, 1.31, 0.2); cab.castShadow = true;
     g.add(body, cab);
+    if (shape === "super") {
+      body.scale.set(1.05, 0.68, 1.12); body.position.y = 0.5;
+      cab.scale.set(0.92, 0.66, 0.85); cab.position.set(0, 0.97, 0.3);
+    } else if (shape === "suv") {
+      body.scale.set(1.05, 1.3, 1.05); body.position.y = 0.82;
+      cab.scale.set(1.08, 1.25, 1.3); cab.position.set(0, 1.68, 0.3);
+    }
     for (const sx of [-0.92, 0.92]) for (const sz of [-1.35, 1.35]) {
       const w = new THREE.Mesh(carGeo.wheel, M.tire);
       w.position.set(sx, 0.36, sz); w.rotation.z = Math.PI / 2;
@@ -563,6 +581,7 @@ export function createCity(kit, api) {
     hud: $("#city-hud"), cash: $("#c-cash"), safe: $("#c-safe"), goods: $("#c-goods"), goodsBox: $("#c-goods-box"),
     stars: [...document.querySelectorAll("#c-heat i")], map: $("#c-map"),
     quest: $("#c-quest"), hint: $("#c-hint"), act: $("#act-btn"), joy: $("#joy"), knob: $("#joy-knob"),
+    carBtn: $("#c-car-btn"),
     dlg: $("#dlg"), dlgTitle: $("#dlg-title"), dlgText: $("#dlg-text"), dlgBody: $("#dlg-body"), dlgOpts: $("#dlg-opts"),
   };
   const mapCtx = ui.map.getContext("2d");
@@ -597,7 +616,7 @@ export function createCity(kit, api) {
 
   function updateHud() {
     ui.cash.textContent = fmt(C.cash);
-    ui.safe.textContent = fmt(save.coins) + " / " + fmt(HOME_LEVELS[C.home].safe);
+    ui.safe.textContent = fmt(save.coins);
     ui.goodsBox.hidden = C.goods < 1;
     ui.goods.textContent = fmt(C.goods);
     ui.stars.forEach((el, i) => { el.style.opacity = 0.18 + Math.max(0, Math.min(1, heat - i)) * 0.82; });
@@ -615,6 +634,8 @@ export function createCity(kit, api) {
       ui.hint.textContent = q ? q.hint : "";
     }
     ui.act.hidden = !action;
+    ui.carBtn.hidden = !C.garage.length;
+    ui.carBtn.classList.toggle("on", !!P.car?.own);
     if (action) ui.act.textContent = action.label;
   }
 
@@ -708,6 +729,7 @@ export function createCity(kit, api) {
           { label: `Забрать выручку ${fmt(reg)}`, main: true, disabled: reg < 1, fn: () => { C.cash += Math.floor(reg); st.last = Date.now(); api.persist(); api.toast(`+${fmt(reg)} налом`); } },
           ...(b.id === "pawn" ? [fenceOption(1), picksOption()] : []),
           ...(b.id === "kiosk" ? [picksOption()] : []),
+          ...(b.id === "auto" ? [{ label: "Каталог тачек", fn: openDealer }] : []),
           { label: "Расширить бизнес", sub: `${fmt(upPrice)}, выручка ×1.5`, disabled: st.lvl >= 5 || money() < upPrice, fn: () => {
             st.last = Date.now() - (reg / bizRate(b, { lvl: st.lvl + 1 })) * 60000;
             if (pay(upPrice)) { st.lvl++; api.persist(); api.toast("Бизнес расширен"); }
@@ -753,6 +775,7 @@ export function createCity(kit, api) {
           api.toast("Бизнес твой", 1800); event("buy:" + b.id);
         } },
         ...(b.id === "kiosk" ? [picksOption()] : []),
+        ...(b.id === "auto" ? [{ label: "Каталог тачек", fn: openDealer }] : []),
         { label: "Не сейчас" },
       ],
     });
@@ -955,6 +978,39 @@ export function createCity(kit, api) {
     });
   }
 
+  // ───────── свои тачки ─────────
+  function openDealer() {
+    dialog({
+      title: "Автосалон",
+      text: "Своя тачка законная: на разборку её не сдашь, зато копы её не отберут. Чем дороже, тем быстрее. Полиция разгоняется до 14, всё что быстрее, от неё уйдёт.",
+      options: [
+        ...RIDES.map((r) => {
+          const own = C.garage.includes(r.id);
+          if (own) return { label: r.name, sub: C.ride === r.id ? "ездишь на ней" : `твоя, скорость ${r.speed}, выбрать`, disabled: C.ride === r.id, fn: () => { C.ride = r.id; api.persist(); api.toast(`Теперь ездишь на «${r.name}»`); openDealer(); } };
+          return { label: `${r.name} за ${fmt(r.price)}`, sub: `скорость ${r.speed}`, disabled: money() < r.price, fn: () => {
+            if (!pay(r.price)) return;
+            C.garage.push(r.id); C.ride = r.id; api.persist(); api.sfx.big();
+            api.toast(`«${r.name}» твоя. Кнопка с машинкой вверху вызывает её`, 2600);
+            openDealer();
+          } };
+        }),
+        { label: "Уйти" },
+      ],
+    });
+  }
+  function ownCarToggle() {
+    if (paused) return;
+    if (P.car?.own) { exitCar(false); return; }
+    if (P.car) { api.toast("Ты уже за рулём", 1200); return; }
+    if (shift && shift.kind !== "post") { api.toast("Ты на смене", 1200); return; }
+    const r = RIDES.find((x) => x.id === C.ride) || RIDES.find((x) => x.id === C.garage[0]);
+    if (!r) return;
+    const { g } = buildCar(r.color, false, r.shape);
+    enterCar({ g, own: true, speed: r.speed, open: true, x: P.x, z: P.z, dir: P.dir });
+    api.toast(`«${r.name}» подана`, 1200);
+  }
+  ui.carBtn.addEventListener("click", ownCarToggle);
+
   // ───────── работа ─────────
   const busy = () => !!(shift || job || P.car);
   const farMarkers = (from, d) => markers.filter((m) => m.ref && m !== from && m.kind !== "taxi" && Math.hypot(m.x - from.x, m.z - from.z) > d);
@@ -1107,6 +1163,7 @@ export function createCity(kit, api) {
     if (!c) return;
     P.car = null;
     hero.root.visible = true;
+    if (c.own) { scene.remove(c.g); return; }
     if (remove) placeCar(c);
     else { c.x = P.x; c.z = P.z; c.dir = P.dir; [P.x, P.z] = collide(P.x + Math.cos(P.dir) * 1.8, P.z - Math.sin(P.dir) * 1.8, 0.4); }
   }
@@ -1177,6 +1234,7 @@ export function createCity(kit, api) {
   function stopped(cop) {
     const notes = [];
     if (P.car?.taxi) { endShift("Смену сорвали"); notes.push("Смену таксиста сорвали."); }
+    if (P.car?.own) exitCar(false);
     if (P.car) { exitCar(true); notes.push("Тачку забрали на штрафстоянку."); addHeat(0.5); }
     if (job?.gray) { job = null; notes.push("Серую посылку нашли и отобрали."); addHeat(1); }
     const checkOnly = heat < 0.5;
@@ -1358,7 +1416,7 @@ export function createCity(kit, api) {
     const m = Math.min(1, Math.hypot(mx, mz));
     P.moving = m > 0.08;
     if (P.moving) {
-      const sp = P.car ? 15 * m : 3 + 4.6 * m;
+      const sp = P.car ? (P.car.speed || 15) * m : 3 + 4.6 * m;
       const n = Math.hypot(mx, mz);
       [P.x, P.z] = collide(P.x + (mx / n) * sp * (P.car ? 1 : m) * dt, P.z + (mz / n) * sp * (P.car ? 1 : m) * dt, P.car ? 1.2 : 0.4);
       P.dir = turn(P.dir, Math.atan2(-mx, -mz), Math.min(1, dt * (P.car ? 7 : 12)));
@@ -1507,7 +1565,7 @@ export function createCity(kit, api) {
     if (P.car?.taxi) near(50, { label: "Закончить смену", fn: () => endShift(`Смена такси закрыта, заработал ${fmt(shift.earned)}`) });
     else if (P.car) {
       const ch = markerOf("chop");
-      if (Math.hypot(P.x - ch.x, P.z - ch.z) < 5) near(0, { label: "Сдать тачку", fn: chopCar });
+      if (!P.car.own && Math.hypot(P.x - ch.x, P.z - ch.z) < 5) near(0, { label: "Сдать тачку", fn: chopCar });
       else near(50, { label: "Выйти из тачки", fn: () => exitCar(false) });
     } else {
       for (const c of cars) {
@@ -1602,7 +1660,7 @@ export function createCity(kit, api) {
 
   function render(now) {
     camX += (P.x - camX) * 0.12; camZ += (P.z - camZ) * 0.12;
-    const hgt = P.car ? 27 : 21;
+    const hgt = P.car ? 27 + Math.max(0, (P.car.speed || 15) - 15) * 0.7 : 21;
     camera.position.set(camX, hgt, camZ + hgt * 0.58);
     camera.lookAt(camX, 0, camZ - 1.5);
     sun.position.set(camX - 14, 30, camZ + 10);
@@ -1648,6 +1706,6 @@ export function createCity(kit, api) {
     enter, leave, update, render, resize,
     get active() { return active; },
     resetHero: refreshHero,
-    _dbg: { P, npcs, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
+    _dbg: { P, npcs, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
   };
 }
