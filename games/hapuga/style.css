@@ -39,7 +39,8 @@ html, body {
   -webkit-user-select: none;
 }
 
-canvas#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+canvas#game, canvas#fx { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+canvas#fx { pointer-events: none; z-index: 1; }
 
 [hidden] { display: none !important; }
 
