@@ -425,7 +425,8 @@ function update(dt) {
   // перекрытия впереди
   if (r.dist >= r.nextBlock) {
     r.nextBlock = r.dist + 75 - r.heat * 8;
-    if (r.heat >= 2 && Math.random() < 0.35 + r.heat * 0.1) spawnRoadblock();
+    // патрульные машины стоят и без розыска, с розыском их больше
+    if (Math.random() < 0.14 + r.heat * 0.15) spawnRoadblock();
   }
   r.dyn = r.dyn.filter((it) => it.d + it.len > r.dist - 10);
 

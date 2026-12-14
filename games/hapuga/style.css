@@ -178,9 +178,23 @@ h2 { font-size: 28px; }
 .city-top { display: flex; gap: 8px; padding: max(10px, env(safe-area-inset-top)) 10px 0; }
 .city-top .stat:first-child b { color: var(--sodium); }
 .stat-safe b { color: var(--money); }
+.stat-goods b { color: #ffd65a; }
+.minimap {
+  position: absolute;
+  right: 10px;
+  top: calc(max(10px, env(safe-area-inset-top)) + 58px);
+  width: 112px;
+  height: 112px;
+  border-radius: var(--r-btn);
+  border: 2px solid rgba(243, 238, 230, 0.25);
+}
+.loot-bar { position: relative; height: 28px; background: var(--asphalt); border-radius: var(--r-btn); overflow: hidden; }
+.loot-fill { height: 100%; width: 0; background: var(--money); }
+.loot.warn .loot-fill { background: var(--siren); }
+.loot.warn .crack-count { color: var(--siren); }
 .quest {
   margin: 8px 10px 0;
-  max-width: 340px;
+  max-width: min(340px, calc(100vw - 150px));
   background: rgba(23, 24, 28, 0.78);
   border-radius: var(--r-btn);
   padding: 8px 10px;
