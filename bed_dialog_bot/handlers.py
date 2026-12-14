@@ -9075,6 +9075,48 @@ async def _handle_troll_callback(query, context: ContextTypes.DEFAULT_TYPE) -> N
         await query.answer()
 
 
+_LUCK_OUTCOMES = [
+    "✨ +1 к удаче!", "🍀 Сегодня твой день!", "😎 Красавчик!", "🔥 Жми ещё!",
+    "👑 Ты босс!", "🎲 Почти джекпот…", "💫 Удача рядом!", "⚡ Мощно!",
+    "🌟 В топ идёшь!", "🎰 Крутись дальше!",
+]
+
+
+async def _handle_luck_callback(query, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """🍀 'Мне повезёт!' — a live global click counter button in the main menu.
+
+    Each press bumps a shared counter and re-renders the button in place. A tiny
+    per-user cooldown keeps edits (and the counter) from being spammed."""
+    import random
+    import time as _t
+    storage = context.bot_data["storage"]
+    uid = query.from_user.id
+    now = _t.time()
+    try:
+        last = float(storage.get_setting(f"luck:last:{uid}", "0") or 0)
+    except Exception:
+        last = 0.0
+    try:
+        n = int(storage.get_setting("luck:count", "0") or 0)
+    except Exception:
+        n = 0
+    if now - last < 1.0:
+        # Too fast — don't inflate the counter or spam edits.
+        await query.answer(f"⏳ Не части 😄  Всего: {n}", show_alert=False)
+        return
+    n += 1
+    storage.set_setting("luck:count", str(n))
+    storage.set_setting(f"luck:last:{uid}", str(now))
+    await query.answer(f"{random.choice(_LUCK_OUTCOMES)}\nВсего нажатий: {n}", show_alert=False)
+    try:
+        await context.bot.edit_message_reply_markup(
+            chat_id=query.message.chat_id,
+            message_id=query.message.message_id,
+            reply_markup=menus.kb_main(uid, storage))
+    except Exception:
+        pass
+
+
 async def _handle_menu_callback(query, context: ContextTypes.DEFAULT_TYPE) -> None:
     storage: Storage = context.bot_data["storage"]
     uid = query.from_user.id
@@ -9807,6 +9849,8 @@ async def handle_callback_query(update: Update, context: ContextTypes.DEFAULT_TY
                 await _edit_msg(query, desc, texts.build_help_detail_keyboard(key))
     elif query.data.startswith("troll:") or query.data.startswith("trolldel:"):
         await _handle_troll_callback(query, context)
+    elif query.data == "luck:spin":
+        await _handle_luck_callback(query, context)
     elif query.data.startswith("menu:"):
         await _handle_menu_callback(query, context)
     elif query.data.startswith("func:"):

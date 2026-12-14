@@ -342,7 +342,14 @@ def cap_style(uid, storage, bot_username) -> str:
 # ---------------- keyboards ----------------
 
 def kb_main(uid=None, storage=None) -> InlineKeyboardMarkup:
+    luck_n = 0
+    if storage is not None:
+        try:
+            luck_n = int(storage.get_setting("luck:count", "0") or 0)
+        except Exception:
+            luck_n = 0
     rows = [
+        [_btn(f"🍀 Мне повезёт! ({luck_n})", "luck:spin", "success")],
         [_btn("🎬 Премиум за TikTok про бота", "partner:tiktok", "danger")],
         [_btn("📢 Премиум за пост в ТГ-канале", "partner:tgchannel", "danger")],
         [_btn("🗄 Архив", "menu:archive", "success")],
