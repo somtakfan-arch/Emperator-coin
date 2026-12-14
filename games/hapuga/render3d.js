@@ -165,6 +165,12 @@ export function createRenderer(canvas, G) {
     rope: std({ color: 0x6f5430 }),
     pole: std({ color: 0x3a3d44, metalness: 0.5, roughness: 0.5 }),
     bulb: std({ color: 0xfff1c9, emissive: 0xffd38a, emissiveIntensity: 2 }),
+    copWhite: std({ color: 0xf2f2f2, roughness: 0.35, metalness: 0.3 }),
+    copBlue: std({ color: 0x1d3f9e, roughness: 0.35, metalness: 0.3 }),
+    flashRed: std({ color: 0x400000, emissive: 0xff2020, emissiveIntensity: 0 }),
+    flashBlue: std({ color: 0x000040, emissive: 0x2050ff, emissiveIntensity: 0 }),
+    beam: new THREE.MeshBasicMaterial({ color: 0xcfe6ff, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }),
+    beamSpot: new THREE.MeshBasicMaterial({ color: 0xe8f4ff, transparent: true, opacity: 0.5, depthWrite: false }),
     stashGlow: new THREE.MeshBasicMaterial({ color: 0x4cc178, transparent: true, opacity: 0.45, depthWrite: false }),
     stashBanner: std({ map: label("Тайник", "#2f7d4d", "#f3eee6") }),
     signOk: std({ map: label("пролезешь", "#3f9e5a", "#fff", 512, 128, "Golos Text"), emissive: 0x153a20, emissiveIntensity: 0.6 }),
@@ -324,6 +330,12 @@ export function createRenderer(canvas, G) {
     screen: geo(new THREE.PlaneGeometry(0.27, 0.52)),
     goldBar: geo(new THREE.CylinderGeometry(0.22, 0.34, 0.24, 4, 1)),
     shadow: geo(new THREE.CircleGeometry(0.32, 16)),
+    rackPost: geo(new THREE.BoxGeometry(0.08, 2.2, 0.08)),
+    rackBar: geo(new THREE.BoxGeometry(2.1, 0.06, 0.06)),
+    cloth: geo(new THREE.BoxGeometry(0.28, 0.95, 0.12)),
+    copStripe: geo(new THREE.BoxGeometry(1.97, 0.18, 4.22)),
+    lightbar: geo(new THREE.BoxGeometry(0.6, 0.16, 0.3)),
+    handbag: geo(new THREE.BoxGeometry(0.34, 0.28, 0.14)),
   };
   const blobShadow = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false });
 
@@ -356,6 +368,35 @@ export function createRenderer(canvas, G) {
       const s = mesh(GE.sign, M.signBad, 0, 2.3, 0.2);
       s.userData.sign = true;
       g.add(s);
+    } else if (it.t === "rack") {
+      g.add(cast(mesh(GE.rackPost, M.pole, -1.0, 1.1, 0)), cast(mesh(GE.rackPost, M.pole, 1.0, 1.1, 0)));
+      g.add(mesh(GE.rackBar, M.pole, 0, 2.15, 0));
+      const cols = ["#c8352e", "#e9b227", "#3f6c8a", "#4e6b3a", "#e7e3da", "#8a3b5c"];
+      for (let i = 0; i < 6; i++) {
+        const c = mesh(GE.cloth, colorMat(cols[i]), -0.8 + i * 0.32, 1.55, 0);
+        c.rotation.z = (i % 2 ? 1 : -1) * 0.05;
+        c.castShadow = true;
+        g.add(c);
+      }
+    } else if (it.t === "cop") {
+      g.add(cast(mesh(GE.carBody, M.copWhite, 0, 0.66, 0)));
+      g.add(mesh(GE.copStripe, M.copBlue, 0, 0.7, 0));
+      g.add(cast(mesh(GE.carCabin, M.glass, 0, 1.31, 0.1)));
+      g.add(mesh(GE.lightbar, M.flashRed, -0.35, 1.7, 0.1), mesh(GE.lightbar, M.flashBlue, 0.35, 1.7, 0.1));
+      for (const sx of [-0.92, 0.92]) for (const sz of [-1.35, 1.35]) {
+        const w = mesh(GE.wheel, M.tire, sx, 0.36, sz);
+        w.rotation.z = Math.PI / 2; g.add(w);
+      }
+      g.add(mesh(GE.light, M.tail, -0.72, 0.82, 2.1), mesh(GE.light, M.tail, 0.72, 0.82, 2.1));
+      g.rotation.y = 0.35;
+    } else if (it.t === "mark") {
+      const h = makeHuman({ top: it.look.top, pants: it.look.pants, skin: "#3a2a20" });
+      const hb = mesh(GE.handbag, colorMat(it.look.bag), 0.36, 0.25, 0.05);
+      hb.castShadow = true;
+      h.torso.add(hb);
+      g.add(h.root);
+      g.userData.rig = h;
+      g.userData.handbag = hb;
     } else if (it.t === "stash") {
       g.add(cast(mesh(GE.gatePost, M.pole, -RH - 0.1, 2.3, 0)), cast(mesh(GE.gatePost, M.pole, RH + 0.1, 2.3, 0)));
       g.add(cast(mesh(GE.banner, M.stashBanner, 0, 4.05, 0)));
@@ -538,11 +579,37 @@ export function createRenderer(canvas, G) {
     return p;
   }
 
+  const drone = new THREE.Group();
+  {
+    const body = mesh(new THREE.BoxGeometry(0.7, 0.2, 0.7), M.darkMetal);
+    drone.add(body);
+    for (const [x, z] of [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]]) {
+      const arm = mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.03, 12), M.metal, x, 0.12, z);
+      drone.add(arm);
+    }
+    drone.add(mesh(new THREE.SphereGeometry(0.12, 8, 6), M.bulb, 0, -0.14, 0));
+    const cone = mesh(new THREE.ConeGeometry(1.3, 8.6, 20, 1, true), M.beam, 0, -4.4, 0);
+    drone.add(cone);
+    const spot = mesh(new THREE.CircleGeometry(1.25, 24), M.beamSpot, 0, -8.65, 0);
+    spot.rotation.x = -Math.PI / 2;
+    drone.add(spot);
+    drone.visible = false;
+    scene.add(drone);
+  }
+
   // ───────── кадр ─────────
   const live = new Map();
   let camX = 0;
 
+  let SW = 1, SH = 1;
+  const pv = new THREE.Vector3();
+  function project(x, y, z) {
+    pv.set(x, y, z).project(camera);
+    return { x: (pv.x * 0.5 + 0.5) * SW, y: (-pv.y * 0.5 + 0.5) * SH };
+  }
+
   function resize(w, h) {
+    SW = w; SH = h;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     const half = THREE.MathUtils.degToRad(24);
@@ -615,8 +682,14 @@ export function createRenderer(canvas, G) {
       const fill = v.fill;
       const t = v.now / 1000;
       const c0 = Math.floor((dist - 10) / G.CHUNK), c1 = Math.floor((dist + VIEW) / G.CHUNK);
-      for (let ci = Math.max(0, c0); ci <= c1; ci++) {
-        for (const it of G.chunk(ci)) {
+      const flash = Math.floor(v.now / 140) % 2;
+      M.flashRed.emissiveIntensity = flash ? 3 : 0.2;
+      M.flashBlue.emissiveIntensity = flash ? 0.2 : 3;
+      const lists = [];
+      for (let ci = Math.max(0, c0); ci <= c1; ci++) lists.push(G.chunk(ci));
+      lists.push(v.dyn || []);
+      for (const list of lists) {
+        for (const it of list) {
           if (it.taken) continue;
           const ahead = it.d - dist;
           if (ahead + (it.len || 0) < -9 || ahead > VIEW - 10) continue;
@@ -625,7 +698,13 @@ export function createRenderer(canvas, G) {
           seen.add(it);
           const x = it.t === "stash" ? 0 : G.laneX(it.lane);
           m.position.set(x, 0, -(it.d + (it.len ? it.len / 2 : 0)));
-          if (!it.len) {
+          if (it.t === "mark") {
+            const rig = m.userData.rig;
+            m.position.x += it.fled ? (it.lane === 0 ? -1 : 1) * Math.min(4, (it.side || 0) * 1.6) : 0;
+            m.userData.handbag.visible = !it.robbed;
+            pose(rig, t * (it.fled ? 14 : 6) + it.d, false, false, 0);
+            if (!it.fled) { rig.legs[0].rotation.x *= 0.5; rig.legs[1].rotation.x *= 0.5; rig.arms[0].rotation.x *= 0.4; rig.arms[1].rotation.x = 0.1; rig.torso.rotation.x = 0; }
+          } else if (!it.len) {
             const spin = m.children[1];
             spin.position.y = 0.6 + (it.y || 0) + Math.sin(t * 3 + it.d) * 0.08;
             spin.rotation.y = t * 3 + it.d;
@@ -671,6 +750,12 @@ export function createRenderer(canvas, G) {
       siren.intensity = 0;
     }
 
+    if (v.drone != null) {
+      drone.visible = true;
+      drone.position.set(v.drone, 8.7 + Math.sin(v.now / 300) * 0.15, pz);
+      drone.rotation.y = v.now / 900;
+    } else drone.visible = false;
+
     // призраки
     ghostRigs.forEach((g, i) => {
       const s = v.ghosts[i];
@@ -695,5 +780,5 @@ export function createRenderer(canvas, G) {
     renderer.render(scene, camera);
   }
 
-  return { render, resize, setGhosts };
+  return { render, resize, setGhosts, project };
 }

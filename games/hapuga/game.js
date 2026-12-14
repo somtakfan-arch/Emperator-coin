@@ -65,6 +65,16 @@ const LOOT = {
   gold: { v: 70, w: 2 },
 };
 
+// как выглядят прохожие с сумками
+const MARK_LOOKS = [
+  { top: "#8a3b5c", pants: "#2a2d3a", bag: "#c98a2e" },
+  { top: "#3f6c8a", pants: "#3a3a3a", bag: "#7a2f2a" },
+  { top: "#c7b48a", pants: "#4a3a2a", bag: "#222326" },
+  { top: "#5b7a4a", pants: "#25272c", bag: "#d0c7ad" },
+];
+// чем выше розыск, тем больше добыча с карманки
+const HEAT_MAX = 5;
+
 const SKINS = [
   { id: "gray", name: "Серое худи", color: "#7d8088", price: 0 },
   { id: "red", name: "Красное худи", color: "#c8352e", price: 400 },
@@ -118,7 +128,13 @@ function genChunk(ci) {
       }
       const free = lanes[k];
       coinLine(free, d - 9, 4 + Math.floor(r() * 3));
-      if (r() < 0.12 + 0.1 * diff) {
+      const extra = r();
+      if (start >= 150 && extra < 0.22) {
+        const sk = MARK_LOOKS[Math.floor(r() * MARK_LOOKS.length)];
+        items.push({ t: "mark", lane: free, d: d + 2, look: sk, v: 0.6 + r() * 0.9 });
+      } else if (start >= 300 && extra < 0.3) {
+        items.push({ t: "rack", lane: free, d: d + 3, len: 0.4 });
+      } else if (extra < 0.42 + 0.1 * diff) {
         const roll = r();
         const t = roll < 0.55 ? "wallet" : roll < 0.87 ? "phone" : "gold";
         items.push({ t, lane: free, d: d + 1, y: 0 });
@@ -127,7 +143,7 @@ function genChunk(ci) {
     d += 13 - diff * 4 + r() * 9;
   }
   // убираем монеты, которые попали внутрь препятствий
-  const obstacles = items.filter((it) => it.len);
+  const obstacles = items.filter((it) => it.len && it.t !== "rack");
   return items.filter((it) => it.len || !obstacles.some((o) => o.lane === it.lane && it.d > o.d - 1 && it.d < o.d + o.len + 1 && !(o.t === "low" && it.y > 0)));
 }
 
@@ -227,6 +243,8 @@ function newRun() {
     gap: 40, stumble: 0, burst: 0, inv: 0, speed: 0, phase: 0,
     rec: "", recT: 0, recDist: 0,
     district: 0, sirenT: 0, sirenHi: false, smokeT: 0,
+    heat: 0, heatShown: 0, dyn: [], nextBlock: 220, droneX: 0, beamT: 0, mark: null,
+    disguiseT: 0, disguise: null,
   };
 }
 
@@ -246,6 +264,7 @@ function act(a) {
     r.slide = 0.75; sfx.slide();
   } else if (a === "drop") dropBag();
   else if (a === "smoke") useSmoke();
+  else if (a === "steal") steal();
 }
 
 let touch = null, lastTap = 0;
@@ -262,6 +281,7 @@ canvas.addEventListener("pointermove", (e) => {
   else act(dy < 0 ? "up" : "down");
 });
 canvas.addEventListener("pointerup", () => {
+  if (touch && !touch.done && mode === "run" && run.mark) { act("steal"); touch = null; lastTap = 0; return; }
   if (touch && !touch.done) {
     const now = performance.now();
     if (now - lastTap < 320) { act("drop"); lastTap = 0; } else lastTap = now;
@@ -280,6 +300,7 @@ window.addEventListener("keydown", (e) => {
     else if (k === "arrowdown" || k === "s" || k === "ы") act("down");
     else if (k === " " || k === "q" || k === "й") act("drop");
     else if (k === "e" || k === "у") act("smoke");
+    else if (k === "f" || k === "а" || k === "enter") act("steal");
     else if (k === "escape" || k === "p" || k === "з") pause();
     else return;
     e.preventDefault();
@@ -320,6 +341,17 @@ function dropBag() {
   sfx.drop();
 }
 
+function disguise() {
+  const r = run;
+  const others = SKINS.filter((k) => k.id !== save.skin);
+  r.disguise = others[Math.floor(Math.random() * others.length)].color;
+  r.disguiseT = 8;
+  r.heat = Math.max(0, r.heat - 2);
+  r.gap = Math.min(45, r.gap + 8);
+  floatText("Переоделся", "#9fe0b0");
+  sfx.stash();
+}
+
 function useSmoke() {
   if (save.smoke < 1) { toast("Шашек нет, купи в магазине", 1200); return; }
   save.smoke--; persist();
@@ -334,10 +366,10 @@ function hit(it) {
   it.hit = true;
   if (r.inv > 0) return;
   r.inv = 1; r.stumble = 0.6; shake = 0.35;
-  r.gap -= it.t === "car" ? 22 : 13;
+  r.gap -= it.t === "car" || it.t === "cop" ? 22 : 13;
   sfx.hit();
   if (navigator.vibrate) navigator.vibrate(60);
-  const msg = { car: "Врезался в машину", low: "Споткнулся", high: "Приложился лбом", narrow: "Мешок застрял" }[it.t];
+  const msg = { car: "Врезался в машину", cop: "Влетел в перекрытие", low: "Споткнулся", high: "Приложился лбом", narrow: "Мешок застрял", person: "Толкнул прохожего" }[it.t];
   floatText(msg, "#ff4140");
 }
 
@@ -366,7 +398,7 @@ function update(dt) {
   let sp = base * (1 + 0.025 * save.shoes) * (1 - pen);
   if (r.stumble > 0) { r.stumble -= dt; sp *= 0.55; }
   if (r.burst > 0) { r.burst -= dt; sp *= 1.28; }
-  const cop = base * (0.95 + D.cop);
+  const cop = base * (0.95 + D.cop + r.heat * 0.012);
   r.gap = Math.min(45, r.gap + (sp - cop) * dt);
   r.speed = sp;
   const prev = r.dist;
@@ -382,6 +414,30 @@ function update(dt) {
   r.smokeT = Math.max(0, r.smokeT - dt);
   r.phase += dt * sp * 0.75;
 
+  // розыск остывает сам, быстрее после переодевания
+  r.heat = Math.max(0, r.heat - dt * (r.disguiseT > 0 ? 0.25 : 0.045));
+  if (r.disguiseT > 0) { r.disguiseT -= dt; if (r.disguiseT <= 0) r.disguise = null; }
+
+  // перекрытия впереди
+  if (r.dist >= r.nextBlock) {
+    r.nextBlock = r.dist + 75 - r.heat * 8;
+    if (r.heat >= 2 && Math.random() < 0.35 + r.heat * 0.1) spawnRoadblock();
+  }
+  r.dyn = r.dyn.filter((it) => it.d + it.len > r.dist - 10);
+
+  // дрон с прожектором
+  if (r.heat >= 4) {
+    r.droneX = Math.sin(r.t * 0.9) * LANE * 1.25;
+    if (Math.abs(r.x - r.droneX) < 1.15 && r.y < 1) {
+      r.gap -= 6 * dt;
+      r.beamT -= dt;
+      if (r.beamT <= 0) { floatText("Ты в луче", "#9fd0ff"); r.beamT = 1.5; }
+    }
+  }
+
+  // ближайший прохожий в твоей дорожке
+  r.mark = null;
+
   if (di !== r.district) { r.district = di; toast(D.name, 1800); }
 
   // столкновения и подбор
@@ -394,6 +450,11 @@ function update(dt) {
         if (prev < it.d && r.dist >= it.d) bankBag(it);
         continue;
       }
+      if (it.t === "rack") {
+        if (Math.abs(r.x - laneX(it.lane)) < 1.05 && prev < it.d && r.dist >= it.d) disguise(it);
+        continue;
+      }
+      if (it.t === "mark") continue;
       const inLane = Math.abs(r.x - laneX(it.lane)) < 1.05;
       if (!inLane) continue;
       if (it.len) {
@@ -402,7 +463,7 @@ function update(dt) {
         if (it.t === "low") clear = r.y > 0.7;
         else if (it.t === "high") clear = r.slide > 0;
         else if (it.t === "narrow") clear = fill < 0.5;
-        if (!clear) hit(it);
+        if (!clear) { hit(it); addHeat(0.35); }
       } else {
         if (Math.abs(it.d - r.dist) > 0.9) continue;
         if (it.y > 0.5 && r.y < it.y - 0.9) continue;
@@ -411,11 +472,36 @@ function update(dt) {
         const v = Math.max(1, Math.round(L.v * D.loot));
         r.bagCount += L.w; r.bagValue += v;
         if (it.t === "coin") sfx.coin();
-        else { sfx.big(); floatText(`+${v}`, "#ffd76a"); }
+        else { sfx.big(); floatText(`+${v}`, "#ffd76a"); addHeat(it.t === "gold" ? 0.8 : it.t === "phone" ? 0.5 : 0.3); }
       }
     }
   }
   for (const k of chunks.keys()) if (k < c0 - 1) chunks.delete(k);
+
+  for (let ci = Math.max(0, c0); ci <= Math.floor((r.dist + MARK_SEE + 2) / CHUNK); ci++) {
+    for (const it of chunk(ci)) {
+      if (it.t !== "mark" || it.taken) continue;
+      it.d += it.v * dt;
+      if (it.fled) { it.d += 9 * dt; it.side = (it.side || 0) + dt * 3; if (it.side > 4) it.taken = true; continue; }
+      if (it.done) continue;
+      const a = it.d - r.dist;
+      const inLane = Math.abs(r.x - laneX(it.lane)) < 1.05;
+      if (inLane && a > 0 && a < markLead(r) && (!r.mark || a < r.mark.d - r.dist)) r.mark = it;
+      if (inLane && Math.abs(a) < 0.5 && r.y < 1.2) {
+        it.done = true; it.fled = true;
+        hit({ t: "person" });
+        addHeat(0.8);
+      }
+    }
+  }
+
+  for (const it of r.dyn) {
+    if (it.hit) continue;
+    if (Math.abs(r.x - laneX(it.lane)) >= 1.05) continue;
+    if (r.dist + 0.3 < it.d || r.dist - 0.3 > it.d + it.len) continue;
+    hit(it);
+    addHeat(0.5);
+  }
 
   // сирена
   if (r.gap < 16) {
@@ -437,6 +523,58 @@ function update(dt) {
 
   updateEffects(dt);
   if (shake > 0) shake = Math.max(0, shake - dt);
+}
+
+function addHeat(v) {
+  const r = run;
+  const before = Math.floor(r.heat);
+  r.heat = Math.max(0, Math.min(HEAT_MAX, r.heat + v));
+  const after = Math.floor(r.heat);
+  if (after > before) {
+    toast(after >= 4 ? "Розыск " + after + ": дрон в небе" : after >= 2 ? "Розыск " + after + ": перекрывают улицы" : "Розыск " + after, 1500);
+    sfx.siren(true);
+  }
+}
+
+// окно карманки по времени: от 0.45 до 0.05 с до прохожего
+const STEAL_NEAR = 0.5, MARK_SEE = 34;
+const stealFar = (r) => 1 + r.speed * 0.45;
+const markLead = (r) => 1.4 * Math.max(10, r.speed);
+function steal() {
+  const r = run, it = r.mark;
+  if (!it) return;
+  const a = it.d - r.dist;
+  it.done = true;
+  r.mark = null;
+  if (a <= stealFar(r) && a >= STEAL_NEAR) {
+    const D = districtAt(r.dist);
+    const v = Math.round(LOOT.wallet.v * 2.5 * D.loot * (1 + r.heat * 0.15));
+    r.bagCount += 1; r.bagValue += v;
+    it.robbed = true;
+    addHeat(0.35);
+    floatText(`Чистая работа +${v}`, "#ffd76a");
+    burstParticles(10, "#ffc83d", laneX(it.lane), 1.2, it.d, 3);
+    sfx.big();
+  } else {
+    it.fled = true;
+    addHeat(1.2);
+    floatText("Спалился", "#ff4140");
+    sfx.hit();
+  }
+}
+
+function spawnRoadblock() {
+  const r = run;
+  const d = r.dist + 135;
+  const blockedAt = (lane) => {
+    for (let ci = Math.floor((d - 10) / CHUNK); ci <= Math.floor((d + 14) / CHUNK); ci++)
+      for (const it of chunk(ci)) if (it.len && it.t !== "rack" && it.t !== "stash" && it.lane === lane && it.d + it.len > d - 8 && it.d < d + 12) return true;
+    return false;
+  };
+  const lanes = [0, 1, 2].filter((l) => !blockedAt(l));
+  if (lanes.length < 2) return;
+  const lane = lanes[Math.floor(Math.random() * lanes.length)];
+  r.dyn.push({ t: "cop", lane, d, len: 4.4 });
 }
 
 function bankBag() {
@@ -482,7 +620,10 @@ function draw(now) {
     fill: run ? fillOf(run) : 0,
     ghosts: mode === "menu" || !run ? [] : ghostView(run.t),
     particles,
-    skinColor: skinColor(save.skin),
+    skinColor: (mode !== "menu" && run?.disguise) || skinColor(save.skin),
+    dyn: mode === "menu" || !run ? [] : run.dyn,
+    drone: run && mode !== "menu" && run.heat >= 4 ? run.droneX : null,
+    heat: run && mode !== "menu" ? run.heat : 0,
     demoPhase,
     now,
   });
@@ -512,6 +653,23 @@ function drawOverlays(r) {
     ctx.fillRect(0, H * 0.7, W, H * 0.3);
   }
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  if (r.mark && mode === "run") {
+    const a = r.mark.d - r.dist;
+    const p = R.project(laneX(r.mark.lane), 1.25, -r.mark.d);
+    const far = stealFar(r);
+    const inWin = a <= far && a >= STEAL_NEAR;
+    const target = 30;
+    const outer = target + (Math.max(0, a - far) / Math.max(10, r.speed)) * 90;
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(255,255,255,0.85)";
+    ctx.beginPath(); ctx.arc(p.x, p.y, target, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = inWin ? 6 : 4;
+    ctx.strokeStyle = inWin ? "#4cc178" : "#ffb23f";
+    ctx.beginPath(); ctx.arc(p.x, p.y, outer, 0, Math.PI * 2); ctx.stroke();
+    ctx.font = "18px Russo One, sans-serif";
+    ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillText(inWin ? "Тапни" : "Сумка", p.x + 1, p.y - outer - 13);
+    ctx.fillStyle = inWin ? "#4cc178" : "#fff"; ctx.fillText(inWin ? "Тапни" : "Сумка", p.x, p.y - outer - 14);
+  }
   for (const f of floaters) {
     ctx.globalAlpha = Math.min(1, f.life * 2);
     ctx.font = "26px Russo One, sans-serif";
@@ -524,6 +682,7 @@ function drawOverlays(r) {
 // ───────── HUD ─────────
 const hud = {
   bank: $("#h-bank"), bag: $("#h-bag"), bagWrap: $("#h-bag-wrap"), dist: $("#h-dist"),
+  stars: [...document.querySelectorAll("#h-heat i")],
   chase: $("#h-chase"), chaseLabel: $("#h-chase-label"), weight: $("#h-weight"), smoke: $("#h-smoke"), smokeBtn: $("#smoke-btn"),
 };
 const last = {};
@@ -534,6 +693,7 @@ function updateHud(r) {
   setText(hud.dist, "dist", String(Math.floor(r.dist)));
   setText(hud.smoke, "smoke", String(save.smoke));
   hud.smokeBtn.disabled = save.smoke < 1;
+  hud.stars.forEach((el, i) => { const on = Math.max(0, Math.min(1, r.heat - i)); el.style.opacity = 0.18 + on * 0.82; });
   const danger = Math.max(0, Math.min(1, 1 - r.gap / 45));
   hud.chase.style.width = (danger * 100).toFixed(1) + "%";
   hud.chase.classList.toggle("close", r.gap < 16);
