@@ -1,7 +1,5 @@
 // Общая таблица недели и призраки через Firebase (тот же проект, что у биржи).
 // Если Firebase недоступен или анонимный вход выключен, игра работает офлайн.
-import { firebaseConfig } from "../../exchange/firebase-config.js";
-
 const V = "12.19.0";
 const CDN = `https://www.gstatic.com/firebasejs/${V}`;
 
@@ -12,6 +10,7 @@ export function init() {
   if (ready) return ready;
   ready = (async () => {
     try {
+      const { firebaseConfig } = await import("../../exchange/firebase-config.js");
       const [{ initializeApp }, authMod, fs] = await Promise.all([
         import(`${CDN}/firebase-app.js`),
         import(`${CDN}/firebase-auth.js`),

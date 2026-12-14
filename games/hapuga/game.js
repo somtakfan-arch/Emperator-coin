@@ -8,9 +8,9 @@ const ctx = canvas.getContext("2d");
 const SAVE_KEY = "hapuga.v1";
 const save = Object.assign(
   { nick: "", coins: 0, shoes: 0, bag: 0, smoke: 1, bribe: 0, skin: "gray", owned: ["gray"], best: null, muted: false, runs: 0 },
-  JSON.parse(localStorage.getItem(SAVE_KEY) || "{}")
+  (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || "{}"); } catch { return {}; } })()
 );
-const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
 
 function isoWeek(d = new Date()) {
   const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
