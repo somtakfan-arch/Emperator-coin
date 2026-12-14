@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>Хапуга — беги с мешком от копов</title>
+<meta name="description" content="Раннер про воришку: хватай добычу, неси в тайник и не дай копам догнать. Город недели одинаковый для всех, общая таблица и призраки соперников." />
+<meta name="theme-color" content="#17181c" />
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icons/icon-192.png" />
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Хапуга" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;600;800&family=Russo+One&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<canvas id="game" aria-label="Игровое поле"></canvas>
+
+<div id="hud" hidden>
+  <div class="hud-top">
+    <div class="stat"><span class="stat-label">В тайнике</span><b id="h-bank">0</b></div>
+    <div class="stat stat-bag" id="h-bag-wrap"><span class="stat-label">В мешке</span><b id="h-bag">0</b></div>
+    <div class="stat"><span class="stat-label">Метры</span><b id="h-dist">0</b></div>
+    <button id="pause-btn" class="icon-btn" aria-label="Пауза">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+    </button>
+  </div>
+  <div class="chase" aria-label="Насколько близко копы">
+    <div class="chase-track"><div class="chase-fill" id="h-chase"></div></div>
+    <span class="chase-label" id="h-chase-label">Копы далеко</span>
+  </div>
+  <div class="hud-bottom">
+    <div class="weight" aria-label="Вес мешка">
+      <div class="weight-track"><div class="weight-fill" id="h-weight"></div></div>
+      <span>Мешок</span>
+    </div>
+    <button id="smoke-btn" class="smoke-btn">Шашка <b id="h-smoke">0</b></button>
+  </div>
+  <p id="toast" class="toast" role="status"></p>
+</div>
+
+<main id="menu" class="screen screen-menu">
+  <header class="menu-head">
+    <h1>Хапуга</h1>
+    <p class="lead">Хватай, что плохо лежит, и неси в тайник. Копы на хвосте, а мешок с каждой монетой тяжелее.</p>
+  </header>
+  <div class="panel">
+    <label class="field">
+      <span>Твой ник</span>
+      <input id="nick" maxlength="16" autocomplete="nickname" placeholder="Например, Шустрый" />
+    </label>
+    <p class="purse">На руках <b id="m-coins">0</b> <span class="dim">· рекорд недели <b id="m-best">0</b></span></p>
+    <button id="play-btn" class="btn btn-main">Бежать</button>
+    <div class="btn-row">
+      <button id="shop-btn" class="btn">Магазин</button>
+      <button id="board-btn" class="btn">Таблица недели</button>
+    </div>
+    <div class="btn-row">
+      <button id="help-btn" class="btn btn-quiet">Как играть</button>
+      <button id="mute-btn" class="btn btn-quiet">Звук: вкл</button>
+    </div>
+    <p class="week dim">Город недели <span id="m-week"></span>. Трасса одна на всех до понедельника.</p>
+  </div>
+</main>
+
+<section id="shop" class="screen" hidden>
+  <div class="panel panel-tall">
+    <div class="panel-head">
+      <h2>Магазин</h2>
+      <p class="purse">На руках <b id="s-coins">0</b></p>
+    </div>
+    <ul id="shop-list" class="shop-list"></ul>
+    <button class="btn back-btn">В меню</button>
+  </div>
+</section>
+
+<section id="board" class="screen" hidden>
+  <div class="panel panel-tall">
+    <div class="panel-head">
+      <h2>Таблица недели</h2>
+      <p class="dim" id="b-week"></p>
+    </div>
+    <ol id="board-list" class="board-list"></ol>
+    <p id="board-note" class="dim small"></p>
+    <button class="btn back-btn">В меню</button>
+  </div>
+</section>
+
+<section id="help" class="screen" hidden>
+  <div class="panel panel-tall">
+    <h2>Как играть</h2>
+    <ul class="help-list">
+      <li><b>Свайп влево или вправо</b> меняет дорожку, вверх прыжок, вниз подкат.</li>
+      <li><b>Добыча падает в мешок.</b> Чем он тяжелее, тем медленнее бежишь, и копы догоняют.</li>
+      <li><b>Тайник</b> встречается каждые 400 метров. Пробежал через ворота, и всё из мешка твоё навсегда.</li>
+      <li><b>Двойной тап</b> сбрасывает почти половину мешка. Ты на пару секунд ускоряешься и отрываешься.</li>
+      <li><b>Узкий проход</b> пропускает только с лёгким мешком. Табличка зелёная, значит пролезешь.</li>
+      <li><b>Повязали</b>, если копы догнали. Всё, что не донёс до тайника, пропадает.</li>
+      <li><b>Призраки</b> на трассе показывают лучшие забеги других игроков этой недели.</li>
+      <li>На компьютере: стрелки или WASD, пробел сбрасывает мешок, E кидает шашку.</li>
+    </ul>
+    <button class="btn back-btn">В меню</button>
+  </div>
+</section>
+
+<section id="pause" class="screen screen-dim" hidden>
+  <div class="panel">
+    <h2>Пауза</h2>
+    <button id="resume-btn" class="btn btn-main">Бежать дальше</button>
+    <button id="quit-btn" class="btn">Сдаться копам</button>
+  </div>
+</section>
+
+<section id="over" class="screen screen-dim" hidden>
+  <div class="panel">
+    <h2 id="o-title">Повязали</h2>
+    <dl class="result">
+      <div><dt>Донёс до тайника</dt><dd id="o-bank">0</dd></div>
+      <div><dt>Пропало в мешке</dt><dd id="o-lost">0</dd></div>
+      <div><dt>Пробежал</dt><dd id="o-dist">0 м</dd></div>
+      <div><dt>Рекорд недели</dt><dd id="o-best">0</dd></div>
+    </dl>
+    <p id="o-note" class="dim small"></p>
+    <button id="again-btn" class="btn btn-main">Ещё забег</button>
+    <button id="menu-btn" class="btn">В меню</button>
+  </div>
+</section>
+
+<script type="module" src="game.js"></script>
+</body>
+</html>

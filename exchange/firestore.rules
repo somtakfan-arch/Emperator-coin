@@ -189,5 +189,25 @@ service cloud.firestore {
 
       allow delete: if false;
     }
+
+    // Хапуга (games/hapuga): рекорд недели игрока и его призрак.
+    // Пишет только сам игрок (анонимный вход), и только если новый результат больше старого.
+    match /hapuga_weeks/{week}/scores/{uid} {
+      allow read: if true;
+      allow create, update: if isOwner(uid)
+        && week.matches('^[0-9]{4}-W[0-9]{2}$')
+        && request.resource.data.keys().hasOnly(['nick', 'score', 'dist', 'skin', 'ghost', 'at'])
+        && request.resource.data.nick is string
+        && request.resource.data.nick.size() >= 2 && request.resource.data.nick.size() <= 16
+        && request.resource.data.score is int
+        && request.resource.data.score > 0 && request.resource.data.score <= 2000000
+        && request.resource.data.dist is int
+        && request.resource.data.dist >= 0 && request.resource.data.dist <= 100000
+        && request.resource.data.skin is string && request.resource.data.skin.size() <= 12
+        && request.resource.data.ghost is string && request.resource.data.ghost.size() <= 7200
+        && request.resource.data.at == request.time
+        && (resource == null || request.resource.data.score > resource.data.score);
+      allow delete: if false;
+    }
   }
 }
