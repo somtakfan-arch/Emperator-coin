@@ -189,7 +189,23 @@ h2 { font-size: 28px; }
   height: 112px;
   border-radius: var(--r-btn);
   border: 2px solid rgba(243, 238, 230, 0.25);
+  pointer-events: auto;
+  cursor: pointer;
 }
+.district {
+  position: absolute;
+  right: 10px;
+  top: calc(max(10px, env(safe-area-inset-top)) + 176px);
+  width: 112px;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: right;
+  text-shadow: 0 1px 3px #000;
+}
+.bigmap { display: block; width: 100%; height: auto; border-radius: var(--r-btn); }
+.metro-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 38vh; overflow-y: auto; }
+.metro-list .btn { flex: 1 1 140px; padding: 8px 10px; font-size: 14px; text-align: left; }
+.metro-list small { display: block; font-family: var(--font-body); font-size: 11px; opacity: 0.75; }
 .loot-bar { position: relative; height: 28px; background: var(--asphalt); border-radius: var(--r-btn); overflow: hidden; }
 .loot-fill { height: 100%; width: 0; background: var(--money); }
 .loot.warn .loot-fill { background: var(--siren); }
