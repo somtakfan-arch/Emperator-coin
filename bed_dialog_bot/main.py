@@ -814,7 +814,7 @@ async def _widget_watch_loop(application: Application) -> None:
     from . import config as _cfg
     if storage.get_setting("widgets_live") == "1":
         return
-    interval = max(1, int(_os.environ.get("WIDGET_WATCH_HOURS", "3"))) * 3600
+    interval = max(1, int(_os.environ.get("WIDGET_WATCH_HOURS", "1"))) * 3600
     while True:
         await asyncio.sleep(interval)
         if storage.get_setting("widgets_live") == "1":
