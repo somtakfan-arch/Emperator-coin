@@ -4,25 +4,21 @@
 
 const FACADE_GLSL = /* glsl */ `
 float fh1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-void facade(inout vec3 col, inout vec3 em, inout float gl) {
+// u — метры вдоль стены, v — высота над землёй, Wd — длина стены, Hs — верх здания, base — низ, fhO — высота этажа (0 — по стилю)
+void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, float vabs, float Wd, float Hs, vec2 rp, float re, float base, float fhO, bool poly) {
   int st = int(vFac.x + 0.5);
-  float gfl = vFac.y, sd = vFac.z, base = vFac.w;
-  vec3 n = vFN;
+  float gfl = vFac.y, sd = vFac.z;
   vec3 wall = col;
   if (n.y > 0.5) {
-    vec2 rp = vFP.xz * vFS.xz;
-    float e = min(vFS.x * 0.5 - abs(rp.x), vFS.z * 0.5 - abs(rp.y));
+    if (poly) { col = col * (0.82 + 0.3 * fh1(floor(rp * 1.1) + sd)); return; }
     col = mix(vec3(0.29, 0.29, 0.3), vec3(0.38, 0.37, 0.35), fh1(floor(rp * 1.3) + sd));
-    if (e < 0.45) col = wall * 0.85;
+    if (re < 0.45) col = wall * 0.85;
     return;
   }
   if (n.y < -0.5) { col *= 0.4; return; }
-  bool sx = abs(n.x) > 0.5;
-  float Wd = sx ? vFS.z : vFS.x;
-  float u = (sx ? -vFP.z * sign(n.x) : vFP.x * sign(n.z)) * Wd + Wd * 0.5;
-  float H = vFS.y;
-  float v = (vFP.y + 0.5) * H;
-  float vv = v + base;
+  float H = Hs - base;
+  float v = vabs - base;
+  float vv = vabs;
   float fh = 3.0, bay = 2.8, wx = 0.26, wy0 = 0.28, wy1 = 0.8;
   if (st == 0) { fh = 2.8; bay = 2.6; wx = 0.24; wy0 = 0.32; wy1 = 0.78; }
   else if (st == 2) { fh = 3.6; bay = 3.1; wx = 0.27; wy0 = 0.22; wy1 = 0.8; }
@@ -33,6 +29,7 @@ void facade(inout vec3 col, inout vec3 em, inout float gl) {
   else if (st == 7) { fh = 3.8; bay = 2.0; wx = 0.18; wy0 = 0.04; wy1 = 0.97; }
   else if (st == 8) { fh = 3.2; bay = 3.2; wx = 0.3; wy0 = 0.18; wy1 = 0.84; }
   else if (st == 9) { fh = 3.2; bay = 3.0; wx = 0.3; wy0 = 0.26; wy1 = 0.76; }
+  if (fhO > 0.5) fh = fhO;
   float nb = max(1.0, floor(Wd / bay + 0.3));
   float bw = Wd / nb;
   float bi = floor(u / bw), fu = fract(u / bw);
@@ -104,7 +101,7 @@ void facade(inout vec3 col, inout vec3 em, inout float gl) {
     col *= 0.7;
   }
   if (st == 0 && !shop && fi > 0.5 && mod(bi, 2.0) < 0.5 && fu > a0 - 0.08 && fu < a1 + 0.08 && fv < b0 + 0.02 && v < topBand) col = wall * 1.12;
-  col *= 0.72 + 0.28 * smoothstep(0.0, 1.5, v + base);
+  col *= 0.72 + 0.28 * smoothstep(0.0, 1.5, vabs);
 }
 `;
 
@@ -296,7 +293,51 @@ vec3 cutD = vCutP - uCut;
 if (cutD.z > 1.5 && abs(cutD.x) < 13.0 && vCutP.y > cutD.z * uCut.y + 0.8) discard;
 vec3 facEm = vec3(0.0); float facGlass = 0.0;`)
         .replace("#include <color_fragment>", `#include <color_fragment>
-facade(diffuseColor.rgb, facEm, facGlass);`)
+{
+  vec3 n = vFN;
+  bool sx = abs(n.x) > 0.5;
+  float Wd = sx ? vFS.z : vFS.x;
+  float u = (sx ? -vFP.z * sign(n.x) : vFP.x * sign(n.z)) * Wd + Wd * 0.5;
+  float base = vFac.w;
+  float vabs = (vFP.y + 0.5) * vFS.y + base;
+  vec2 rp = vFP.xz * vFS.xz;
+  float e = min(vFS.x * 0.5 - abs(rp.x), vFS.z * 0.5 - abs(rp.y));
+  facade(diffuseColor.rgb, facEm, facGlass, n, u, vabs, Wd, base + vFS.y, rp, e, base, 0.0, false);
+}`)
+        .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+roughnessFactor = mix(roughnessFactor, 0.12, facGlass);`)
+        .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
+metalnessFactor = mix(metalnessFactor, 0.35, facGlass);`)
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+totalEmissiveRadiance += facEm;`);
+    };
+    return m;
+  }
+  // фасады настоящих зданий: стены из многоугольников, у каждой вершины метры вдоль стены и высота
+  function facadePolyMaterial(cutU) {
+    const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0, vertexColors: true });
+    m.customProgramCacheKey = () => "facade-poly-v1";
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uCut = cutU; sh.uniforms.uNight = uNight; sh.uniforms.uSkyLo = uSkyLo; sh.uniforms.uSkyHi = uSkyHi;
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", `#include <common>
+attribute vec4 aFac; attribute vec4 aW;
+varying vec4 vFac; varying vec4 vW; varying vec3 vFN; varying vec3 vCutP;`)
+        .replace("#include <begin_vertex>", `#include <begin_vertex>
+vFac = aFac; vW = aW; vFN = normal;`)
+        .replace("#include <project_vertex>", `#include <project_vertex>
+vCutP = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", `#include <common>
+uniform vec3 uCut; uniform float uNight; uniform vec3 uSkyLo; uniform vec3 uSkyHi;
+varying vec4 vFac; varying vec4 vW; varying vec3 vFN; varying vec3 vCutP;
+${FACADE_GLSL}`)
+        .replace("void main() {", `void main() {
+vec3 cutD = vCutP - uCut;
+if (uCut.z > -9e8 && cutD.z > 1.5 && abs(cutD.x) < 13.0 && vCutP.y > cutD.z * uCut.y + 0.8) discard;
+vec3 facEm = vec3(0.0); float facGlass = 0.0;`)
+        .replace("#include <color_fragment>", `#include <color_fragment>
+facade(diffuseColor.rgb, facEm, facGlass, normalize(vFN), vW.x, vW.y, vW.z, vW.w, vCutP.xz, 99.0, 0.0, vFac.w, true);`)
         .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
 roughnessFactor = mix(roughnessFactor, 0.12, facGlass);`)
         .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
@@ -360,5 +401,5 @@ if (cutD.z > 1.5 && abs(cutD.x) < 13.0 && vCutP.y > cutD.z * uCut.y + 0.8) disca
   ];
   for (const t of TREES) t.crown.computeVertexNormals();
 
-  return { MAT, setTime, facadeMaterial, cutMaterial, TREES, get night() { return night; }, get hour() { return hour; }, sun, hemi, uNight };
+  return { MAT, setTime, facadeMaterial, facadePolyMaterial, cutMaterial, TREES, get night() { return night; }, get hour() { return hour; }, sun, hemi, uNight };
 }

@@ -897,18 +897,26 @@ $("#smoke-btn").addEventListener("click", () => act("smoke"));
 $("#nick").addEventListener("change", cleanNick);
 
 // ───────── город и погоня ─────────
-city = createCity(R.kit, {
+// город грузит карту Москвы в фоне; пока не готов, кнопка показывает загрузку
+let cityErr = null;
+const cityReady = createCity(R.kit, {
   save, persist, toast, sfx,
   skinColor: () => skinColor(save.skin),
   resetClock: () => { lastT = performance.now(); },
   openShop: () => { renderShop(); show("shop"); },
   startChase,
-});
-city.resize(W, H);
+}).then((c) => { city = c; city.resize(W, H); return c; }).catch((e) => { cityErr = e; console.error(e); });
 
-function enterCity() {
+async function enterCity() {
   cleanNick();
   audio();
+  if (!city) {
+    const btn = $("#city-btn"), was = btn.textContent;
+    btn.disabled = true; btn.textContent = "Загружаю Москву…";
+    await cityReady;
+    btn.disabled = false; btn.textContent = was;
+    if (!city) { toast(cityErr && /DecompressionStream/.test(String(cityErr)) ? "Браузер слишком старый для карты Москвы" : "Не загрузилась карта, проверь интернет", 2600); return; }
+  }
   mode = "city";
   show(null);
   city.enter();
@@ -952,7 +960,7 @@ function frame(now) {
   } else if (mode === "menu") {
     demoDist += dt * 9; demoPhase += dt * 9;
   }
-  if (mode === "city") {
+  if (mode === "city" && city) {
     if ($("#shop").hidden) city.update(dt);
     city.render(now);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);

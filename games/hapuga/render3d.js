@@ -1,5 +1,6 @@
 // 3D-рендер Хапуги на Three.js. Логика игры живёт в game.js, сюда приходит только состояние кадра.
 import * as THREE from "three";
+import { createHumans } from "./human.js";
 
 const RH = 3.8;          // половина ширины дороги
 const WALK = 2.6;        // тротуар
@@ -390,7 +391,7 @@ export function createRenderer(canvas, G) {
       g.add(mesh(GE.light, M.tail, -0.72, 0.82, 2.1), mesh(GE.light, M.tail, 0.72, 0.82, 2.1));
       g.rotation.y = 0.35;
     } else if (it.t === "mark") {
-      const h = makeHuman({ top: it.look.top, pants: it.look.pants, skin: "#3a2a20" });
+      const h = makeHuman({ top: it.look.top, pants: it.look.pants, skin: ["#e8c4a8", "#d9a882", "#c08a64", "#8a5a3c"][humanSeed % 4], look: ["tee", "jacket", "hoodie", "coat"][humanSeed % 4] });
       const hb = mesh(GE.handbag, colorMat(it.look.bag), 0.36, 0.25, 0.05);
       hb.castShadow = true;
       h.torso.add(hb);
@@ -450,110 +451,25 @@ export function createRenderer(canvas, G) {
     tieG: geo(new THREE.BoxGeometry(0.06, 0.3, 0.02)),
   };
 
+  // люди — скелетные меши из human.js; мешок для героя берётся отсюда
+  const HUM = createHumans(THREE);
+  const bagMats = { geo: humanGeo, burlap: M.burlap, rope: M.rope, gold: M.gold };
+  let humanSeed = 0;
   function makeHuman(o) {
-    const mat = (c) => (o.ghost ? new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity: 0.35, depthWrite: false, roughness: 0.8 }) : colorMat(c));
-    const root = new THREE.Group();
-    const inner = new THREE.Group();
-    root.add(inner);
-    const legs = [-0.12, 0.12].map((sx) => {
-      const p = new THREE.Group();
-      p.position.set(sx, 0.9, 0);
-      const l = mesh(humanGeo.leg, mat(o.pants), 0, -0.43, 0);
-      if (o.shorts) { l.scale.y = 0.5; l.position.y = -0.22; const k = mesh(humanGeo.leg, mat(o.skin), 0, -0.65, 0); k.scale.set(0.8, 0.5, 0.8); p.add(k); }
-      const s = mesh(humanGeo.shoe, mat(o.shoes || "#17181b"), 0, -0.86, -0.05);
-      if (o.boots) { s.scale.set(1.05, 2.2, 1); s.position.y = -0.8; }
-      p.add(l, s);
-      inner.add(p);
-      return p;
-    });
-    const torso = new THREE.Group();
-    torso.position.y = 0.9;
-    inner.add(torso);
-    const body = mesh(humanGeo.torso, mat(o.top), 0, 0.36, 0);
-    body.scale.set(1.05, 1, 0.72);
-    torso.add(body);
-    const head = mesh(humanGeo.head, mat(o.skin), 0, 0.83, 0);
-    torso.add(head);
-    const hat = o.cop ? "cop" : o.hat || "beanie";
-    if (hat === "cop") {
-      torso.add(mesh(humanGeo.cap, mat("#16213f"), 0, 0.95, 0));
-      torso.add(mesh(humanGeo.visor, mat("#0c1226"), 0, 0.9, -0.14));
-    } else if (hat === "beanie") torso.add(mesh(humanGeo.beanie, mat(o.hatColor || "#1c1d21"), 0, 0.86, 0));
-    else if (hat === "cap") { torso.add(mesh(humanGeo.beanie, mat(o.hatColor), 0, 0.87, 0)); torso.add(mesh(humanGeo.visor, mat(o.hatColor), 0, 0.89, -0.16)); }
-    else if (hat === "bucket") { torso.add(mesh(humanGeo.bucket, mat(o.hatColor), 0, 0.97, 0)); torso.add(mesh(humanGeo.brim, mat(o.hatColor), 0, 0.91, 0)); }
-    const look = o.look || (o.cop ? "jacket" : "hoodie");
-    if (look === "hoodie" && !o.cop) {
-      const hood = mesh(humanGeo.hood, mat(o.top), 0, 0.62, 0.06);
-      hood.rotation.x = 0.5;
-      torso.add(hood);
-    }
-    if (look === "coat" || look === "puffer") { const c = mesh(humanGeo.coat, mat(o.top), 0, 0.05, 0); if (look === "puffer") c.scale.set(1.12, 1, 1.05); torso.add(c); if (look === "puffer") body.scale.set(1.2, 1.05, 0.9); }
-    if (look === "suit" || look === "jacket") torso.add(mesh(humanGeo.collar, mat(look === "suit" ? "#f2efe8" : o.top), 0, 0.66, -0.16));
-    if (look === "suit") torso.add(mesh(humanGeo.tieG, mat("#1b1b1f"), 0, 0.46, -0.19));
-    if (o.glasses) for (const sx of [-0.06, 0.06]) torso.add(mesh(humanGeo.lens, mat(o.glasses === "specs" ? "#c9a227" : "#0b0c0e"), sx, 0.85, -0.14));
-    if (o.chain) { const ch = mesh(humanGeo.chain, mat("#e8c25a"), 0, 0.6, -0.05); ch.rotation.x = 1.25; torso.add(ch); }
-    const arms = [-0.31, 0.31].map((sx) => {
-      const p = new THREE.Group();
-      p.position.set(sx, 0.6, 0);
-      p.add(mesh(humanGeo.arm, mat(o.top), 0, -0.26, 0));
-      p.add(mesh(humanGeo.hand, mat(o.skin), 0, -0.55, 0));
-      torso.add(p);
-      return p;
-    });
-    let bag = null;
-    if (o.bag) {
-      bag = new THREE.Group();
-      const sack = mesh(humanGeo.bag, o.ghost ? mat("#b08b57") : M.burlap);
-      const tie = mesh(humanGeo.tie, o.ghost ? mat("#6f5430") : M.rope, 0, 1.05, 0);
-      tie.scale.set(0.6, 0.5, 0.6);
-      tie.rotation.x = Math.PI;
-      const knot = mesh(humanGeo.knot, o.ghost ? mat("#6f5430") : M.rope, 0, 1.2, 0);
-      knot.scale.setScalar(0.35);
-      const patch = mesh(humanGeo.patch, o.ghost ? mat("#e0b43a") : M.gold, 0.3, -0.1, 0.92);
-      patch.scale.setScalar(0.28);
-      bag.add(sack, tie, knot, patch);
-      torso.add(bag);
-    }
-    if (!o.ghost) root.traverse((m) => { if (m.isMesh) m.castShadow = true; });
-    return { root, inner, legs, torso, arms, bag };
+    return HUM.make({ seed: humanSeed++, ...o, bagMats: o.bag ? (o.ghost ? { geo: humanGeo, burlap: colorMat("#b08b57"), rope: colorMat("#6f5430"), gold: colorMat("#e0b43a") } : bagMats) : null });
   }
-
-  function pose(h, phase, air, slide, fill) {
-    const s = Math.sin(phase);
-    if (slide) {
-      h.inner.position.y = -0.5;
-      h.torso.rotation.x = 0.95;
-      h.legs.forEach((l) => { l.rotation.x = -1.35; });
-      h.arms.forEach((a, i) => { a.rotation.x = -0.4 + (i ? 0.2 : -0.2); });
-    } else if (air) {
-      h.inner.position.y = 0;
-      h.torso.rotation.x = -0.15;
-      h.legs[0].rotation.x = -0.9; h.legs[1].rotation.x = 0.5;
-      h.arms[0].rotation.x = 1.6; h.arms[1].rotation.x = -0.6;
-    } else {
-      h.inner.position.y = Math.abs(Math.cos(phase)) * 0.07;
-      h.torso.rotation.x = -0.18;
-      h.legs[0].rotation.x = s * 0.85; h.legs[1].rotation.x = -s * 0.85;
-      h.arms[0].rotation.x = -s * 0.9; h.arms[1].rotation.x = s * 0.9;
-    }
-    if (h.bag) {
-      const f = Math.min(fill, 1.6);
-      const r = 0.2 + 0.34 * Math.pow(f, 0.8);
-      h.bag.scale.set(r * 1.05, r, r * 0.95);
-      h.bag.position.set(0, 0.5 + r * 0.45, 0.18 + r * 0.8);
-    }
-  }
+  const pose = HUM.pose;
 
   let hero = null, heroSkin = null;
   function ensureHero(top) {
     if (hero && heroSkin === top) return hero;
     if (hero) scene.remove(hero.root);
-    hero = makeHuman({ top, pants: "#2b2e36", skin: "#3a2a20", bag: true });
+    hero = makeHuman({ top, pants: "#2b2e36", skin: "#e2b48f", hair: "#3a2516", hairStyle: "short", look: "hoodie", bag: true, lodDist: 90 });
     heroSkin = top;
     scene.add(hero.root);
     return hero;
   }
-  const cop = makeHuman({ top: "#24335e", pants: "#1a2444", skin: "#2a2018", cop: true });
+  const cop = makeHuman({ top: "#24335e", pants: "#1a2444", skin: "#d9a882", cop: true, look: "uniform", shoeLook: "shoes", shoes: "#111" });
   cop.root.visible = false;
   scene.add(cop.root);
 
@@ -575,7 +491,7 @@ export function createRenderer(canvas, G) {
     for (const g of ghostRigs) scene.remove(g.root);
     ghostRigs.length = 0;
     for (const gh of list) {
-      const h = makeHuman({ top: gh.color, pants: "#555b66", skin: "#888", bag: true, ghost: true });
+      const h = makeHuman({ top: gh.color, pants: "#555b66", skin: "#c9c9c9", look: "hoodie", bag: true, ghost: true });
       h.root.add(nameSprite(gh.nick));
       h.root.visible = false;
       scene.add(h.root);

@@ -11,6 +11,7 @@ const ICONS = {
   wardrobe: "M8 3 3 6l2 4 2-1v11h10V9l2 1 2-4-5-3a3 3 0 0 1-8 0z",
   cars: "M5 11l1.6-4.2A2 2 0 0 1 8.5 5.5h7a2 2 0 0 1 1.9 1.3L19 11h.5A1.5 1.5 0 0 1 21 12.5V16h-1.5a2 2 0 0 1-4 0h-7a2 2 0 0 1-4 0H3v-3.5A1.5 1.5 0 0 1 4.5 11z",
   map: "M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zm0 2.2 6 2v11.6l-6-2z",
+  addr: "M10.5 3a7.5 7.5 0 0 1 6 12l4.7 4.7-1.5 1.5-4.7-4.7A7.5 7.5 0 1 1 10.5 3zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z",
   bank: "M12 2 2 7v2h20V7zM4 11h3v7H4zm6.5 0h3v7h-3zM17 11h3v7h-3zM2 20h20v2H2z",
   story: "M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
   contacts: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 8a8 8 0 0 1 16 0z",
@@ -23,7 +24,7 @@ const ICONS = {
 };
 const APPS = [
   ["estate", "Жильё", "#4cc178"], ["biz", "Бизнес", "#ffb23f"], ["taxi", "Такси", "#f2c230"], ["shop", "Шмотки", "#e8609a"],
-  ["wardrobe", "Гардероб", "#b98cff"], ["cars", "Тачки", "#3f74ff"], ["map", "Карта", "#2a9d9a"], ["bank", "Банк", "#2f8f4a"],
+  ["wardrobe", "Гардероб", "#b98cff"], ["cars", "Тачки", "#3f74ff"], ["map", "Карта", "#2a9d9a"], ["addr", "Адреса", "#1f7fd1"], ["bank", "Банк", "#2f8f4a"],
   ["story", "Задания", "#ff7a2f"], ["contacts", "Связи", "#5bc0be"], ["news", "Новости", "#c8352e"], ["camera", "Камера", "#6b6e78"],
   ["market", "Маркет", "#d9a21b"], ["bag", "Сумка", "#8a6430"], ["profile", "Профиль", "#3f9e4a"], ["settings", "Настройки", "#4a4f6b"],
 ];
@@ -179,6 +180,9 @@ export function createPhone(x) {
       const tg = x.currentTarget();
       if (tg) dest.push(["Цель на карте", tg.x, tg.z]);
       dest.push(["Домой", x.homeMarker.x, x.homeMarker.z]);
+      const ab = btn("Найти адрес и поехать туда", () => go("addr"), { main: true });
+      ab.classList.add("ph-wide");
+      body.append(ab);
       for (const h of x.HOUSES.filter((h) => x.C.houses[h.id])) { const m = x.markerOf(h.id); dest.push([h.name, m.x, m.z]); }
       for (const b of x.ALLBIZ.filter((b) => x.C.biz[b.id])) { const m = x.markerOf(b.id); dest.push([b.name, m.x, m.z]); }
       for (const m of x.markers.filter((m) => m.kind === "metro")) dest.push([x.districtName(m.ref.district), m.x, m.z]);
@@ -193,6 +197,9 @@ export function createPhone(x) {
     shop(arg) {
       if (arg != null && arg !== "") return brandPage(arg);
       title.textContent = "Шмотки";
+      const fit = btn("Примерочная: собрать образ и посмотреть на себе", () => { close?.(); x.openFitting("shop"); }, { main: true });
+      fit.classList.add("ph-wide");
+      body.append(fit);
       const tier = app.tier ?? -1;
       const q = el("input", "ph-search");
       q.placeholder = "Найти бренд";
@@ -262,6 +269,40 @@ export function createPhone(x) {
       }
     },
     map() { leaveTo(() => x.openBigMap(true)); },
+    // ───────── поиск адреса: метка или такси прямо к дому ─────────
+    addr(q = "") {
+      title.textContent = "Адреса";
+      const here = x.addrHere();
+      if (here) body.append(note(`Ты сейчас у дома: ${here}`));
+      const inp = el("input", "ph-search");
+      inp.type = "search"; inp.placeholder = "Улица и дом, например Тверская 7"; inp.value = q;
+      inp.setAttribute("aria-label", "Улица и номер дома");
+      inp.addEventListener("keydown", (e) => e.stopPropagation());
+      const list = el("div", "ph-list");
+      const draw = () => {
+        list.innerHTML = "";
+        app.arg = inp.value;
+        const v = inp.value.trim();
+        if (v.length < 2) { list.append(note("Напиши хотя бы пару букв улицы. Номер дома можно добавить в конце.")); return; }
+        const found = x.searchAddr(v);
+        if (!found.length) { list.append(note("Такого адреса в игре нет. Карта покрывает центр Москвы в пределах ТТК и чуть дальше, плюс Рублёвку.")); return; }
+        for (const a of found) {
+          const sp = x.addrSpot(a), price = x.taxiPrice(sp.x, sp.z), why = x.taxiBlocked();
+          const name = `${a.street}, ${a.house}`;
+          list.append(card(name, null, row(
+            btn("Метка", () => leaveTo(() => x.setWaypoint(a)), { small: true }),
+            btn(why ? "Такси нельзя" : `Такси ${fmt(price)}`, () => leaveTo(() => x.taxiRide(sp.x, sp.z, name, price)), { small: true, main: true, disabled: !!why || x.money() < price }),
+          )));
+        }
+      };
+      let t = 0;
+      inp.addEventListener("input", () => { clearTimeout(t); t = setTimeout(draw, 180); });
+      body.append(inp);
+      if (x.waypoint) body.append(row(btn(`Убрать метку: ${x.waypoint.name}`, () => { x.clearWaypoint(); refresh(); }, { small: true })));
+      body.append(list);
+      draw();
+      setTimeout(() => inp.focus(), 50);
+    },
     bag() { leaveTo(() => x.openInventory()); },
     camera() { leaveTo(() => x.photoMode()); },
     // ───────── банк ─────────
