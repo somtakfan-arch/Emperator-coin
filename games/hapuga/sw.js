@@ -11,7 +11,7 @@ const FILES = [
   "./story.js", "./cityart.js", "./phone.js", "./fashion.js",
   "./geo.js", "./citymesh.js", "./human.js", "./carmesh.js", "./interior.js", "./fitting.js",
   // общий план карты; куски Москвы кэшируются сами, когда по ним прошёл
-  "./map/index.dat", "./map/graph.dat", "./map/addr.dat",
+  "./map/index.txt", "./map/graph.txt", "./map/addr.txt",
   "../../exchange/firebase-config.js",
   "./manifest.json",
   "./icons/icon-192.png",

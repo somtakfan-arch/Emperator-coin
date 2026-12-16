@@ -1,9 +1,13 @@
 # Упаковка карты Москвы для игры: тайлы 200 м, супертайлы 8×8 тайлов (1,6 км) в отдельных файлах,
 # индекс с графом дорог, станциями метро, адресами и строками.
-import gzip, pickle, math, struct, json, collections, sys, os, random, re
+import gzip, base64, pickle, math, struct, json, collections, sys, os, random, re
 from shapely.geometry import Polygon, LineString, box, Point, MultiPolygon, GeometryCollection, MultiLineString
 from shapely import STRtree
 from shapely.validation import make_valid
+
+# каждый файл: gzip, потом base64 в .txt, чтобы его отдавал любой хостинг статики
+def put(name, data):
+    open(os.path.join(OUT, name + ".txt"), "w").write(base64.b64encode(gzip.compress(data, 9)).decode("ascii"))
 
 src_list = sys.argv[1].split(",")
 OUT = sys.argv[2]
@@ -476,8 +480,7 @@ for sk, ks in sups.items():
     blobs = [tile_bytes(k, tiles[k]) for k in ks]
     for k, bl in zip(ks, blobs): B.i32(k[0]); B.i32(k[1]); B.u32(len(bl))
     for bl in blobs: B.b += bl
-    fn = f"s_{sk[0]}_{sk[1]}.dat"
-    open(os.path.join(OUT, fn), "wb").write(gzip.compress(bytes(B.b), 9))
+    put(f"s_{sk[0]}_{sk[1]}", bytes(B.b))
     total += len(B.b)
     supIndex.append([sk[0], sk[1], len(B.b)])
 print("tiles", len(tiles), "supertiles", len(sups), "bytes", total, flush=True)
@@ -516,7 +519,7 @@ idx = {"tile": TILE, "plan": plan, "sup": SUP, "origin": [LAT0, LON0], "kx": KX,
   "districts": [[n, round(x, 1), round(z, 1), w] for n, x, z, w in DP], "strings": strings,
   "spots": [[round(a, 1), round(b, 1), round(c, 1), round(d, 1), round(e, 3), round(f, 3), g, h, i, round(j), k, l, m, round(n, 1)] for a, b, c, d, e, f, g, h, i, j, k, l, m, n in kept],
   "tall": [[round(b["c"][0], 1), round(b["c"][1], 1), round(b["h"], 1), [[round(x, 1), round(z, 1)] for x, z in list(b["q"].exterior.coords)[:-1]], b["wall"]] for b in out_b if b["h"] >= 55 and not (b["flags"] & 1)]}
-open(os.path.join(OUT, "index.dat"), "wb").write(gzip.compress(json.dumps(idx, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 9))
-open(os.path.join(OUT, "graph.dat"), "wb").write(gzip.compress(bytes(G.b), 9))
-open(os.path.join(OUT, "addr.dat"), "wb").write(gzip.compress(bytes(A.b), 9))
+put("index", json.dumps(idx, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+put("graph", bytes(G.b))
+put("addr", bytes(A.b))
 print("graph bytes", len(G.b), "addr bytes", len(A.b), "strings", len(strings), "stations", len(stations), flush=True)

@@ -1,14 +1,19 @@
 // Настоящая Москва из OpenStreetMap: загрузка и разбор данных карты, столкновения, граф дорог, адреса.
-// Данные лежат в map/: index.dat (районы, станции, места для точек, строки), graph.dat (дороги для машин и людей),
-// addr.dat (адреса домов) и s_I_J.dat — куски 1,6×1,6 км, внутри тайлы по 200 м. Всё сжато gzip.
+// Данные лежат в map/: index.txt (районы, станции, места для точек, строки), graph.txt (дороги для машин и людей),
+// addr.txt (адреса домов) и s_I_J.txt — куски 1,6×1,6 км, внутри тайлы по 200 м. Всё сжато gzip и записано в base64.
 // Координаты: метры от Красной площади, x на восток, z на юг.
 
 const GZ = typeof DecompressionStream !== "undefined";
+// файлы карты лежат как gzip в base64 (.txt), так их отдаёт любой хостинг
 async function fetchGz(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error("map " + url + " " + res.status);
   if (!GZ) throw new Error("нет DecompressionStream");
-  const ds = res.body.pipeThrough(new DecompressionStream("gzip"));
+  const b64 = (await res.text()).trim();
+  const bin = atob(b64);
+  const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const ds = new Blob([u8]).stream().pipeThrough(new DecompressionStream("gzip"));
   return await new Response(ds).arrayBuffer();
 }
 
@@ -72,7 +77,7 @@ export function inPoly(rings, x, z) {
 export const ringArea = (R) => { let s = 0; for (let a = 0, b = R.length - 2; a < R.length; b = a, a += 2) s += R[b] * R[a + 1] - R[a] * R[b + 1]; return s / 2; };
 
 export async function loadGeo(base) {
-  const [idxBuf, graphBuf, addrBuf] = await Promise.all([fetchGz(base + "index.dat"), fetchGz(base + "graph.dat"), fetchGz(base + "addr.dat")]);
+  const [idxBuf, graphBuf, addrBuf] = await Promise.all([fetchGz(base + "index.txt"), fetchGz(base + "graph.txt"), fetchGz(base + "addr.txt")]);
   const I = JSON.parse(new TextDecoder().decode(idxBuf));
   const T = I.tile, SUP = I.sup;
   const STR = I.strings;
@@ -259,7 +264,7 @@ export async function loadGeo(base) {
     const key = supKey(si, sj);
     if (G.sups.has(key) || !supOf.has(key)) return;
     if (G.pending.has(key)) return G.pending.get(key);
-    const p = fetchGz(base + `s_${si}_${sj}.dat`).then((buf) => {
+    const p = fetchGz(base + `s_${si}_${sj}.txt`).then((buf) => {
       const dv = new DataView(buf);
       const n = dv.getUint32(0, true);
       let o = 4 + n * 12;
