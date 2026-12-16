@@ -3,6 +3,7 @@
 // 3D берётся из render3d.js (kit), погоня — это забег из game.js (api.startChase).
 // Мир строится кусками вокруг игрока: дальние куски выгружаются.
 
+import { STORY, STORY_INTRO, ITEMS } from "./story.js";
 import { N, PITCH, BLOCK, WALKW, HALF, blockCenter, nodePos, cellAt, inMap, DISTRICTS, BRIDGE, buildWorld, ihash } from "./world.js";
 
 const $ = (s) => document.querySelector(s);
@@ -60,55 +61,6 @@ const PLACES = [
   { id: "station", kind: "station", name: "Полиция", block: [2, 0], color: "#2f5fd0" },
   { id: "chop", kind: "chop", name: "Разборка Бульдога", block: [4, 1], color: "#c4572a" },
   { id: "depot", kind: "depot", name: "Доставка", block: [4, 4], color: "#2a9d9a" },
-];
-
-const QUESTS = [
-  { ev: "pickpocket", title: "Стащи сумку у прохожего", hint: "Подойди к прохожему со спины и жми «Тянуть сумку».", reward: 50,
-    msg: "Гриша: Неплохо для первого раза. Налик в кармане копы могут отжать. Неси домой, в сейф." },
-  { ev: "deposit", target: "home", title: "Положи налик в сейф", hint: "Зелёный круг у твоего подвала.", reward: 0,
-    msg: "Гриша: Подвал так себе, сейф маленький. Сними комнату." },
-  { ev: "home1", target: "home", title: "Сними комнату в общаге", hint: "Дом → улучшить до комнаты, 400.", reward: 100,
-    msg: "Гриша: Теперь думай про своё дело. Шаурма у вокзала продаётся." },
-  { ev: "buy:shawa", target: "shawa", title: "Купи шаурму у вокзала", hint: "Белый круг у ларька, 600.", reward: 150,
-    msg: "Гриша: Касса капает сама. А ломбард Толика давно просится, чтобы его обнесли." },
-  { ev: "rob:pawn", target: "pawn", title: "Обнеси кассу ломбарда Толика", hint: "Красный круг у ломбарда. Потом не попадись.", reward: 300,
-    msg: "Гриша: Толик в бешенстве. И майор Кравец теперь знает твоё лицо." },
-  { ev: "stopfree", title: "Выкрутись, когда стопнут", hint: "Взятка, сказка про курьера или погоня. Только не отдавай всё.", reward: 200,
-    msg: "Гриша: Живой и не в отделении. Пора на квартиру." },
-  { ev: "home2", target: "home", title: "Купи квартиру", hint: "Дом → улучшить до квартиры, 3000.", reward: 500,
-    msg: "Гриша: Первая глава закрыта. Рядом Спортики Бульдога и Шакалы Жеки делят Таганку. Тебе нужны деньги и имя. Начни с продуктового." },
-  { ev: "robshop:grocery", target: "grocery", title: "Глава 2. Ограбь «Продукты 24»", hint: "Розовый круг. Вали, пока кассир не нажал кнопку.", reward: 300,
-    msg: "Гриша: Быстро учишься. Есть работа почище: на «Доставке» платят за посылки." },
-  { ev: "courier", target: "depot", title: "Отвези посылку", hint: "Бирюзовый круг рядом с Таганкой. Успей до таймера.", reward: 200,
-    msg: "Гриша: Бульдог на разборке берёт угнанные тачки. Машины стоят вдоль дорог." },
-  { ev: "chop", target: "chop", title: "Угони тачку и сдай на разборку", hint: "Подойди к машине у обочины, вскрой и гони на оранжевый круг.", reward: 300,
-    msg: "Гриша: Спортики теперь знают тебя в лицо. Они трясут всех на своей земле. Покажи, что ты не терпила." },
-  { ev: "fight", title: "Отбейся от гопников", hint: "Красные спортивки и фиолетовые куртки рядом с домом. Подойди и наезжай.", reward: 300,
-    msg: "Гриша: Уважаю. Ювелирка рядом, золото потом сдашь Толику." },
-  { ev: "robshop:jewelry", target: "jewelry", title: "Обнеси ювелирку", hint: "Розовый круг рядом с землёй Спортиков.", reward: 400,
-    msg: "Гриша: Золото налом не платят. Неси Толику в ломбард." },
-  { ev: "fence", target: "pawn", title: "Сдай хабар в ломбард", hint: "Ломбард Толика скупает всё краденое.", reward: 200,
-    msg: "Гриша: Последнее. Отожми у банды бизнес, и Таганка будет знать твоё имя." },
-  { ev: "takegang", title: "Отожми бизнес у банды", hint: "Барбершоп, пекарня, тату-салон или казино. Красный круг.", reward: 1000,
-    msg: "Гриша: Таганка твоя. Но Москва большая: Патрики, Хамовники, Сити, Рублёвка. Спускайся в метро." },
-  { ev: "metro", target: "metro-taganka", title: "Глава 3. Прокатись на метро", hint: "Красный круг «Метро Таганская». Выбери станцию, например Маяковскую на Патриках.", reward: 200,
-    msg: "Гриша: На Патриках каждый второй блогер. Им вечно нужен кто-то, кто снимет сторис." },
-  { ev: "story", target: "valet", title: "Сними сторис блогеру на Патриках", hint: "Блогеры ходят с телефоном в руке. Подойди и жми «Снять сторис».", reward: 200,
-    msg: "Гриша: В Хамовниках сейчас самый движ. Промоутерам клуба нужны руки." },
-  { ev: "promo", target: "promo", title: "Раздай флаеры «Движа» в Хамовниках", hint: "Фиолетовый круг «Промоутеры». Раздай флаеры прохожим.", reward: 300,
-    msg: "Гриша: На Арбате туристы берут что угодно. Даже часы из перехода." },
-  { ev: "watch", target: "watches", title: "Впарь туристу часы на Арбате", hint: "Купи часы на лотке, потом подойди к туристу с фотоаппаратом.", reward: 300,
-    msg: "Гриша: На Рублёвке платят за охрану. Заодно посмотришь, как живут люди." },
-  { ev: "guard", target: "guard", title: "Отстой смену охранником на Рублёвке", hint: "Пост охраны на Рублёвке, далеко на западе. Лови воров.", reward: 500,
-    msg: "Гриша: Последний шаг. Свой особняк на Рублёвке, и ты больше не приезжий." },
-  { ev: "mansion", title: "Купи особняк на Рублёвке", hint: "Салатовые круги у особняков на Рублёвке.", reward: 5000,
-    msg: "Гриша: Ну всё. Город твой. Кравец теперь здоровается первым." },
-];
-
-const INTRO = [
-  "Ты приехал в Москву с одной сумкой и чужими долгами.",
-  "Дядя Гриша, старый друг отца, пустил тебя в подвал на Таганке и сказал: «Город кормит шустрых. Начни с малого и не попадайся Кравцу».",
-  "Майор Кравец держит Таганку. Барыга Толик держит ломбард и клуб. Рядом банды. А дальше вся Москва: Патрики, Хамовники, Сити и Рублёвка.",
 ];
 
 const RING = {
@@ -285,6 +237,11 @@ export function createCity(kit, api) {
   C.shops = C.shops || {};
   C.gang = C.gang || {};
   C.watches = C.watches || 0;
+  C.inv = C.inv || {};
+  C.flags = C.flags || {};
+  // сюжет «Флешка» заменил старый: все начинают его с начала, деньги и имущество остаются
+  let storyReset = false;
+  if (!C.story2) { storyReset = C.intro && C.quest > 0; C.story2 = true; C.quest = 0; C.flags = {}; C.intro = false; }
   for (const g of GANGS) C.gang[g] = Object.assign({ anger: 0, paid: 0, beaten: 0 }, C.gang[g] || {});
   // старый частный сектор снесли: деньги за купленные там дома возвращаются в сейф
   let refund = 0;
@@ -848,6 +805,7 @@ export function createCity(kit, api) {
     const G = OWNERS[n.type];
     let rig, bag = null, role = null;
     if (n.type === "cop") rig = makeHuman({ top: "#24335e", pants: "#1a2444", skin: "#2a2018", cop: true });
+    else if (n.type === "goon") rig = makeHuman({ top: "#16171b", pants: "#16171b", skin: "#3a2a20" });
     else if (n.type === "thief") rig = makeHuman({ top: "#ff7a1a", pants: "#2a2d3a", skin: "#3a2a20" });
     else if (G) rig = makeHuman({ top: G.top, pants: G.pants, skin: "#3a2a20" });
     else {
@@ -879,7 +837,7 @@ export function createCity(kit, api) {
     return DISTRICTS[W.at(i, j).d];
   }
   function spawnNpc(type, cell, path) {
-    const n = { type, cop: type === "cop", thief: type === "thief", gang: OWNERS[type]?.gang ? type : null, cw: Math.random() < 0.5 ? 1 : -1, dir: 0, phase: Math.random() * 6,
+    const n = { type, cop: type === "cop", thief: type === "thief", goon: type === "goon", gang: OWNERS[type]?.gang ? type : null, cw: Math.random() < 0.5 ? 1 : -1, dir: 0, phase: Math.random() * 6,
       speed: type === "cop" ? 1.6 : OWNERS[type] ? 1.3 : 1.1 + Math.random() * 0.5, state: "walk", t: 0, cool: 0 };
     const D = placeNpc(n, cell || nearCell(0, 2), path);
     dress(n, D);
@@ -910,6 +868,7 @@ export function createCity(kit, api) {
   let action = null; // { label, fn }
   let job = null;    // доставка: { to, pay, gray, left }
   let shift = null;  // работа: мент, почтальон или таксист
+  let ms = null;     // текущее задание сюжета: таймер, враги, машина
   let raidT = 200 + Math.random() * 150;
   let camX = P.x, camZ = P.z;
   let curD = null;
@@ -919,7 +878,7 @@ export function createCity(kit, api) {
     hud: $("#city-hud"), cash: $("#c-cash"), safe: $("#c-safe"), goods: $("#c-goods"), goodsBox: $("#c-goods-box"),
     stars: [...document.querySelectorAll("#c-heat i")], map: $("#c-map"),
     quest: $("#c-quest"), hint: $("#c-hint"), act: $("#act-btn"), joy: $("#joy"), knob: $("#joy-knob"),
-    carBtn: $("#c-car-btn"), district: $("#c-district"),
+    carBtn: $("#c-car-btn"), district: $("#c-district"), invBtn: $("#c-inv-btn"),
     dlg: $("#dlg"), dlgTitle: $("#dlg-title"), dlgText: $("#dlg-text"), dlgBody: $("#dlg-body"), dlgOpts: $("#dlg-opts"),
   };
   const mapCtx = ui.map.getContext("2d");
@@ -969,9 +928,16 @@ export function createCity(kit, api) {
       ui.quest.textContent = (job.gray ? "Серая посылка: " : "Посылка: ") + job.to.ref.name;
       ui.hint.textContent = `Осталось ${Math.ceil(job.left)} с, заплатят ${fmt(job.pay)}`;
     } else {
-      const q = QUESTS[C.quest];
-      ui.quest.textContent = q ? q.title : "Москва твоя. Скупай бизнесы и особняки";
-      ui.hint.textContent = q ? q.hint : "";
+      const m = mission();
+      ui.quest.textContent = m ? m.title : "Сюжет пройден. Москва твоя";
+      let hint = m ? m.hint : "Скупай бизнесы, особняки и тачки.";
+      if (m && ms) {
+        if (m.type === "beat") hint = `Уложено ${ms.beaten} из ${m.n}. ` + hint;
+        if (m.type === "cash") hint = `Есть ${fmt(money())} из ${fmt(m.amount)}. ` + hint;
+        if ((m.type === "tail" || m.type === "catch") && ms.car) hint = `До машины ${Math.round(Math.hypot(ms.car.x - P.x, ms.car.z - P.z))} м. ` + hint;
+        if (ms.t > 0 && m.type !== "escape") hint = `Осталось ${Math.ceil(ms.t)} с. ` + hint;
+      }
+      ui.hint.textContent = hint;
     }
     ui.act.hidden = !action;
     ui.carBtn.hidden = !C.garage.length;
@@ -980,13 +946,8 @@ export function createCity(kit, api) {
   }
 
   function event(ev) {
-    const q = QUESTS[C.quest];
-    if (!q || q.ev !== ev) return;
-    C.quest++;
-    if (q.reward) { C.cash += q.reward; }
-    api.persist();
-    api.toast("Задание выполнено" + (q.reward ? ` +${q.reward}` : ""), 1800);
-    setTimeout(() => { if (active) say("Сообщение", q.msg); }, 700);
+    const m = mission();
+    if (m?.type === "ev" && m.ev === ev && ms) completeMission();
   }
 
   function addHeat(v) { heat = Math.max(0, Math.min(5, heat + v)); }
@@ -1068,7 +1029,7 @@ export function createCity(kit, api) {
         options: [
           { label: `Забрать выручку ${fmt(reg)}`, main: true, disabled: reg < 1, fn: () => { C.cash += Math.floor(reg); st.last = Date.now(); api.persist(); api.toast(`+${fmt(reg)} налом`); } },
           ...(b.fence ? [fenceOption(1)] : []),
-          ...(b.picks ? [picksOption()] : []),
+          ...(b.picks ? [picksOption(), gearOption()] : []),
           ...(b.cars ? [{ label: "Каталог тачек", fn: openDealer }] : []),
           ...(b.gamble ? gambleOptions(b) : []),
           { label: "Расширить бизнес", sub: `${fmt(upPrice)}, выручка ×1.5`, disabled: st.lvl >= 5 || money() < upPrice, fn: () => {
@@ -1092,7 +1053,7 @@ export function createCity(kit, api) {
           : `Хозяин: ${O.boss}. В кассе примерно ${fmt(reg)}. Обнесёшь, поднимется розыск, копы будут рядом.`,
         options: [
           ...(b.fence ? [fenceOption(0.7)] : []),
-          ...(b.picks ? [picksOption()] : []),
+          ...(b.picks ? [picksOption(), gearOption()] : []),
           ...(b.gamble ? gambleOptions(b) : []),
           { label: "Вскрыть кассу", main: true, disabled: reg < 20, sub: reg < 20 ? "касса пустая, зайди позже" : `нужна отмычка, у тебя ${C.picks}`, fn: () => crack(b) },
           { label: `Отжать у ${O.gang ? "банды" : O.bossFrom}`, sub: `${fmt(buyout)}`, disabled: money() < buyout, fn: () => {
@@ -1117,7 +1078,7 @@ export function createCity(kit, api) {
           api.toast("Бизнес твой", 1800); event("buy:" + b.id);
         } },
         ...(b.fence ? [fenceOption(0.7)] : []),
-        ...(b.picks ? [picksOption()] : []),
+        ...(b.picks ? [picksOption(), gearOption()] : []),
         ...(b.cars ? [{ label: "Каталог тачек", fn: openDealer }] : []),
         ...(b.gamble ? gambleOptions(b) : []),
         { label: "Не сейчас" },
@@ -1577,6 +1538,245 @@ export function createCity(kit, api) {
     });
   }
 
+  // ───────── сюжет «Флешка» ─────────
+  const mission = () => STORY[C.quest];
+  const missionRisky = () => { const m = mission(); return m && (m.time || ["escape", "chase", "tail", "catch", "beat"].includes(m.type)); };
+  function cleanupMission() {
+    if (!ms) return;
+    for (const n of ms.goons) { n.dead = true; scene.remove(n.rig.root); }
+    if (ms.car) scene.remove(ms.car.g);
+    if (ms.crate) scene.remove(ms.crate.mesh);
+    ms = null;
+  }
+  function startMission() {
+    cleanupMission();
+    while (STORY[C.quest]?.only && !C.flags[STORY[C.quest].only]) C.quest++;
+    const m = mission();
+    if (!m) return;
+    ms = { t: m.time || 0, beaten: 0, goons: [], lost: 0, close: 0, asked: false };
+    if (m.ch) api.toast(m.ch, 2600);
+    if (m.startHeat) { addHeat(m.startHeat); alertCops(40); }
+    if (m.type === "beat") spawnGoons(m.n);
+    else if (m.type === "escape") { heat = Math.max(heat, m.heat); alertCops(90); sendCars(Math.min(3, m.heat - 1)); }
+    else if (m.type === "chase") {
+      const n = spawnNpc("goon", nearCell(0, 1));
+      const a = Math.random() * Math.PI * 2;
+      [n.x, n.z] = collide(P.x + Math.cos(a) * 16, P.z + Math.sin(a) * 16, 0.4);
+      n.runner = true; n.state = "run";
+      ms.goons.push(n); ms.runner = n;
+    } else if (m.type === "tail" || m.type === "catch") ms.car = spawnStoryCar(m);
+    else if (m.type === "pickup") {
+      const mk = markerOf(m.target);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), std({ color: "#ffd23f", emissive: "#ffb000", emissiveIntensity: 0.8 }));
+      mesh.position.set(mk.x + 3, 0.6, mk.z);
+      scene.add(mesh);
+      ms.crate = { mesh, x: mk.x + 3, z: mk.z, ref: { name: "Ячейка" } };
+    }
+  }
+  function completeMission(talk) {
+    const m = mission();
+    cleanupMission();
+    if (m.give) addItem(m.give);
+    if (m.take) addItem(m.take, -1);
+    if (m.reward) C.cash += m.reward;
+    C.quest++;
+    api.persist(); api.sfx.big();
+    api.toast("Задание выполнено" + (m.reward ? ` +${fmt(m.reward)}` : ""), 1800);
+    // сообщение сразу: пока оно открыто, следующее задание не стартует
+    const msg = talk || m.msg;
+    if (msg && active) dialog({ title: msg[0], text: msg[1], options: [{ label: m.end ? "Конец. Играть дальше" : "Дальше", main: true }] });
+  }
+  function failMission(reason) {
+    cleanupMission();
+    api.sfx.hit();
+    if (active) dialog({ title: "Провал", text: reason + " Задание начнётся заново.", options: [{ label: "Ещё раз", main: true }] });
+  }
+  function spawnGoons(n) {
+    for (let k = 0; k < n; k++) {
+      const g = spawnNpc("goon", nearCell(1, 1));
+      g.speed = 1.3;
+      ms.goons.push(g);
+    }
+  }
+  function goonFight(n) {
+    n.cool = 6;
+    const m = mission();
+    mash({ title: "Драка: люди Глыбы", text: "Долби «Бей», пока шкала не дойдёт до конца.", quit: "Убежать",
+      onWin: () => {
+        n.state = "down"; n.t = 1e9;
+        if (ms && m?.type === "beat") ms.beaten++;
+        addHeat(0.3); api.sfx.big(); api.persist();
+        api.toast(m?.type === "beat" && ms ? `Уложил. Осталось ${Math.max(0, m.n - ms.beaten)}` : "Уложил", 1500);
+      },
+      onFail: () => {
+        const lost = Math.floor(C.cash * 0.3);
+        C.cash -= lost; n.cool = 5; api.persist(); api.sfx.hit();
+        api.toast(`Отпинали${lost ? ` и забрали ${fmt(lost)}` : ""}. Вставай`, 1800);
+      },
+    });
+  }
+  // машина, за которой следишь или которую догоняешь: едет по дорогам, через реку только по мостам
+  function spawnStoryCar(m) {
+    const [k, l] = nearCell(0, 1);
+    const { g } = buildCar(m.type === "catch" ? "#e8e1cd" : "#16171b", false, m.type === "catch" ? "super" : "suv");
+    return { g, a: [k, l], b: [k, l], t: 1, x: nodePos(k), z: nodePos(l), dir: 0, steps: m.steps, speed: m.speed, ref: { name: "Машина" } };
+  }
+  function driveStoryCar(c, dt) {
+    if (c.t >= 1) {
+      const [k, l] = c.b;
+      let opts = [[k + 1, l], [k - 1, l], [k, l + 1], [k, l - 1]].filter((b) => roadOK(c.b, b));
+      if (opts.length > 1) opts = opts.filter(([a, b]) => !(a === c.a[0] && b === c.a[1]));
+      c.a = c.b; c.b = opts.length ? opts[Math.floor(Math.random() * opts.length)] : c.b; c.t = 0; c.steps--;
+    }
+    c.t += (c.speed / PITCH) * dt;
+    const ax = nodePos(c.a[0]), az = nodePos(c.a[1]), bx = nodePos(c.b[0]), bz = nodePos(c.b[1]);
+    const ux = Math.sign(bx - ax), uz = Math.sign(bz - az), t = Math.min(1, c.t);
+    c.x = ax + (bx - ax) * t - uz * 2.6;
+    c.z = az + (bz - az) * t + ux * 2.6;
+    c.dir = turn(c.dir, Math.atan2(-ux, -uz), Math.min(1, dt * 6));
+    c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.dir;
+  }
+  function updateMission(dt) {
+    if (!ms) { if (!paused && mission()) startMission(); return; }
+    const m = mission();
+    if (!m) return;
+    if (m.time) { ms.t -= dt; if (ms.t <= 0) { failMission("Не успел."); return; } }
+    const tg = m.target ? markerOf(m.target) : null;
+    const dist = tg ? Math.hypot(P.x - tg.x, P.z - tg.z) : 1e9;
+    const near = dist < (P.car ? 5 : 3.2);
+    if (dist > 7 || m.type === "talk") ms.asked = false; // разговор не закрыть без ответа: если его перебили, он откроется снова
+    switch (m.type) {
+      case "go":
+        if (!near) break;
+        if (m.clean && heat >= 0.05) { if (!ms.asked) { ms.asked = true; api.toast("С розыском не пустят. Сначала остынь", 2000); } break; }
+        if (m.car && !P.car) { if (!ms.asked) { ms.asked = true; api.toast("Сюда нужно приехать на тачке", 2000); } break; }
+        completeMission();
+        break;
+      case "talk":
+        if (!near || P.car || ms.asked) break;
+        ms.asked = true;
+        dialog({ title: m.talk[0], text: m.talk[1], options: m.choice.map((c) => ({ label: c.label, sub: c.cash ? `+${fmt(c.cash)}` : "", fn: () => {
+          C.flags[c.set] = true;
+          if (c.cash) C.cash += c.cash;
+          completeMission([m.talk[0], c.msg]);
+        } })) });
+        break;
+      case "pay":
+        if (!near || P.car || ms.asked) break;
+        ms.asked = true;
+        dialog({ title: tg.ref.name, text: `Лиса ждёт деньги: ${fmt(m.amount)}. У тебя ${fmt(money())}.`, options: [
+          { label: `Отдать ${fmt(m.amount)}`, main: true, disabled: money() < m.amount, fn: () => { if (pay(m.amount)) completeMission(); } },
+          { label: "Позже" },
+        ] });
+        break;
+      case "crack":
+        if (!near || P.car || ms.asked) break;
+        ms.asked = true;
+        dutyCrime();
+        lockpick({ title: "Замок: " + tg.ref.name, tol: m.tol || 9, quit: "Отойти", onWin: () => completeMission() });
+        break;
+      case "pickup":
+        if (Math.hypot(P.x - ms.crate.x, P.z - ms.crate.z) < (P.car ? 4 : 2)) {
+          if (!P.car) completeMission();
+          else if (!ms.asked) { ms.asked = true; api.toast("Выйди из тачки и подбери", 1800); }
+        }
+        else ms.crate.mesh.rotation.y += dt * 2;
+        break;
+      case "beat":
+        if (ms.beaten >= m.n) completeMission();
+        break;
+      case "escape":
+        ms.t += dt;
+        if (ms.t > 3 && heat < 0.3) completeMission();
+        break;
+      case "cash":
+        if (money() >= m.amount) completeMission();
+        break;
+      case "tail": case "catch": {
+        const c = ms.car;
+        driveStoryCar(c, dt);
+        const d = Math.hypot(P.x - c.x, P.z - c.z);
+        if (m.type === "catch") {
+          ms.t += dt;
+          if (d < 4.5 && P.car) completeMission();
+          else if (d > 160) failMission("Кортеж ушёл.");
+          else if (ms.t > 150) failMission("Не догнал.");
+          break;
+        }
+        ms.close = d < 6 ? ms.close + dt : 0;
+        if (d < 50) ms.seen = true;
+        ms.lost = d > 50 && ms.seen ? ms.lost + dt : 0;
+        ms.t += ms.seen ? 0 : dt;
+        if (!ms.seen && ms.t > 30) { failMission("Не успел сесть на хвост."); break; }
+        if (ms.close > 1.5) failMission("Водитель тебя заметил.");
+        else if (ms.lost > 7) failMission("Потерял машину.");
+        else if (c.steps <= 0 && c.t >= 1) completeMission();
+        break;
+      }
+    }
+  }
+
+  // ───────── инвентарь ─────────
+  function addItem(id, n = 1) {
+    C.inv[id] = Math.max(0, (C.inv[id] || 0) + n);
+    if (!C.inv[id]) delete C.inv[id];
+    api.persist();
+  }
+  function useItem(id) {
+    if (!C.inv[id]) return;
+    if (id === "smoke") {
+      heat = Math.max(0, heat - 2); calmAll();
+      for (const n of npcs) if (n.goon || (n.gang && n.state === "hunt")) { n.cool = 8; n.state = "walk"; }
+      api.toast("Дым! Копы тебя потеряли", 1800);
+    } else if (id === "energy") { P.boost = 30; api.toast("Энергетик: 30 секунд бегаешь быстрее", 1800); }
+    else if (id === "cap") {
+      heat = Math.max(0, heat - 1);
+      for (const g of GANGS) C.gang[g].paid = Math.max(C.gang[g].paid, Date.now() + 120000);
+      api.toast("Переоделся. Розыск ниже, банды не узнают", 1800);
+    } else return;
+    addItem(id, -1);
+    api.sfx.coin();
+  }
+  function openInventory() {
+    const wrap = document.createElement("ul");
+    wrap.className = "inv-list";
+    const row = (name, count, desc, story) => {
+      const li = document.createElement("li");
+      if (story) li.className = "story";
+      const b = document.createElement("b"); b.textContent = count > 1 ? `${name} ×${count}` : name;
+      const s = document.createElement("span"); s.textContent = desc;
+      li.append(b, s);
+      wrap.append(li);
+    };
+    if (C.picks) row("Отмычка", C.picks, "Вскрыть кассу, дверь, сейф или тачку");
+    if (C.watches) row("Поддельные часы", C.watches, "Впарить туристу с фотоаппаратом");
+    if (C.goods) row("Хабар", 1, `Краденое на ${fmt(C.goods)}. Сдать в ломбард или скупку`);
+    for (const [id, n] of Object.entries(C.inv)) { const it = ITEMS[id]; if (it && n > 0) row(it.name, n, it.desc, it.story); }
+    if (!wrap.children.length) row("Пусто", 1, "Снаряжение продают в Табачке, ломбарде Толика и хозтоварах у Рижской");
+    dialog({
+      title: "Инвентарь",
+      body: wrap,
+      options: [
+        ...Object.keys(ITEMS).filter((id) => ITEMS[id].use && C.inv[id]).map((id) => ({ label: `${ITEMS[id].name}: использовать`, sub: ITEMS[id].desc, fn: () => useItem(id) })),
+        { label: "Закрыть", main: true },
+      ],
+    });
+  }
+  ui.invBtn.addEventListener("click", () => { if (active && !paused) openInventory(); });
+  const gearOption = () => ({ label: "Снаряжение", sub: "шашки, энергетики, кепки, конверты", fn: openGear });
+  function openGear() {
+    dialog({
+      title: "Снаряжение",
+      text: `Всё уходит в инвентарь, кнопка с сумкой вверху. В кармане ${fmt(C.cash)}, в сейфе ${fmt(save.coins)}.`,
+      options: [
+        ...Object.entries(ITEMS).filter(([, it]) => it.price).map(([id, it]) => ({ label: `${it.name} за ${fmt(it.price)}`, sub: `${it.desc}. У тебя ${C.inv[id] || 0}`, disabled: money() < it.price, fn: () => {
+          if (pay(it.price)) { addItem(id); api.sfx.coin(); api.toast(`${it.name} в инвентаре`); openGear(); }
+        } })),
+        { label: "Уйти" },
+      ],
+    });
+  }
+
   // ───────── Москва: метро, лоток, парковщик, промоутеры, охрана ─────────
   const districtName = (id) => DISTRICTS.find((d) => d.id === id)?.name || "";
   const nearest = (f) => {
@@ -1800,7 +2000,8 @@ export function createCity(kit, api) {
       const fine = Math.max(50, Math.round(save.coins * 0.1));
       const lost = C.cash, goods = C.goods;
       C.cash = 0; C.goods = 0; save.coins = Math.max(0, save.coins - fine); heat = 0; job = null; calmAll(); api.persist();
-      say("Отделение", `Кравец забрал ${fmt(lost)} налика${goods ? " и весь хабар" : ""}, выписал штраф ${fmt(fine)} из сейфа. Отпустили утром.`);
+      if (ms && (missionRisky())) failMission("Тебя забрали в отделение.");
+      say("Отделение", `Рябов забрал ${fmt(lost)} налика${goods ? " и весь хабар" : ""}, выписал штраф ${fmt(fine)} из сейфа. Отпустили утром.`);
       const st = nearest((m) => m.kind === "station");
       P.x = st.x + 2; P.z = st.z + 3; camX = P.x; camZ = P.z;
       updateChunks(true);
@@ -1810,8 +2011,9 @@ export function createCity(kit, api) {
       title: checkOnly ? "Проверка документов" : "Стоять, полиция",
       text: (checkOnly
         ? `Патрульный: «Документы. Что в карманах?» В кармане ${fmt(cash)}.`
-        : `Майор Кравец: «Попался, шустрый. Сам всё отдашь или поедем в отделение?» В кармане ${fmt(cash)}.`) + (notes.length ? " " + notes.join(" ") : ""),
+        : `Майор Рябов: «Попался, курьер. Сам всё отдашь или поедем в отделение?» В кармане ${fmt(cash)}.`) + (notes.length ? " " + notes.join(" ") : ""),
       options: [
+        ...(C.inv.envelope ? [{ label: "Отдать конверт", sub: `отпустят наверняка, конвертов ${C.inv.envelope}`, main: true, fn: () => { addItem("envelope", -1); free("Конверт взял. Свободен"); } }] : []),
         { label: `Отдать налик (${fmt(cash)})`, disabled: cash < 1, fn: () => { C.cash = 0; heat = 0; calm(cop); calmAll(); api.persist(); api.toast("Отдал всё, отпустили"); } },
         { label: `Сунуть взятку ${fmt(bribe)}`, sub: `шанс ${Math.round(bribeChance * 100)}%`, disabled: cash < bribe, fn: () => {
           C.cash -= bribe;
@@ -1855,7 +2057,7 @@ export function createCity(kit, api) {
     }
     C.lastSeen = Date.now();
     api.persist();
-    if (lines.length) say("Пока тебя не было", "Гриша: " + lines.join(". ") + ". Найми охрану.");
+    if (lines.length) say("Пока тебя не было", "Лиса: " + lines.join(". ") + ". Найми охрану.");
   }
 
   // ───────── управление ─────────
@@ -1898,7 +2100,7 @@ export function createCity(kit, api) {
     if (!C.intro) {
       C.intro = true; api.persist();
       let k = 0;
-      const step = () => dialog({ title: k === 0 ? "Хапуга. Глава 1" : "Хапуга", text: INTRO[k], options: [{ label: k < INTRO.length - 1 ? "Дальше" : "Погнали", main: true, fn: () => { k++; if (k < INTRO.length) step(); } }] });
+      const step = () => dialog({ title: k === 0 ? "Хапуга: Флешка" : "Хапуга", text: (k === 0 && storyReset ? "Сюжет новый, начинается с начала. Деньги, дома, бизнесы и тачки остаются твоими. " : "") + STORY_INTRO[k], options: [{ label: k < STORY_INTRO.length - 1 ? "Дальше" : "Погнали", main: true, fn: () => { k++; if (k < STORY_INTRO.length) step(); } }] });
       step();
     } else {
       offlineEvents();
@@ -1979,7 +2181,7 @@ export function createCity(kit, api) {
     const m = Math.min(1, Math.hypot(mx, mz));
     P.moving = m > 0.08;
     if (P.moving) {
-      const sp = P.car ? (P.car.speed || 15) * m : 3 + 4.6 * m;
+      const sp = P.car ? (P.car.speed || 15) * m : (3 + 4.6 * m) * (P.boost > 0 ? 1.5 : 1);
       const n = Math.hypot(mx, mz);
       [P.x, P.z] = collide(P.x + (mx / n) * sp * (P.car ? 1 : m) * dt, P.z + (mz / n) * sp * (P.car ? 1 : m) * dt, P.car ? 1.2 : 0.4);
       P.dir = turn(P.dir, Math.atan2(-mx, -mz), Math.min(1, dt * (P.car ? 7 : 12)));
@@ -1993,7 +2195,10 @@ export function createCity(kit, api) {
       curD = D; ui.district.textContent = D.name;
     }
 
+    if (P.boost > 0) P.boost -= dt;
     if (shift) { updateShift(dt); if (paused) return; }
+    updateMission(dt);
+    if (paused) return;
     // доставка
     if (job) {
       job.left -= dt;
@@ -2032,7 +2237,7 @@ export function createCity(kit, api) {
     for (const n of npcs) {
       n.cool = Math.max(0, n.cool - dt);
       const dp = Math.hypot(P.x - n.x, P.z - n.z);
-      if (!n.gang && !n.thief && n.state !== "chase" && dp > 130) { respawnNpc(n); continue; }
+      if (!n.gang && !n.thief && !n.goon && n.state !== "chase" && dp > 130) { respawnNpc(n); continue; }
       if (n.state === "down") { n.t -= dt; if (n.t <= 0) { n.state = "walk"; n.cool = 15; } continue; }
       if (n.cop && shift?.kind === "cop") { /* свой */ }
       else if (n.cop) {
@@ -2086,6 +2291,27 @@ export function createCity(kit, api) {
         n.phase += dt * 12;
         if (dp < 1.3) catchThief(n);
         continue;
+      } else if (n.goon) {
+        if (n.dead) continue;
+        if (n.runner) {
+          // убегает с добычей, петляя
+          const a = Math.atan2(n.x - P.x, n.z - P.z) + Math.sin(n.phase * 0.12) * 0.7;
+          const sp = dp < 22 ? 6.5 : 3.4;
+          n.dir = Math.atan2(-Math.sin(a), -Math.cos(a));
+          [n.x, n.z] = collide(n.x + Math.sin(a) * sp * dt, n.z + Math.cos(a) * sp * dt, 0.4);
+          n.phase += dt * 12; n.state = "run";
+          if (dp < 1.4 && !P.car) { n.dead = true; scene.remove(n.rig.root); completeMission(); return; }
+          continue;
+        }
+        if (dp < 75 && n.cool <= 0 && !P.car) {
+          n.state = "hunt";
+          n.dir = Math.atan2(-(P.x - n.x), -(P.z - n.z));
+          [n.x, n.z] = collide(n.x + ((P.x - n.x) / dp) * 5.3 * dt, n.z + ((P.z - n.z) / dp) * 5.3 * dt, 0.4);
+          n.phase += dt * 12;
+          if (dp < 1.4) { goonFight(n); return; }
+          continue;
+        }
+        n.state = "walk";
       } else if (n.gang) {
         const st = C.gang[n.gang];
         const wants = !P.car && shift?.kind !== "cop" && n.cool <= 0 && ((st.anger > 0.5 && dp < 14) || (dp < 7 && C.cash >= 100 && Date.now() > st.paid));
@@ -2183,6 +2409,7 @@ export function createCity(kit, api) {
       const v = 15 + Math.floor(Math.random() * 45) + Math.floor(heat * 10);
       C.cash += v; n.hasBag = false; n.bag.visible = false; n.t = 0;
       const phone = Math.random() < 0.3 ? 60 + Math.floor(Math.random() * 90) : 0;
+      if (Math.random() < 0.12) { const it = Math.random() < 0.6 ? "energy" : "cap"; addItem(it); setTimeout(() => api.toast(`В сумке нашёлся: ${ITEMS[it].name}`, 1600), 1300); }
       C.goods += phone;
       addHeat(0.8);
       api.sfx.big(); api.toast(`Чистая работа +${v}` + (phone ? `, телефон в хабар +${phone}` : ""));
@@ -2203,8 +2430,13 @@ export function createCity(kit, api) {
     if (shift?.kind === "valet") return shift.to;
     if (shift) return null;
     if (job) return job.to;
-    const q = QUESTS[C.quest];
-    return q?.target ? markerOf(q.target) : null;
+    const m = mission();
+    if (!m) return null;
+    if (ms?.runner) return ms.runner;
+    if (ms?.car) return ms.car;
+    if (ms?.crate) return ms.crate;
+    if (m.type === "beat" || m.type === "escape" || m.type === "cash") return null;
+    return m.target ? markerOf(m.target) : null;
   }
   const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 40, 16, 1, true), new THREE.MeshBasicMaterial({ color: "#ffd23f", transparent: true, opacity: 0.28, depthWrite: false }));
   scene.add(beacon);
@@ -2233,8 +2465,9 @@ export function createCity(kit, api) {
       c.fillRect(mx(m.x) - 5, mz(m.z) - 5, 10, 10);
     }
     for (const n of npcs) {
-      if (!n.cop && !n.gang && !n.thief) continue;
-      c.fillStyle = n.cop ? "#5b8cff" : n.thief ? "#ff9a2f" : OWNERS[n.gang].dot;
+      if (!n.cop && !n.gang && !n.thief && !n.goon) continue;
+      if (n.dead || (n.goon && n.state === "down")) continue;
+      c.fillStyle = n.cop ? "#5b8cff" : n.thief ? "#ff9a2f" : n.runner ? "#ffd23f" : n.goon ? "#f4f1ea" : OWNERS[n.gang].dot;
       c.fillRect(mx(n.x) - 3, mz(n.z) - 3, 6, 6);
     }
     for (const pc of pcars) {
@@ -2358,7 +2591,7 @@ export function createCity(kit, api) {
       n.rig.root.position.set(n.x, n.state === "down" ? 0.25 : 0, n.z);
       n.rig.root.rotation.set(n.state === "down" ? -Math.PI / 2 : 0, n.dir, 0);
       pose(n.rig, n.phase, false, false, 0);
-      if ((n.cop && n.state === "chase") || (n.gang && n.state === "hunt") || (n.thief && n.state === "run")) n.rig.arms[0].rotation.x = 1.5;
+      if ((n.cop && n.state === "chase") || ((n.gang || n.goon) && n.state === "hunt") || ((n.thief || n.runner) && n.state === "run")) n.rig.arms[0].rotation.x = 1.5;
     }
     const tg = currentTarget();
     beacon.visible = !!tg;
@@ -2380,6 +2613,6 @@ export function createCity(kit, api) {
     enter, leave, update, render, resize,
     get active() { return active; },
     resetHero: refreshHero,
-    _dbg: { P, npcs, HOUSES, W, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
+    _dbg: { get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, W, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
   };
 }

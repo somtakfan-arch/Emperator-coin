@@ -1,4 +1,4 @@
-const CACHE = "hapuga-v5";
+const CACHE = "hapuga-v6";
 const FILES = [
   "./",
   "./index.html",
@@ -8,6 +8,7 @@ const FILES = [
   "./render3d.js",
   "./city.js",
   "./world.js",
+  "./story.js",
   "../../exchange/firebase-config.js",
   "./manifest.json",
   "./icons/icon-192.png",

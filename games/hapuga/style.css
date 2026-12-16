@@ -179,7 +179,11 @@ h2 { font-size: 28px; }
 .city-top .stat:first-child b { color: var(--sodium); }
 .stat-safe b { color: var(--money); }
 .stat-goods b { color: #ffd65a; }
-.car-btn svg { fill: currentColor; }
+.car-btn svg, .inv-btn svg { fill: currentColor; }
+.inv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; }
+.inv-list li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: var(--asphalt); border-radius: var(--r-btn); }
+.inv-list li.story { border-left: 3px solid var(--sodium); }
+.inv-list span { font-size: 12px; color: var(--dim); }
 .car-btn.on { background: var(--sodium); color: #1a1206; }
 .minimap {
   position: absolute;
