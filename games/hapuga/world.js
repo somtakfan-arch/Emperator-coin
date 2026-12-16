@@ -200,5 +200,69 @@ export function buildWorld(fixed) {
         color: D.palette[q % D.palette.length], roof: ["#b0413a", "#4a4f6b", "#7a4a2a", "#2f5f4a"][q % 4], district: D.id, big: !!D.mansions });
     }
   });
+  assignDesigns(cells, markers);
   return { cells, at, markers };
 }
+
+// ───────── дизайн: ни один парк и ни один дом не повторяются ─────────
+// фасады: 0 панелька, 1 кирпич, 2 сталинка, 3 модерн, 4 стекло, 5 особняк XIX века, 6 лофт, 7 бизнес-центр,
+// 8 вилла под штукатуркой, 9 шале с деревом
+export const FACADES = {
+  kremlin: [2, 5], kitay: [5, 1, 2, 6], tverskaya: [2, 5, 3], patriki: [5, 2, 3, 1], presnya: [6, 1, 3, 0], city: [4, 7],
+  arbat: [5, 2, 1], khamovniki: [6, 3, 1, 0, 2], yakimanka: [3, 2, 5], zamosk: [5, 1, 2], taganka: [0, 1, 2, 6],
+  basman: [6, 1, 5, 2], chistye: [5, 2, 1], meshchansky: [0, 1, 7, 6, 3], rublevka: [3],
+};
+export function genHeight(D, i, j, k) {
+  const [a, b] = D.h, step = D.glass ? 15 : 3;
+  return a + Math.floor(ihash(i, j, k + 11) * (Math.floor((b - a) / step) + 1)) * step;
+}
+// сколько зданий даёт квартал и какие у них номера (как в раскладке города)
+export function blockSlots(c) {
+  const D = DISTRICTS[c.d];
+  if (D.mansions) return [];
+  if (c.kind === "normal") return D.glass ? [0] : [1, 2, 3, 4];
+  if (c.kind === "special" && c.sp && c.sp.kind !== "taxi" && c.sp.kind !== "house") return D.glass ? [] : [1, 2, 4];
+  return [];
+}
+// перебор вариантов «по смешанному основанию»: номер → набор цифр, разные номера дают разные наборы
+const digits = (n, bases) => bases.map((b) => { const d = n % b; n = Math.floor(n / b); return d; });
+const coprimeStep = (total) => { let s = Math.floor(total * 0.618) | 1; const g = (a, b) => (b ? g(b, a % b) : a); while (g(s, total) !== 1) s += 2; return s; };
+
+export const PARK_BASES = [6, 9, 9, 5, 4]; // дорожки, центр, второй объект, деревья, газон
+export const HOUSE_BASES = [6, 5, 3, 4, 3, 5, 4]; // стиль, крыша, этажи, план, крыльцо, пристройка, забор
+
+function assignDesigns(cells, markers) {
+  // парки и скверы (и стоянки такси в сквериках)
+  const parks = cells.filter((c) => c.kind === "park" || (c.kind === "special" && c.sp?.kind === "taxi"));
+  const ptotal = PARK_BASES.reduce((a, b) => a * b, 1), pstep = coprimeStep(ptotal);
+  parks.forEach((c, k) => { const [p, ce, si, tr, gr] = digits((k * pstep + 17) % ptotal, PARK_BASES); c.park = { p, ce, si, tr, gr }; });
+  // частные дома и особняки
+  const houses = markers.filter((m) => m.kind === "house");
+  const htotal = HOUSE_BASES.reduce((a, b) => a * b, 1), hstep = coprimeStep(htotal);
+  houses.forEach((h, k) => {
+    const [style, roof, floors, plan, porch, extra, fence] = digits((k * hstep + 5) % htotal, HOUSE_BASES);
+    h.design = { style, roof, floors: floors + 1, plan, porch, extra, fence, wall: WALLS[(k * 7) % WALLS.length], roofCol: ROOFS[(k * 3 + style) % ROOFS.length], seed: k };
+  });
+  // многоэтажки: одинаковых не больше двух на всю Москву
+  const seen = new Map();
+  for (const c of cells) {
+    const slots = blockSlots(c);
+    if (!slots.length) continue;
+    const D = DISTRICTS[c.d], fac = FACADES[D.id];
+    c.bs = {};
+    for (const k of slots) {
+      const h = genHeight(D, c.i, c.j, k);
+      const r = (n) => ihash(c.i, c.j, k * 31 + n);
+      let t = { h, f: fac[Math.floor(r(1) * fac.length)], col: Math.floor(r(2) * D.palette.length), sh: Math.floor(r(3) * 4), fp: Math.floor(r(4) * 4), rf: Math.floor(r(5) * 6), gf: Math.floor(r(6) * 3) };
+      const key = (o) => `${D.id}|${o.h}|${o.f}|${o.col}|${o.sh}|${o.fp}|${o.rf}|${o.gf}`;
+      for (let n = 0; (seen.get(key(t)) || 0) >= 2 && n < 600; n++) {
+        const [a, b, d, e, f2] = digits(n + 1, [6, 4, 4, 3, 4]);
+        t = { ...t, rf: (t.rf + a) % 6, sh: (t.sh + b) % 4, fp: (t.fp + d) % 4, gf: (t.gf + e) % 3, col: (t.col + f2) % D.palette.length };
+      }
+      seen.set(key(t), (seen.get(key(t)) || 0) + 1);
+      c.bs[k] = t;
+    }
+  }
+}
+const WALLS = ["#f4f1ea", "#e9dcc0", "#f2cc8f", "#d9b48a", "#c98a4b", "#b5654a", "#e8c8b0", "#dfe4ee", "#a9b8a0", "#f7d794", "#e0c4c4", "#c7c1b5", "#8d6e5a", "#f0e6d2", "#b9c7d6", "#d6c3a3", "#9a8a7a"];
+const ROOFS = ["#7a3b2e", "#4a4f6b", "#2f3a2f", "#5b4636", "#8a8f9a", "#2b2d33", "#9e4a2f", "#3d5a6b", "#6b2a2a"];

@@ -1,0 +1,421 @@
+// Телефон: недвижимость, бизнесы, такси, шмотки, тачки, банк, связи, новости и настройки.
+// Все действия с миром делает city.js, телефон только показывает и зовёт их через x.
+
+import { BRANDS, ITEM_BY_ID, SLOTS, TIERS, STYLE_WORDS, styleScore } from "./fashion.js";
+
+const ICONS = {
+  estate: "M12 3 2 11h3v9h5v-6h4v6h5v-9h3z",
+  biz: "M9 4h6a2 2 0 0 1 2 2v1h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3V6a2 2 0 0 1 2-2zm0 3h6V6H9z",
+  taxi: "M7 4h10l1 3h1.5A1.5 1.5 0 0 1 21 8.5V16h-1.5a2.5 2.5 0 0 1-5 0h-5a2.5 2.5 0 0 1-5 0H3V8.5A1.5 1.5 0 0 1 4.5 7H6zm.7 3h8.6l-.5-1.5H8.2z",
+  shop: "M12 3a3 3 0 0 1 3 3h-2a1 1 0 0 0-2 0c0 .6.4 1 1 1.4l9 6.1a1.5 1.5 0 0 1-.8 2.7H3.8a1.5 1.5 0 0 1-.8-2.7L11 8.3V7.6A3 3 0 0 1 12 3z",
+  wardrobe: "M8 3 3 6l2 4 2-1v11h10V9l2 1 2-4-5-3a3 3 0 0 1-8 0z",
+  cars: "M5 11l1.6-4.2A2 2 0 0 1 8.5 5.5h7a2 2 0 0 1 1.9 1.3L19 11h.5A1.5 1.5 0 0 1 21 12.5V16h-1.5a2 2 0 0 1-4 0h-7a2 2 0 0 1-4 0H3v-3.5A1.5 1.5 0 0 1 4.5 11z",
+  map: "M9 4 3 6v14l6-2 6 2 6-2V4l-6 2zm0 2.2 6 2v11.6l-6-2z",
+  bank: "M12 2 2 7v2h20V7zM4 11h3v7H4zm6.5 0h3v7h-3zM17 11h3v7h-3zM2 20h20v2H2z",
+  story: "M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
+  contacts: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 8a8 8 0 0 1 16 0z",
+  news: "M4 4h13v14a2 2 0 0 0 2 2H6a2 2 0 0 1-2-2zm3 3v3h7V7zm0 5v1.5h7V12zm0 3.5V17h7v-1.5zM18 8h2v10a1 1 0 0 1-2 0z",
+  camera: "M9 4h6l1.5 2H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3.5zm3 4a5 5 0 1 0 0 10 5 5 0 0 0 0-10z",
+  settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 5v-2l-2.2-.6-.6-1.4 1.1-2-1.4-1.4-2 1.1-1.4-.6L14 4h-2l-.6 2.2-1.4.6-2-1.1-1.4 1.4 1.1 2-.6 1.4L5 11v2l2.2.6.6 1.4-1.1 2 1.4 1.4 2-1.1 1.4.6L12 20h2l.6-2.2 1.4-.6 2 1.1 1.4-1.4-1.1-2 .6-1.4z",
+  bag: "M9 6V5a3 3 0 0 1 6 0v1h3.2a1 1 0 0 1 1 .9l1.1 12a2 2 0 0 1-2 2.1H5.7a2 2 0 0 1-2-2.1l1.1-12a1 1 0 0 1 1-.9zm2 0h2V5a1 1 0 0 0-2 0z",
+  market: "M3 4h2.5l2.3 10.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 1.9-1.4L21 8H7M10 21a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm8 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z",
+  profile: "M4 20V10h3v10zm6.5 0V4h3v16zM17 20v-7h3v7z",
+};
+const APPS = [
+  ["estate", "Жильё", "#4cc178"], ["biz", "Бизнес", "#ffb23f"], ["taxi", "Такси", "#f2c230"], ["shop", "Шмотки", "#e8609a"],
+  ["wardrobe", "Гардероб", "#b98cff"], ["cars", "Тачки", "#3f74ff"], ["map", "Карта", "#2a9d9a"], ["bank", "Банк", "#2f8f4a"],
+  ["story", "Задания", "#ff7a2f"], ["contacts", "Связи", "#5bc0be"], ["news", "Новости", "#c8352e"], ["camera", "Камера", "#6b6e78"],
+  ["market", "Маркет", "#d9a21b"], ["bag", "Сумка", "#8a6430"], ["profile", "Профиль", "#3f9e4a"], ["settings", "Настройки", "#4a4f6b"],
+];
+const svg = (d, size = 26) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${d}"/></svg>`;
+
+export function createPhone(x) {
+  const $ = (s) => document.querySelector(s);
+  const root = $("#phone"), body = $("#ph-body"), head = $("#ph-head"), title = $("#ph-title"), timeEl = $("#ph-time"), moneyEl = $("#ph-money");
+  const fmt = x.fmt;
+  let app = null, stack = [];
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const btn = (label, fn, opts = {}) => {
+    const b = el("button", "ph-btn" + (opts.main ? " main" : "") + (opts.small ? " small" : ""), label);
+    b.disabled = !!opts.disabled;
+    b.addEventListener("click", (e) => { e.stopPropagation(); fn(); });
+    return b;
+  };
+  const card = (t, sub, extra) => {
+    const c = el("div", "ph-card");
+    const tt = el("b", null, t);
+    c.append(tt);
+    if (sub) c.append(el("span", "ph-sub", sub));
+    if (extra) c.append(extra);
+    return c;
+  };
+  const row = (...items) => { const r = el("div", "ph-row"); r.append(...items.filter(Boolean)); return r; };
+  const chips = (list, cur, onPick) => {
+    const r = el("div", "ph-chips");
+    for (const [id, label] of list) { const b = btn(label, () => onPick(id), { small: true }); if (id === cur) b.classList.add("on"); r.append(b); }
+    return r;
+  };
+  const note = (text) => el("p", "ph-note", text);
+
+  function status() {
+    timeEl.textContent = x.clockText();
+    moneyEl.textContent = `${fmt(x.C.cash)} налом · ${fmt(x.save.coins)} в сейфе`;
+  }
+  function open(to) {
+    x.setPaused(true);
+    root.hidden = false;
+    stack = [];
+    if (to) go(to); else home();
+  }
+  function close() {
+    root.hidden = true;
+    app = null;
+    x.setPaused(false);
+    x.api.resetClock();
+  }
+  function home() {
+    app = null; stack = [];
+    head.hidden = true;
+    body.innerHTML = "";
+    status();
+    const grid = el("div", "ph-grid");
+    for (const [id, name, color] of APPS) {
+      const b = el("button", "ph-app");
+      b.innerHTML = `<i style="background:${color}">${svg(ICONS[id])}</i><span>${name}</span>`;
+      b.addEventListener("click", () => go(id));
+      grid.append(b);
+    }
+    body.append(grid);
+  }
+  function go(id, arg, push = true) {
+    if (push && app) stack.push([app.id, app.arg]);
+    app = { id, arg };
+    head.hidden = false;
+    body.innerHTML = "";
+    body.scrollTop = 0;
+    status();
+    VIEWS[id](arg);
+  }
+  const refresh = () => { const s = body.scrollTop; go(app.id, app.arg, false); body.scrollTop = s; };
+  function back() { const prev = stack.pop(); if (prev) go(prev[0], prev[1], false); else home(); }
+  $("#ph-back").addEventListener("click", back);
+  $("#ph-close").addEventListener("click", close);
+  $("#ph-home").addEventListener("click", home);
+  root.addEventListener("click", (e) => { if (e.target === root) close(); });
+  const leaveTo = (fn) => { close(); fn(); };
+
+  const VIEWS = {
+    // ───────── жильё ─────────
+    estate(tab = "mine") {
+      title.textContent = "Жильё";
+      body.append(chips([["mine", "Мои"], ["buy", "Купить"]], tab, (t) => go("estate", t, false)));
+      const homeL = x.homeLevel();
+      if (tab === "mine") {
+        body.append(card(`Дом: ${homeL.name}`, `Сейф ${fmt(x.save.coins)} из ${fmt(x.safeCap())}`, row(btn("Поехать домой", () => leaveTo(() => x.goTo(x.homeMarker, "домой"))))));
+        const mine = x.HOUSES.filter((h) => x.C.houses[h.id]);
+        if (!mine.length) body.append(note("Своих домов пока нет. Загляни во вкладку «Купить»: дома есть на Рублёвке, Остоженке, в Замоскворечье, Хамовниках, на Патриках и Пресне."));
+        if (mine.length > 1) {
+          const total = mine.reduce((a, h) => a + x.rent(h), 0);
+          body.append(row(btn(`Собрать аренду со всех: ${fmt(total)}`, () => { for (const h of mine) x.collectRent(h); refresh(); }, { main: true, disabled: total < 1 })));
+        }
+        for (const h of mine) {
+          const r = x.rent(h);
+          body.append(card(h.name, `${x.districtName(h.district)} · аренда ${fmt(h.rate)} в минуту · сейф +${fmt(h.safe)}`, row(
+            btn(`Забрать ${fmt(r)}`, () => { x.collectRent(h); refresh(); }, { main: true, disabled: r < 1 }),
+            btn("Поехать", () => leaveTo(() => x.goTo(x.markerOf(h.id), h.name))),
+            btn(`Продать за ${fmt(h.price * 0.7)}`, () => { x.sellHouse(h); refresh(); }),
+          )));
+        }
+        return;
+      }
+      const ds = [...new Set(x.HOUSES.map((h) => h.district))];
+      const filter = app.filter || "all";
+      body.append(chips([["all", "Все"], ...ds.map((d) => [d, x.districtName(d).split(" ")[0]])], filter, (d) => { app.filter = d; refresh(); }));
+      const list = x.HOUSES.filter((h) => !x.C.houses[h.id] && (filter === "all" || h.district === filter)).sort((a, b) => a.price - b.price);
+      for (const h of list) {
+        const d = h.design;
+        const desc = `${x.districtName(h.district)} · ${d.floors} эт. · ${["вилла", "классика", "кирпич", "модерн", "шале", "сталинский"][d.style]} · аренда ${fmt(h.rate)}/мин`;
+        body.append(card(`${h.name} · ${fmt(h.price)}`, desc, row(
+          btn("Купить", () => { if (x.buyHouse(h)) refresh(); }, { main: true, disabled: x.money() < h.price }),
+          btn("Посмотреть", () => leaveTo(() => x.goTo(x.markerOf(h.id), h.name))),
+        )));
+      }
+    },
+    // ───────── бизнес ─────────
+    biz(tab = "mine") {
+      title.textContent = "Бизнес";
+      body.append(chips([["mine", "Мои"], ["buy", "Продаются"]], tab, (t) => go("biz", t, false)));
+      if (tab === "mine") {
+        const mine = x.ALLBIZ.filter((b) => x.C.biz[b.id]);
+        if (!mine.length) { body.append(note("Своих точек нет. Купи первую во вкладке «Продаются» или отожми у банды на месте.")); return; }
+        const total = mine.reduce((a, b) => a + x.register(b), 0);
+        body.append(note("Удалённо выручку забирает инкассатор, он берёт 10%. Приедешь сам, заберёшь всё."));
+        body.append(row(btn(`Инкассация всех касс: ${fmt(total * 0.9)}`, () => { for (const b of mine) x.collectBiz(b, 0.9); refresh(); }, { main: true, disabled: total < 1 })));
+        for (const b of mine) {
+          const st = x.C.biz[b.id], reg = x.register(b);
+          const up = Math.round(b.price * 0.6 * st.lvl);
+          body.append(card(b.name, `${x.districtName(b.district || "taganka")} · уровень ${st.lvl} · охрана ${st.guard}/3 · ${fmt(x.bizRate(b, st))}/мин`, row(
+            btn(`Забрать ${fmt(reg * 0.9)}`, () => { x.collectBiz(b, 0.9); refresh(); }, { disabled: reg < 1 }),
+            btn(`Расширить ${fmt(up)}`, () => { x.upgradeBiz(b); refresh(); }, { disabled: st.lvl >= 5 || x.money() < up }),
+            btn("Поехать", () => leaveTo(() => x.goTo(x.markerOf(b.id), b.name))),
+          )));
+        }
+        return;
+      }
+      const list = x.ALLBIZ.filter((b) => !x.C.biz[b.id] && !x.foreign(b)).sort((a, b) => a.price - b.price);
+      body.append(note("Тут то, что продаётся честно. Точки банд и олигарха отжимают только на месте."));
+      for (const b of list) body.append(card(`${b.name} · ${fmt(b.price)}`, `${x.districtName(b.district || "taganka")} · ${fmt(b.rate)}/мин, касса до ${fmt(b.cap)}`, row(
+        btn("Купить", () => { if (x.buyBiz(b)) refresh(); }, { main: true, disabled: x.money() < b.price }),
+        btn("Поехать", () => leaveTo(() => x.goTo(x.markerOf(b.id), b.name))),
+      )));
+    },
+    // ───────── такси ─────────
+    taxi() {
+      title.textContent = "Такси";
+      const why = x.taxiBlocked();
+      if (why) { body.append(note(why)); return; }
+      body.append(note("Водитель подъедет за пару секунд. Цена зависит от расстояния."));
+      const dest = [];
+      const tg = x.currentTarget();
+      if (tg) dest.push(["Цель на карте", tg.x, tg.z]);
+      dest.push(["Домой", x.homeMarker.x, x.homeMarker.z]);
+      for (const h of x.HOUSES.filter((h) => x.C.houses[h.id])) { const m = x.markerOf(h.id); dest.push([h.name, m.x, m.z]); }
+      for (const b of x.ALLBIZ.filter((b) => x.C.biz[b.id])) { const m = x.markerOf(b.id); dest.push([b.name, m.x, m.z]); }
+      for (const m of x.markers.filter((m) => m.kind === "metro")) dest.push([x.districtName(m.ref.district), m.x, m.z]);
+      for (const [name, tx, tz] of dest) {
+        const price = x.taxiPrice(tx, tz);
+        const b = btn(`${name} · ${fmt(price)}`, () => leaveTo(() => x.taxiRide(tx, tz, name, price)), { disabled: x.money() < price });
+        b.classList.add("wide");
+        body.append(b);
+      }
+    },
+    // ───────── шмотки ─────────
+    shop(arg) {
+      if (arg != null && arg !== "") return brandPage(arg);
+      title.textContent = "Шмотки";
+      const tier = app.tier ?? -1;
+      const q = el("input", "ph-search");
+      q.placeholder = "Найти бренд";
+      q.value = app.q || "";
+      q.addEventListener("input", () => { app.q = q.value; drawList(); });
+      body.append(q, chips([[-1, "Все"], ...TIERS.map((t, k) => [k, t])], tier, (t) => { app.tier = t; refresh(); }));
+      const box = el("div", "ph-list");
+      body.append(box);
+      function drawList() {
+        box.innerHTML = "";
+        const s = (app.q || "").toLowerCase();
+        for (const b of BRANDS) {
+          if (tier >= 0 && b.tier !== tier) continue;
+          if (s && !b.name.toLowerCase().includes(s)) continue;
+          const min = Math.min(...b.items.map((i) => i.price));
+          const owned = b.items.filter((i) => x.C.wardrobe.owned.includes(i.id)).length;
+          const c = card(b.name, `${TIERS[b.tier]} · ${STYLE_WORDS[b.style]} · ${b.items.length} вещей от ${fmt(min)}${owned ? ` · у тебя ${owned}` : ""}`);
+          c.classList.add("tap");
+          c.addEventListener("click", () => go("shop", b.id));
+          box.append(c);
+        }
+      }
+      drawList();
+    },
+    wardrobe() {
+      title.textContent = "Гардероб";
+      const W = x.C.wardrobe;
+      const sc = styleScore(W.wear);
+      body.append(card(`Стиль ${sc} из 100`, `С каждой единицей стиля уличные заработки растут: сейчас +${Math.round(sc / 2)}% к сторис, флаерам, парковке, такси и часам. Переоделся при розыске, и копы теряют приметы (раз в 3 минуты).`));
+      for (const [slot, name] of SLOTS) {
+        const cur = ITEM_BY_ID.get(W.wear[slot]);
+        const own = W.owned.map((id) => ITEM_BY_ID.get(id)).filter((i) => i && i.slot === slot);
+        const box = card(`${name}: ${cur ? cur.name : "своё"}`, cur ? BRANDS[cur.brand].name : own.length ? "выбери, что надеть" : "купи в «Шмотках»");
+        const r = el("div", "ph-swatches");
+        for (const it of own) {
+          const b = el("button", "ph-sw" + (W.wear[slot] === it.id ? " on" : ""));
+          b.style.background = it.color;
+          b.title = `${BRANDS[it.brand].name}: ${it.name}`;
+          b.setAttribute("aria-label", b.title);
+          b.addEventListener("click", () => { x.wear(it.id); refresh(); });
+          r.append(b);
+        }
+        if (cur) r.append(btn("Снять", () => { x.unwear(slot); refresh(); }, { small: true }));
+        if (own.length || cur) box.append(r);
+        body.append(box);
+      }
+    },
+    // ───────── тачки ─────────
+    cars(tab = "shop") {
+      title.textContent = "Тачки";
+      body.append(chips([["shop", "Автосалон"], ["garage", `Гараж (${x.C.garage.length})`]], tab, (t) => go("cars", t, false)));
+      body.append(note("Полиция разгоняется до 14,5. Всё, что быстрее, от неё уходит. Купленную тачку пригонят к тебе."));
+      const list = tab === "garage" ? x.RIDES.filter((r) => x.C.garage.includes(r.id)) : x.RIDES;
+      for (const r of list) {
+        const own = x.C.garage.includes(r.id);
+        const cv = el("canvas", "ph-car");
+        cv.width = 300; cv.height = 96;
+        drawCar(cv, r, x.rideColor(r));
+        const c = card(`${r.name} · ${own ? "твоя" : fmt(r.price)}`, `скорость ${r.speed} · ${r.tag}`, cv);
+        const bar = el("div", "ph-speed"); bar.style.setProperty("--v", Math.min(1, r.speed / 27)); c.append(bar);
+        if (own) c.append(row(
+          btn(x.C.ride === r.id ? "Ездишь на ней" : "Выбрать", () => { x.C.ride = r.id; x.api.persist(); refresh(); }, { disabled: x.C.ride === r.id }),
+          btn("Подать сюда", () => leaveTo(() => { x.C.ride = r.id; x.callCar(); })),
+        ));
+        else c.append(row(btn("Купить", () => { if (x.buyCar(r)) refresh(); }, { main: true, disabled: x.money() < r.price })));
+        body.append(c);
+      }
+    },
+    map() { leaveTo(() => x.openBigMap(true)); },
+    bag() { leaveTo(() => x.openInventory()); },
+    camera() { leaveTo(() => x.photoMode()); },
+    // ───────── банк ─────────
+    bank() {
+      title.textContent = "Банк";
+      const C = x.C, cap = x.safeCap();
+      const room = Math.max(0, cap - x.save.coins);
+      const income = x.ALLBIZ.reduce((a, b) => a + (C.biz[b.id] ? x.bizRate(b, C.biz[b.id]) : 0), 0) + x.HOUSES.reduce((a, h) => a + (C.houses[h.id] ? h.rate : 0), 0);
+      body.append(card(`Всего ${fmt(x.money())}`, `Налом ${fmt(C.cash)} · в сейфе ${fmt(x.save.coins)} из ${fmt(cap)} · пассивный доход ${fmt(income)} в минуту`));
+      body.append(note("Налик можно потерять: его отбирают копы и банды. Перевод в сейф из любой точки, комиссия 3%."));
+      const put = Math.min(C.cash, Math.floor(room / 0.97));
+      body.append(row(btn(`Положить в сейф ${fmt(put * 0.97)}`, () => { x.bank(put, 0.03, "в сейф"); refresh(); }, { main: true, disabled: put < 1 })));
+      body.append(row(
+        btn("Снять 1 000", () => { x.bank(-1000, 0, "из сейфа"); refresh(); }, { disabled: x.save.coins < 1000 }),
+        btn("Снять 10 000", () => { x.bank(-10000, 0, "из сейфа"); refresh(); }, { disabled: x.save.coins < 10000 }),
+      ));
+      const log = (C.bankLog || []).slice(-12).reverse();
+      if (log.length) { body.append(el("h4", "ph-h", "Операции")); for (const l of log) body.append(el("div", "ph-line", l)); }
+    },
+    // ───────── задания и переписка ─────────
+    story() {
+      title.textContent = "Задания";
+      const m = x.mission();
+      const n = x.STORY.length, q = Math.min(x.C.quest, n);
+      body.append(card(m ? m.title : "Сюжет пройден", m ? m.hint : "Флешка у Орловой, Князь за решёткой. Москва твоя."));
+      const bar = el("div", "ph-speed"); bar.style.setProperty("--v", q / n); body.append(bar);
+      body.append(note(`Пройдено ${q} из ${n}`));
+      body.append(el("h4", "ph-h", "Переписка"));
+      const msgs = [];
+      for (let k = 0; k < q; k++) { const s = x.STORY[k]; if (s.msg) msgs.push(s.msg); if (s.talk) msgs.push(s.talk); }
+      if (!msgs.length) body.append(note("Пока тихо."));
+      for (const [who, text] of msgs.slice(-14).reverse()) { const b = el("div", "ph-msg"); b.append(el("b", null, who), el("span", null, text)); body.append(b); }
+    },
+    // ───────── связи ─────────
+    contacts() {
+      title.textContent = "Связи";
+      const heat = x.heat();
+      const lawyer = Math.round(400 * Math.max(1, heat));
+      body.append(card("Лиса", "Хакерша. Подскажет, что делать дальше.", row(btn("Спросить", () => { const m = x.mission(); x.api.toast(m ? `Лиса: ${m.hint}` : "Лиса: всё сделали, отдыхай", 3200); }))));
+      body.append(card("Адвокат Гольдман", heat >= 0.5 ? `Снимет одну звезду розыска за ${fmt(lawyer)}` : "Розыска нет, адвокат пока не нужен", row(btn(`Звонить, ${fmt(lawyer)}`, () => { if (x.pay(lawyer)) { x.setHeat(Math.max(0, heat - 1)); x.api.toast("Гольдман: «Вопрос решён»", 1800); refresh(); } }, { disabled: heat < 0.5 || x.money() < lawyer }))));
+      const goods = x.C.goods;
+      body.append(card("Барыга Толик", goods ? `Заберёт хабар через курьера за полцены: ${fmt(goods * 0.5)}` : "Хабара нет", row(btn("Сдать курьеру", () => { x.C.cash += Math.floor(goods * 0.5); x.C.goods = 0; x.api.persist(); x.api.toast(`+${fmt(goods * 0.5)} налом`); refresh(); }, { disabled: goods < 1 }))));
+      const r = x.RIDES.find((v) => v.id === x.C.ride);
+      const paints = ["#1b1b1f", "#f4f4f4", "#c8352e", "#2a6fd6", "#f2c230", "#2f8f4a", "#e8609a", "#7a35b0", "#ff7a2f", "#8a8f9a"];
+      const box = card("Покраска в гараже «Мотор»", r ? `Перекрасить «${r.name}» за 800` : "Сначала купи тачку");
+      if (r) {
+        const sw = el("div", "ph-swatches");
+        for (const p of paints) { const b = el("button", "ph-sw" + (x.rideColor(r) === p ? " on" : "")); b.style.background = p; b.setAttribute("aria-label", "Цвет " + p); b.disabled = x.money() < 800; b.addEventListener("click", () => { if (x.pay(800)) { x.C.paint[r.id] = p; x.api.persist(); x.api.toast("Покрасили", 1200); refresh(); } }); sw.append(b); }
+        box.append(sw);
+      }
+      body.append(box);
+      for (const g of x.GANGS) {
+        const O = x.OWNERS[g], st = x.C.gang[g], price = 1500 + st.anger * 1000;
+        body.append(card(`${O.boss} (${O.gang})`, st.anger > 0 ? `Злы на тебя. Замириться за ${fmt(price)}` : "Претензий нет", row(btn(`Замириться, ${fmt(price)}`, () => { if (x.pay(price)) { st.anger = 0; st.paid = Date.now() + 10 * 60000; x.api.persist(); x.api.toast(`${O.boss}: «Живи пока»`, 1800); refresh(); } }, { disabled: st.anger <= 0 || x.money() < price }))));
+      }
+    },
+    news() {
+      title.textContent = "Новости";
+      const list = (x.C.news || []).slice().reverse();
+      if (!list.length) body.append(note("Пока ничего не случилось."));
+      for (const [t, text] of list) { const b = el("div", "ph-msg"); b.append(el("b", null, t), el("span", null, text)); body.append(b); }
+    },
+    market() {
+      title.textContent = "Маркет";
+      body.append(note("Курьер привезёт за минуту, наценка 25%."));
+      const pk = Math.round(150 * 1.25);
+      body.append(card("Отмычки, 3 штуки", `у тебя ${x.C.picks}`, row(btn(`Купить за ${fmt(pk)}`, () => { if (x.pay(pk)) { x.C.picks += 3; x.api.persist(); refresh(); } }, { main: true, disabled: x.money() < pk }))));
+      for (const [id, it] of Object.entries(x.ITEMS)) {
+        if (!it.price) continue;
+        const p = Math.round(it.price * 1.25);
+        body.append(card(it.name, `${it.desc} · у тебя ${x.C.inv[id] || 0}`, row(btn(`Купить за ${fmt(p)}`, () => { if (x.pay(p)) { x.addItem(id); refresh(); } }, { main: true, disabled: x.money() < p }))));
+      }
+    },
+    profile() {
+      title.textContent = "Профиль";
+      const C = x.C, s = C.stats || {};
+      const lines = [
+        ["Стиль", `${styleScore(C.wardrobe.wear)} из 100`],
+        ["Деньги", fmt(x.money())],
+        ["Дома", `${Object.keys(C.houses).length} из ${x.HOUSES.length}`],
+        ["Бизнесы", `${Object.keys(C.biz).length} из ${x.ALLBIZ.length}`],
+        ["Тачки", `${C.garage.length} из ${x.RIDES.length}`],
+        ["Шмотки", `${C.wardrobe.owned.length} вещей`],
+        ["Сюжет", `${Math.min(C.quest, x.STORY.length)} из ${x.STORY.length}`],
+        ["Налётов", s.robs || 0], ["Карманов", s.pockets || 0], ["Угнано тачек", s.cars || 0], ["Поймано воров", s.thieves || 0], ["Поездок на такси", s.taxi || 0],
+      ];
+      for (const [k, v] of lines) { const r = el("div", "ph-line"); r.append(el("span", null, k), el("b", null, String(v))); body.append(r); }
+    },
+    settings() {
+      title.textContent = "Настройки";
+      const S = x.C.settings;
+      body.append(el("h4", "ph-h", "Графика"));
+      body.append(chips([["high", "Высокая"], ["mid", "Средняя"], ["low", "Низкая"]], S.gfx, (v) => { S.gfx = v; x.api.persist(); x.applyGfx(); refresh(); }));
+      body.append(note("Если телефон греется или игра дёргается, ставь среднюю или низкую."));
+      body.append(el("h4", "ph-h", "Время суток"));
+      body.append(chips([["auto", "Как в городе"], ["day", "День"], ["evening", "Вечер"], ["night", "Ночь"]], S.time, (v) => { S.time = v; x.api.persist(); refresh(); }));
+      body.append(note("В городе сутки идут 24 минуты: минута равна часу."));
+      body.append(el("h4", "ph-h", "Звук"));
+      body.append(chips([[false, "Включён"], [true, "Выключен"]], !!x.save.muted, (v) => { x.save.muted = v; x.api.persist(); refresh(); }));
+    },
+  };
+
+  function brandPage(id) {
+    const b = BRANDS[id];
+    title.textContent = b.name;
+    body.append(note(`${TIERS[b.tier]} · ${STYLE_WORDS[b.style]} · ${b.items.length} вещей`));
+    const slot = app.slot || "all";
+    const has = SLOTS.filter(([s]) => b.items.some((i) => i.slot === s));
+    body.append(chips([["all", "Всё"], ...has], slot, (s) => { app.slot = s; refresh(); }));
+    const W = x.C.wardrobe;
+    const grid = el("div", "ph-items");
+    for (const it of b.items) {
+      if (slot !== "all" && it.slot !== slot) continue;
+      const own = W.owned.includes(it.id), on = W.wear[it.slot] === it.id;
+      const c = el("div", "ph-item");
+      const sw = el("i"); sw.style.background = it.color;
+      c.append(sw, el("b", null, it.name), el("span", "ph-sub", own ? (on ? "надето" : "твоё") : fmt(it.price)));
+      c.append(own
+        ? btn(on ? "Надето" : "Надеть", () => { x.wear(it.id); refresh(); }, { small: true, disabled: on })
+        : btn("Купить", () => { if (x.buyItem(it)) refresh(); }, { small: true, main: true, disabled: x.money() < it.price }));
+      grid.append(c);
+    }
+    body.append(grid);
+  }
+
+  // профиль машины сбоку: кузов, кабина, колёса по описанию модели
+  function drawCar(cv, r, color) {
+    const g = cv.getContext("2d"), W = cv.width, H = cv.height;
+    g.clearRect(0, 0, W, H);
+    const s = 50, ox = W / 2, gy = H - 12;
+    const L = r.L * s, bh = r.H * s, gc = r.gc * s, wr = r.wr * s;
+    const by = gy - gc - bh;
+    const [cl, ch, cz, tf, tb] = r.cab;
+    g.fillStyle = "rgba(0,0,0,0.25)"; g.beginPath(); g.ellipse(ox, gy + 2, L / 2, 5, 0, 0, 7); g.fill();
+    // кабина: трапеция
+    const c0 = ox + (cz - cl / 2) * s, c1 = ox + (cz + cl / 2) * s, cy = by - ch * s;
+    g.fillStyle = "#26303c";
+    g.beginPath(); g.moveTo(c0, by); g.lineTo(c0 + tf * cl * s, cy); g.lineTo(c1 - tb * cl * s, cy); g.lineTo(c1, by); g.closePath(); g.fill();
+    g.fillStyle = r.roof || color; g.fillRect(c0 + tf * cl * s, cy - 3, (c1 - tb * cl * s) - (c0 + tf * cl * s), 4);
+    // кузов, клин капота
+    g.fillStyle = color;
+    g.beginPath(); g.moveTo(ox - L / 2, by + (r.wedge || 0) * bh * 1.4); g.lineTo(ox + L / 2, by); g.lineTo(ox + L / 2, by + bh); g.lineTo(ox - L / 2, by + bh); g.closePath(); g.fill();
+    g.strokeStyle = "rgba(255,255,255,0.25)"; g.lineWidth = 1; g.stroke();
+    if (r.bed) { g.fillStyle = "#1b1b1f"; g.fillRect(c1 + 4, by - 6, ox + L / 2 - c1 - 6, 6); }
+    if (r.spoiler === "wing") { g.fillStyle = "#141518"; g.fillRect(ox + L / 2 - 22, by - 14, 20, 4); g.fillRect(ox + L / 2 - 14, by - 10, 3, 10); }
+    if (r.spare) { g.fillStyle = "#18181b"; g.fillRect(ox + L / 2, by + 4, 6, bh - 6); }
+    g.fillStyle = "#fff3c4"; g.fillRect(ox - L / 2, by + bh * 0.25, 5, 5);
+    g.fillStyle = "#ff3a2a"; g.fillRect(ox + L / 2 - 4, by + bh * 0.25, 4, 5);
+    const wz = L / 2 - wr - 0.45 * s;
+    for (const wx of [ox - wz, ox + wz]) {
+      g.fillStyle = "#16171a"; g.beginPath(); g.arc(wx, gy - wr, wr, 0, 7); g.fill();
+      g.fillStyle = r.chrome ? "#d9dde2" : "#8a9098"; g.beginPath(); g.arc(wx, gy - wr, wr * 0.55, 0, 7); g.fill();
+    }
+  }
+
+  return { open, close, get isOpen() { return !root.hidden; }, tick: () => { if (!root.hidden) status(); } };
+}

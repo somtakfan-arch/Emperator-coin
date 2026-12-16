@@ -441,6 +441,13 @@ export function createRenderer(canvas, G) {
     tie: geo(new THREE.ConeGeometry(0.5, 1, 10)),
     knot: geo(new THREE.TorusGeometry(0.5, 0.18, 6, 12)),
     patch: geo(new THREE.CircleGeometry(1, 16)),
+    brim: geo(new THREE.CylinderGeometry(0.25, 0.25, 0.02, 16)),
+    bucket: geo(new THREE.CylinderGeometry(0.15, 0.19, 0.14, 14)),
+    lens: geo(new THREE.BoxGeometry(0.11, 0.05, 0.02)),
+    chain: geo(new THREE.TorusGeometry(0.15, 0.018, 6, 18)),
+    coat: geo(new THREE.CylinderGeometry(0.27, 0.31, 0.5, 12)),
+    collar: geo(new THREE.BoxGeometry(0.34, 0.1, 0.08)),
+    tieG: geo(new THREE.BoxGeometry(0.06, 0.3, 0.02)),
   };
 
   function makeHuman(o) {
@@ -452,7 +459,9 @@ export function createRenderer(canvas, G) {
       const p = new THREE.Group();
       p.position.set(sx, 0.9, 0);
       const l = mesh(humanGeo.leg, mat(o.pants), 0, -0.43, 0);
-      const s = mesh(humanGeo.shoe, mat("#17181b"), 0, -0.86, -0.05);
+      if (o.shorts) { l.scale.y = 0.5; l.position.y = -0.22; const k = mesh(humanGeo.leg, mat(o.skin), 0, -0.65, 0); k.scale.set(0.8, 0.5, 0.8); p.add(k); }
+      const s = mesh(humanGeo.shoe, mat(o.shoes || "#17181b"), 0, -0.86, -0.05);
+      if (o.boots) { s.scale.set(1.05, 2.2, 1); s.position.y = -0.8; }
       p.add(l, s);
       inner.add(p);
       return p;
@@ -465,15 +474,24 @@ export function createRenderer(canvas, G) {
     torso.add(body);
     const head = mesh(humanGeo.head, mat(o.skin), 0, 0.83, 0);
     torso.add(head);
-    if (o.cop) {
+    const hat = o.cop ? "cop" : o.hat || "beanie";
+    if (hat === "cop") {
       torso.add(mesh(humanGeo.cap, mat("#16213f"), 0, 0.95, 0));
       torso.add(mesh(humanGeo.visor, mat("#0c1226"), 0, 0.9, -0.14));
-    } else {
-      torso.add(mesh(humanGeo.beanie, mat("#1c1d21"), 0, 0.86, 0));
+    } else if (hat === "beanie") torso.add(mesh(humanGeo.beanie, mat(o.hatColor || "#1c1d21"), 0, 0.86, 0));
+    else if (hat === "cap") { torso.add(mesh(humanGeo.beanie, mat(o.hatColor), 0, 0.87, 0)); torso.add(mesh(humanGeo.visor, mat(o.hatColor), 0, 0.89, -0.16)); }
+    else if (hat === "bucket") { torso.add(mesh(humanGeo.bucket, mat(o.hatColor), 0, 0.97, 0)); torso.add(mesh(humanGeo.brim, mat(o.hatColor), 0, 0.91, 0)); }
+    const look = o.look || (o.cop ? "jacket" : "hoodie");
+    if (look === "hoodie" && !o.cop) {
       const hood = mesh(humanGeo.hood, mat(o.top), 0, 0.62, 0.06);
       hood.rotation.x = 0.5;
       torso.add(hood);
     }
+    if (look === "coat" || look === "puffer") { const c = mesh(humanGeo.coat, mat(o.top), 0, 0.05, 0); if (look === "puffer") c.scale.set(1.12, 1, 1.05); torso.add(c); if (look === "puffer") body.scale.set(1.2, 1.05, 0.9); }
+    if (look === "suit" || look === "jacket") torso.add(mesh(humanGeo.collar, mat(look === "suit" ? "#f2efe8" : o.top), 0, 0.66, -0.16));
+    if (look === "suit") torso.add(mesh(humanGeo.tieG, mat("#1b1b1f"), 0, 0.46, -0.19));
+    if (o.glasses) for (const sx of [-0.06, 0.06]) torso.add(mesh(humanGeo.lens, mat(o.glasses === "specs" ? "#c9a227" : "#0b0c0e"), sx, 0.85, -0.14));
+    if (o.chain) { const ch = mesh(humanGeo.chain, mat("#e8c25a"), 0, 0.6, -0.05); ch.rotation.x = 1.25; torso.add(ch); }
     const arms = [-0.31, 0.31].map((sx) => {
       const p = new THREE.Group();
       p.position.set(sx, 0.6, 0);
