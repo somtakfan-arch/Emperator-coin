@@ -21,8 +21,12 @@ const ICONS = {
   bag: "M9 6V5a3 3 0 0 1 6 0v1h3.2a1 1 0 0 1 1 .9l1.1 12a2 2 0 0 1-2 2.1H5.7a2 2 0 0 1-2-2.1l1.1-12a1 1 0 0 1 1-.9zm2 0h2V5a1 1 0 0 0-2 0z",
   market: "M3 4h2.5l2.3 10.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 1.9-1.4L21 8H7M10 21a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm8 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z",
   profile: "M4 20V10h3v10zm6.5 0V4h3v16zM17 20v-7h3v7z",
+  career: "M12 2l2.9 6.1 6.6.8-4.9 4.6 1.3 6.5L12 16.8 6.1 20l1.3-6.5L2.5 8.9l6.6-.8z",
+  heists: "M5 9h14l1 11H4zm3-2a4 4 0 0 1 8 0v2h-2V7a2 2 0 0 0-4 0v2H8zm2.5 6v3h3v-3z",
+  online: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-2.9a15 15 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8zM12 4c.8 1.1 1.5 2.5 1.9 4h-3.8c.4-1.5 1.1-2.9 1.9-4zM4.3 14a8 8 0 0 1 0-4h3.4a16 16 0 0 0 0 4zm.8 2h2.9c.3 1.3.8 2.5 1.4 3.6A8 8 0 0 1 5.1 16zM8 8H5.1a8 8 0 0 1 4.3-3.6C8.8 5.5 8.3 6.7 8 8zm4 12c-.8-1.1-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.9-1.9 4zm2.3-6H9.7a14 14 0 0 1 0-4h4.6a14 14 0 0 1 0 4zm.3 5.6c.6-1.1 1.1-2.3 1.4-3.6h2.9a8 8 0 0 1-4.3 3.6zm1.7-5.6a16 16 0 0 0 0-4h3.4a8 8 0 0 1 0 4z",
 };
 const APPS = [
+  ["career", "Карьера", "#c9a227"], ["heists", "Дела", "#2f8f4a"], ["online", "Онлайн", "#ff3fa4"],
   ["estate", "Жильё", "#4cc178"], ["biz", "Бизнес", "#ffb23f"], ["taxi", "Такси", "#f2c230"], ["shop", "Шмотки", "#e8609a"],
   ["wardrobe", "Гардероб", "#b98cff"], ["cars", "Тачки", "#3f74ff"], ["map", "Карта", "#2a9d9a"], ["addr", "Адреса", "#1f7fd1"], ["bank", "Банк", "#2f8f4a"],
   ["story", "Задания", "#ff7a2f"], ["contacts", "Связи", "#5bc0be"], ["news", "Новости", "#c8352e"], ["camera", "Камера", "#6b6e78"],
@@ -106,6 +110,153 @@ export function createPhone(x) {
   const leaveTo = (fn) => { close(); fn(); };
 
   const VIEWS = {
+
+    // ───────── карьера: уровень, навыки, задания дня, тайники ─────────
+    career(tab = "lvl") {
+      title.textContent = "Карьера";
+      const L = x.life;
+      body.append(chips([["lvl", "Уровень"], ["skills", "Навыки"], ["daily", "Задания дня"], ["spots", "Тайники"]], tab, (t) => go("career", t, false)));
+      if (tab === "lvl") {
+        const l = L.level();
+        const c = card(`${l} уровень: ${L.rank()}`, l >= 10 ? `Опыт ${fmt(x.C.xp)}. Выше уже некуда.` : `Опыт ${fmt(x.C.xp)}. До «${L.rank(l + 1)}» ещё ${fmt(x.RANKS[l][0] - x.C.xp)}.`);
+        const bar = el("div", "ph-speed"); bar.style.setProperty("--v", L.levelProgress()); c.append(bar);
+        body.append(c);
+        if (x.C.titles?.length) body.append(note("Титулы: " + x.C.titles.join(", ")));
+        body.append(el("h4", "ph-h", "Что открывает уровень"));
+        for (const u of L.UNLOCKS) { const r = el("div", "ph-line"); r.append(el("span", null, u.text), el("b", null, l >= u.lvl ? "есть" : `${u.lvl} ур.`)); body.append(r); }
+        body.append(note("Опыт дают налёты, карманы, угоны, задания, события на карте, гонки и большие дела."));
+        return;
+      }
+      if (tab === "skills") {
+        for (const [k, S] of Object.entries(x.SKILLS)) {
+          const lv = L.skillLvl(k), xp = x.C.skills[k], next = x.SKILL_XP[lv + 1];
+          const c = card(`${S.name}: ${lv} из 9`, S.text + (next ? ` · до следующего ${fmt(next - xp)}` : " · максимум"));
+          const bar = el("div", "ph-speed"); bar.style.setProperty("--v", lv / 9); c.append(bar);
+          body.append(c);
+        }
+        body.append(note("Вождение растёт за рулём, взлом — на замках, драка — в драках, скрытность — на карманах и тихих делах."));
+        return;
+      }
+      if (tab === "daily") {
+        const d = L.daily;
+        if (!d) { body.append(note("Задания появятся, когда зайдёшь в город.")); return; }
+        body.append(card(`Серия: ${d.streak} ${d.streak === 1 ? "день" : d.streak < 5 ? "дня" : "дней"} подряд`, `Завтра за вход ${fmt(L.STREAK[Math.min(6, d.streak)])}, на седьмой день ${fmt(L.STREAK[6])}. Пропустишь день — серия с начала.`));
+        for (const t of L.dailyList()) {
+          const c = card(`${t.done ? "Готово: " : ""}${t.text}`, `${fmt(Math.min(t.have, t.n))} из ${fmt(t.n)} · награда ${fmt(t.pay)}`);
+          const bar = el("div", "ph-speed"); bar.style.setProperty("--v", Math.min(1, t.have / t.n)); c.append(bar);
+          body.append(c);
+        }
+        body.append(note(d.bonus ? "Все три закрыты, бонус 5 000 получен." : "Закроешь все три — ещё 5 000 в сейф."));
+        return;
+      }
+      const found = x.C.found || {};
+      const n = Object.keys(found).length;
+      body.append(card(`Найдено ${n} из ${L.spots.length}`, "Тайники с наликом и стены под граффити у настоящих мест Москвы. Соберёшь всё — 100 000 и титул «Знаток Москвы»."));
+      for (const sp of L.spots) {
+        const got = found[sp.id];
+        body.append(card(`${sp.kind === "stash" ? "Тайник" : "Граффити"}: ${sp.name}`, got ? "найдено" : `+${fmt(sp.cash)}`, got ? null : row(btn("Метка", () => leaveTo(() => x.markXZ(sp.x, sp.z, sp.name)), { small: true }))));
+      }
+    },
+
+    // ───────── большие дела и гонки ─────────
+    heists() {
+      title.textContent = "Дела";
+      const L = x.life, sel = L.heistSel();
+      const run = L.run;
+      if (run?.stage === "escape") body.append(card("Идёт отход", `В сумках ${fmt(run.loot)}. Оторвись от копов и довези до дома.`));
+      body.append(note("Дело готовится так: разведка на месте, снаряжение, команда по желанию, потом идёшь сам. Добычу надо довезти до дома без хвоста."));
+      for (const h of L.heists) {
+        const st = L.HS(h.id), locked = L.level() < h.lvl, cd = st.cd > Date.now();
+        const c = card(`${h.name}${sel?.id === h.id ? " · готовишь" : ""}`, `${h.tag}. Добыча ${fmt(h.loot[0])}–${fmt(h.loot[1])}.` + (locked ? ` Откроется на ${h.lvl} уровне.` : cd ? ` Следующий раз через ${Math.ceil((st.cd - Date.now()) / 60000)} мин.` : ""));
+        if (!locked && !cd) {
+          if (sel?.id !== h.id) c.append(row(btn("Готовить это дело", () => { L.selectHeist(h.id); refresh(); }, { main: true, small: true })));
+          else {
+            const lines = [
+              ["Разведка", st.scout >= 1 ? "готова" : `${Math.round(st.scout * 100)}%`],
+              ["Снаряжение", st.kit ? "есть" : fmt(h.kit)],
+              ["Команде", `${Math.round(L.crewCut(st) * 100)}% добычи`],
+            ];
+            for (const [k, v] of lines) { const r = el("div", "ph-line"); r.append(el("span", null, k), el("b", null, v)); c.append(r); }
+            c.append(row(
+              btn(st.kit ? "Снаряжение куплено" : `Снаряжение ${fmt(h.kit)}`, () => { L.buyKit(h.id); refresh(); }, { small: true, disabled: st.kit || x.money() < h.kit }),
+              btn("Поехать на место", () => leaveTo(() => x.markXZ(h.x, h.z, h.name)), { small: true }),
+            ));
+            c.append(chips([["quiet", "Тихо"], ["loud", "Громко"]], st.approach, (a) => { L.setApproach(h.id, a); refresh(); }));
+            c.append(note(st.approach === "loud" ? "Громко: дрель вместо замков, быстро, но сразу 5 звёзд." : "Тихо: замки отмычкой, меньше розыска. Может сработать тревога."));
+            for (const m of x.CREW) {
+              const on = !!st.crew[m.id], lockedM = L.level() < m.lvl;
+              c.append(row(btn(`${on ? "В команде: " : ""}${m.name}, ${Math.round(m.cut * 100)}%`, () => { L.hire(h.id, m.id, !on); refresh(); }, { small: true, main: on, disabled: !on && lockedM }), el("span", "ph-sub", lockedM ? `с ${m.lvl} уровня` : m.text)));
+            }
+          }
+        }
+        body.append(c);
+      }
+      body.append(el("h4", "ph-h", "Гонки"));
+      body.append(note("Ночью гонки собираются сами, они будут на карте. Можно устроить и сейчас: нужна тачка и большая улица рядом."));
+      body.append(row(btn("Устроить гонку тут", () => leaveTo(() => x.life.offerRace()), { main: true })));
+      const ev = L.ev;
+      if (ev) body.append(card(`Сейчас на карте: ${ev.title}`, "Красный столб света и красная точка на карте."));
+    },
+
+    // ───────── онлайн ─────────
+    online(tab = "crew") {
+      title.textContent = "Онлайн";
+      const O = x.online;
+      if (O.status !== "on") {
+        body.append(card(O.status === "connecting" ? "Подключаюсь…" : "Онлайн выключен", O.status === "fail" ? "Сервер не пустил. Хозяину игры нужно включить анонимный вход в Firebase и обновить правила. Пока играешь один: всё остальное работает." : "Подожди пару секунд и открой ещё раз."));
+        return;
+      }
+      body.append(chips([["crew", "Банда"], ["turf", "Районы"], ["top", "Богачи"], ["near", "Рядом"]], tab, (t) => go("online", t, false)));
+      if (tab === "crew") {
+        const c = O.crew;
+        if (!c) {
+          body.append(note("Банда игроков держит районы: с каждого бизнеса в своём районе ей идёт 10%, а свои бизнесы там приносят на 10% больше. Районы берут делами: налёты, угоны, драки, события, гонки."));
+          const name = el("input", "ph-search"); name.placeholder = "Название банды"; name.maxLength = 24;
+          const tag = el("input", "ph-search"); tag.placeholder = "Тег, 2–4 буквы"; tag.maxLength = 4;
+          for (const i of [name, tag]) i.addEventListener("keydown", (e) => e.stopPropagation());
+          const msg = note("");
+          body.append(el("h4", "ph-h", "Собрать свою"), name, tag, row(btn("Собрать за 25 000", async () => { const err = await O.createCrew(name.value, tag.value); if (err) msg.textContent = err; else refresh(); }, { main: true, disabled: x.life.level() < 4 })), x.life.level() < 4 ? note("С 4 уровня.") : msg);
+          const code = el("input", "ph-search"); code.placeholder = "Код банды, 6 знаков"; code.maxLength = 6;
+          code.addEventListener("keydown", (e) => e.stopPropagation());
+          const msg2 = note("");
+          body.append(el("h4", "ph-h", "Вступить по коду"), code, row(btn("Вступить", async () => { const err = await O.joinCrew(code.value); if (err) msg2.textContent = err; else refresh(); })), msg2);
+          return;
+        }
+        const ids = Object.entries(c.members || {});
+        body.append(card(`${c.name} [${c.tag}]`, `Код для друзей: ${c.id} · в банде ${ids.length} из 12 · общак ${fmt(c.bank || 0)}`));
+        for (const [uid, nk] of ids) { const r = el("div", "ph-line"); r.append(el("span", null, nk), el("b", null, uid === c.owner ? "главный" : uid === O.uid ? "ты" : "")); body.append(r); }
+        const msg = note("");
+        body.append(row(
+          c.owner === O.uid ? btn("Раздать общак поровну", async () => { const err = await O.shareBank(); msg.textContent = err || "Раздал. Каждый заберёт долю при входе."; }, { main: true, disabled: !(c.bank > 0) }) : null,
+          btn("Выйти из банды", async () => { await O.leaveCrew(); refresh(); }),
+        ), msg);
+        return;
+      }
+      if (tab === "turf") {
+        body.append(note("Район держит банда с самым большим весом в нём. Вес растёт от дел, которые её люди делают в этом районе."));
+        for (const d of x.DISTRICTS) {
+          const c = O.controller(d.id);
+          const r = el("div", "ph-line");
+          r.append(el("span", null, d.name), el("b", null, c ? `[${c.tag}] ${fmt(c.points)}` : "ничей"));
+          body.append(r);
+        }
+        return;
+      }
+      if (tab === "near") {
+        const l = O.players();
+        if (!l.length) body.append(note("Рядом никого. Игроков видно в паре километров вокруг."));
+        for (const p of l) { const r = el("div", "ph-line"); r.append(el("span", null, (p.tag ? `[${p.tag}] ` : "") + p.nick), el("b", null, `${p.lvl || 1} ур. · ${p.car ? "за рулём" : "пешком"}`)); body.append(r); }
+        return;
+      }
+      body.append(note(`Неделя ${O.weekId()}. Топ-10 в понедельник получат приз: первый 300 000, второй 200 000, третий 150 000, остальные по 75 000, и титул.`));
+      const list = el("div", "ph-list"); list.append(note("Загружаю…"));
+      body.append(list);
+      O.topWeek().then((top) => {
+        list.innerHTML = "";
+        if (!top?.length) { list.append(note("Пока пусто. Состояние отправляется раз в пару минут.")); return; }
+        top.forEach((p, i) => { const r = el("div", "ph-line"); r.append(el("span", null, `${i + 1}. ${p.tag ? `[${p.tag}] ` : ""}${p.nick}${p.id === O.uid ? " (ты)" : ""}`), el("b", null, fmt(p.worth))); list.append(r); });
+      }).catch(() => { list.innerHTML = ""; list.append(note("Не загрузилось.")); });
+    },
     // ───────── жильё ─────────
     estate(tab = "mine") {
       title.textContent = "Жильё";
@@ -136,8 +287,9 @@ export function createPhone(x) {
       for (const h of list) {
         const floors = Math.max(1, Math.round((h.h || 7) / 3.2));
         const desc = [x.districtName(h.district), h.addr && !h.name.includes(h.addr) ? h.addr : "", `${floors} эт.`, h.big ? "особняк" : "дом", `аренда ${fmt(h.rate)}/мин`].filter(Boolean).join(" · ");
-        body.append(card(`${h.name} · ${fmt(h.price)}`, desc, row(
-          btn("Купить", () => { if (x.buyHouse(h)) refresh(); }, { main: true, disabled: x.money() < h.price }),
+        const owner = x.online.ownerOf("house", h.id), need = x.life.houseLevel(h);
+        body.append(card(`${h.name} · ${fmt(h.price)}`, desc + (owner ? ` · владелец ${owner.nick}` : ""), row(
+          btn(owner ? "Занят игроком" : x.life.level() < need ? `С ${need} уровня` : "Купить", () => { if (x.buyHouse(h)) refresh(); }, { main: true, disabled: !!owner || x.life.level() < need || x.money() < h.price }),
           btn("Посмотреть", () => leaveTo(() => x.goTo(x.markerOf(h.id), h.name))),
         )));
       }
@@ -155,6 +307,12 @@ export function createPhone(x) {
         for (const b of mine) {
           const st = x.C.biz[b.id], reg = x.register(b);
           const up = Math.round(b.price * 0.6 * st.lvl);
+          if (st.issue) {
+            const I = x.life.ISSUES[st.issue.kind];
+            const r = row(...x.life.issueOptions(b, true).map((o) => btn(o.label, () => { o.fn?.(); refresh(); }, { small: true, main: o.main, disabled: o.disabled })), btn("Поехать", () => leaveTo(() => x.goTo(x.markerOf(b.id), b.name)), { small: true }));
+            body.append(card(`${b.name}: ${I.name}`, I.text, r));
+            continue;
+          }
           body.append(card(b.name, `${x.districtName(b.district || "taganka")} · уровень ${st.lvl} · охрана ${st.guard}/3 · ${fmt(x.bizRate(b, st))}/мин`, row(
             btn(`Забрать ${fmt(reg * 0.9)}`, () => { x.collectBiz(b, 0.9); refresh(); }, { disabled: reg < 1 }),
             btn(`Расширить ${fmt(up)}`, () => { x.upgradeBiz(b); refresh(); }, { disabled: st.lvl >= 5 || x.money() < up }),
@@ -163,7 +321,7 @@ export function createPhone(x) {
         }
         return;
       }
-      const list = x.ALLBIZ.filter((b) => !x.C.biz[b.id] && !x.foreign(b)).sort((a, b) => a.price - b.price);
+      const list = x.ALLBIZ.filter((b) => !x.C.biz[b.id] && !x.foreign(b) && !x.online.ownerOf("biz", b.id)).sort((a, b) => a.price - b.price);
       body.append(note("Тут то, что продаётся честно. Точки банд и олигарха отжимают только на месте."));
       for (const b of list) body.append(card(`${b.name} · ${fmt(b.price)}`, `${x.districtName(b.district || "taganka")} · ${fmt(b.rate)}/мин, касса до ${fmt(b.cap)}`, row(
         btn("Купить", () => { if (x.buyBiz(b)) refresh(); }, { main: true, disabled: x.money() < b.price }),
@@ -264,7 +422,7 @@ export function createPhone(x) {
           btn(x.C.ride === r.id ? "Ездишь на ней" : "Выбрать", () => { x.C.ride = r.id; x.api.persist(); refresh(); }, { disabled: x.C.ride === r.id }),
           btn("Подать сюда", () => leaveTo(() => { x.C.ride = r.id; x.callCar(); })),
         ));
-        else c.append(row(btn("Купить", () => { if (x.buyCar(r)) refresh(); }, { main: true, disabled: x.money() < r.price })));
+        else { const need = x.life.carLevel(r.price); c.append(row(btn(x.life.level() < need ? `С ${need} уровня` : "Купить", () => { if (x.buyCar(r)) refresh(); }, { main: true, disabled: x.life.level() < need || x.money() < r.price }))); }
         body.append(c);
       }
     },

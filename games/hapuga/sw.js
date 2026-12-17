@@ -1,4 +1,4 @@
-const CACHE = "hapuga-v11";
+const CACHE = "hapuga-v12";
 const FILES = [
   "./",
   "./index.html",
@@ -9,7 +9,7 @@ const FILES = [
   "./city.js",
   "./world.js",
   "./story.js", "./cityart.js", "./phone.js", "./fashion.js",
-  "./geo.js", "./citymesh.js", "./human.js", "./carmesh.js", "./interior.js", "./fitting.js",
+  "./geo.js", "./citymesh.js", "./human.js", "./carmesh.js", "./interior.js", "./fitting.js", "./life.js", "./online.js",
   // общий план карты; куски Москвы кэшируются сами, когда по ним прошёл
   "./map/index.txt", "./map/graph.txt", "./map/addr.txt",
   "../../exchange/firebase-config.js",

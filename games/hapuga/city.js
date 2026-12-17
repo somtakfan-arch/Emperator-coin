@@ -13,6 +13,8 @@ import { createMesher } from "./citymesh.js";
 import { createCars } from "./carmesh.js";
 import { createInteriors } from "./interior.js";
 import { openFitting } from "./fitting.js";
+import { createLife, TURF_FOR, RANKS, SKILLS, SKILL_XP, CREW } from "./life.js";
+import { createOnline } from "./online.js";
 
 const $ = (s) => document.querySelector(s);
 
@@ -70,7 +72,7 @@ const PLACES = [
 const RING = {
   home: "#4cc178", mine: "#ffb23f", sale: "#f3eee6", npc: "#ff4140", shop: "#ff6fc8", closed: "#6b6e78",
   station: "#3f74ff", chop: "#ff8a3d", depot: "#3fd6cf", taxi: "#ffd23f", house: "#c9f27a", metro: "#e8453c",
-  work: "#b98cff",
+  work: "#b98cff", rival: "#ff3fa4",
 };
 const THIEF_PAY = 180;
 
@@ -392,9 +394,9 @@ export async function createCity(kit, api) {
     let k = m.kind;
     if (k === "biz") {
       const b = m.ref;
-      k = C.biz[b.id] ? "mine" : b.owner && !C.npc[b.id + ":taken"] ? "npc" : "sale";
+      k = C.biz[b.id] ? "mine" : online?.ownerOf("biz", b.id) ? "rival" : b.owner && !C.npc[b.id + ":taken"] ? "npc" : "sale";
     } else if (k === "shop") k = shopClosed(m.ref) ? "closed" : "shop";
-    else if (k === "house") k = C.houses[m.id] ? "mine" : houseClosed(m.ref) ? "closed" : "house";
+    else if (k === "house") k = C.houses[m.id] ? "mine" : online?.ownerOf("house", m.ref.id) ? "rival" : houseClosed(m.ref) ? "closed" : "house";
     else if (k === "watches" || k === "valet" || k === "promo" || k === "guard") k = "work";
     return k;
   }
@@ -657,6 +659,7 @@ export async function createCity(kit, api) {
   for (const g of GANGS) { const h = turfCenter(g); for (let i = 0; i < 5; i++) spawnNpc(g, h, 0, 90); }
 
   // ───────── состояние ─────────
+  let life = null, online = null; // life.js и online.js, создаются ниже
   let heat = 0;
   let paused = false;
   let lastDt = 0.016;
@@ -693,6 +696,7 @@ export async function createCity(kit, api) {
     quest: $("#c-quest"), hint: $("#c-hint"), act: $("#act-btn"), joy: $("#joy"), knob: $("#joy-knob"),
     carBtn: $("#c-car-btn"), district: $("#c-district"), invBtn: $("#c-inv-btn"),
     run: $("#run-btn"), view: $("#c-view-btn"), stamina: $("#c-stamina"), staminaFill: $("#c-stamina-fill"), cross: $("#c-cross"),
+    lvl: $("#c-lvl"), rank: $("#c-rank"), lvlFill: $("#c-lvl-fill"),
     dlg: $("#dlg"), dlgTitle: $("#dlg-title"), dlgText: $("#dlg-text"), dlgBody: $("#dlg-body"), dlgOpts: $("#dlg-opts"),
   };
   const mapCtx = ui.map.getContext("2d");
@@ -742,9 +746,12 @@ export async function createCity(kit, api) {
     } else if (job) {
       ui.quest.textContent = (job.gray ? "Серая посылка: " : "Посылка: ") + job.to.ref.name;
       ui.hint.textContent = `Осталось ${Math.ceil(job.left)} с, заплатят ${fmt(job.pay)}`;
+    } else if (online?.hud() || life?.hud(!!mission())) {
+      const [q, h] = online?.hud() || life.hud(!!mission());
+      ui.quest.textContent = q; ui.hint.textContent = h;
     } else {
       const m = mission();
-      ui.quest.textContent = m ? m.title : "Сюжет пройден. Москва твоя";
+      ui.quest.textContent = m ? m.title : C.mode === "free" ? "Москва твоя" : "Сюжет пройден. Москва твоя";
       let hint = m ? m.hint : "Скупай бизнесы, особняки и тачки.";
       if (m && ms) {
         if (m.type === "beat") hint = `Уложено ${ms.beaten} из ${m.n}. ` + hint;
@@ -763,14 +770,20 @@ export async function createCity(kit, api) {
     ui.carBtn.hidden = !C.garage.length;
     ui.carBtn.classList.toggle("on", !!P.car?.own);
     if (action) ui.act.textContent = action.label;
+    if (life) {
+      const l = life.level();
+      if (ui.lvl.textContent !== String(l)) { ui.lvl.textContent = l; ui.rank.textContent = life.rank(); }
+      ui.lvlFill.style.width = Math.round(life.levelProgress() * 100) + "%";
+    }
   }
 
   function event(ev) {
+    life?.onEvent(ev);
     const m = mission();
     if (m?.type === "ev" && m.ev === ev && ms) completeMission();
   }
 
-  function addHeat(v) { heat = Math.max(0, Math.min(5, heat + v)); }
+  function addHeat(v) { heat = Math.max(0, Math.min(5, heat + (v > 0 && life ? v * life.heatMul() : v))); }
 
   // ───────── деньги ─────────
   const safeCap = () => HOME_LEVELS[C.home].safe + HOUSES.reduce((a, h) => a + (C.houses[h.id] ? h.safe : 0), 0);
@@ -793,6 +806,7 @@ export async function createCity(kit, api) {
     }
     const st = C.biz[b.id];
     if (!st) return 0;
+    if (st.issue) return Math.min(b.cap * st.lvl, st.frozen || 0);
     return Math.min(b.cap * st.lvl, bizRate(b, st) * ((Date.now() - st.last) / 60000));
   }
   const shopClosed = (s) => (Date.now() - (C.shops[s.id] || 0)) / 1000 < SHOP_REOPEN;
@@ -823,9 +837,10 @@ export async function createCity(kit, api) {
       const guardPrice = Math.round(b.price * 0.4 * (st.guard + 1));
       dialog({
         title: b.name,
-        text: `Уровень ${st.lvl}, охрана ${st.guard} из 3. Касса ${fmt(reg)}, капает ${fmt(bizRate(b, st))} в минуту, даже когда тебя нет в игре.`,
+        text: st.issue ? `${life.ISSUES[st.issue.kind].name}! ${life.ISSUES[st.issue.kind].text} В кассе застыло ${fmt(reg)}.` : `Уровень ${st.lvl}, охрана ${st.guard} из 3. Касса ${fmt(reg)}, капает ${fmt(bizRate(b, st))} в минуту, даже когда тебя нет в игре.` + turfNote(b),
         options: [
-          { label: `Забрать выручку ${fmt(reg)}`, main: true, disabled: reg < 1, fn: () => { C.cash += Math.floor(reg); st.last = Date.now(); api.persist(); api.toast(`+${fmt(reg)} налом`); } },
+          ...(life ? life.issueOptions(b) : []),
+          { label: `Забрать выручку ${fmt(reg)}`, main: !st.issue, disabled: reg < 1 || !!st.issue, fn: () => collectBiz(b) },
           ...(b.fence ? [fenceOption(1)] : []),
           ...(b.picks ? [picksOption(), gearOption()] : []),
           ...(b.cars ? [{ label: "Каталог тачек", fn: openDealer }] : []),
@@ -835,6 +850,21 @@ export async function createCity(kit, api) {
             if (pay(upPrice)) { st.lvl++; api.persist(); api.toast("Бизнес расширен"); }
           } },
           { label: "Нанять охрану", sub: `${fmt(guardPrice)}, реже обносят`, disabled: st.guard >= 3 || money() < guardPrice, fn: () => { if (pay(guardPrice)) { st.guard++; api.persist(); api.toast("Охрана на месте"); } } },
+          { label: "Уйти" },
+        ],
+      });
+      return;
+    }
+    const rival = online?.ownerOf("biz", b.id);
+    if (rival) {
+      const v = online.raidAmount("biz", b);
+      dialog({
+        title: b.name,
+        text: `Это бизнес игрока ${rival.nick}. Можно обнести его кассу: простоишь у неё ${40} секунд, а хозяину сразу придёт уведомление. Успеет приехать — сорвёт налёт.`,
+        options: [
+          ...(b.fence ? [fenceOption(0.7)] : []),
+          ...(b.picks ? [picksOption(), gearOption()] : []),
+          { label: `Грабить кассу игрока`, main: true, sub: life.level() < 2 ? "откроется на 2 уровне" : `примерно ${fmt(v)}`, disabled: life.level() < 2 || !!online.myRaid, fn: () => { dutyCrime(); online.startRaid("biz", b, P.x, P.z); } },
           { label: "Уйти" },
         ],
       });
@@ -856,7 +886,7 @@ export async function createCity(kit, api) {
           { label: "Вскрыть кассу", main: true, disabled: reg < 20, sub: reg < 20 ? "касса пустая, зайди позже" : `нужна отмычка, у тебя ${C.picks}`, fn: () => crack(b) },
           { label: `Отжать у ${O.gang ? "банды" : O.bossFrom}`, sub: `${fmt(buyout)}`, disabled: money() < buyout, fn: () => {
             if (!pay(buyout)) return;
-            C.npc[b.id + ":taken"] = true; C.biz[b.id] = { lvl: 1, guard: 0, last: Date.now() };
+            C.npc[b.id + ":taken"] = true; C.biz[b.id] = { lvl: 1, guard: 0, last: Date.now() }; afterBuy("biz", b, buyout);
             if (O.gang) C.gang[b.owner].anger += 1;
             api.persist(); refreshMarkers();
             api.toast("Теперь это твоё", 1800); event("buy:" + b.id); if (O.gang) event("takegang");
@@ -873,7 +903,7 @@ export async function createCity(kit, api) {
         { label: `Купить за ${fmt(b.price)}`, main: true, disabled: money() < b.price, fn: () => {
           if (!pay(b.price)) return;
           C.biz[b.id] = { lvl: 1, guard: 0, last: Date.now() }; api.persist(); refreshMarkers();
-          api.toast("Бизнес твой", 1800); event("buy:" + b.id);
+          api.toast("Бизнес твой", 1800); event("buy:" + b.id); afterBuy("biz", b, b.price);
         } },
         ...(b.fence ? [fenceOption(0.7)] : []),
         ...(b.picks ? [picksOption(), gearOption()] : []),
@@ -895,8 +925,10 @@ export async function createCity(kit, api) {
 
   // взлом: двигаешь отмычку ползунком и пробуешь повернуть замок.
   // Чем ближе к нужному месту, тем сильнее замок поддаётся. Мимо — отмычка изнашивается и ломается.
-  function lockpick({ title, tol = 10, onWin, quit = "Бросить" }) {
+  function lockpick({ title, tol = 10, onWin: win, quit = "Бросить" }) {
     if (C.picks < 1) { noPicks(); return; }
+    tol += life ? life.lockTol() : 0;
+    const onWin = () => { life?.skillXp("lock", 25); win(); };
     const sweet = 15 + Math.random() * 150;
     let wear = 0, busyTurn = false, over = false;
     const wrap = document.createElement("div");
@@ -951,7 +983,9 @@ export async function createCity(kit, api) {
   }
 
   // драка: долби кнопку, пока шкала не дойдёт до конца, противник её отжимает
-  function mash({ title, text, onWin, onFail, quit }) {
+  function mash({ title, text, onWin: win, onFail, quit }) {
+    const onWin = () => { life?.skillXp("fight", 30); win(); };
+    const hit = 0.09 + (life ? life.fightPow() : 0);
     const wrap = document.createElement("div");
     wrap.className = "mash";
     wrap.innerHTML = '<div class="loot-bar"><div class="loot-fill"></div></div><p class="crack-count"></p>';
@@ -971,7 +1005,7 @@ export async function createCity(kit, api) {
     dialog({ title, body: wrap, cleanup: () => { over = true; cancelAnimationFrame(raf); }, options: [
       { label: "Бей", main: true, keep: true, fn: () => {
         if (over) return;
-        power += 0.09; api.sfx.coin();
+        power += hit; api.sfx.coin();
         if (power >= 1) end(true);
       } },
       { label: quit },
@@ -1003,6 +1037,22 @@ export async function createCity(kit, api) {
       return;
     }
     const top = Math.round(s.base + s.rate * s.aMax);
+    if (life?.night() && !/24/.test(s.name)) {
+      const v = Math.round(top * 0.6);
+      dialog({
+        title: s.name,
+        text: `Ночь, магазин закрыт до 6 утра. Внутри никого, но касса заперта. Вскроешь дверь — унесёшь меньше, зато тихо.`,
+        options: [
+          { label: "Вскрыть дверь", main: true, sub: `нужна отмычка, около ${fmt(v)}`, fn: () => { dutyCrime(); lockpick({ title: "Дверь: " + s.name, tol: 10, onWin: () => {
+            C.cash += v; C.goods += Math.round((s.goods || 0) * 2); C.shops[s.id] = Date.now(); C.stats.robs = (C.stats.robs || 0) + 1;
+            addHeat(1); api.sfx.big(); api.persist(); refreshMarkers();
+            api.toast(`Тихо вынес кассу: +${fmt(v)}`, 2000); event("robshop:" + s.id);
+          } }); } },
+          { label: "Уйти" },
+        ],
+      });
+      return;
+    }
     dialog({
       title: s.name,
       text: `Кассир скучает у прилавка. Чем дольше гребёшь, тем больше унесёшь, но кнопка тревоги у него под рукой. ${s.goods ? "Тут золото: налом его не возьмёшь, неси в ломбард." : `Обычно уносят до ${fmt(top)}.`}`,
@@ -1088,6 +1138,21 @@ export async function createCity(kit, api) {
   const houseClosed = (h) => (Date.now() - (C.shops["h:" + h.id] || 0)) / 1000 < HOUSE_REOPEN;
   const rent = (h) => { const st = C.houses[h.id]; return st ? Math.min(h.rate * 60, h.rate * ((Date.now() - st.last) / 60000)) : 0; };
   function openPrivate(h) {
+    const rival = !C.houses[h.id] && online?.ownerOf("house", h.id);
+    if (rival) {
+      dialog({
+        title: h.name,
+        text: `Дом игрока ${rival.nick}. Вскроешь дверь и будешь выносить вещи 40 секунд, хозяину придёт уведомление.`,
+        options: [
+          { label: "Обнести дом игрока", main: true, sub: life.level() < 2 ? "откроется на 2 уровне" : `нужна отмычка, примерно ${fmt(online.raidAmount("house", h))}`, disabled: life.level() < 2 || !!online.myRaid, fn: () => {
+            dutyCrime();
+            lockpick({ title: "Дверь: " + h.name, tol: h.big ? 8 : 11, onWin: () => online.startRaid("house", h, P.x, P.z) });
+          } },
+          { label: "Уйти" },
+        ],
+      });
+      return;
+    }
     if (C.houses[h.id]) {
       const r = rent(h);
       dialog({
@@ -1108,9 +1173,9 @@ export async function createCity(kit, api) {
         ? "После налёта хозяева сменили замки и сидят дома. Приходи позже."
         : `${h.big ? "Особняк за высоким забором. Охрана на обходе, хозяева на Мальдивах." : "Дом за забором. Хозяева на работе, во дворе тихо."} Купишь, и он станет твоим: больше места в сейфе (+${fmt(h.safe)}) и аренда ${fmt(h.rate)} в минуту.`,
       options: [
-        { label: `Купить за ${fmt(h.price)}`, main: closed, disabled: money() < h.price, fn: () => {
+        { label: `Купить за ${fmt(h.price)}`, main: closed, sub: life.level() < life.houseLevel(h) ? `особняки с ${life.houseLevel(h)} уровня` : "", disabled: money() < h.price || life.level() < life.houseLevel(h), fn: () => {
           if (!pay(h.price)) return;
-          C.houses[h.id] = { last: Date.now() }; api.persist(); refreshMarkers(); api.sfx.big();
+          C.houses[h.id] = { last: Date.now() }; api.persist(); refreshMarkers(); api.sfx.big(); afterBuy("house", h, h.price);
           api.toast(`${h.name} теперь твой`, 2000);
           if (h.big) event("mansion");
         } },
@@ -1135,7 +1200,8 @@ export async function createCity(kit, api) {
         ...RIDES.map((r) => {
           const own = C.garage.includes(r.id);
           if (own) return { label: r.name, sub: C.ride === r.id ? "ездишь на ней" : `твоя, скорость ${r.speed}, выбрать`, disabled: C.ride === r.id, fn: () => { C.ride = r.id; api.persist(); api.toast(`Теперь ездишь на «${r.name}»`); openDealer(); } };
-          return { label: `${r.name} за ${fmt(r.price)}`, sub: `скорость ${r.speed}`, disabled: money() < r.price, fn: () => {
+          const need = life.carLevel(r.price);
+          return { label: `${r.name} за ${fmt(r.price)}`, sub: life.level() < need ? `с ${need} уровня` : `скорость ${r.speed}`, disabled: money() < r.price || life.level() < need, fn: () => {
             if (!pay(r.price)) return;
             C.garage.push(r.id); C.ride = r.id; api.persist(); api.sfx.big();
             api.toast(`«${r.name}» твоя. Кнопка с машинкой вверху вызывает её`, 2600);
@@ -1473,7 +1539,7 @@ export async function createCity(kit, api) {
         C.cash += 70; sh.earned += 70; sh.i++; api.sfx.coin();
         if (sh.i >= sh.stops.length) {
           const bonus = sh.left > 0 ? 200 : 0;
-          C.cash += bonus;
+          C.cash += bonus; life?.onEvent("post");
           endShift(`Почта разнесена: +${fmt(sh.earned + bonus)}` + (bonus ? ", с бонусом за скорость" : ""));
         } else api.toast(`Письмо вручено, +70. Дальше: ${sh.stops[sh.i].ref.name}`, 1600);
       }
@@ -1489,7 +1555,7 @@ export async function createCity(kit, api) {
       } else if (Math.hypot(P.x - sh.to.x, P.z - sh.to.z) < 4.5) {
         const tip = sh.left > 0 ? Math.round(sh.fare * 0.4) : 0;
         const v = Math.round((sh.fare + tip) * sty());
-        C.cash += v; sh.earned += v; api.sfx.big(); api.persist();
+        C.cash += v; sh.earned += v; api.sfx.big(); api.persist(); life?.onEvent("taxi");
         api.toast(`Поездка +${fmt(sh.fare)}` + (tip ? `, чаевые +${fmt(tip)}` : ", без чаевых, долго ехал"), 1800);
         nextFare();
       }
@@ -1499,7 +1565,7 @@ export async function createCity(kit, api) {
   function catchThief(n) {
     n.dead = true; scene.remove(n.rig.root);
     const v = shift.pay;
-    C.cash += v; shift.caught++; C.stats.thieves = (C.stats.thieves || 0) + 1; api.sfx.big(); api.persist();
+    C.cash += v; shift.caught++; C.stats.thieves = (C.stats.thieves || 0) + 1; life?.onEvent("thief"); api.sfx.big(); api.persist();
     if (shift.caught >= 3) { C.cash += 150; endShift(`Все трое пойманы. +${fmt(v)} и премия 150`); }
     else api.toast(`Задержан, +${v}`, 1500);
   }
@@ -1535,7 +1601,7 @@ export async function createCity(kit, api) {
     if (!c) return;
     P.car = null;
     hero.root.visible = true;
-    if (c.own || c.valet) { scene.remove(c.g); return; }
+    if (c.own || c.valet || (c.lux && remove)) { scene.remove(c.g); return; }
     if (remove) placeCar(c);
     else { c.x = P.x; c.z = P.z; c.dir = P.dir; [P.x, P.z] = collide(P.x + Math.cos(P.dir) * 1.8, P.z - Math.sin(P.dir) * 1.8, 0.4, P); }
   }
@@ -1595,6 +1661,7 @@ export async function createCity(kit, api) {
     if (m.take) addItem(m.take, -1);
     const earned = (m.reward || 0) * 2;
     if (earned) C.cash += earned;
+    life?.onEvent("mission");
     const q = C.quest;
     C.quest++;
     // глава закрыта: следующее задание начинает новую или сюжет кончился
@@ -2030,7 +2097,7 @@ export async function createCity(kit, api) {
     const jail = () => {
       const fine = Math.max(50, Math.round(save.coins * 0.1));
       const lost = C.cash, goods = C.goods;
-      C.cash = 0; C.goods = 0; save.coins = Math.max(0, save.coins - fine); heat = 0; job = null; calmAll(); api.persist();
+      C.cash = 0; C.goods = 0; save.coins = Math.max(0, save.coins - fine); heat = 0; job = null; calmAll(); life?.onJail(); api.persist();
       if (ms && (missionRisky())) failMission("Тебя забрали в отделение.");
       say("Отделение", `Рябов забрал ${fmt(lost)} налика${goods ? " и весь хабар" : ""}, выписал штраф ${fmt(fine)} из сейфа. Отпустили утром.`);
       const st = nearest((m) => m.kind === "station");
@@ -2066,9 +2133,9 @@ export async function createCity(kit, api) {
   }
 
   // ───────── пока тебя не было и пока ты тут ─────────
-  function raid(b, st, share) {
+  function raid(b, st, share, cap = Infinity) {
     const reg = register(b);
-    const lost = Math.floor(reg * share);
+    const lost = Math.floor(Math.min(cap, reg * share));
     if (lost > 0) st.last += (lost / bizRate(b, st)) * 60000;
     return lost;
   }
@@ -2231,7 +2298,8 @@ export async function createCity(kit, api) {
   }
   const bankLog = (t) => { C.bankLog.push(`${clockText()} · ${t}`); if (C.bankLog.length > 30) C.bankLog.splice(0, C.bankLog.length - 30); };
   function buyHouse(h) {
-    if (C.houses[h.id] || !pay(h.price)) return false;
+    if (C.houses[h.id] || online?.ownerOf("house", h.id) || (life && life.level() < life.houseLevel(h)) || !pay(h.price)) return false;
+    afterBuy("house", h, h.price);
     C.houses[h.id] = { last: Date.now() }; api.persist(); refreshMarkers(); api.sfx.big();
     api.toast(`${h.name} теперь твой`, 2000);
     news(`Сделка дня: ${h.name} ушёл новому хозяину за ${fmt(h.price)}`);
@@ -2248,13 +2316,15 @@ export async function createCity(kit, api) {
     if (!C.houses[h.id]) return;
     collectRent(h);
     delete C.houses[h.id];
+    online?.release("house", h.id);
     const v = Math.round(h.price * 0.7);
     save.coins += v; api.persist(); refreshMarkers();
     api.toast(`Продано, +${fmt(v)} в сейф`, 1800);
     bankLog(`продажа: ${h.name}, +${fmt(v)}`);
   }
   function buyBiz(b) {
-    if (C.biz[b.id] || foreign(b) || !pay(b.price)) return false;
+    if (C.biz[b.id] || foreign(b) || online?.ownerOf("biz", b.id) || !pay(b.price)) return false;
+    afterBuy("biz", b, b.price);
     C.biz[b.id] = { lvl: 1, guard: 0, last: Date.now() }; api.persist(); refreshMarkers();
     api.toast("Бизнес твой", 1800); event("buy:" + b.id);
     news(`${b.name} сменил владельца`);
@@ -2264,8 +2334,10 @@ export async function createCity(kit, api) {
   function collectBiz(b, k = 1) {
     const st = C.biz[b.id], reg = register(b);
     if (!st || reg < 1) return;
-    const v = Math.floor(reg * k);
-    C.cash += v; st.last = Date.now(); api.persist(); api.toast(`+${fmt(v)} налом`);
+    if (st.issue) { api.toast("Сначала реши проблему на точке", 1600); return; }
+    const inc = online ? online.income(b.district, Math.floor(reg * k)) : { v: Math.floor(reg * k), note: "" };
+    const v = inc.v;
+    C.cash += v; st.last = Date.now(); api.persist(); api.toast(`+${fmt(v)} налом` + (inc.note ? `, ${inc.note}` : ""), 2000);
   }
   function upgradeBiz(b) {
     const st = C.biz[b.id];
@@ -2276,7 +2348,7 @@ export async function createCity(kit, api) {
   }
   const rideColor = (r) => C.paint[r.id] || r.color;
   function buyCar(r) {
-    if (C.garage.includes(r.id) || !pay(r.price)) return false;
+    if (C.garage.includes(r.id) || (life && life.level() < life.carLevel(r.price)) || !pay(r.price)) return false;
     C.garage.push(r.id); C.ride = r.id; api.persist(); api.sfx.big();
     api.toast(`«${r.name}» твоя. Кнопка с машинкой вверху подаёт её`, 2400);
     news(`В Москве на одну «${r.name}» больше`);
@@ -2393,7 +2465,48 @@ export async function createCity(kit, api) {
     api.toast("Режим фото. Нажми на экран, чтобы вернуться", 2000);
     setTimeout(() => window.addEventListener("pointerdown", () => { photo = false; ui.hud.classList.remove("photo"); }, { once: true }), 300);
   }
+  // ───────── уровни, события, дела и онлайн ─────────
+  // купил — застолбить в онлайне; если другой игрок успел раньше, вернуть деньги
+  function afterBuy(kind, ref, price) {
+    online?.claim(kind, ref.id, ref.name).then((ok) => {
+      if (ok) return;
+      if (kind === "biz") delete C.biz[ref.id]; else delete C.houses[ref.id];
+      save.coins += price; api.persist(); refreshMarkers();
+      say("Опередили", `«${ref.name}» за секунду до тебя купил другой игрок. ${fmt(price)} вернулись в сейф.`);
+    });
+  }
+  function turfNote(b) {
+    const c = online?.controller(b.district);
+    if (!c) return "";
+    return online.crew && c.id === online.crew.id ? ` Район держит твоя банда: выручка +10%.` : ` Район держит банда [${c.tag}]: 10% выручки уходит им.`;
+  }
+  // налёт игрока на твой дом: забирает часть накопленной аренды
+  function robHouseRent(h, cap) {
+    const st = C.houses[h.id];
+    if (!st) return 0;
+    const lost = Math.floor(Math.min(cap, rent(h)));
+    st.last += (lost / h.rate) * 60000;
+    return lost;
+  }
+  const worth = () => money()
+    + ALLBIZ.reduce((a, b) => a + (C.biz[b.id] ? b.price * (C.biz[b.id].lvl || 1) : 0), 0)
+    + HOUSES.reduce((a, h) => a + (C.houses[h.id] ? h.price : 0), 0)
+    + C.garage.reduce((a, id) => a + (RIDES.find((r) => r.id === id)?.price || 0), 0)
+    + HOME_LEVELS.slice(0, C.home + 1).reduce((a, l) => a + l.price, 0);
+  const X = {
+    THREE, scene, G, P, C, save, api, fmt, RIDES, GANGS, OWNERS, HOUSES, ALLBIZ, markers, homeMarker, TURF_FOR,
+    buildCar, people, makeHuman, pose, labelTex, stripeTex, spotNear, putOn, aim, stepAgent, follow, carRoad, laneOff, walkRoad, curbRoad, collide,
+    districtAt, turfCenter, angerGang, dialog, say, closeDialog, mash, lockpick, addHeat, heat: () => heat, setHeat: (v) => { heat = v; if (v < 0.5) calmAll(); },
+    alertCops, sendCars, news, money, pay, gameHour, busy, missionRisky, enterCar, exitCar, register, bizRate, refreshMarkers, dutyCrime, outfit, raid, robHouseRent, worth,
+    active: () => active,
+  };
+  life = createLife(X);
+  online = createOnline(X);
+  X.life = life; X.online = online;
+
   const phone = createPhone({
+    life, online, RANKS, SKILLS, SKILL_XP, CREW,
+    markXZ: (x, z, name) => { waypoint = { x, z, name }; api.toast(`Метка: ${name}`, 1600); },
     C, save, api, fmt, money, pay, markers, HOUSES, ALLBIZ, RIDES, DISTRICTS, GANGS, OWNERS, STORY, ITEMS,
     homeMarker, markerOf, districtName, rent, register, bizRate, foreign, safeCap, mission, addItem, clockText, applyGfx,
     homeLevel: () => HOME_LEVELS[C.home],
@@ -2417,8 +2530,10 @@ export async function createCity(kit, api) {
     applyGfx();
     refreshHero(); refreshMarkers(); updateHud();
     if (P.car) hero.root.visible = false;
+    online.start();
     if (!C.mode && C.quest === 0) { chooseMode(); return; }
     if (!C.mode) C.mode = "story";
+    life.onEnter();
     if (!C.intro) {
       C.intro = true; api.persist();
       let k = 0;
@@ -2439,7 +2554,7 @@ export async function createCity(kit, api) {
         { label: `${fmt(START_FREE)} сразу, без сюжета`, fn: () => {
           C.mode = "free"; C.intro = true; C.flags.tookFree = true;
           save.coins += START_FREE;
-          api.persist(); updateHud(); refreshMarkers();
+          api.persist(); updateHud(); refreshMarkers(); life.onEnter();
           say("Москва твоя", `${fmt(START_FREE)} лежат в сейфе. Заданий нет: зарабатывай как хочешь. Передумаешь — сюжет можно начать в телефоне, в «Заданиях», но премий за главы уже не будет.`);
         } },
       ],
@@ -2451,6 +2566,7 @@ export async function createCity(kit, api) {
   }
   function leave() {
     active = false; ui.hud.hidden = true;
+    online.pause();
     if (dlgCleanup) { dlgCleanup(); dlgCleanup = null; }
     ui.dlg.hidden = true; paused = false;
     C.lastSeen = Date.now(); api.persist();
@@ -2465,10 +2581,10 @@ export async function createCity(kit, api) {
   function updatePcar(pc, dt) {
     pc.cool = Math.max(0, pc.cool - dt);
     const dp = Math.hypot(P.x - pc.x, P.z - pc.z);
-    const sees = shift?.kind !== "cop" && pc.cool <= 0 && ((heat >= 2 && dp < 22 + heat * 5) || (P.car && heat >= 1 && dp < 30));
+    const sees = shift?.kind !== "cop" && pc.cool <= 0 && ((heat >= 2 && dp < 22 + heat * 5) || (P.car && heat >= 1 && dp < 30) || (life?.heliOn() && dp < 320));
     if (pc.state !== "chase" && sees) { pc.state = "chase"; pc.path = null; api.toast("Мигалки за спиной", 1000); }
     if (pc.state === "chase") {
-      if (dp > 140 || pc.cool > 0) { pc.state = "patrol"; snapTo(pc, carRoad); pc.legs = 0; return false; }
+      if (dp > (life?.heliOn() ? 360 : 140) || pc.cool > 0) { pc.state = "patrol"; snapTo(pc, carRoad); pc.legs = 0; return false; }
       const sp = Math.min(14.5, (P.car ? 11.5 : 8.6) + heat * 0.5);
       let tx = P.x, tz = P.z;
       // не видит — едет по улицам туда, где тебя видели
@@ -2531,7 +2647,7 @@ export async function createCity(kit, api) {
       let sp;
       if (P.car) {
         // тачка разгоняется и тормозит, а не дёргается
-        const top = (P.car.speed || 15) * m;
+        const top = (P.car.speed || 15) * m * (life ? life.carMul() : 1);
         P.cv = (P.cv || 0) + (top - (P.cv || 0)) * Math.min(1, dt * (top > (P.cv || 0) ? 1.6 : 3.5));
         sp = P.cv;
       } else sp = (P.running ? 8.4 : 1.6 + 2.8 * m) * (P.boost > 0 ? 1.35 : 1);
@@ -2549,6 +2665,8 @@ export async function createCity(kit, api) {
     if (D !== curD) {
       if (curD) api.toast(`${D.name}. ${D.tag}`, 2600);
       curD = D; ui.district.textContent = D.name;
+      const tc = online?.controller(D.id);
+      if (tc) ui.district.textContent += ` · держит [${tc.tag}]`;
     }
 
     if (P.boost > 0) P.boost -= dt;
@@ -2587,7 +2705,12 @@ export async function createCity(kit, api) {
       if (Math.hypot(c.x - P.x, c.z - P.z) > 300) resetTraffic(c, 150, 280);
       updateTraffic(c, dt);
     }
-    for (const pc of pcars) {
+    const nightCops = life?.night() && heat < 2;
+    for (let i = 0; i < pcars.length; i++) {
+      const pc = pcars[i];
+      // ночью патрулей меньше: двое стоят в отделении, пока нет розыска
+      pc.g.visible = !(nightCops && i >= 3);
+      if (nightCops && i >= 3) { if (pc.state === "chase") pc.state = "patrol"; continue; }
       if (pc.state !== "chase" && Math.hypot(pc.x - P.x, pc.z - P.z) > 340) resetPcar(pc, 160, 320);
       if (updatePcar(pc, dt)) return;
       if (pc.state === "chase") chased = true;
@@ -2602,7 +2725,7 @@ export async function createCity(kit, api) {
       if (n.state === "down") { n.t -= dt; if (n.t <= 0) { n.state = "walk"; n.cool = 15; } continue; }
       if (n.cop && shift?.kind === "cop") { /* свой */ }
       else if (n.cop) {
-        const sees = heat >= 1 && dp < 6 + heat * 3;
+        const sees = heat >= 1 && dp < (life?.night() ? 4 + heat * 2.4 : 6 + heat * 3);
         if (n.state !== "chase" && sees && n.cool <= 0) { n.state = "chase"; api.toast("Стоять", 900); }
         if (n.state === "chase") {
           chased = true;
@@ -2757,6 +2880,9 @@ export async function createCity(kit, api) {
       else if (mk.kind === "promo") near(d, { label: "Промоутеры", fn: openPromo });
       else if (mk.kind === "guard") near(d, { label: "Пост охраны", fn: openGuard });
     }
+    life.update(dt, near);
+    online.update(dt, near);
+    if (paused) return;
     if (Math.random() < dt) refreshMarkers(); // магазины открываются сами
     updateHud();
   }
@@ -2797,7 +2923,7 @@ export async function createCity(kit, api) {
   function currentTarget() {
     if (waypoint && Math.hypot(P.x - waypoint.x, P.z - waypoint.z) < 14) { api.toast(`Ты на месте: ${waypoint.name}`, 1600); waypoint = null; }
     const t = missionTarget();
-    return t || waypoint;
+    return t || online?.target() || waypoint;
   }
   function missionTarget() {
     if (shift?.kind === "post") return shift.stops[shift.i];
@@ -2885,6 +3011,8 @@ export async function createCity(kit, api) {
       c.fillStyle = Math.floor(now / 200) % 2 && pc.state === "chase" ? "#ff4140" : "#5b8cff";
       c.fillRect(mx(pc.x) - 6, mz(pc.z) - 6, 12, 12);
     }
+    life.drawMap(c, mx, mz, S, now);
+    online.drawMap(c, mx, mz);
     const target = currentTarget();
     if (target) {
       const tx = mx(target.x), tz = mz(target.z);
@@ -3105,6 +3233,7 @@ export async function createCity(kit, api) {
       pose(n.rig, n.phase, false, false, 0, fast ? 1 : 0.4);
       if ((n.cop && n.state === "chase") || ((n.gang || n.goon) && n.state === "hunt") || ((n.thief || n.runner) && n.state === "run")) n.rig.arms[0].rotation.x = 1.5;
     }
+    life.render(now);
     const tg = currentTarget();
     beacon.visible = !!tg;
     if (tg) beacon.position.set(tg.x, 20, tg.z);
@@ -3125,6 +3254,6 @@ export async function createCity(kit, api) {
     enter, leave, update, render, resize,
     get active() { return active; },
     resetHero: refreshHero,
-    _dbg: { get inside() { return inside; }, get hero() { return hero; }, enterInterior, leaveInterior, useSpot, G, traffic, get fpv() { return fpv; }, renderer, phone, get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
+    _dbg: { life, online, openBiz, openShop, openPrivate, ALLBIZ, get dlg() { return ui.dlg.hidden ? null : ui.dlgTitle.textContent; }, get inside() { return inside; }, get hero() { return hero; }, enterInterior, leaveInterior, useSpot, G, traffic, get fpv() { return fpv; }, renderer, phone, get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
   };
 }
