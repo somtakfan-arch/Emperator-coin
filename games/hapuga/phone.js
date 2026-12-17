@@ -134,8 +134,8 @@ export function createPhone(x) {
       body.append(chips([["all", "Все"], ...ds.map((d) => [d, x.districtName(d).split(" ")[0]])], filter, (d) => { app.filter = d; refresh(); }));
       const list = x.HOUSES.filter((h) => !x.C.houses[h.id] && (filter === "all" || h.district === filter)).sort((a, b) => a.price - b.price);
       for (const h of list) {
-        const d = h.design;
-        const desc = `${x.districtName(h.district)} · ${d.floors} эт. · ${["вилла", "классика", "кирпич", "модерн", "шале", "сталинский"][d.style]} · аренда ${fmt(h.rate)}/мин`;
+        const floors = Math.max(1, Math.round((h.h || 7) / 3.2));
+        const desc = [x.districtName(h.district), h.addr && !h.name.includes(h.addr) ? h.addr : "", `${floors} эт.`, h.big ? "особняк" : "дом", `аренда ${fmt(h.rate)}/мин`].filter(Boolean).join(" · ");
         body.append(card(`${h.name} · ${fmt(h.price)}`, desc, row(
           btn("Купить", () => { if (x.buyHouse(h)) refresh(); }, { main: true, disabled: x.money() < h.price }),
           btn("Посмотреть", () => leaveTo(() => x.goTo(x.markerOf(h.id), h.name))),

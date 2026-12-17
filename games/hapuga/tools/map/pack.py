@@ -321,14 +321,27 @@ for t, pts in F["rail"]:
         for part in lines_of(ls.intersection(tbox(k).buffer(0.3))):
             if part.length > 0.3: tiles[k]["rail"].append({"k": kind, "P": list(part.coords)})
 treeRows = []
+# ворота и проезды в OSM — отдельные точки, их тут нет. Поэтому забор режем везде,
+# где через него идёт дорога или дорожка: иначе он перегородит проезд, по которому ездят машины.
+gaps = [LineString(r["P"]).buffer(r["w"] / 2 + (1.2 if r["cl"] <= 9 else 0.8), cap_style=2) for r in roads if len(r["P"]) > 1]
+gtree = STRtree(gaps)
+cut_n = 0
 for t, pts in F["bar"]:
     ls = LineString([proj(a, b) for a, b in pts]).simplify(0.3)
     if "tree_row" in t: treeRows.append(ls); continue
+    near = [gaps[i] for i in gtree.query(ls)]
+    if near:
+        hit = [g for g in near if g.intersects(ls)]
+        if hit:
+            from shapely.ops import unary_union
+            ls = ls.difference(unary_union(hit)); cut_n += 1
+            if ls.is_empty: continue
     kind = {"wall": 1, "fence": 2, "retaining_wall": 3}.get(t.get("barrier"), 2)
     hh = num(t.get("height")) or (2.2 if kind == 1 else 1.6 if kind == 2 else 1.0)
     for k in keys_for(ls.bounds):
         for part in lines_of(ls.intersection(tbox(k).buffer(0.3))):
             if part.length > 0.5: tiles[k]["bar"].append({"k": kind, "h": hh, "P": list(part.coords)})
+print("barriers cut at roads", cut_n, flush=True)
 
 # ───────── деревья: из OSM + посадка в парках, лесах и на газонах ─────────
 trees = []
