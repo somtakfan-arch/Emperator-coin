@@ -1,4 +1,4 @@
-const CACHE = "hapuga-v8";
+const CACHE = "hapuga-v9";
 const FILES = [
   "./",
   "./index.html",

@@ -48,16 +48,31 @@ def district(x, z):
         d = math.hypot(x - dx, z - dz) / w
         if d < bd: bd, best = d, k
     return best
-PALETTES = {
-  "kremlin": ["#b3433a", "#c0503e", "#a63d33", "#e8dcc6", "#d9b48a"], "kitay": ["#e8c07a", "#c98a4b", "#e07a5f", "#d9d3c4", "#8d6e5a"],
-  "tverskaya": ["#e9dcc0", "#d6b17a", "#c7c1b5", "#b5654a", "#f2cc8f"], "patriki": ["#f4d6c6", "#e8a0bf", "#f7d794", "#d9d3c4", "#9fc5e8"],
-  "presnya": ["#c98a4b", "#a65a3a", "#d9d3c4", "#7e6a55", "#81b29a"], "city": ["#5a8fb8", "#7fb0d0", "#3d6f96", "#9fc5e8", "#4a6f8a"],
-  "arbat": ["#f2cc8f", "#e07a5f", "#f4a259", "#d9d3c4", "#c44569"], "khamovniki": ["#81b29a", "#5bc0be", "#e8a0bf", "#9a8fd9", "#f2cc8f"],
-  "yakimanka": ["#e9e4d8", "#d9d3c4", "#c7b48a", "#f4f1ea", "#b5a58c"], "zamosk": ["#f7d794", "#e07a5f", "#81b29a", "#f2cc8f", "#c98a4b"],
-  "taganka": ["#e07a5f", "#f2cc8f", "#81b29a", "#5b8fd9", "#e8a0bf", "#f4a259", "#5bc0be", "#c44569"], "basman": ["#c98a4b", "#a65a3a", "#e8c07a", "#7e6a55", "#d9d3c4"],
-  "chistye": ["#9fc5e8", "#f2cc8f", "#e9dcc0", "#81b29a", "#d9d3c4"], "meshchansky": ["#8d8a84", "#b3a996", "#c7c1b5", "#5e5a55", "#e07a5f"],
-  "rublevka": ["#f4f1ea", "#e9e4d8", "#d9d3c4"],
+# ───────── настоящие цвета Москвы ─────────
+# Для домов без тега цвета в OSM: цвет по типу и эпохе дома, как он реально выглядит в центре.
+# Пары (цвет, вес). Охра и сливочный у старого центра, песочный у сталинок, серо-белый у панелек.
+REAL = {
+  "old":     [("#e0bf78", 22), ("#eadbb8", 18), ("#e8e2d4", 14), ("#d8a68b", 10), ("#c99f78", 8), ("#cdc6b6", 8), ("#e5cd9c", 8), ("#b5c2ad", 4), ("#bcc8d1", 4), ("#b4715a", 4)],
+  "stalin":  [("#d7c09d", 30), ("#c8a983", 20), ("#cec5b6", 20), ("#b88e6b", 15), ("#e0d3ba", 15)],
+  "panel":   [("#d5d2cb", 40), ("#c7c4bc", 25), ("#dfdcd5", 20), ("#b8bdc3", 15)],
+  "modern":  [("#9aa0a6", 25), ("#c1bcb2", 25), ("#6f8ea6", 20), ("#d7d1c5", 15), ("#7c7e81", 15)],
+  "glass":   [("#5d7d97", 40), ("#6e92ac", 30), ("#465f78", 30)],
+  "villa":   [("#eee5d1", 30), ("#e2d2ae", 30), ("#c8af89", 20), ("#a6634a", 20)],
+  "plant":   [("#a8a39a", 40), ("#9b5a44", 30), ("#c8c2b5", 30)],
+  "brick":   [("#9e5a43", 50), ("#a8624a", 30), ("#8e4e3a", 20)],
+  "silicate":[("#d3cec4", 60), ("#cbbf9f", 40)],
 }
+MATERIAL = {"concrete": "#b9b6ae", "cement_block": "#bdb9b0", "metal": "#8e949a", "metal_plates": "#8e949a", "porcelain_stoneware": "#c4beb2",
+  "marble": "#e6e2d8", "granite": "#8c817a", "glass": "#6f8ea6", "wood": "#8a6a4a", "limestone": "#e3dccb", "vinyl": "#d9d4c8", "tiles": "#d0ccc4", "stone": "#bdb4a4"}
+# крыши в центре: оцинковка, тёмно-зелёная и коричневая краска; плоские — битум
+ROOF_PITCHED = [("#8b9096", 40), ("#4f6a55", 25), ("#6e4436", 20), ("#5f6166", 15)]
+ROOF_FLAT = [("#4a4b4f", 70), ("#5b5c60", 30)]
+def wpick(lst, r):
+    tot = sum(w for _, w in lst); x = r * tot
+    for c, w in lst:
+        x -= w
+        if x < 0: return c
+    return lst[-1][0]
 FACADES = {
   "kremlin": [2, 5], "kitay": [5, 1, 2, 6], "tverskaya": [2, 5, 3], "patriki": [5, 2, 3, 1], "presnya": [6, 1, 3, 0], "city": [4, 7],
   "arbat": [5, 2, 1], "khamovniki": [6, 3, 1, 0, 2], "yakimanka": [3, 2, 5], "zamosk": [5, 1, 2], "taganka": [0, 1, 2, 6],
@@ -71,13 +86,22 @@ NAMED = {"white": "#f1ede4", "beige": "#e3d3b0", "yellow": "#efd27a", "lightgrey
   "khaki": "#d8c98a", "olive": "#7a7a3a", "navy": "#2a3a6a", "teal": "#3a7a7a", "purple": "#6a3a7a", "violet": "#9a7ac0", "turquoise": "#5ac0b8",
   "lightbrown": "#a98a6a", "darkgreen": "#2f5a3a", "sandybrown": "#e0a060", "peru": "#c08048", "wheat": "#efdcb0", "ochre": "#c99a3a", "terracotta": "#c0603a",
   "lightpink": "#f0c4c0", "darkblue": "#2a3a7a", "skyblue": "#8ac0e0", "lightcyan": "#d0eef0", "aqua": "#6ad0d0", "cyan": "#6ad0d0", "coral": "#ef7f60"}
-def col(v):
+def col(v, cap=0.55):
     if not v: return None
     v = v.split(";")[0].strip().lower()
+    if v == "#ec8859": v = "#a9573f"  # так в OSM помечен кирпич Кремля и старых фабрик
     if v in NAMED: v = NAMED[v]
-    if re.fullmatch(r"#[0-9a-f]{6}", v): return v
-    if re.fullmatch(r"#[0-9a-f]{3}", v): return "#" + "".join(c * 2 for c in v[1:])
-    return None
+    if re.fullmatch(r"#[0-9a-f]{3}", v): v = "#" + "".join(c * 2 for c in v[1:])
+    if not re.fullmatch(r"#[0-9a-f]{6}", v): return None
+    return mute(v, cap)
+# кислотные цвета из тегов приглушаем до реальной краски на фасаде
+def mute(h, cap):
+    import colorsys
+    r, g, b = [x / 255 for x in rgb(h)]
+    hh, l, ss = colorsys.rgb_to_hls(r, g, b)
+    ss = min(ss, cap); l = max(0.22, min(0.9, l))
+    r, g, b = colorsys.hls_to_rgb(hh, l, ss)
+    return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
 def rgb(h): n = int(h[1:], 16); return (n >> 16, (n >> 8) & 255, n & 255)
 def num(v):
     if v is None: return None
@@ -172,12 +196,7 @@ for t, q, oid in blds:
     if rs and rh >= hh - mh: rh = max(0.5, (hh - mh) * 0.6)
     c = q.centroid
     D = DIST[district(c.x, c.y)][0]
-    wall = col(t.get("building:colour"))
     rnd = h01(oid)
-    if not wall: pal = PALETTES[D]; wall = pal[int(rnd * 997) % len(pal)]
-    roofc = col(t.get("roof:colour"))
-    if not roofc:
-        roofc = "#5e6a5e" if rs in (4, 5) and church else ("#6a6f78" if rs else "#55575c")
     levels = lv if lv else max(1, round((hh - mh) / 3.2))
     fh = max(2.6, min(6, (hh - mh - (rh if rs else 0)) / max(1, levels - (mlv or 0)))) if lv else (3.4 if hh > 4 else 3)
     # стиль фасада
@@ -194,6 +213,22 @@ for t, q, oid in blds:
     elif levels <= 3 and D not in ("city", "meshchansky"): st = 5 if rnd < 0.7 else 1
     elif 6 <= levels <= 10 and rnd < 0.45: st = 2
     else: st = fac[int(rnd * 61) % len(fac)]
+    # цвет: тег OSM, потом материал, потом тип дома
+    r2 = h01(oid, 7)
+    wall = col(t.get("building:colour"))
+    mat = (t.get("building:material") or "").split(";")[0].strip()
+    if not wall and mat == "brick":
+        wall = wpick(REAL["silicate" if st in (0, 1) else "brick"], r2)
+    if not wall and mat in MATERIAL: wall = MATERIAL[mat]
+    if not wall:
+        kind = {0: "panel", 1: "panel", 2: "stalin", 3: "modern", 4: "glass", 5: "old", 6: "plant", 7: "modern", 8: "villa", 9: "villa"}.get(st, "old")
+        if church: kind = "old"
+        wall = wpick(REAL[kind], r2)
+    roofc = col(t.get("roof:colour"), 0.45)
+    if not roofc:
+        if rs in (4, 5) and church: roofc = "#c9a23e" if r2 < 0.45 else ("#3f6a52" if r2 < 0.8 else "#3d5a86")
+        elif rs: roofc = wpick(ROOF_PITCHED, h01(oid, 3))
+        else: roofc = wpick(ROOF_FLAT, h01(oid, 3))
     gfl = 0
     if st in (2, 3, 5, 7) and (t.get("shop") or t.get("amenity") in ("restaurant", "cafe", "bank", "pharmacy", "bar", "pub", "fast_food") or rnd < 0.4) and not church: gfl = 1
     elif st == 0 and rnd < 0.5: gfl = 2
@@ -443,7 +478,7 @@ def tile_bytes(k, T):
     B.u16(len(T["b"]))
     for b in T["b"]:
         q = b["q"]
-        rings = [q.exterior] + list(q.interiors)
+        rings = ([q.exterior] + list(q.interiors))[:255]
         B.u8(len(rings))
         for rg in rings: wring(B, rg, cx, cz)
         B.u16(b["h"] * 10); B.u16(b["mh"] * 10); B.u8(b["st"]); B.u8(b["flags"]); B.u8(b["rs"]); B.u16(b["rh"] * 10)
@@ -454,7 +489,7 @@ def tile_bytes(k, T):
         B.u8(r["cl"]); B.u8(r["w"] * 4); B.u8(r["flags"]); B.u8(r["lanes"]); B.u32(r["name"]); wpts(B, r["P"], cx, cz)
     B.u16(len(T["a"]))
     for a in T["a"]:
-        q = a["q"]; rings = [q.exterior] + list(q.interiors)
+        q = a["q"]; rings = ([q.exterior] + sorted(q.interiors, key=lambda r: -Polygon(r).area))[:255]  # счётчик колец 1 байт
         B.u8(a["k"]); B.u8(len(rings))
         for rg in rings: wring(B, rg, cx, cz)
     B.u16(len(T["rail"]))

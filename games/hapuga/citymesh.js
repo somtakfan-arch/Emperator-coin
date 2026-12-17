@@ -18,11 +18,11 @@ export function createMesher(THREE, art, cutAt) {
     return m;
   };
   const GM = {
-    ground: world(MAT.walk, 3.2, { color: new THREE.Color("#c9c4ba") }),
+    ground: world(MAT.walk, 3.2, { color: new THREE.Color("#c4c3c0") }),
     road: world(MAT.asphalt, 7, { offset: 3 }),
     road2: world(MAT.asphalt, 7, { offset: 4, color: new THREE.Color("#d6d6d8") }),
     ped: world(MAT.plaza, 5, { offset: 3 }),
-    foot: world(MAT.walk, 3.2, { offset: 2, color: new THREE.Color("#d9d2c4") }),
+    foot: world(MAT.walk, 3.2, { offset: 2, color: new THREE.Color("#d2d0cb") }),
     path: world(MAT.path, 4, { offset: 2 }),
     steps: world(MAT.walk, 1.2, { offset: 2, color: new THREE.Color("#b9b2a8") }),
     park: world(MAT.grass, 9, { offset: 1 }),
@@ -31,7 +31,7 @@ export function createMesher(THREE, art, cutAt) {
     play: world(MAT.rubber, 1, { offset: 2 }),
     pitch: world(MAT.court, 1, { offset: 2, color: new THREE.Color("#4f8f5a") }),
     parking: world(MAT.asphalt, 7, { offset: 2, color: new THREE.Color("#c8c8cc") }),
-    flower: world(MAT.grass, 3, { offset: 2, color: new THREE.Color("#e0a0a8") }),
+    flower: world(MAT.grass, 3, { offset: 2, color: new THREE.Color("#d8b8a0") }),
     dirt: world(MAT.path, 6, { offset: 1.5, color: new THREE.Color("#b8a890") }),
     square: world(MAT.plaza, 4, { offset: 1.5 }),
     shrub: world(MAT.grass, 4, { offset: 1.5, color: new THREE.Color("#8fb07f") }),

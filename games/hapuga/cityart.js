@@ -141,24 +141,24 @@ export function createArt(THREE, renderer, scene) {
   const tiles = tex(256, 256, (g, w, h) => {
     const n = 8, c = w / n;
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-      const v = 172 + Math.floor(rnd() * 22);
-      g.fillStyle = `rgb(${v},${v - 6},${v - 16})`; g.fillRect(x * c, y * c, c, c);
+      const v = 150 + Math.floor(rnd() * 26);
+      g.fillStyle = `rgb(${v},${v - 1},${v - 4})`; g.fillRect(x * c, y * c, c, c);
     }
     speckle(g, w, h, 5000, 0.14);
-    g.strokeStyle = "rgba(60,55,48,0.5)"; g.lineWidth = 2;
+    g.strokeStyle = "rgba(50,50,52,0.45)"; g.lineWidth = 2;
     for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(0, i * c); g.lineTo(w, i * c); g.stroke(); g.beginPath(); g.moveTo(i * c, 0); g.lineTo(i * c, h); g.stroke(); }
   }, 12);
   const grass = tex(256, 256, (g, w, h) => {
-    g.fillStyle = "#5c8f45"; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#587f40"; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(${40 + rnd() * 60},${90 + rnd() * 60},${30 + rnd() * 30},0.25)`; g.beginPath(); g.arc(rnd() * w, rnd() * h, 8 + rnd() * 30, 0, 7); g.fill(); }
     for (let i = 0; i < 7000; i++) { g.fillStyle = `rgba(${50 + rnd() * 70},${100 + rnd() * 90},${30 + rnd() * 40},0.6)`; g.fillRect(rnd() * w, rnd() * h, 1, 2 + rnd() * 3); }
   }, 8);
   const cobble = tex(256, 256, (g, w, h) => {
-    g.fillStyle = "#4a3f3a"; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#2f3033"; g.fillRect(0, 0, w, h);
     const r = 16;
     for (let y = 0; y < h + r; y += r) for (let x = (y / r) % 2 ? r / 2 : 0; x < w + r; x += r) {
-      const v = 95 + rnd() * 50;
-      g.fillStyle = `rgb(${v + 20},${v},${v - 10})`;
+      const v = 88 + rnd() * 46;
+      g.fillStyle = `rgb(${v},${v},${v + 4})`;
       g.beginPath(); g.roundRect(x + 1.5, y + 1.5, r - 3, r - 3, 4); g.fill();
     }
     speckle(g, w, h, 3000, 0.15);
@@ -169,9 +169,9 @@ export function createArt(THREE, renderer, scene) {
   }, 4);
   const water = tex(256, 256, (g, w, h) => {
     const gr = g.createLinearGradient(0, 0, w, h);
-    gr.addColorStop(0, "#2f6f96"); gr.addColorStop(1, "#3c86ad");
+    gr.addColorStop(0, "#3d5658"); gr.addColorStop(1, "#4b6766");
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    g.strokeStyle = "rgba(220,240,255,0.22)"; g.lineWidth = 1.5;
+    g.strokeStyle = "rgba(210,225,225,0.16)"; g.lineWidth = 1.5;
     for (let i = 0; i < 70; i++) { const x = rnd() * w, y = rnd() * h, l = 6 + rnd() * 18; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + l / 2, y - 2, x + l, y); g.stroke(); }
   }, 6);
   const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...o });
@@ -185,7 +185,7 @@ export function createArt(THREE, renderer, scene) {
     darkGrass: std({ map: grass, color: "#a8c49a", roughness: 1 }),
     plaza: std({ map: cobble, roughness: 0.85 }),
     path: std({ map: gravel, roughness: 1 }),
-    water: std({ map: water, roughness: 0.15, metalness: 0.1, emissive: "#0b2c40", emissiveIntensity: 0.3 }),
+    water: std({ map: water, roughness: 0.15, metalness: 0.1, emissive: "#0c1c1e", emissiveIntensity: 0.3 }),
     rail: std({ color: "#c7c1b5" }), line: std({ color: "#f1e7c8", roughness: 0.7 }), zebra: std({ color: "#f4f1ea", roughness: 0.7 }),
     stone: std({ color: "#c9c1b0" }), granite: std({ color: "#8d8a86", roughness: 0.6 }), wall: std({ color: "#b3433a" }),
     spire: std({ color: "#2f6b4a" }), gold: std({ color: "#e8b93a", metalness: 0.8, roughness: 0.3 }),
