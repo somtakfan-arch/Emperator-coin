@@ -325,6 +325,11 @@ export function createPhone(x) {
     // ───────── задания и переписка ─────────
     story() {
       title.textContent = "Задания";
+      if (x.isFree()) {
+        body.append(card("Ты играешь без сюжета", "Взял деньги сразу. Сюжет «Флешка» можно начать в любой момент: задания платят как обычно, но премий за главы не будет."));
+        body.append(row(btn("Начать сюжет", () => leaveTo(() => x.startStoryLater()), { main: true })));
+        return;
+      }
       const m = x.mission();
       const n = x.STORY.length, q = Math.min(x.C.quest, n);
       body.append(card(m ? m.title : "Сюжет пройден", m ? m.hint : "Флешка у Орловой, Князь за решёткой. Москва твоя."));

@@ -1548,7 +1548,13 @@ export async function createCity(kit, api) {
   }
 
   // ───────── сюжет «Флешка» ─────────
-  const mission = () => STORY[C.quest];
+  // C.mode: "story" — идёт сюжет, "free" — взял 80 000 и живёт без сюжета
+  const mission = () => (C.mode === "free" ? undefined : STORY[C.quest]);
+  // в сюжете задания платят вдвое больше, а за каждую главу премия
+  const CH_BONUS = [8000, 12000, 18000, 25000, 35000, 60000];
+  const chapterOf = (q) => STORY.slice(0, q + 1).filter((m) => m.ch).length - 1;
+  const START_FREE = 80000;
+  const storyTotal = () => STORY.reduce((a, m) => a + (m.reward || 0) * 2, 0) + CH_BONUS.reduce((a, b) => a + b, 0);
   const missionRisky = () => { const m = mission(); return m && (m.time || ["escape", "chase", "tail", "catch", "beat"].includes(m.type)); };
   function cleanupMission() {
     if (!ms) return;
@@ -1587,10 +1593,18 @@ export async function createCity(kit, api) {
     cleanupMission();
     if (m.give) addItem(m.give);
     if (m.take) addItem(m.take, -1);
-    if (m.reward) C.cash += m.reward;
+    const earned = (m.reward || 0) * 2;
+    if (earned) C.cash += earned;
+    const q = C.quest;
     C.quest++;
+    // глава закрыта: следующее задание начинает новую или сюжет кончился
+    let bonus = 0;
+    if (!C.flags.tookFree && (m.end || !STORY[C.quest] || STORY[C.quest].ch)) {
+      bonus = CH_BONUS[Math.min(CH_BONUS.length - 1, chapterOf(q))] || 0;
+      save.coins += bonus;
+    }
     api.persist(); api.sfx.big();
-    api.toast("Задание выполнено" + (m.reward ? ` +${fmt(m.reward)}` : ""), 1800);
+    api.toast("Задание выполнено" + (earned ? ` +${fmt(earned)}` : "") + (bonus ? `. Глава закрыта: премия ${fmt(bonus)} в сейф` : ""), bonus ? 2800 : 1800);
     // сообщение сразу: пока оно открыто, следующее задание не стартует
     const msg = talk || m.msg;
     if (msg && active) dialog({ title: msg[0], text: msg[1], options: [{ label: m.end ? "Конец. Играть дальше" : "Дальше", main: true }] });
@@ -2390,7 +2404,7 @@ export async function createCity(kit, api) {
     openBigMap, openInventory,
     searchAddr: (q) => G.search(q, 25),
     addrHere: () => G.addrOf(G.buildingAt(P.x, P.z, 25)),
-    setWaypoint, addrSpot, clearWaypoint: () => { waypoint = null; }, get waypoint() { return waypoint; },
+    setWaypoint, addrSpot, startStoryLater, storyTotal, isFree: () => C.mode === "free", clearWaypoint: () => { waypoint = null; }, get waypoint() { return waypoint; },
   });
   $("#c-phone-btn").addEventListener("click", () => { if (active && !paused) phone.open(); });
 
@@ -2403,6 +2417,8 @@ export async function createCity(kit, api) {
     applyGfx();
     refreshHero(); refreshMarkers(); updateHud();
     if (P.car) hero.root.visible = false;
+    if (!C.mode && C.quest === 0) { chooseMode(); return; }
+    if (!C.mode) C.mode = "story";
     if (!C.intro) {
       C.intro = true; api.persist();
       let k = 0;
@@ -2412,6 +2428,26 @@ export async function createCity(kit, api) {
       offlineEvents();
       if (refund) { say("Москва", `Город вырос до всего центра Москвы. Старый частный сектор снесли, за твои дома там вернули ${fmt(refund)} в сейф. Новые дома и особняки ищи на Рублёвке, Остоженке и в Замоскворечье.`); refund = 0; }
     }
+  }
+  // выбор в начале: сюжет с заработком или сразу деньги без сюжета
+  function chooseMode() {
+    dialog({
+      title: "Как играешь?",
+      text: `Сюжет «Флешка»: 6 глав и ${STORY.length} заданий. Каждое платит, за каждую главу премия, за всё прохождение около ${fmt(storyTotal())}. Или бери ${fmt(START_FREE)} сразу и живи в Москве как хочешь, без сюжета.`,
+      options: [
+        { label: "Сюжет и заработок", main: true, fn: () => { C.mode = "story"; api.persist(); enter(); } },
+        { label: `${fmt(START_FREE)} сразу, без сюжета`, fn: () => {
+          C.mode = "free"; C.intro = true; C.flags.tookFree = true;
+          save.coins += START_FREE;
+          api.persist(); updateHud(); refreshMarkers();
+          say("Москва твоя", `${fmt(START_FREE)} лежат в сейфе. Заданий нет: зарабатывай как хочешь. Передумаешь — сюжет можно начать в телефоне, в «Заданиях», но премий за главы уже не будет.`);
+        } },
+      ],
+    });
+  }
+  function startStoryLater() {
+    C.mode = "story"; C.quest = 0; C.intro = true; api.persist(); refreshMarkers(); updateHud();
+    say("Флешка", STORY_INTRO.join(" "));
   }
   function leave() {
     active = false; ui.hud.hidden = true;
