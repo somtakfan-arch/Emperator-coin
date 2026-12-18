@@ -260,6 +260,16 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/hapuga_crews/$(request.resource.data.crew)).data.owner == request.auth.uid;
     }
 
+    // Рация банды: читают и пишут только члены банды.
+    match /hapuga_radio/{id} {
+      allow read: if signedIn()
+        && get(/databases/$(database)/documents/hapuga_crews/$(resource.data.crew)).data.members.keys().hasAny([request.auth.uid]);
+      allow create: if signedIn() && request.resource.data.from == request.auth.uid
+        && request.resource.size() < 900000
+        && get(/databases/$(database)/documents/hapuga_crews/$(request.resource.data.crew)).data.members.keys().hasAny([request.auth.uid]);
+      allow delete: if signedIn() && resource.data.from == request.auth.uid;
+    }
+
     // Влияние банд на районы.
     match /hapuga_turf/{district} {
       allow read: if true;

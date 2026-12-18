@@ -76,6 +76,7 @@ export function createCrowd(X) {
   })();
   const balloonG = new THREE.SphereGeometry(0.2, 8, 6); balloonG.scale(1, 1.2, 1); balloonG.translate(0, 1.15, 0);
   const lightG = new THREE.BoxGeometry(0.07, 0.13, 0.02);
+  const umbG = new THREE.ConeGeometry(0.58, 0.28, 10, 1, true); umbG.translate(0, 0.75, 0);
 
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
   const skinMat = new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0 });
@@ -98,6 +99,7 @@ export function createCrowd(X) {
     arms: inst(armG, mat, MAX * 2), hands: inst(handG, skinMat, MAX * 2), head: inst(headG, skinMat, MAX), hair: inst(hairG, mat, MAX),
     shadow: inst(shadowG, shadowMat, MAX),
     pole: inst(flagG[0], mat, 160), cloth: inst(flagG[1], clothMat, 160), balloon: inst(balloonG, mat, 160), light: inst(lightG, glowMat, 260),
+    umb: inst(umbG, clothMat, 420),
   };
   M.shadow.renderOrder = -1;
 
@@ -121,6 +123,8 @@ export function createCrowd(X) {
       kind: "amb", sold: false, picked: 0, ...o,
     };
     if (o?.look) Object.assign(p, o.look);
+    else if (brand && p.kind === "amb" && Math.random() < brand.share) p.top = brand.color;
+    if (p.kind === "amb" && umbrella && Math.random() < umbrella) { p.prop = "umbrella"; p.propCol = pickR([0x16171b, 0x2a5fb0, 0xc8352e, 0x55603a, 0xe8609a, 0xf2c230]); }
     paint(p);
     people.push(p);
     if (slot >= topSlot) topSlot = slot + 1;
@@ -154,7 +158,7 @@ export function createCrowd(X) {
     e.set(pitch, yaw, roll); q.setFromEuler(e); v.set(x, y, z); s.set(sx, sy, sz);
     m4.compose(v, q, s); mesh.setMatrixAt(i, m4);
   }
-  let propN = { pole: 0, balloon: 0, light: 0 };
+  let propN = { pole: 0, balloon: 0, light: 0, umb: 0 };
   function draw(p, now) {
     const i = p.slot, c = Math.cos(p.dir), sn = Math.sin(p.dir), h = p.h, w = p.w;
     const at = (lx, ly, lz) => [p.x + lx * c + lz * sn, p.y + ly, p.z - lx * sn + lz * c];
@@ -198,6 +202,7 @@ export function createCrowd(X) {
         break;
       }
     }
+    if (p.prop === "umbrella") { armR = -1.45; armSideR = -0.2; }
     const y0 = 0.9 * h + bob;
     const by = p.y; p.y = by; // y — высота опоры (сцена, платформа)
     // туловище
@@ -240,6 +245,10 @@ export function createCrowd(X) {
         const j = propN.balloon++;
         put(M.balloon, j, hxw, hyw, hzw, 0, Math.sin(now * 0.002 + p.ph) * 0.1, 0, 1, 1, 1);
         setCol(M.balloon, j, p.propCol);
+      } else if (p.prop === "umbrella" && propN.umb < 420) {
+        const j = propN.umb++;
+        put(M.umb, j, hxw, hyw, hzw, p.dir, 0, 0, 1, 1, 1);
+        setCol(M.umb, j, p.propCol);
       } else if (p.prop === "light" && propN.light < 260) {
         const j = propN.light++;
         put(M.light, j, hxw, hyw + 0.06, hzw, p.dir, 0, 0, 1, 1, 1);
@@ -249,17 +258,18 @@ export function createCrowd(X) {
   function flush() {
     for (const k of ["torso", "head", "hair", "shadow"]) { M[k].count = topSlot; M[k].instanceMatrix.needsUpdate = true; }
     for (const k of ["legs", "shoes", "arms", "hands"]) { M[k].count = topSlot * 2; M[k].instanceMatrix.needsUpdate = true; }
-    M.pole.count = M.cloth.count = propN.pole; M.balloon.count = propN.balloon; M.light.count = propN.light;
-    for (const k of ["pole", "cloth", "balloon", "light"]) M[k].instanceMatrix.needsUpdate = true;
+    M.pole.count = M.cloth.count = propN.pole; M.balloon.count = propN.balloon; M.light.count = propN.light; M.umb.count = propN.umb;
+    for (const k of ["pole", "cloth", "balloon", "light", "umb"]) M[k].instanceMatrix.needsUpdate = true;
   }
 
   // ───────── прохожие на тротуарах ─────────
   const cap = () => Q[C.settings?.gfx] || Q.high;
   const hour = () => X.gameHour();
   const isNight = () => { const h = hour(); return h >= 23 || h < 6; };
+  let mulFn = () => 1, brand = null, umbrella = 0; // погода гонит людей домой; свой бренд на прохожих
   function densAt(x, z) {
     const D = X.districtAt(x, z), h = hour();
-    let d = DENS[D.id] ?? 0.6;
+    let d = (DENS[D.id] ?? 0.6) * mulFn();
     if (h >= 23 || h < 6) d = NIGHTLIFE[D.id] ? d * NIGHTLIFE[D.id] : d * 0.25;
     else if (h < 8) d *= 0.5;
     else if ((h >= 8 && h < 10) || (h >= 18 && h < 21)) d *= 1.15; // час пик
@@ -668,7 +678,9 @@ export function createCrowd(X) {
   }
   function sell(p) {
     const T = TRAY[tray.kind];
+    if (T.only && !T.only()) { api.toast(T.onlyMsg, 1500); return; }
     p.sold = true;
+    if (T.heat) X.addHeat(T.heat);
     if (Math.random() < 0.72) {
       const v = Math.round(rnd(T.price[0], T.price[1]) * Math.max(0.8, X.districtAt(P.x, P.z).wealth || 1));
       C.cash += v; tray.left--;
@@ -930,7 +942,7 @@ export function createCrowd(X) {
 
   // ───────── кадр ─────────
   function update(dt, near, now) {
-    propN = { pole: 0, balloon: 0, light: 0 };
+    propN = { pole: 0, balloon: 0, light: 0, umb: 0 };
     schedule();
     ambient(dt, now);
     updGathers(dt, now);
@@ -947,6 +959,7 @@ export function createCrowd(X) {
     }
     flush();
     hideT -= dt;
+    updWitness(dt, near);
     actions(near);
   }
   function hide(p) {
@@ -1021,6 +1034,48 @@ export function createCrowd(X) {
     }
   }
 
+  // ───────── свидетели: кто-то видел и звонит в 112 ─────────
+  let wit = null;
+  function witness(chance = 0.7) {
+    if (wit || P.car || Math.random() > chance) return null;
+    let best = null, bd = 28;
+    for (const p of people) {
+      if (p.dead || p.kind !== "amb") continue;
+      const d = Math.hypot(p.x - P.x, p.z - P.z);
+      if (d > 4 && d < bd) { bd = d; best = p; }
+    }
+    if (!best) return null;
+    best.kind = "witness"; best.mode = "run"; best.prop = "light";
+    wit = { p: best, t: 11 };
+    api.toast("Тебя видели! Свидетель звонит в 112, догони", 1800);
+    return wit;
+  }
+  function updWitness(dt, near) {
+    if (!wit) return;
+    const p = wit.p;
+    if (p.dead) { wit = null; return; }
+    wit.t -= dt;
+    const dx = p.x - P.x, dz = p.z - P.z, d = Math.hypot(dx, dz) || 1;
+    // убегает от тебя, не в стены
+    const nx = p.x + (dx / d) * dt * 4.6, nz = p.z + (dz / d) * dt * 4.6;
+    const [cx, cz] = X.collide(nx, nz, 0.3, p);
+    p.x = cx; p.z = cz; p.dir = Math.atan2(-dx, -dz) + Math.PI; p.dir = Math.atan2(dx, dz) + Math.PI; p.ph += dt * 14; p.mode = "run";
+    if (d < 1.8 && !P.car) near(d - 0.5, { label: "Заткнуть свидетеля", fn: shutWitness });
+    if (wit.t <= 0) {
+      api.toast("Свидетель дозвонился. Копы едут", 1800); api.sfx.hit();
+      X.addHeat(1.2, true); X.alertCops?.(60); X.sendCars?.(1);
+      endWitness();
+    }
+  }
+  function endWitness() { if (!wit) return; const p = wit.p; p.kind = "amb"; p.prop = null; p.mode = "walk"; wit = null; }
+  function shutWitness() {
+    X.dialog({ title: "Свидетель", text: "Мужик с телефоном у уха, уже набрал 112.", options: [
+      { label: "Дать 300, чтоб забыл", main: true, disabled: C.cash < 300, fn: () => { C.cash -= 300; X.closeDialog(); api.toast("Сбросил звонок и ушёл", 1400); endWitness(); } },
+      { label: "Припугнуть", sub: "шанс 70%", fn: () => { X.closeDialog(); if (Math.random() < 0.7) { api.toast("Испугался и убрал телефон", 1400); endWitness(); } else { api.toast("Заорал ещё громче", 1400); if (wit) wit.t = 0.1; } } },
+      { label: "Отпустить", fn: () => X.closeDialog() },
+    ] });
+  }
+
   // затеряться: в плотной толпе копы теряют тебя быстрее
   function hidden() {
     if (P.car) return false;
@@ -1042,9 +1097,11 @@ export function createCrowd(X) {
     }
     c.fillStyle = "#b98cff";
     for (const g of gathers) c.fillRect(mx(g.x) - 3, mz(g.z) - 3, 6, 6);
+    if (wit) { c.fillStyle = Math.floor(now / 200) % 2 ? "#ff4140" : "#fff"; c.beginPath(); c.arc(mx(wit.p.x), mz(wit.p.z), 5, 0, TAU); c.fill(); }
   }
   function hud() {
     const near = (x, z, r) => Math.hypot(x - P.x, z - P.z) < r;
+    if (wit) return ["Свидетель звонит в 112", `Догони его и заткни, осталось ${Math.ceil(wit.t)} с`];
     if (concert && near(concert.x, concert.z, 120)) {
       const left = Math.max(0, Math.ceil((concert.len - concert.t) / 60));
       return [`Концерт: ${concert.artist}`, tray?.left ? `${TRAY[tray.kind].sell}: осталось ${tray.left} шт.` : `Лоток с водой сбоку, карманы в толпе${concert.played ? "" : ", сцена ждёт"}. Ещё ${left} мин`];
@@ -1055,7 +1112,10 @@ export function createCrowd(X) {
   }
 
   return {
-    update, drawMap, hud, hidden, crowdNear, afisha,
+    update, drawMap, hud, hidden, crowdNear, afisha, witness, get wit() { return wit; },
+    // для других модулей: свои люди в общей толпе
+    ext: { alloc, release, firework, draw, paint, setUmbrella: (v) => { umbrella = v; }, setMul: (f) => { mulFn = f; }, setBrand: (b) => { brand = b; }, densAt, isNight, along, buildRoute, makeStall, TRAY },
+    get tray() { return tray; }, set tray(v) { tray = v; },
     get parade() { return parade; }, get concert() { return concert; }, get gathers() { return gathers; },
     count: () => people.length,
     _dbg: { startParade, startConcert, spawnGather, endParade: () => parade && endParade(), endConcert: () => concert && endConcert(), people, get tray() { return tray; }, takeTray, sell, pickCrowd, firework, setParadeHead: (s) => { if (parade) parade.head = s; } },

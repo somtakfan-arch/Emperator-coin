@@ -100,6 +100,7 @@ export function createLife(X) {
     if (!v) return;
     const before = level();
     C.xp += Math.round(v);
+    X.onXp?.(v);
     const after = level();
     if (after > before) {
       api.sfx.big();
@@ -231,7 +232,7 @@ export function createLife(X) {
     if (ev2) return false;
     const wealth = X.districtAt(P.x, P.z).wealth || 1;
     const pool = kind ? [kind] : [
-      ...(day() ? ["van", "van"] : []), "thief", "thief", "case", "lux", "raid",
+      ...(day() ? ["van", "van", "wedding"] : []), "thief", "thief", "case", "lux", "raid",
       ...(night() ? ["race", "race", "race"] : ["race"]),
     ];
     const type = pickR(pool);
@@ -244,6 +245,17 @@ export function createLife(X) {
       sign.position.set(0, 2.1, 0.2); c.g.add(sign);
       e.car = c; e.t = 150; e.stage = "drive";
       e.title = "Инкассатор"; e.cash = Math.round(rnd(8000, 15000) * Math.max(1, wealth * 0.8));
+    } else if (type === "wedding") {
+      // белый Мерин с кольцами и лентами, в багажнике подарки
+      const c = roadCar("#f4f4f4", "merin", P.x, P.z, 7.5, 220, 520);
+      if (!c) return false;
+      const gold = std({ color: "#d9b341", metalness: 0.8, roughness: 0.25 });
+      for (const sx of [-0.18, 0.18]) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.05, 8, 20), gold); r.position.set(sx, 1.75, 0.3); c.g.add(r); }
+      for (const sx of [-0.5, 0.5]) { const rib = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 4.6), std({ color: "#e8609a" })); rib.position.set(sx, 1.2, 0); rib.rotation.z = sx * 0.6; c.g.add(rib); }
+      const bal = ["#f4f4f4", "#e8609a", "#f2c230"];
+      for (let k = 0; k < 6; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), std({ color: bal[k % 3], roughness: 0.3 })); b.position.set(rnd(-0.7, 0.7), rnd(1.9, 2.5), -2.2); c.g.add(b); }
+      e.car = c; e.t = 150; e.stage = "drive";
+      e.title = "Свадебный кортеж"; e.cash = Math.round(rnd(6000, 14000) * Math.max(1, wealth * 0.8));
     } else if (type === "thief") {
       const sp = X.spotNear(P.x, P.z, 160, 420, X.walkRoad);
       if (!sp) return false;
@@ -296,6 +308,7 @@ export function createLife(X) {
     const e = ev2;
     if (!e) return "";
     if (e.type === "van") return e.stage === "drive" ? "Догони на тачке и протарань, потом вскрывай" : "Инкассатор встал. Выходи и вскрывай";
+    if (e.type === "wedding") return e.stage === "drive" ? "Подарки в багажнике лимузина. Догони и подрежь" : "Кортеж встал. Хватай подарки, пока свидетели не набежали";
     if (e.type === "thief") return "Догони вора, он бежит с золотом";
     if (e.type === "raid") return "Пока копы трясут банду, утащи их общак";
     if (e.type === "case") return "Кто-то обронил кейс с наликом. Успей первым";
@@ -322,10 +335,29 @@ export function createLife(X) {
     e.t -= dt;
     if (e.type === "race") return;
     if (e.t <= 0 && !(e.type === "lux" && e.stage === "drive")) {
-      finishEvent(false, e.type === "van" ? "Инкассатор уехал" : e.type === "thief" ? "Вор ушёл дворами" : e.type === "lux" ? "Хозяин вернулся за тачкой" : "Опоздал, забрали без тебя");
+      finishEvent(false, e.type === "van" ? "Инкассатор уехал" : e.type === "wedding" ? "Кортеж уехал в ЗАГС" : e.type === "thief" ? "Вор ушёл дворами" : e.type === "lux" ? "Хозяин вернулся за тачкой" : "Опоздал, забрали без тебя");
       return;
     }
-    if (e.type === "van") {
+    if (e.type === "wedding") {
+      const c = e.car;
+      if (e.stage === "drive") {
+        driveCar(c, dt);
+        if (P.car && dist(c) < 5) { e.stage = "stopped"; e.t = Math.max(e.t, 40); P.cv = 0; api.sfx.hit(); api.toast("Подрезал кортеж! Хватай подарки", 2000); X.addHeat(0.8); }
+      } else if (!P.car && dist(c) < 3.6) {
+        near(dist(c) - 0.5, { label: "Схватить подарки", fn: () => X.mash({
+          title: "Свадьба", text: "Дружки держат багажник. Долби «Бей».", quit: "Отойти",
+          onWin: () => {
+            const goods = rndi(300, 900);
+            C.cash += e.cash; C.goods += goods;
+            X.addHeat(2); X.alertCops(40);
+            api.sfx.big(); gainXp(120, "свадьба");
+            X.news("Происшествие: на свадьбе в центре увели все подарки");
+            finishEvent(true, `Подарки твои: +${fmt(e.cash)} конвертами и хабар на ${fmt(goods)}`);
+          },
+          onFail: () => api.toast("Дружки отбили. Ещё раз!", 1400),
+        }) });
+      }
+    } else if (e.type === "van") {
       const c = e.car;
       if (e.stage === "drive") {
         driveCar(c, dt);
@@ -393,20 +425,24 @@ export function createLife(X) {
 
   // ───────── гонки ─────────
   let race = null;
-  function offerRace(isEvent) {
+  // big: подпольная гонка по Садовому и большим проспектам, 3–4,5 км, ставки до 200 000
+  function offerRace(isEvent, big) {
     if (race) return false;
     if (ev2 && !isEvent) { api.toast(`Сначала разберись: ${ev2.title}`, 1600); return false; }
-    const sp = X.spotNear(P.x, P.z, isEvent ? 160 : 20, isEvent ? 420 : 300, (e) => lane(e) && e.cl <= 5 && e.len > 60);
-    if (!sp) { if (!isEvent) api.toast("Рядом нет большой улицы для гонки", 1600); return false; }
+    if (big && level() < 5) { api.toast("Подпольные гонки с 5 уровня", 1600); return false; }
+    const sp = X.spotNear(P.x, P.z, isEvent ? 160 : 20, isEvent ? 420 : big ? 900 : 300, (e) => lane(e) && e.cl <= (big ? 2 : 5) && e.len > 60);
+    if (!sp) { if (!isEvent) api.toast(big ? "Рядом нет кольца или проспекта" : "Рядом нет большой улицы для гонки", 1600); return false; }
     const p = G.along(sp.e, sp.s);
-    race = { stage: "go", start: { x: p.x, z: p.z, ref: { name: "Старт гонки" } }, t: 120, e: sp.e, s: sp.s };
+    race = { stage: "go", big: !!big, start: { x: p.x, z: p.z, ref: { name: big ? "Старт на Садовом" : "Старт гонки" } }, t: big ? 240 : 120, e: sp.e, s: sp.s };
+    if (big) api.toast("Подпольная гонка: старт отмечен, приезжай на тачке", 2600);
     if (isEvent) { ev2 = { type: "race", t: 120, title: "Уличная гонка" }; api.toast("Сходка: уличная гонка! Приезжай на старт на тачке", 3000); X.news("Ночью на Садовом опять гоняют"); }
     return true;
   }
   function buildRoute() {
     // финиш в 1,2–1,8 км по дороге
+    const big = race.big;
     for (let k = 0; k < 12; k++) {
-      const end = X.spotNear(race.start.x, race.start.z, 1100, 1800, (e) => lane(e) && e.cl <= 5);
+      const end = X.spotNear(race.start.x, race.start.z, big ? 3000 : 1100, big ? 4500 : 1800, (e) => lane(e) && e.cl <= (big ? 3 : 5));
       if (!end) continue;
       const q = G.along(end.e, end.s);
       const path = G.path(race.start.x, race.start.z, q.x, q.z, lane, 9000);
@@ -415,9 +451,10 @@ export function createLife(X) {
       const acc = [0];
       for (let i = 1; i < pts.length; i++) acc.push(acc[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
       const L = acc[acc.length - 1];
-      if (L < 700) continue;
+      if (L < (big ? 2500 : 700)) continue;
       const cps = [];
-      for (let s = 220; s < L - 60; s += 220) cps.push(at(pts, acc, s));
+      const stepCp = big ? 380 : 220;
+      for (let s = stepCp; s < L - 60; s += stepCp) cps.push(at(pts, acc, s));
       cps.push(at(pts, acc, L));
       return { pts, acc, L, cps };
     }
@@ -436,9 +473,9 @@ export function createLife(X) {
     if (bet && !X.pay(bet)) return;
     const top = (P.car.speed || 15) * carMul();
     race.route = R; race.bet = bet; race.stage = "count"; race.t = 3; race.cp = 0; race.time = 0;
-    race.ai = [["#d42a2a", "bmw"], ["#f2c230", "porsche"]].map(([col, shape], i) => {
+    race.ai = (race.big ? [["#f2c230", "lambo"], ["#d42a2a", "ferrari"]] : [["#d42a2a", "bmw"], ["#f2c230", "porsche"]]).map(([col, shape], i) => {
       const { g } = X.buildCar(col, false, shape);
-      return { g, s: 0, off: i ? -3.4 : 3.4, v: top * rnd(0.86, 0.97), x: 0, z: 0, dir: 0, done: false };
+      return { g, s: 0, off: i ? -3.4 : 3.4, v: top * (race.big ? rnd(0.9, 0.99) : rnd(0.86, 0.97)), x: 0, z: 0, dir: 0, done: false };
     });
     race.ring = new THREE.Mesh(new THREE.TorusGeometry(6, 0.35, 8, 32), new THREE.MeshBasicMaterial({ color: "#3fd6ff" }));
     scene.add(race.ring);
@@ -463,7 +500,8 @@ export function createLife(X) {
         r.asked = "bet";
         const m = X.money();
         const bet = (v) => ({ label: v ? `Ставка ${fmt(v)}` : "Без ставки", sub: v ? `выиграешь ${fmt(v * 2)}` : "приз 1 500", disabled: m < v, fn: () => startRace(v) });
-        X.dialog({ title: "Уличная гонка", text: `Двое на Бэхе и Порше. Маршрут по настоящим улицам, контрольные точки — голубые кольца. Пришёл первым — забираешь банк.`, options: [bet(0), bet(1000), bet(5000), bet(20000), bet(50000), { label: "Не сейчас", fn: () => { endRace(); } }] });
+        if (r.big) X.dialog({ title: "Подпольная гонка", text: `Ламба и Феррари, 3–4 км по кольцу и проспектам. Контрольные точки — голубые кольца. Банк забирает первый.`, options: [bet(20000), bet(50000), bet(100000), bet(200000), { label: "Не сейчас", fn: () => { endRace(); } }] });
+        else X.dialog({ title: "Уличная гонка", text: `Двое на Бэхе и Порше. Маршрут по настоящим улицам, контрольные точки — голубые кольца. Пришёл первым — забираешь банк.`, options: [bet(0), bet(1000), bet(5000), bet(20000), bet(50000), { label: "Не сейчас", fn: () => { endRace(); } }] });
       } else r.asked = false;
       return;
     }
@@ -495,7 +533,7 @@ export function createLife(X) {
         if (place === 1) {
           const win = r.bet ? r.bet * 2 : 1500;
           C.cash += win; C.lifeStats.races++;
-          gainXp(120, "гонка"); dailyTick("race"); dailyTick("event");
+          gainXp(120, "гонка"); dailyTick("race"); dailyTick("event"); X.event?.("race");
           X.online?.turf("race");
           api.sfx.big();
           X.say("Первый!", `Время ${r.time.toFixed(1)} с. Банк твой: +${fmt(win)}.`);
@@ -640,6 +678,7 @@ export function createLife(X) {
     st.scout = 0; st.kit = false; st.crew = {}; st.cd = Date.now() + 40 * 60000;
     C.lifeStats.heists++;
     run = null;
+    X.event?.("heist");
     gainXp(h.lvl * 180);
     X.online?.turf("heist");
     api.persist(); api.sfx.big();

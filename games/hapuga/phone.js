@@ -21,13 +21,17 @@ const ICONS = {
   bag: "M9 6V5a3 3 0 0 1 6 0v1h3.2a1 1 0 0 1 1 .9l1.1 12a2 2 0 0 1-2 2.1H5.7a2 2 0 0 1-2-2.1l1.1-12a1 1 0 0 1 1-.9zm2 0h2V5a1 1 0 0 0-2 0z",
   market: "M3 4h2.5l2.3 10.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 1.9-1.4L21 8H7M10 21a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm8 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z",
   profile: "M4 20V10h3v10zm6.5 0V4h3v16zM17 20v-7h3v7z",
+  work: "M8 6V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1h4a2 2 0 0 1 2 2v4H2V8a2 2 0 0 1 2-2zm2 0h4V5h-4zM2 14h8v2h4v-2h8v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z",
+  own: "M3 21V9l9-6 9 6v12h-6v-7H9v7zm8-10h2V9h-2z",
+  stocks: "M3 20h18v2H3zM4 17l5-6 4 3 6-8 1.6 1.2-7.2 9.6-4-3-3.8 4.5z",
+  season: "M6 3h12v3a6 6 0 0 1-5 5.9V15h3v2H8v-2h3v-3.1A6 6 0 0 1 6 6zm-4 1h3v2a3 3 0 0 1-3-2zm17 0h3a3 3 0 0 1-3 2zM7 19h10v2H7z",
   afisha: "M4 5h16v4a2 2 0 0 0 0 4v6H4v-6a2 2 0 0 0 0-4zm6 3v2h4V8zm0 4v2h4v-2zm0 4v1h4v-1z",
   career: "M12 2l2.9 6.1 6.6.8-4.9 4.6 1.3 6.5L12 16.8 6.1 20l1.3-6.5L2.5 8.9l6.6-.8z",
   heists: "M5 9h14l1 11H4zm3-2a4 4 0 0 1 8 0v2h-2V7a2 2 0 0 0-4 0v2H8zm2.5 6v3h3v-3z",
   online: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-2.9a15 15 0 0 0-1.4-3.6A8 8 0 0 1 18.9 8zM12 4c.8 1.1 1.5 2.5 1.9 4h-3.8c.4-1.5 1.1-2.9 1.9-4zM4.3 14a8 8 0 0 1 0-4h3.4a16 16 0 0 0 0 4zm.8 2h2.9c.3 1.3.8 2.5 1.4 3.6A8 8 0 0 1 5.1 16zM8 8H5.1a8 8 0 0 1 4.3-3.6C8.8 5.5 8.3 6.7 8 8zm4 12c-.8-1.1-1.5-2.5-1.9-4h3.8c-.4 1.5-1.1 2.9-1.9 4zm2.3-6H9.7a14 14 0 0 1 0-4h4.6a14 14 0 0 1 0 4zm.3 5.6c.6-1.1 1.1-2.3 1.4-3.6h2.9a8 8 0 0 1-4.3 3.6zm1.7-5.6a16 16 0 0 0 0-4h3.4a8 8 0 0 1 0 4z",
 };
 const APPS = [
-  ["afisha", "Афиша", "#7b4dff"], ["career", "Карьера", "#c9a227"], ["heists", "Дела", "#2f8f4a"], ["online", "Онлайн", "#ff3fa4"],
+  ["afisha", "Афиша", "#7b4dff"], ["work", "Работа", "#ff7a2f"], ["own", "Своё", "#9b3fd6"], ["stocks", "Биржа", "#1f9e6a"], ["season", "Сезон", "#d9a21b"], ["career", "Карьера", "#c9a227"], ["heists", "Дела", "#2f8f4a"], ["online", "Онлайн", "#ff3fa4"],
   ["estate", "Жильё", "#4cc178"], ["biz", "Бизнес", "#ffb23f"], ["taxi", "Такси", "#f2c230"], ["shop", "Шмотки", "#e8609a"],
   ["wardrobe", "Гардероб", "#b98cff"], ["cars", "Тачки", "#3f74ff"], ["map", "Карта", "#2a9d9a"], ["addr", "Адреса", "#1f7fd1"], ["bank", "Банк", "#2f8f4a"],
   ["story", "Задания", "#ff7a2f"], ["contacts", "Связи", "#5bc0be"], ["news", "Новости", "#c8352e"], ["camera", "Камера", "#6b6e78"],
@@ -128,6 +132,187 @@ export function createPhone(x) {
       if (!g.length) body.append(note("Сейчас рядом никто не собрался. В людных районах кружки появляются каждую минуту-другую."));
       for (const q of g) body.append(card(q.def.name, `${q.ppl.length} зрителей`, row(btn("Метка", () => leaveTo(() => x.markXZ(q.x, q.z, q.def.name)), { small: true }))));
       body.append(note("В толпе карманы щипать проще, а с розыском в плотной толпе копы теряют тебя быстрее."));
+      const E = x.extras;
+      if (E) {
+        const m = E.matchInfo();
+        body.append(el("h4", "ph-h", "Футбол"));
+        if (!m.on) body.append(note("Матч через день. Сегодня футбола нет."));
+        else {
+          const c = card(`${m.home} против ${m.away}`, `Марш фанатов в 15:00 по Комсомольскому, матч в 17:00, итог в 19:00. ${m.open ? "Ставки открыты." : "Ставки закрыты."}`);
+          if (m.open) {
+            const amt = app.betAmt || 5000;
+            c.append(chips([[1000, "1 000"], [5000, "5 000"], [20000, "20 000"], [50000, "50 000"]], amt, (v) => { app.betAmt = v; refresh(); }));
+            c.append(row(
+              btn(`Хозяева ×${m.odds.home}`, () => { if (E.betMatch("home", amt)) refresh(); }, { small: true }),
+              btn(`Ничья ×${m.odds.draw}`, () => { if (E.betMatch("draw", amt)) refresh(); }, { small: true }),
+              btn(`Гости ×${m.odds.away}`, () => { if (E.betMatch("away", amt)) refresh(); }, { small: true }),
+            ));
+          }
+          for (const b of m.mine) c.append(el("span", "ph-sub", `Твоя ставка: ${fmt(b.amt)} на ${{ home: "хозяев", draw: "ничью", away: "гостей" }[b.pick]} ×${b.odds}`));
+          c.append(row(btn("Метка на марш", () => leaveTo(() => x.markXZ(m.x, m.z, "Марш фанатов")), { small: true })));
+          body.append(c);
+        }
+        if (E.star) body.append(card("Звезда у ЦУМа", "Сейчас у входа толпа фанатов и охрана. Можно сфоткать или вырвать сумку.", row(btn("Метка", () => leaveTo(() => x.markXZ(E.star.x, E.star.z, "Звезда у ЦУМа")), { small: true, main: true }))));
+        else body.append(note("Каждый день в 14:30 к ЦУМу приезжает звезда."));
+        if (E.ny) body.append(note("Новый год: ёлка и каток на Красной площади, в полночь салют. Осторожно с Дедами Морозами, половина из них щиплет карманы."));
+      }
+    },
+
+    // ───────── работа: эвакуатор, еда, охрана, билеты, папарацци, стрим ─────────
+    work() {
+      title.textContent = "Работа";
+      const E = x.extras;
+      if (!E) { body.append(note("Работа появится в городе.")); return; }
+      const j = E.job;
+      if (j) body.append(card("Ты на смене", { tow: "Эвакуатор", food: "Курьер еды", guard: "Охрана концерта", tickets: "Перекуп билетов" }[j.kind] || "Работа", row(btn("Закончить смену", () => { E.endJob("Смена закончена"); refresh(); }, { main: true }))));
+      const jobs = [
+        ["Эвакуатор", "Грузишь неправильно припаркованные тачки и везёшь на штрафстоянку. 450 за машину, иногда в салоне что-то лежит.", () => E.startTow()],
+        ["Курьер еды", "Самокат, кафе, адрес. Чем быстрее, тем больше чаевых.", () => E.startFood()],
+        ["Охрана концерта", "Только во время концерта. Ловишь карманников в толпе: 350 за каждого, за всех премия.", () => E.startGuard()],
+        ["Перекуп билетов", "10 билетов за 3 000 налом, у входа на концерт продаёшь по 900–1 800. Копы не любят.", () => E.buyTickets()],
+      ];
+      for (const [t, sub, fn] of jobs) body.append(card(t, sub, row(btn("Начать", () => leaveTo(fn), { main: true, disabled: !!j }))));
+      body.append(el("h4", "ph-h", "Папарацци"));
+      const ph = x.C.photos || [];
+      const sum = ph.reduce((a, p) => a + E.photoPrice(p), 0);
+      body.append(card(`Снимков: ${ph.length}`, ph.length ? `Жёлтая пресса даст ${fmt(sum)}. Свежие дороже, через 5 минут дешевеют.` : "Звёзды гуляют по Патрикам, Арбату, Сити, Тверской и Якиманке. Подойди и жми «Сфоткать».", row(btn("Продать снимки", () => { E.sellPhotos(); refresh(); }, { main: true, disabled: !ph.length }))));
+      for (const c of E.celebs || []) body.append(card(`Рядом звезда: ${c.who.name}`, "Подойди поближе и жми «Сфоткать».", row(btn("Метка", () => leaveTo(() => x.markXZ(c.p.x, c.p.z, c.who.name)), { small: true }))));
+      body.append(el("h4", "ph-h", "Стрим"));
+      const st = E.stream;
+      body.append(card(st ? `В эфире: ${fmt(Math.round(st.viewers))} зрителей` : "Стрим выключен", st ? `Задонатили ${fmt(Math.round(st.earned))}. Погони, гонки и концерты поднимают зрителей.` : "Зрители донатят за движ. Розыск на стриме растёт чуть быстрее.", row(st ? btn("Закончить стрим", () => { E.stopStream(); refresh(); }, { main: true }) : btn("Начать стрим", () => leaveTo(() => E.startStream()), { main: true }))));
+    },
+
+    // ───────── своё: клуб, бренд, хаты, аукцион, пацаны, районы ─────────
+    own(tab = "club") {
+      title.textContent = "Своё";
+      const N = x.econ;
+      if (!N) { body.append(note("Появится в городе.")); return; }
+      body.append(chips([["club", "Клуб"], ["brand", "Бренд"], ["flips", "Хаты"], ["auc", "Аукцион"], ["boys", "Пацаны"], ["rep", "Районы"]], tab, (t) => go("own", t, false)));
+      const C = x.C, lvl = x.life.level();
+      if (tab === "club") {
+        const c = C.club;
+        if (!c.owned) body.append(card(N.CLUB.name, `Подвал в Китай-городе, ночью с 22 до 6 приносит деньги. ${fmt(N.CLUB.price)}, с ${N.CLUB.lvl} уровня. Купить можно у входа.`, row(btn("Метка", () => leaveTo(() => x.markXZ(N.CLUB.x, N.CLUB.z, N.CLUB.name)), { main: true }))));
+        else {
+          body.append(card("Твой клуб «Подвал»", `Диджей ${c.dj} из 5, слава ${c.fame}, фейсконтроль ${c.strict ? "жёсткий" : "мягкий"}. Ночью ${fmt(N.clubRate())} в минуту. ${N.nightNow() ? "Сейчас работает." : "Сейчас закрыто, откроется в 22:00."}`,
+            row(btn(`Забрать ${fmt(c.till)}`, () => { C.cash += Math.floor(c.till); c.till = 0; x.api.persist(); refresh(); }, { main: true, disabled: c.till < 1 }), btn("Метка", () => leaveTo(() => x.markXZ(N.CLUB.x, N.CLUB.z, "Клуб")), { small: true }))));
+          body.append(note("Диджея, фейсконтроль и вечеринки меняешь у входа в клуб."));
+        }
+        return;
+      }
+      if (tab === "brand") {
+        const b = C.brand;
+        if (!b) {
+          const col = app.brandCol ?? N.BRAND_COLORS[0];
+          const inp = el("input", "ph-search"); inp.placeholder = "Название бренда"; inp.value = app.brandName || "HAPUGA"; inp.maxLength = 16;
+          inp.setAttribute("aria-label", "Название бренда");
+          inp.addEventListener("keydown", (e) => e.stopPropagation());
+          inp.addEventListener("input", () => { app.brandName = inp.value; });
+          body.append(note(`Свой шоурум одежды. ${fmt(N.BRAND_PRICE)}, с 5 уровня. Чем больше продашь, тем чаще прохожие носят твой цвет.`), inp);
+          const sw = el("div", "ph-chips");
+          for (const cc of N.BRAND_COLORS) { const k = btn("", () => { app.brandCol = cc; refresh(); }, { small: true }); k.style.background = "#" + cc.toString(16).padStart(6, "0"); k.style.minWidth = "34px"; k.setAttribute("aria-label", "Цвет"); if (cc === col) k.classList.add("on"); sw.append(k); }
+          body.append(sw, row(btn("Открыть бренд", () => { if (N.openBrand((app.brandName || "HAPUGA").trim().slice(0, 16), col)) refresh(); }, { main: true, disabled: lvl < 5 || x.money() < N.BRAND_PRICE })));
+          return;
+        }
+        body.append(card(b.name, `Продано ${fmt(Math.floor(b.sold))} вещей, на складе ${fmt(Math.floor(b.stock))}. Носят ${Math.round(N.brandShare() * 100)}% прохожих.`,
+          row(btn(`Забрать ${fmt(Math.floor(b.till))}`, () => { N.collectBrand(); refresh(); }, { main: true, disabled: b.till < 1 }), btn("Партия 250 шт. за 10 000", () => { if (N.batch()) refresh(); }, { small: true }))));
+        body.append(note("Каждая вещь приносит 70. Продаётся само, даже когда тебя нет в игре."));
+        return;
+      }
+      if (tab === "flips") {
+        N.refreshFlips();
+        const F = C.flips;
+        body.append(note("Берёшь убитую хату, делаешь ремонт за 30% цены (6 минут) и продаёшь в 1,4–1,65 раза дороже. Без ремонта отдашь дешевле, чем купил."));
+        if (F.own.length) body.append(el("h4", "ph-h", "Твои хаты"));
+        for (const f of F.own) {
+          const left = Math.max(0, Math.ceil((f.readyAt - Date.now()) / 60000));
+          const c = card(f.name, `${x.districtName(f.did)} · куплена за ${fmt(f.price)} · ${f.reno === 2 ? "ремонт готов" : f.reno === 1 ? `ремонт ещё ${left} мин` : f.state}`);
+          c.append(row(
+            f.reno === 0 ? btn(`Ремонт ${fmt(Math.round(f.price * 0.3))}`, () => { if (N.renoFlip(f.id)) refresh(); }, { small: true }) : null,
+            btn(`Продать ${fmt(N.flipValue(f))}`, () => { N.sellFlip(f.id); refresh(); }, { main: f.reno === 2, small: true, disabled: f.reno === 1 }),
+          ));
+          body.append(c);
+        }
+        body.append(el("h4", "ph-h", "Предложения"));
+        for (const o of F.offers) body.append(card(o.name, `${x.districtName(o.did)} · ${o.state} · ${fmt(o.price)}`, row(btn("Купить", () => { if (N.buyFlip(o.id)) refresh(); }, { main: true, small: true, disabled: x.money() < o.price }))));
+        body.append(note("Новые предложения каждые 20 минут. Деньги с продажи идут в сейф."));
+        return;
+      }
+      if (tab === "auc") {
+        N.refreshAuc();
+        body.append(note("Конфискат полиции. Ставки растут на 6%. Если перебили в последние полминуты, торги продлеваются. Выигрыш оплачиваешь в конце, тачка встаёт в гараж."));
+        for (const l of C.auc.lots) {
+          const left = Math.max(0, Math.ceil((l.endAt - Date.now()) / 1000));
+          const st = l.done ? (l.me ? "твоя" : "ушла другому") : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} до конца`;
+          body.append(card(`${l.name} · ${fmt(l.bid)}`, `В салоне ${fmt(l.price)} · ${st}${l.me && !l.done ? " · ставка твоя" : ""}`,
+            l.done ? null : row(btn(`Ставка ${fmt(Math.round(l.bid * 1.06 / 100) * 100)}`, () => { if (N.bidLot(l.id)) refresh(); }, { main: !l.me, small: true }))));
+        }
+        return;
+      }
+      if (tab === "boys") {
+        const opts = x.DISTRICTS.filter((d) => d.id !== "rublevka").map((d) => [d.id, d.name]);
+        body.append(note(`Пацан щиплет на районе и копит долю. ${fmt(N.BOY_PRICE)} за найм, с 4 уровня, до пяти человек. Иногда попадаются и сидят 10 минут. В богатых районах и там, где тебя уважают, денег больше.`));
+        const total = C.boys.reduce((a, b) => a + Math.floor(b.bag), 0);
+        if (C.boys.length) body.append(row(btn(`Собрать долю ${fmt(total)}`, () => { N.collectBoys(); refresh(); }, { main: true, disabled: total < 1 })));
+        C.boys.forEach((b, i) => {
+          const jail = b.jailUntil > Date.now();
+          const c = card(b.name, `${x.districtName(b.did)} · ${jail ? `сидит ещё ${Math.ceil((b.jailUntil - Date.now()) / 60000)} мин` : `${fmt(Math.round(N.boyRate(b)))} в минуту`} · в кармане ${fmt(Math.floor(b.bag))}`);
+          if (app.moveBoy === i) c.append(chips(opts, b.did, (d) => { N.moveBoy(i, d); app.moveBoy = null; refresh(); }));
+          else c.append(row(btn("Другой район", () => { app.moveBoy = i; refresh(); }, { small: true }), btn("Выгнать", () => { N.fireBoy(i); refresh(); }, { small: true })));
+          body.append(c);
+        });
+        if (C.boys.length < 5) body.append(row(btn(`Нанять на этот район: ${fmt(N.BOY_PRICE)}`, () => { if (N.hireBoy()) refresh(); }, { main: true, disabled: lvl < 4 || x.money() < N.BOY_PRICE })));
+        return;
+      }
+      if (tab === "rep") {
+        body.append(note("Делаешь дела на районе — местные начинают тебя бояться и сдавать. Помогаешь людям и работаешь честно — уважают. Свои реже звонят в 112 и платят больше."));
+        for (const d of x.DISTRICTS) {
+          const r = Math.round(N.repOf(d.id));
+          const line = el("div", "ph-line"); line.append(el("span", null, d.name), el("b", null, `${r > 0 ? "+" : ""}${r}${N.repTag(d.id) ? " · " + N.repTag(d.id) : ""}`));
+          body.append(line);
+        }
+      }
+    },
+
+    // ───────── биржа ─────────
+    stocks() {
+      title.textContent = "Биржа";
+      const N = x.econ;
+      if (!N) { body.append(note("Биржа откроется в городе.")); return; }
+      const S = N.stocks;
+      body.append(note(`Покупаешь из сейфа, комиссия 0,5%. Цены меняются каждые 10 секунд, а события в городе их двигают. В портфеле на ${fmt(Math.round(N.portfolio()))}.`));
+      const n = app.lot || 10;
+      body.append(chips([[1, "1"], [10, "10"], [100, "100"], [1000, "1000"]], n, (v) => { app.lot = v; refresh(); }));
+      for (const T of N.TICKERS) {
+        const p = S.p[T.id], h = S.h[T.id], first = h[0] || p, ch = (p / first - 1) * 100;
+        const cv = el("canvas", "ph-car"); cv.width = 300; cv.height = 60;
+        const g = cv.getContext("2d"), mn = Math.min(...h), mx = Math.max(...h);
+        g.strokeStyle = ch >= 0 ? "#2fbf71" : "#e0473a"; g.lineWidth = 3; g.beginPath();
+        h.forEach((v, i) => { const X0 = (i / Math.max(1, h.length - 1)) * 296 + 2, Y0 = 56 - ((v - mn) / Math.max(0.01, mx - mn)) * 52; i ? g.lineTo(X0, Y0) : g.moveTo(X0, Y0); });
+        g.stroke();
+        const own = S.own[T.id];
+        const c = card(`${T.id} · ${T.name} · ${p.toFixed(2)}`, `${ch >= 0 ? "+" : ""}${ch.toFixed(1)}% · ${T.text}${own ? ` · у тебя ${own} шт., средняя ${S.avg[T.id].toFixed(2)}` : ""}`, cv);
+        c.append(row(btn(`Купить ${n}`, () => { if (N.trade(T.id, n)) refresh(); }, { small: true, main: true, disabled: x.save.coins < p * n * 1.005 }), btn(`Продать ${Math.min(n, own)}`, () => { if (N.trade(T.id, -n)) refresh(); }, { small: true, disabled: !own })));
+        body.append(c);
+      }
+    },
+
+    // ───────── сезон ─────────
+    season() {
+      title.textContent = "Сезон";
+      const N = x.econ;
+      if (!N) { body.append(note("Появится в городе.")); return; }
+      const lv = N.seasonLevel(), xp = x.C.season.xp;
+      const c = card(`${N.seasonName()}: уровень ${lv} из ${N.SEASON_LVLS}`, lv >= N.SEASON_LVLS ? "Сезон закрыт полностью." : `До следующего ${fmt(N.SEASON_XP - (xp % N.SEASON_XP))} опыта. Каждый месяц новый сезон.`);
+      const bar = el("div", "ph-speed"); bar.style.setProperty("--v", lv >= N.SEASON_LVLS ? 1 : (xp % N.SEASON_XP) / N.SEASON_XP); c.append(bar);
+      body.append(c);
+      for (let i = 1; i <= N.SEASON_LVLS; i++) {
+        const r = N.seasonReward(i), got = x.C.season.claimed.includes(i);
+        const line = el("div", "ph-line"); line.append(el("span", null, `${i}. ${r.text}`));
+        if (got) line.append(el("b", null, "забрано"));
+        else if (i <= lv) line.append(btn("Забрать", () => { if (N.claimSeason(i)) refresh(); }, { small: true, main: true }));
+        else line.append(el("b", null, "—"));
+        body.append(line);
+      }
     },
 
     // ───────── карьера: уровень, навыки, задания дня, тайники ─────────
@@ -212,7 +397,7 @@ export function createPhone(x) {
       }
       body.append(el("h4", "ph-h", "Гонки"));
       body.append(note("Ночью гонки собираются сами, они будут на карте. Можно устроить и сейчас: нужна тачка и большая улица рядом."));
-      body.append(row(btn("Устроить гонку тут", () => leaveTo(() => x.life.offerRace()), { main: true })));
+      body.append(row(btn("Устроить гонку тут", () => leaveTo(() => x.life.offerRace()), { main: true }), btn("Подпольная по Садовому", () => leaveTo(() => x.life.offerRace(false, true)), { small: true })));
       const ev = L.ev;
       if (ev) body.append(card(`Сейчас на карте: ${ev.title}`, "Красный столб света и красная точка на карте."));
     },
@@ -249,6 +434,20 @@ export function createPhone(x) {
           c.owner === O.uid ? btn("Раздать общак поровну", async () => { const err = await O.shareBank(); msg.textContent = err || "Раздал. Каждый заберёт долю при входе."; }, { main: true, disabled: !(c.bank > 0) }) : null,
           btn("Выйти из банды", async () => { await O.leaveCrew(); refresh(); }),
         ), msg);
+        body.append(el("h4", "ph-h", "Рация"));
+        const rmsg = note("");
+        body.append(row(btn(O.recording ? "Отправить голосовое" : "Записать голосовое", async () => { const err = await O.radioRec(); rmsg.textContent = err; setTimeout(refresh, 300); }, { main: true })));
+        const t = el("input", "ph-search"); t.placeholder = "Написать своим"; t.maxLength = 140; t.setAttribute("aria-label", "Сообщение банде");
+        t.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") send(); });
+        const send = async () => { const err = await O.radioSend(t.value); rmsg.textContent = err; if (!err) { t.value = ""; setTimeout(refresh, 300); } };
+        body.append(t, row(btn("Отправить", send, { small: true })), rmsg);
+        for (const m of [...O.radio].reverse()) {
+          const r = el("div", "ph-line");
+          r.append(el("span", null, `${m.nick}: ${m.audio ? "голосовое" : m.text}`));
+          if (m.audio) r.append(btn("Слушать", () => O.radioPlay(m), { small: true })); else r.append(el("b", null, new Date(m.at).toTimeString().slice(0, 5)));
+          body.append(r);
+        }
+        if (!O.radio.length) body.append(note("Тут пока тихо. Голосовые доходят всем из банды, кто сейчас в игре."));
         return;
       }
       if (tab === "turf") {
@@ -429,6 +628,14 @@ export function createPhone(x) {
       title.textContent = "Тачки";
       body.append(chips([["shop", "Автосалон"], ["garage", `Гараж (${x.C.garage.length})`]], tab, (t) => go("cars", t, false)));
       body.append(note("Полиция разгоняется до 14,5. Всё, что быстрее, от неё уходит. Купленную тачку пригонят к тебе."));
+      const E = x.extras;
+      if (E) {
+        const has = x.C.bikes?.includes("moto");
+        const c = card(`Мотоцикл · ${has ? "твой" : fmt(E.BIKE.moto.price)}`, `скорость ${E.BIKE.moto.speed} · проезжает сквозь пробки · со ${E.BIKE.moto.lvl} уровня`);
+        c.append(row(has ? btn("Подать сюда", () => leaveTo(() => E.rideBike("moto")), { main: true }) : btn("Купить", () => { if (E.buyMoto()) refresh(); }, { main: true, disabled: x.life.level() < E.BIKE.moto.lvl || x.money() < E.BIKE.moto.price }),
+          btn("Самокат за 30", () => leaveTo(() => { if (x.pay(30)) E.rideBike("scooter"); }), { small: true })));
+        body.append(c);
+      }
       const list = tab === "garage" ? x.RIDES.filter((r) => x.C.garage.includes(r.id)) : x.RIDES;
       for (const r of list) {
         const own = x.C.garage.includes(r.id);
@@ -582,6 +789,8 @@ export function createPhone(x) {
       body.append(el("h4", "ph-h", "Время суток"));
       body.append(chips([["auto", "Как в городе"], ["day", "День"], ["evening", "Вечер"], ["night", "Ночь"]], S.time, (v) => { S.time = v; x.api.persist(); refresh(); }));
       body.append(note("В городе сутки идут 24 минуты: минута равна часу."));
+      body.append(el("h4", "ph-h", "Погода"));
+      body.append(chips([["auto", "Как в Москве"], ["clear", "Ясно"], ["rain", "Дождь"], ["snow", "Снег"], ["hot", "Жара"]], S.weather || "auto", (v) => { S.weather = v; x.api.persist(); refresh(); }));
       body.append(el("h4", "ph-h", "Звук"));
       body.append(chips([[false, "Включён"], [true, "Выключен"]], !!x.save.muted, (v) => { x.save.muted = v; x.api.persist(); refresh(); }));
     },

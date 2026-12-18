@@ -320,7 +320,58 @@ export function createOnline(X) {
     if (!d || !d.members?.[me()]) { C.crewId = null; crew = null; api.persist(); return; }
     crew = { id: C.crewId, ...d };
     unsub.push(S.watchDoc("hapuga_crews", C.crewId, (d2) => { if (d2) crew = { id: C.crewId, ...d2 }; }));
+    watchRadio();
   }
+
+  // ───────── рация банды: голосовые до 12 секунд и короткие сообщения ─────────
+  let radioUnsub = null, radio = [], radioSeen = new Set(), radioT0 = Date.now(), rec = null;
+  function watchRadio() {
+    radioUnsub?.(); radio = []; radioSeen = new Set();
+    if (!crew) return;
+    radioUnsub = S.watch("hapuga_radio", ["crew", "==", crew.id], (list) => {
+      list.sort((a, b) => a.at - b.at);
+      radio = list.slice(-25);
+      for (const m of list) {
+        if (radioSeen.has(m.id)) continue;
+        radioSeen.add(m.id);
+        if (m.from === me() || m.at < radioT0) continue;
+        api.toast(`Рация · ${m.nick}: ${m.audio ? "голосовое" : m.text}`, 2400);
+        if (m.audio && !save.muted) { try { new Audio(m.audio).play().catch(() => {}); } catch {} }
+      }
+    });
+  }
+  async function radioSend(text) {
+    if (!crew || status !== "on") return "Рация работает, когда ты в банде и есть связь";
+    text = String(text || "").trim().slice(0, 140);
+    if (!text) return "Пусто";
+    await S.add("hapuga_radio", { crew: crew.id, from: me(), nick: nick(), text, at: Date.now() });
+    return "";
+  }
+  async function radioRec() {
+    if (!crew || status !== "on") return "Рация работает, когда ты в банде и есть связь";
+    if (rec) { rec.stop(); return ""; }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") return "Телефон не даёт записать звук";
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { return "Нет доступа к микрофону"; }
+    const chunks = [];
+    const r = new MediaRecorder(stream, { audioBitsPerSecond: 24000 });
+    rec = r;
+    r.ondataavailable = (e) => chunks.push(e.data);
+    r.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      clearTimeout(r.cap); rec = null;
+      const blob = new Blob(chunks, { type: r.mimeType || "audio/webm" });
+      if (blob.size > 700000) { api.toast("Слишком длинное", 1400); return; }
+      const audio = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); });
+      await S.add("hapuga_radio", { crew: crew.id, from: me(), nick: nick(), audio, at: Date.now() }).catch(() => api.toast("Не отправилось", 1400));
+      api.toast("Голосовое ушло банде", 1400);
+    };
+    r.start();
+    r.cap = setTimeout(() => { if (r.state === "recording") r.stop(); }, 12000);
+    api.toast("Запись пошла, жми ещё раз, чтобы отправить (до 12 секунд)", 2000);
+    return "";
+  }
+  const radioPlay = (m) => { if (m.audio) new Audio(m.audio).play().catch(() => {}); };
   async function createCrew(name, tag) {
     if (status !== "on") return "Нет связи с сервером";
     if (X.life.level() < 4) return "Банду можно собрать с 4 уровня";
@@ -348,7 +399,7 @@ export function createOnline(X) {
   async function leaveCrew() {
     if (!crew) return;
     await S.update("hapuga_crews", crew.id, { [`members.${me()}`]: { __del: true } }).catch(() => {});
-    C.crewId = null; crew = null; api.persist();
+    C.crewId = null; crew = null; radioUnsub?.(); radioUnsub = null; radio = []; api.persist();
   }
   // общак делится поровну между всеми: каждый забирает свою долю при входе
   async function shareBank() {
@@ -452,6 +503,7 @@ export function createOnline(X) {
     start, stop, pause, update, drawMap, hud, target,
     get status() { return status; }, get failWhy() { return failWhy; }, get kind() { return S?.kind; },
     ownerOf, claim, release, startRaid, raidAmount, get myRaid() { return myRaid; },
+    get radio() { return radio; }, get recording() { return !!rec; }, radioSend, radioRec, radioPlay,
     get crew() { return crew; }, createCrew, joinCrew, leaveCrew, shareBank, controller, turf: turfEvent, income,
     get turfMap() { return turf; }, topWeek, weekId, players: () => [...others.values()].map((o) => o.data).filter(Boolean),
     get uid() { return me(); }, flushTurf, sendRich,
