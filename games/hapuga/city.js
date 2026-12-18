@@ -14,6 +14,7 @@ import { createCars } from "./carmesh.js";
 import { createInteriors } from "./interior.js";
 import { openFitting } from "./fitting.js";
 import { createLife, TURF_FOR, RANKS, SKILLS, SKILL_XP, CREW } from "./life.js";
+import { createCrowd } from "./crowd.js";
 import { createOnline } from "./online.js";
 
 const $ = (s) => document.querySelector(s);
@@ -654,12 +655,12 @@ export async function createCity(kit, api) {
     traffic.push(c);
     resetTraffic(c, 20, 260);
   }
-  for (let i = 0; i < 30; i++) spawnNpc("walk");
+  for (let i = 0; i < 24; i++) spawnNpc("walk");
   for (let i = 0; i < 8; i++) spawnNpc("cop");
   for (const g of GANGS) { const h = turfCenter(g); for (let i = 0; i < 5; i++) spawnNpc(g, h, 0, 90); }
 
   // ───────── состояние ─────────
-  let life = null, online = null; // life.js и online.js, создаются ниже
+  let life = null, online = null, crowd = null; // life.js, online.js и crowd.js, создаются ниже
   let heat = 0;
   let paused = false;
   let lastDt = 0.016;
@@ -746,8 +747,8 @@ export async function createCity(kit, api) {
     } else if (job) {
       ui.quest.textContent = (job.gray ? "Серая посылка: " : "Посылка: ") + job.to.ref.name;
       ui.hint.textContent = `Осталось ${Math.ceil(job.left)} с, заплатят ${fmt(job.pay)}`;
-    } else if (online?.hud() || life?.hud(!!mission())) {
-      const [q, h] = online?.hud() || life.hud(!!mission());
+    } else if (online?.hud() || life?.hud(!!mission()) || crowd?.hud()) {
+      const [q, h] = online?.hud() || life.hud(!!mission()) || crowd.hud();
       ui.quest.textContent = q; ui.hint.textContent = h;
     } else {
       const m = mission();
@@ -2498,14 +2499,15 @@ export async function createCity(kit, api) {
     buildCar, people, makeHuman, pose, labelTex, stripeTex, spotNear, putOn, aim, stepAgent, follow, carRoad, laneOff, walkRoad, curbRoad, collide,
     districtAt, turfCenter, angerGang, dialog, say, closeDialog, mash, lockpick, addHeat, heat: () => heat, setHeat: (v) => { heat = v; if (v < 0.5) calmAll(); },
     alertCops, sendCars, news, money, pay, gameHour, busy, missionRisky, enterCar, exitCar, register, bizRate, refreshMarkers, dutyCrime, outfit, raid, robHouseRent, worth,
-    active: () => active,
+    active: () => active, event, shiftKind: () => shift?.kind,
   };
   life = createLife(X);
   online = createOnline(X);
   X.life = life; X.online = online;
+  crowd = createCrowd(X);
 
   const phone = createPhone({
-    life, online, RANKS, SKILLS, SKILL_XP, CREW,
+    life, online, crowd, RANKS, SKILLS, SKILL_XP, CREW,
     markXZ: (x, z, name) => { waypoint = { x, z, name }; api.toast(`Метка: ${name}`, 1600); },
     C, save, api, fmt, money, pay, markers, HOUSES, ALLBIZ, RIDES, DISTRICTS, GANGS, OWNERS, STORY, ITEMS,
     homeMarker, markerOf, districtName, rent, register, bizRate, foreign, safeCap, mission, addItem, clockText, applyGfx,
@@ -2621,8 +2623,11 @@ export async function createCity(kit, api) {
     follow(c, x, z, Math.max(2, c.v * 1.5), dt, 5);
   }
 
+  let hideCrowd = false, hideToast = false;
   function update(dt) {
     if (paused) return;
+    const now = performance.now();
+    hideCrowd = heat > 0 && !!crowd?.hidden();
     // ход: пешком или на угнанной тачке
     let mx = joy.dx, mz = joy.dy;
     if (keys.has("a") || keys.has("arrowleft") || keys.has("ф")) mx -= 1;
@@ -2725,7 +2730,7 @@ export async function createCity(kit, api) {
       if (n.state === "down") { n.t -= dt; if (n.t <= 0) { n.state = "walk"; n.cool = 15; } continue; }
       if (n.cop && shift?.kind === "cop") { /* свой */ }
       else if (n.cop) {
-        const sees = heat >= 1 && dp < (life?.night() ? 4 + heat * 2.4 : 6 + heat * 3);
+        const sees = heat >= 1 && dp < (life?.night() ? 4 + heat * 2.4 : 6 + heat * 3) * (hideCrowd ? 0.45 : 1);
         if (n.state !== "chase" && sees && n.cool <= 0) { n.state = "chase"; api.toast("Стоять", 900); }
         if (n.state === "chase") {
           chased = true;
@@ -2843,7 +2848,9 @@ export async function createCity(kit, api) {
       }
     }
     for (let k = npcs.length - 1; k >= 0; k--) if (npcs[k].dead) npcs.splice(k, 1);
-    if (!chased) heat = Math.max(0, heat - dt * 0.05);
+    if (!chased) heat = Math.max(0, heat - dt * (hideCrowd ? 0.16 : 0.05));
+    if (hideCrowd && heat >= 0.5 && !hideToast) { hideToast = true; api.toast("Затерялся в толпе: копы теряют тебя быстрее", 1800); }
+    if (!hideCrowd) hideToast = false;
 
     // тачки
     if (P.car?.taxi) near(50, { label: "Закончить смену", fn: () => endShift(`Смена такси закрыта, заработал ${fmt(shift.earned)}`) });
@@ -2882,6 +2889,7 @@ export async function createCity(kit, api) {
     }
     life.update(dt, near);
     online.update(dt, near);
+    crowd.update(dt, near, now);
     if (paused) return;
     if (Math.random() < dt) refreshMarkers(); // магазины открываются сами
     updateHud();
@@ -3012,6 +3020,7 @@ export async function createCity(kit, api) {
       c.fillRect(mx(pc.x) - 6, mz(pc.z) - 6, 12, 12);
     }
     life.drawMap(c, mx, mz, S, now);
+    crowd.drawMap(c, mx, mz, S, now);
     online.drawMap(c, mx, mz);
     const target = currentTarget();
     if (target) {
@@ -3254,6 +3263,6 @@ export async function createCity(kit, api) {
     enter, leave, update, render, resize,
     get active() { return active; },
     resetHero: refreshHero,
-    _dbg: { life, online, openBiz, openShop, openPrivate, ALLBIZ, get dlg() { return ui.dlg.hidden ? null : ui.dlgTitle.textContent; }, get inside() { return inside; }, get hero() { return hero; }, enterInterior, leaveInterior, useSpot, G, traffic, get fpv() { return fpv; }, renderer, phone, get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
+    _dbg: { life, online, crowd, openBiz, openShop, openPrivate, ALLBIZ, get dlg() { return ui.dlg.hidden ? null : ui.dlgTitle.textContent; }, get inside() { return inside; }, get hero() { return hero; }, enterInterior, leaveInterior, useSpot, G, traffic, get fpv() { return fpv; }, renderer, phone, get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
   };
 }

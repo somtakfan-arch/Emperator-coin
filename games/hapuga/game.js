@@ -197,6 +197,7 @@ const sfx = {
   caught: () => [392, 330, 262, 196].forEach((f, i) => beep(f, 0.2, "sawtooth", 0.07, 0, i * 0.13)),
   smoke: () => beep(200, 0.5, "sawtooth", 0.05, -150),
   siren: (hi) => beep(hi ? 880 : 680, 0.22, "triangle", 0.03),
+  tone: (f, dur, type, vol, slide, delay) => beep(f, dur, type, vol, slide, delay),
 };
 
 // ───────── призраки ─────────
