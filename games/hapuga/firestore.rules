@@ -7,6 +7,29 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
 
+    // Сохранение игрока. Читать и писать может только он сам.
+    // Деньги лежат отдельными полями: за раз они могут вырасти не больше чем
+    // на 600 000 плюс 1500 за каждую секунду с прошлого сохранения.
+    match /hapuga_saves/{uid} {
+      function okSave() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['data', 'coins', 'cash', 'v', 'at'])
+          && d.data is string && d.data.size() < 900000
+          && d.coins is int && d.coins >= 0 && d.coins <= 2000000000
+          && d.cash is int && d.cash >= 0 && d.cash <= 2000000000
+          && d.at == request.time;
+      }
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && okSave()
+        && request.resource.data.coins + request.resource.data.cash <= 100000;
+      allow update: if isOwner(uid) && okSave()
+        && request.time > resource.data.at + duration.value(5, 's')
+        && request.resource.data.coins + request.resource.data.cash
+           <= resource.data.coins + resource.data.cash + 600000
+              + 1500 * (request.time.toMillis() - resource.data.at.toMillis()) / 1000;
+      allow delete: if false;
+    }
+
     // Хапуга (games/hapuga): рекорд недели игрока и его призрак.
     // Пишет только сам игрок (анонимный вход), и только если новый результат больше старого.
     match /hapuga_weeks/{week}/scores/{uid} {

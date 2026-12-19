@@ -1,6 +1,6 @@
 // Онлайн в городе: другие игроки на улицах, чужие бизнесы и дома, налёты на игроков,
 // банды игроков и их районы, рейтинг самых богатых за неделю.
-// Хранилище — Firestore того же проекта, что биржа (анонимный вход). Не вышло войти — играешь один.
+// Хранилище — Firestore проекта игры, нужен вход в аккаунт. Без входа играешь один.
 // Для теста без сервера: ?mp=local — вкладки одного браузера видят друг друга через localStorage.
 
 const V = "12.19.0";
@@ -24,14 +24,10 @@ const code6 = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = ""; 
 
 // ───────── хранилища ─────────
 async function firestoreStore() {
-  const { firebaseConfig } = await import("./firebase-config.js");
-  const [{ initializeApp, getApps }, authMod, fs] = await Promise.all([
-    import(`${CDN}/firebase-app.js`), import(`${CDN}/firebase-auth.js`), import(`${CDN}/firebase-firestore.js`),
-  ]);
-  const app = getApps().find((a) => a.name === "hapuga") || initializeApp(firebaseConfig, "hapuga");
-  const auth = authMod.getAuth(app);
-  const user = auth.currentUser || (await authMod.signInAnonymously(auth)).user;
-  const db = fs.getFirestore(app);
+  const { fb } = await import("./account.js");
+  const { fs, db, auth } = await fb();
+  const user = auth.currentUser;
+  if (!user) throw new Error("нужен вход");
   const ref = (col, id) => fs.doc(db, col, id);
   const q = (col, where) => (where ? fs.query(fs.collection(db, col), fs.where(...where)) : fs.collection(db, col));
   // {__inc: n} — прибавить, {__del: true} — стереть поле; вложенные объекты сливаются
@@ -501,7 +497,8 @@ export function createOnline(X) {
 
   return {
     start, stop, pause, update, drawMap, hud, target,
-    get status() { return status; }, get failWhy() { return failWhy; }, get kind() { return S?.kind; },
+    get status() { return status; },
+    get failWhy() { return failWhy; }, get kind() { return S?.kind; },
     ownerOf, claim, release, startRaid, raidAmount, get myRaid() { return myRaid; },
     get radio() { return radio; }, get recording() { return !!rec; }, radioSend, radioRec, radioPlay,
     get crew() { return crew; }, createCrew, joinCrew, leaveCrew, shareBank, controller, turf: turfEvent, income,

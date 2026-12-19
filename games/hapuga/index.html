@@ -112,6 +112,8 @@
       <input id="nick" maxlength="16" autocomplete="nickname" placeholder="Например, Шустрый" />
     </label>
     <p class="purse">В сейфе <b id="m-coins">0</b> <span class="dim">· рекорд недели <b id="m-best">0</b></span></p>
+    <p id="m-acc" class="dim acc-line"></p>
+    <button id="acc-open-btn" class="btn">Войти</button>
     <button id="city-btn" class="btn btn-main">В город</button>
     <button id="play-btn" class="btn">Забег недели</button>
     <div class="btn-row">
@@ -213,6 +215,35 @@
       <li><b>Призраки</b> на трассе показывают лучшие забеги других игроков этой недели.</li>
       <li>На компьютере: стрелки или WASD, пробел сбрасывает мешок, F тянет сумку, E кидает шашку.</li>
     </ul>
+    <button class="btn back-btn">В меню</button>
+  </div>
+</section>
+
+<section id="account" class="screen" hidden>
+  <div class="panel">
+    <h2>Аккаунт</h2>
+    <div id="acc-in">
+      <p class="dim">С аккаунтом прогресс хранится на сервере. Зайдёшь с другого телефона или компа, и всё на месте.</p>
+      <label class="field">
+        <span>Почта</span>
+        <input id="acc-email" type="email" autocomplete="email" inputmode="email" />
+      </label>
+      <label class="field">
+        <span>Пароль</span>
+        <input id="acc-pass" type="password" autocomplete="current-password" minlength="6" />
+      </label>
+      <div class="btn-row">
+        <button id="acc-login" class="btn btn-main">Войти</button>
+        <button id="acc-new" class="btn">Создать аккаунт</button>
+      </div>
+      <button id="acc-google" class="btn">Войти через Google</button>
+      <button id="acc-reset" class="btn btn-quiet">Забыл пароль</button>
+    </div>
+    <div id="acc-out" hidden>
+      <p>Ты вошёл как <b id="acc-who"></b>. Прогресс сохраняется сам.</p>
+      <button id="acc-logout" class="btn">Выйти из аккаунта</button>
+    </div>
+    <p id="acc-note" class="dim" role="status"></p>
     <button class="btn back-btn">В меню</button>
   </div>
 </section>

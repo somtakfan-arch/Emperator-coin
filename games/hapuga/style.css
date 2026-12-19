@@ -87,6 +87,9 @@ h2 { font-size: 28px; }
   flex-direction: column;
   gap: 10px;
 }
+#acc-in, #acc-out { display: flex; flex-direction: column; gap: 10px; }
+#acc-in[hidden], #acc-out[hidden] { display: none; }
+#acc-in p, #acc-out p { margin: 0; }
 .panel-tall { max-height: 100%; overflow: hidden; }
 .panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .panel-head p { margin: 0; }
@@ -107,6 +110,7 @@ h2 { font-size: 28px; }
 
 .purse { margin: 2px 0; }
 .purse b { color: var(--sodium); font-weight: 800; }
+.acc-line { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .week { margin: 2px 0 0; font-size: var(--fs-small); }
 
 .btn {

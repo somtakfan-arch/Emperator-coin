@@ -1,5 +1,5 @@
 // Общая таблица недели и призраки через Firebase (тот же проект, что у биржи).
-// Если Firebase недоступен или анонимный вход выключен, игра работает офлайн.
+// Работает только для вошедших в аккаунт, иначе игра офлайн.
 const V = "12.19.0";
 const CDN = `https://www.gstatic.com/firebasejs/${V}`;
 
@@ -10,16 +10,11 @@ export function init() {
   if (ready) return ready;
   ready = (async () => {
     try {
-      const { firebaseConfig } = await import("./firebase-config.js");
-      const [{ initializeApp }, authMod, fs] = await Promise.all([
-        import(`${CDN}/firebase-app.js`),
-        import(`${CDN}/firebase-auth.js`),
-        import(`${CDN}/firebase-firestore.js`),
-      ]);
-      const app = initializeApp(firebaseConfig, "hapuga");
-      const auth = authMod.getAuth(app);
-      const user = auth.currentUser || (await authMod.signInAnonymously(auth)).user;
-      api = { fs, db: fs.getFirestore(app), uid: user.uid };
+      const { fb } = await import("./account.js");
+      const { fs, db, auth } = await fb();
+      const user = auth.currentUser;
+      if (!user) throw new Error("нужен вход");
+      api = { fs, db, uid: user.uid };
       return true;
     } catch (e) {
       console.warn("[hapuga] онлайн недоступен:", e?.code || e);

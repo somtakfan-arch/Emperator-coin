@@ -1,4 +1,5 @@
 import * as net from "./net.js";
+import * as acc from "./account.js";
 import { createRenderer } from "./render3d.js";
 import { createCity } from "./city.js";
 
@@ -13,7 +14,48 @@ const save = Object.assign(
   { nick: "", coins: 0, shoes: 0, bag: 0, smoke: 1, bribe: 0, skin: "gray", owned: ["gray"], best: null, muted: false, runs: 0 },
   (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || "{}"); } catch { return {}; } })()
 );
-const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} };
+let me = null; // вошедший игрок
+let cloudTimer = 0;
+const persist = () => {
+  save.savedAt = Date.now();
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {}
+  // в облако не чаще раза в 15 секунд
+  if (me && !cloudTimer) cloudTimer = setTimeout(() => { cloudTimer = 0; if (me) acc.saveCloud(me.uid, save); }, 15000);
+};
+const cloudNow = () => { if (!me) return; clearTimeout(cloudTimer); cloudTimer = 0; acc.saveCloud(me.uid, save); };
+document.addEventListener("visibilitychange", () => { if (document.hidden) cloudNow(); });
+addEventListener("pagehide", cloudNow);
+const FRESH = { nick: "", coins: 0, shoes: 0, bag: 0, smoke: 1, bribe: 0, skin: "gray", owned: ["gray"], best: null, muted: false, runs: 0 };
+const resetSave = (data) => { for (const k of Object.keys(save)) delete save[k]; Object.assign(save, structuredClone(FRESH), data || {}); };
+
+// Вход: подтягиваем сохранение аккаунта до того, как строится город.
+const withTimeout = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
+let cloudNote = "";
+async function bootAccount() {
+  me = await withTimeout(acc.user(), 6000);
+  if (!me) {
+    // вышли из аккаунта на этом телефоне: чужой прогресс не показываем
+    if (save.uid) { resetSave(); persist(); }
+    return;
+  }
+  let cloud = null;
+  try { cloud = await withTimeout(acc.loadCloud(me.uid), 8000); } catch (e) { console.warn(e); }
+  const mine = save.uid === me.uid;
+  if (cloud && !(mine && (save.savedAt || 0) > (cloud.savedAt || 0))) {
+    resetSave(cloud);
+  } else if (!cloud) {
+    // новый аккаунт: переносим прогресс с этого телефона, деньги не больше стартового потолка
+    if (!mine && (save.coins || 0) + (save.city?.cash || 0) > acc.START_CAP) {
+      save.coins = acc.START_CAP;
+      if (save.city) save.city.cash = 0;
+      cloudNote = `Прогресс перенесён в аккаунт. Деньги в сейфе урезаны до ${acc.START_CAP.toLocaleString("ru-RU")}.`;
+    }
+  }
+  save.uid = me.uid;
+  if (!save.nick && me.displayName) save.nick = me.displayName.slice(0, 16);
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {}
+  acc.saveCloud(me.uid, save);
+}
 
 function isoWeek(d = new Date()) {
   const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
@@ -712,7 +754,7 @@ function updateHud(r) {
 }
 
 // ───────── экраны ─────────
-const screens = ["menu", "shop", "board", "help", "pause", "over", "code"];
+const screens = ["account", "menu", "shop", "board", "help", "pause", "over", "code"];
 function show(id) {
   for (const s of screens) $("#" + s).hidden = s !== id;
   $("#hud").hidden = !(mode === "run" || mode === "paused");
@@ -724,7 +766,57 @@ function refreshMenu() {
   $("#m-best").textContent = weekBest()?.score || 0;
   $("#m-week").textContent = WEEK;
   $("#mute-btn").textContent = save.muted ? "Звук: выкл" : "Звук: вкл";
+  $("#m-acc").textContent = me ? `Сохранение в аккаунте ${me.email || me.displayName || ""}` : "Сохранение только на этом устройстве. Войди, чтобы не потерять прогресс.";
+  $("#acc-open-btn").textContent = me ? "Аккаунт" : "Войти";
+  $("#code-open-btn").hidden = !!me;
 }
+
+// ───────── экран аккаунта ─────────
+function refreshAcc(msg = "") {
+  $("#acc-in").hidden = !!me;
+  $("#acc-out").hidden = !me;
+  $("#acc-who").textContent = me ? (me.email || me.displayName || "Аккаунт") : "";
+  $("#acc-note").textContent = msg;
+}
+async function accDo(fn, okMsg) {
+  const note = $("#acc-note");
+  note.textContent = "Секунду…";
+  document.querySelectorAll("#account button").forEach((b) => (b.disabled = true));
+  try {
+    const r = await fn();
+    if (okMsg) note.textContent = okMsg;
+    return r;
+  } catch (e) {
+    console.warn(e);
+    note.textContent = acc.errText(e);
+  } finally {
+    document.querySelectorAll("#account button").forEach((b) => (b.disabled = false));
+  }
+}
+// после входа или выхода перезагружаемся: город строится уже с нужным сохранением
+const relog = () => { note2("Загружаю твой прогресс…"); setTimeout(() => location.reload(), 300); };
+const note2 = (t) => { $("#acc-note").textContent = t; };
+$("#acc-open-btn").addEventListener("click", () => { refreshAcc(cloudNote); show("account"); });
+$("#acc-login").addEventListener("click", async () => {
+  if (await accDo(() => acc.signIn($("#acc-email").value, $("#acc-pass").value))) relog();
+});
+$("#acc-new").addEventListener("click", async () => {
+  if ($("#acc-pass").value.length < 6) { note2("Пароль минимум 6 символов."); return; }
+  if (await accDo(() => acc.signUp($("#acc-email").value, $("#acc-pass").value))) relog();
+});
+$("#acc-google").addEventListener("click", async () => {
+  if (await accDo(() => acc.google())) relog();
+});
+$("#acc-reset").addEventListener("click", async () => {
+  if (!$("#acc-email").value.trim()) { note2("Сначала впиши почту."); return; }
+  await accDo(() => acc.resetPass($("#acc-email").value), "Письмо для смены пароля отправлено на почту.");
+});
+$("#acc-logout").addEventListener("click", async () => {
+  cloudNow();
+  await new Promise((r) => setTimeout(r, 800));
+  await accDo(() => acc.signOut());
+  relog();
+});
 
 function cleanNick() {
   let n = ($("#nick").value || "").trim().replace(/\s+/g, " ").slice(0, 16);
@@ -879,6 +971,7 @@ const MONEY_CODE = "EMP67";
 $("#code-open-btn").addEventListener("click", () => { $("#code-note").textContent = ""; $("#code-in").value = ""; show("code"); });
 $("#code-btn").addEventListener("click", () => {
   const note = $("#code-note");
+  if (me) { note.textContent = "С аккаунтом код не работает."; return; }
   if ($("#code-in").value.trim().toUpperCase() !== MONEY_CODE) { note.textContent = "Неверный код."; sfx.hit(); return; }
   const sum = Math.max(1, Math.min(1000000, Math.floor(+$("#code-sum").value || 0)));
   save.coins += sum;
@@ -900,13 +993,14 @@ $("#nick").addEventListener("change", cleanNick);
 // ───────── город и погоня ─────────
 // город грузит карту Москвы в фоне; пока не готов, кнопка показывает загрузку
 let cityErr = null;
-const cityReady = createCity(R.kit, {
+const booted = bootAccount().catch((e) => console.warn("[hapuga] аккаунт:", e));
+const cityReady = booted.then(() => createCity(R.kit, {
   save, persist, toast, sfx,
   skinColor: () => skinColor(save.skin),
   resetClock: () => { lastT = performance.now(); },
   openShop: () => { renderShop(); show("shop"); },
   startChase,
-}).then((c) => { city = c; city.resize(W, H); return c; }).catch((e) => { cityErr = e; console.error(e); });
+})).then((c) => { city = c; city.resize(W, H); return c; }).catch((e) => { cityErr = e; console.error(e); });
 
 async function enterCity() {
   cleanNick();
@@ -972,6 +1066,7 @@ function frame(now) {
 
 refreshMenu();
 show("menu");
+booted.then(() => { refreshMenu(); if (cloudNote) toast(cloudNote); });
 requestAnimationFrame(frame);
 loadBoard();
 
