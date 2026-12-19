@@ -189,5 +189,99 @@ service cloud.firestore {
 
       allow delete: if false;
     }
+
+    // Хапуга (games/hapuga): рекорд недели игрока и его призрак.
+    // Пишет только сам игрок (анонимный вход), и только если новый результат больше старого.
+    match /hapuga_weeks/{week}/scores/{uid} {
+      allow read: if true;
+      allow create, update: if isOwner(uid)
+        && week.matches('^[0-9]{4}-W[0-9]{2}$')
+        && request.resource.data.keys().hasOnly(['nick', 'score', 'dist', 'skin', 'ghost', 'at'])
+        && request.resource.data.nick is string
+        && request.resource.data.nick.size() >= 2 && request.resource.data.nick.size() <= 16
+        && request.resource.data.score is int
+        && request.resource.data.score > 0 && request.resource.data.score <= 2000000
+        && request.resource.data.dist is int
+        && request.resource.data.dist >= 0 && request.resource.data.dist <= 100000
+        && request.resource.data.skin is string && request.resource.data.skin.size() <= 12
+        && request.resource.data.ghost is string && request.resource.data.ghost.size() <= 7200
+        && request.resource.data.at == request.time
+        && (resource == null || request.resource.data.score > resource.data.score);
+      allow delete: if false;
+    }
+
+    // Хапуга, открытый город онлайн.
+    // Где стоит игрок: пишет только он сам.
+    match /hapuga_live/{uid} {
+      allow read: if signedIn();
+      allow write: if isOwner(uid);
+    }
+
+    // Чей бизнес или дом. Занять можно только свободный, отпустить только своё.
+    match /hapuga_props/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.owner == request.auth.uid;
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+      allow update: if false;
+    }
+
+    // Налёты на точки игроков: начинает вор, статус меняют вор или хозяин.
+    match /hapuga_raids/{id} {
+      allow read: if signedIn()
+        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.from == request.auth.uid
+        && request.resource.data.status == 'going';
+      allow update: if signedIn()
+        && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'seen', 'amount']);
+      allow delete: if false;
+    }
+
+    // Банды игроков.
+    match /hapuga_crews/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.owner == request.auth.uid;
+      // вступить или выйти можно только самому; общак пополняет кто угодно, тратит главарь
+      allow update: if signedIn() && (
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+          && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid])
+          && request.resource.data.members.size() <= 12)
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bank'])
+          && (request.resource.data.bank > resource.data.bank || resource.data.owner == request.auth.uid))
+        || resource.data.owner == request.auth.uid
+      );
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+    }
+
+    // Доля из общака: кладёт главарь, забирает получатель.
+    match /hapuga_pay/{id} {
+      allow read, delete: if signedIn() && resource.data.to == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.from == request.auth.uid
+        && get(/databases/$(database)/documents/hapuga_crews/$(request.resource.data.crew)).data.owner == request.auth.uid;
+    }
+
+    // Рация банды: читают и пишут только члены банды.
+    match /hapuga_radio/{id} {
+      allow read: if signedIn()
+        && get(/databases/$(database)/documents/hapuga_crews/$(resource.data.crew)).data.members.keys().hasAny([request.auth.uid]);
+      allow create: if signedIn() && request.resource.data.from == request.auth.uid
+        && (!('audio' in request.resource.data) || request.resource.data.audio.size() < 900000)
+        && (!('text' in request.resource.data) || request.resource.data.text.size() <= 140)
+        && get(/databases/$(database)/documents/hapuga_crews/$(request.resource.data.crew)).data.members.keys().hasAny([request.auth.uid]);
+      allow delete: if signedIn() && resource.data.from == request.auth.uid;
+    }
+
+    // Влияние банд на районы.
+    match /hapuga_turf/{district} {
+      allow read: if true;
+      allow write: if signedIn()
+        && request.resource.data.keys().hasOnly(['inf', 'names']);
+    }
+
+    // Богачи недели.
+    match /hapuga_rich/{week}/players/{uid} {
+      allow read: if true;
+      allow write: if isOwner(uid);
+    }
   }
 }
