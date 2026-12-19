@@ -163,6 +163,47 @@ export async function createCity(kit, api) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 420);
   const art = createArt(THREE, renderer, scene);
+  // ночной свет: ближние фонари светят по-настоящему, у тачки фары.
+  // Источников всегда одно и то же число, днём они просто гаснут, чтобы шейдеры не пересобирались.
+  const LAMP_N = 6;
+  const lampLights = [];
+  for (let i = 0; i < LAMP_N; i++) {
+    const L = new THREE.PointLight(0xffc27a, 0, 26, 1.1);
+    L.position.set(0, -50, 0);
+    scene.add(L); lampLights.push(L);
+  }
+  const headL = new THREE.SpotLight(0xfff1d8, 0, 60, 0.55, 0.45, 1);
+  scene.add(headL, headL.target);
+  let lampScan = 0;
+  function nightLights() {
+    const n = art.night;
+    if (n < 0.05) { for (const L of lampLights) L.intensity = 0; headL.intensity = 0; return; }
+    if (--lampScan <= 0) {
+      lampScan = 12;
+      const best = [];
+      for (const ch of chunks.values()) {
+        const ls = ch?.grp?.userData.lamps;
+        if (!ls) continue;
+        for (const l of ls) {
+          const d = (l[0] - P.x) ** 2 + (l[1] - P.z) ** 2;
+          if (d > 2500) continue;
+          if (best.length < LAMP_N) { best.push([d, l]); best.sort((a, b) => a[0] - b[0]); }
+          else if (d < best[LAMP_N - 1][0]) { best[LAMP_N - 1] = [d, l]; best.sort((a, b) => a[0] - b[0]); }
+        }
+      }
+      lampLights.forEach((L, i) => {
+        const b = best[i];
+        if (b) L.position.set(b[1][0], 6.4, b[1][1]); else L.position.set(0, -50, 0);
+      });
+    }
+    for (const L of lampLights) L.intensity = L.position.y > 0 ? n * 14 : 0;
+    if (P.car && !inside) {
+      const fx = -Math.sin(P.dir), fz = -Math.cos(P.dir);
+      headL.position.set(P.x + fx * 2, 1.1, P.z + fz * 2);
+      headL.target.position.set(P.x + fx * 22, 0, P.z + fz * 22);
+      headL.intensity = n * 60;
+    } else headL.intensity = 0;
+  }
   const MAT = art.MAT, sun = art.sun;
 
   const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...o });
@@ -3281,6 +3322,7 @@ export async function createCity(kit, api) {
     }
     art.setTime(gameHour(), fpv ? P.x : camX, fpv ? P.z : camZ);
     extras?.applyLight(art, fogFar0);
+    nightLights();
     cars3d.setEnv(1 - art.night * 0.85);
     MAT.water.map.offset.set((now * 0.000015) % 1, (now * 0.00001) % 1);
     under.position.set(Math.round(camera.position.x / 30) * 30, -1.36, Math.round(camera.position.z / 30) * 30);

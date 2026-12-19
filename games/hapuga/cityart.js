@@ -222,14 +222,14 @@ export function createArt(THREE, renderer, scene) {
   const lerpC = (a, b, t) => a.clone().lerp(b, t);
   const KEYS = [
     // час, небо, туман, солнце, его сила, полусвет сверху, снизу, сила, отражение в окнах
-    [0, "#121a2c", "#8ea6ff", 0.55, "#4a5a86", "#22232c", 0.75, "#0b1018"],
-    [5, "#1a2236", "#9aaeff", 0.5, "#4f5f88", "#24252c", 0.75, "#141c28"],
+    [0, "#16203a", "#b4c2ff", 0.85, "#7486c0", "#3c3a44", 1.3, "#0b1018"],
+    [5, "#1c2540", "#b4c2ff", 0.8, "#7486c0", "#3c3a44", 1.3, "#141c28"],
     [6.5, "#f0a27a", "#ffb37a", 1.4, "#ffd2b0", "#4a4038", 0.9, "#6a5a5a"],
     [9, "#bcd6ee", "#fff1dc", 2.5, "#d6e6ff", "#5a4e40", 0.95, "#7f9fbf"],
     [16, "#c3d9ee", "#fff1dc", 2.5, "#d6e6ff", "#5a4e40", 0.95, "#7f9fbf"],
     [19, "#f0a27a", "#ffb07a", 1.5, "#ffd0b0", "#4a4038", 0.85, "#6a5a5a"],
-    [20.5, "#2a2840", "#a0b0ff", 0.55, "#4f5078", "#24252c", 0.75, "#1a2030"],
-    [24, "#121a2c", "#8ea6ff", 0.55, "#4a5a86", "#22232c", 0.75, "#0b1018"],
+    [20.5, "#2c2c48", "#b4c2ff", 0.85, "#7480b4", "#3c3a44", 1.25, "#1a2030"],
+    [24, "#16203a", "#b4c2ff", 0.85, "#7486c0", "#3c3a44", 1.3, "#0b1018"],
   ];
   let hour = 12, night = 0;
   function setTime(hr, cx, cz) {
@@ -255,9 +255,9 @@ export function createArt(THREE, renderer, scene) {
     const dayF = hour < 5 || hour > 21 ? 0 : hour < 7 ? (hour - 5) / 2 : hour > 19 ? (21 - hour) / 2 : 1;
     night = 1 - Math.max(0, Math.min(1, dayF));
     uNight.value = night;
-    renderer.toneMappingExposure = 1 + night * 0.15;
-    MAT.lamp.emissiveIntensity = 0.2 + night * 2.2;
-    MAT.pool2.opacity = night * 0.22;
+    renderer.toneMappingExposure = 1 + night * 0.3;
+    MAT.lamp.emissiveIntensity = 0.2 + night * 5;
+    MAT.pool2.opacity = night * 0.55;
   }
 
   // ───────── фасады ─────────

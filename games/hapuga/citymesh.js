@@ -557,8 +557,10 @@ export function createMesher(THREE, art, cutAt) {
         o3.position.set(x, 3.6, z); o3.scale.set(0.12, 7.2, 0.12); o3.updateMatrix(); pole.setMatrixAt(k, o3.matrix);
         o3.position.set(x + dx * 0.8, 7.15, z + dz * 0.8); o3.scale.set(0.1, 0.1, 1.6); o3.updateMatrix(); arm.setMatrixAt(k, o3.matrix);
         o3.position.set(x + dx * 1.5, 7.0, z + dz * 1.5); o3.scale.set(0.42, 0.16, 0.75); o3.updateMatrix(); head.setMatrixAt(k, o3.matrix);
-        o3.position.set(x + dx * 1.5, 0.09, z + dz * 1.5); o3.scale.set(5, 1, 5); o3.updateMatrix(); pool.setMatrixAt(k, o3.matrix);
+        o3.position.set(x + dx * 1.5, 0.09, z + dz * 1.5); o3.scale.set(9, 1, 9); o3.updateMatrix(); pool.setMatrixAt(k, o3.matrix);
       });
+      // где висят плафоны: city.js ставит у ближних настоящий свет
+      grp.userData.lamps = lamps.map(([x, z, ry]) => [x - Math.sin(ry) * 1.5, z - Math.cos(ry) * 1.5]);
       pole.castShadow = true;
       for (const m of [pole, arm, head, pool]) { m.computeBoundingSphere(); grp.add(m); }
     }
