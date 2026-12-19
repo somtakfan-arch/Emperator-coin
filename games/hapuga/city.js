@@ -10,6 +10,7 @@ import { ITEM_BY_ID, styleScore } from "./fashion.js";
 import { DISTRICTS, DI, buildMarkers, ihash } from "./world.js";
 import { loadGeo } from "./geo.js";
 import { createMesher } from "./citymesh.js";
+import { patchGeo, createPirogovka, addRealPlaces } from "./pirogovka.js";
 import { createCars } from "./carmesh.js";
 import { createInteriors } from "./interior.js";
 import { openFitting } from "./fitting.js";
@@ -155,7 +156,9 @@ export async function createCity(kit, api) {
 
   // ───────── данные карты ─────────
   const G = await loadGeo("map/");
+  patchGeo(G); // Малая Пироговская вручную: дома, ширина улицы, машины у тротуаров
   const markers = buildMarkers(G, FIXED);
+  addRealPlaces(markers, DISTRICTS[DI.khamovniki], DI.khamovniki); // «Магнит», «36,6», «Кофемания» и другие — у своих дверей
   for (const m of markers) m.ring = null;
   const ALLBIZ = markers.filter((m) => m.kind === "biz").map((m) => m.ref);
   const HOUSES = markers.filter((m) => m.kind === "house").map((m) => m.ref);
@@ -288,6 +291,7 @@ export async function createCity(kit, api) {
 
   // ───────── куски мира: настоящие тайлы 200 м ─────────
   const mesher = createMesher(THREE, art, cutAt);
+  const piro = createPirogovka(THREE, art, G, cutAt, cars3d.envMap);
   const sky = mesher.skyline(G.I.tall || []);
   if (sky.mesh) { sky.mesh.castShadow = false; scene.add(sky.mesh); }
   const chunks = new Map(); // "i,j" → { grp, own } или null для пустого тайла
@@ -410,6 +414,7 @@ export async function createCity(kit, api) {
   function buildTile(t) {
     const ch = mesher.build(t, true);
     decorate(t, ch.grp, ch.own);
+    piro.decorate(t, ch.grp, ch.own);
     ch.grp.visible = !real3d;
     scene.add(ch.grp);
     return ch;
@@ -506,7 +511,7 @@ export async function createCity(kit, api) {
   const walkRoad = (e) => e.cl >= 2 && e.cl <= 10;
   const curbRoad = (e) => e.cl >= 4 && e.cl <= 8 && e.len > 25;
   const sideOff = (e) => (e.cl === 10 ? 1.2 : e.w / 2 + 1.7);
-  const laneOff = (e) => (e.oneway ? Math.min(1.8, e.w / 6) : Math.min(e.w / 4, 1.9));
+  const laneOff = (e) => e.lane ?? (e.oneway ? Math.min(1.8, e.w / 6) : Math.min(e.w / 4, 1.9));
   // ребро и место на нём рядом с точкой: дальше r0, ближе r1
   function spotNear(x, z, r0, r1, filter = walkRoad) {
     const list = G.edgesNear(x, z, r1, filter);
@@ -580,7 +585,7 @@ export async function createCity(kit, api) {
       if (!sp) return;
       const rs = Math.random() < 0.5 ? 1 : -1, p = G.along(sp.e, sp.s), off = sp.e.w / 2 - 1.1;
       const x = p.x - p.dz * off * rs, z = p.z + p.dx * off * rs;
-      if (cars.some((o) => o !== c && Math.hypot(o.x - x, o.z - z) < 6)) continue;
+      if (cars.some((o) => o !== c && Math.hypot(o.x - x, o.z - z) < 6) || piro.parkedNear(x, z, 6)) continue;
       const D = districtAt(x, z);
       c.x = x; c.z = z; c.dir = Math.atan2(-p.dx * rs, -p.dz * rs); c.open = false;
       c.value = Math.round(c.base * Math.max(0.8, D.wealth));
@@ -3361,6 +3366,7 @@ export async function createCity(kit, api) {
       if (g3dAttr && (g3dAttrT = (g3dAttrT || 0) - 1) <= 0) { g3dAttrT = 60; g3dAttr.textContent = "Google" + (g3d.attributions() ? " · " + g3d.attributions() : ""); }
     }
     cars3d.setEnv(1 - art.night * 0.85);
+    piro.setEnv(1 - art.night * 0.85);
     MAT.water.map.offset.set((now * 0.000015) % 1, (now * 0.00001) % 1);
     under.position.set(Math.round(camera.position.x / 30) * 30, -1.36, Math.round(camera.position.z / 30) * 30);
 

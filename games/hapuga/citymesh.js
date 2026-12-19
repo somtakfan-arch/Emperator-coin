@@ -150,7 +150,9 @@ export function createMesher(THREE, art, cutAt) {
       const y0 = b.mh;
       if (top - y0 < 0.3 && !round) continue;
       const sd = ((b.cx * 13.7 + b.cz * 7.3) % 97 + 97) % 97;
-      const facA = [b.st, b.mh > 0.1 ? 0 : (b.flags & 4 ? 0 : (b.st === 0 && sd % 2 ? 2 : (b.st === 2 || b.st === 3 || b.st === 5 || b.st === 7) && sd % 3 === 0 ? 1 : 0)), sd, b.fh || 3.2];
+      // у домов, сделанных вручную (стиль 10 и выше), в сиде ещё и число этажей: окна только на них
+      const gfl = b.gfl ?? (b.mh > 0.1 ? 0 : (b.flags & 4 ? 0 : (b.st === 0 && sd % 2 ? 2 : (b.st === 2 || b.st === 3 || b.st === 5 || b.st === 7) && sd % 3 === 0 ? 1 : 0)));
+      const facA = [b.st, gfl, b.st >= 10 ? Math.floor(sd) + (b.lv || 0) * 100 : sd, b.fh || 3.2];
       // стены: соседние почти прямые рёбра — одна стена, окна по всей её длине
       for (let ri = 0; ri < b.rings.length; ri++) {
         const R = b.rings[ri];

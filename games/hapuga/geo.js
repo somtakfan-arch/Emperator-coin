@@ -291,7 +291,8 @@ export async function loadGeo(base) {
   G.tile = (i, j) => {
     const e = G.tiles.get(i + "," + j);
     if (!e) return null;
-    if (!e.data) { e.data = readTile(...e.raw, T); e.raw = null; prepTile(e.data); }
+    // G.patch — ручные правки улиц (pirogovka.js): дома, ширина проезжей части, машины у тротуара
+    if (!e.data) { e.data = readTile(...e.raw, T); e.raw = null; G.patch?.(e.data); prepTile(e.data); }
     return e.data;
   };
   G.tileAt = (x, z) => G.tile(Math.floor(x / T), Math.floor(z / T));

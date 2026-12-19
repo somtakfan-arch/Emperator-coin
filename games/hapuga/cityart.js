@@ -4,10 +4,276 @@
 
 const FACADE_GLSL = /* glsl */ `
 float fh1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn1(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(fh1(i), fh1(i + vec2(1.0, 0.0)), f.x), mix(fh1(i + vec2(0.0, 1.0)), fh1(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// кладка настоящего размера: швы и разнобой кирпичей гаснут вдали, чтобы не рябило
+vec3 brickC(vec3 c, float u, float v, float sd, float bh, float bl, vec3 mort, float var, float fwv) {
+  float by = v / bh, row = floor(by);
+  float bx = u / bl + 0.5 * mod(row, 2.0);
+  float far = smoothstep(0.2, 0.5, fwv / bh);
+  vec3 b = c * (1.0 + var * (fh1(vec2(floor(bx), row) + sd) - 0.5) * (1.0 - far));
+  float m = (fract(by) < 0.16 || fract(bx) < 0.045) ? 1.0 : 0.0;
+  return mix(b, mort, m * 0.6 * (1.0 - far)) * mix(1.0, 0.96, far);
+}
+// стекло: отражает небо, ночью часть окон светится
+void glassW(inout vec3 col, inout vec3 em, inout float gl, float bi, float fi, float sd, float v, float H) {
+  float h = fh1(vec2(bi + sd * 3.1, fi + sd));
+  vec3 sky = mix(uSkyLo, uSkyHi, clamp(v / max(H, 1.0), 0.0, 1.0) * 0.6 + h * 0.25);
+  col = sky * 0.8; gl = 0.6; em = vec3(0.0);
+  float litP = mix(0.05, 0.42, uNight);
+  if (h < litP) {
+    vec3 warm = mix(vec3(1.0, 0.78, 0.45), vec3(0.75, 0.85, 1.0), step(0.8, fh1(vec2(fi, bi + sd))));
+    em = warm * (0.04 + uNight * 0.55) * (0.5 + 0.5 * h);
+    col = mix(col, warm * 0.35, 0.5 * uNight);
+  }
+}
+// дома, сделанные вручную: 10 неоклассика с пилястрами, 11 красный кирпич с белым декором, 12 модерн из светлого
+// глазурованного кирпича с бордовыми поясами, 13 кирпичная хрущёвка с балконами, 14 кирпичная башня с лоджиями,
+// 15 заколоченный дом, 16 новый дом в камне, 17 новый дом в клинкере, 18 барабан купола с фризом, 19 крупные блоки
+void facadeX(inout vec3 col, inout vec3 em, inout float gl, float u, float vv, float Wd, float H, float fhO, int st, float sd0, vec3 wall, bool shopF) {
+  float fwv = fwidth(vv);
+  float s0 = floor(sd0 + 0.5), lvN = floor(s0 / 100.0), sd = s0 - lvN * 100.0; // посев плывёт при интерполяции — округляем
+  vec3 white = vec3(0.93, 0.91, 0.86);
+  float fh = fhO > 0.5 ? fhO : 3.2;
+  if (st == 18) {
+    float d = H - vv;
+    vec3 c = wall;
+    if (d < 0.5) c = mix(wall, white, 0.8) * (d > 0.38 ? 0.72 : (fract(u / 0.3) < 0.55 ? 1.0 : 0.84));
+    else if (d < 1.9) {
+      float f = vn1(vec2(u / 0.42, d / 0.42) + sd) * 0.6 + vn1(vec2(u / 0.16, d / 0.16) + sd * 2.0) * 0.4;
+      c = mix(wall * 0.8, white, smoothstep(0.47, 0.6, f) * 0.9);
+      if (d < 0.62 || d > 1.78) c = mix(wall, white, 0.6) * (d > 1.84 ? 0.8 : 1.0);
+    } else {
+      float k = fract(u / 2.3), pu = min(k, 1.0 - k) * 2.3, wy = d - 1.9;
+      if (pu < 0.3) c = mix(wall, white, 0.45) * (pu > 0.25 ? 0.85 : 1.0);
+      if (pu > 0.62 && wy > 0.55 && wy < 2.5) {
+        glassW(col, em, gl, floor(u / 2.3), 7.0, sd, vv, H);
+        if (pu < 0.7 || wy < 0.63 || wy > 2.42 || abs(k - 0.5) * 2.3 < 0.03) { col = white; em = vec3(0.0); gl = 0.0; }
+        return;
+      }
+    }
+    col = c;
+    return;
+  }
+  float bay = st == 10 ? 4.3 : st == 11 ? 3.1 : st == 12 ? 3.4 : st == 13 ? 2.9 : st == 14 ? 3.0 : st == 16 ? 3.4 : 3.1;
+  float nb = max(1.0, floor(Wd / bay + 0.3)), bw = Wd / nb;
+  float bi = floor(u / bw), fu = fract(u / bw);
+  float fi = floor(vv / fh), fv = fract(vv / fh);
+  float top = lvN > 0.5 ? lvN * fh : H - 0.7;
+  bool edge = u < 0.35 || u > Wd - 0.35;
+  bool winOK = vv < top && !edge && (lvN < 0.5 || fi < lvN);
+  // витрины на первом этаже — там, где по карте магазин или кафе: гранитный цоколь, большие стёкла, полоса под вывеску
+  if (shopF && vv < fh && !edge) {
+    float yt = fh - 0.06, sw = fu * bw, se = (1.0 - fu) * bw;
+    bool door = nb > 1.5 && mod(bi + sd, 4.0) < 0.5;
+    vec3 fr = vec3(0.16, 0.17, 0.18);
+    if (vv > yt - 0.68) { col = vv > yt - 0.1 ? mix(wall, white, 0.4) : fr * 1.3; return; }
+    if (!door && vv < 0.42) { col = vec3(0.37, 0.36, 0.35) * (0.92 + 0.08 * fh1(vec2(floor(u / 0.9), sd))); if (vv > 0.38) col *= 1.2; return; }
+    if (sw < 0.1 || se < 0.1 || abs(vv - (yt - 1.02)) < 0.035 || (door && (abs(fu - 0.5) * bw < 0.03 || vv < 0.06))) { col = fr; return; }
+    float h = fh1(vec2(bi + sd, 31.0));
+    col = mix(uSkyLo, uSkyHi, 0.35) * 0.42 + vec3(0.05); gl = 0.75;
+    em = mix(vec3(1.0, 0.74, 0.46), vec3(0.92, 0.86, 0.74), h * h) * (0.05 + uNight * 0.3) * (0.55 + 0.45 * h);
+    if (door) { em *= 0.6; if (abs(fu - 0.5) * bw < 0.12 && vv > 0.95 && vv < 1.15) col = vec3(0.75); }
+    else if ((fract(vv / 0.5) < 0.12 || fract(u / 1.3) < 0.08) && vv < yt - 1.1 && h > 0.25) { col *= 0.55; em *= 0.45; }   // стеллажи в глубине
+    return;
+  }
+  vec3 c = wall;
+  float a0 = 0.3, a1 = 0.7, b0 = 0.26, b1 = 0.8, tr = 0.72, rev = 0.14;
+  int arch = 0;                       // 1 — полукруглый верх, 2 — лучковый
+  vec3 frameC = white;
+  bool mullV = true, boarded = false;
+  float hb = fh1(vec2(bi + sd, sd * 0.37));
+  if (st == 10) {
+    c = wall * (0.97 + 0.05 * vn1(vec2(u, vv) * 0.7 + sd));
+    if (fi < 0.5) {
+      float ry = fract(vv / 0.56), rx = fract(u / 1.5 + 0.5 * mod(floor(vv / 0.56), 2.0));
+      if (ry < 0.09) c *= 0.74; else if (rx < 0.025) c *= 0.8; else if (ry > 0.86) c *= 1.05;
+      a0 = 0.3; a1 = 0.7; b0 = 0.16; b1 = 0.76; arch = 1;
+    } else {
+      a0 = 0.31; a1 = 0.69; b0 = 0.24; b1 = 0.86;
+      float pu = min(fu, 1.0 - fu) * bw;
+      if (pu < 0.42) { c = mix(wall, white, 0.5); if (pu > 0.36) c *= 0.8; }
+      if (pu < 0.56 && vv > top - 0.45 && vv < top) c = mix(wall, white, 0.7) * (vv < top - 0.36 ? 0.78 : 1.0);
+    }
+    float dvb = vv - fh;
+    if (dvb > -0.06 && dvb < 0.32) c = mix(wall, white, 0.8) * (dvb > 0.22 ? 1.04 : 1.0);
+    else if (dvb > -0.22 && dvb <= -0.06) c *= 0.74;
+    if (vv >= top) {
+      float e = vv - top;
+      if (e < 0.4) c = mix(wall, white, 0.6) * (e < 0.08 ? 0.82 : 1.0);
+      else if (e < 1.0) {
+        c = wall * 1.02;
+        float tg = fract(u / 1.25);
+        if (tg < 0.3) { c = mix(wall, white, 0.5); if (fract(tg / 0.1) < 0.34) c *= 0.8; }
+      } else if (e < 1.38) { c = mix(wall, white, 0.85) * (fract(u / 0.28) < 0.55 ? 1.0 : 0.78); if (e < 1.08) c *= 0.7; }
+      else c = mix(wall, white, 0.3);
+    }
+    if (vv < 0.75) c = vec3(0.45, 0.44, 0.43) * (0.9 + 0.1 * fh1(floor(vec2(u / 1.2, vv / 0.4)) + sd));
+  } else if (st == 11) {
+    c = brickC(wall, u, vv, sd, 0.077, 0.25, vec3(0.74, 0.7, 0.64), 0.3, fwv);
+    a0 = 0.32; a1 = 0.68; b0 = 0.2; b1 = 0.8; arch = 2;
+    if (fi > 0.5 && fv * fh < 0.2) c = white * (fv * fh < 0.05 ? 0.8 : 0.97);
+    float pu = min(fu, 1.0 - fu) * bw;
+    if (pu < 0.2 && mod(bi, 3.0) < 0.5 && vv < top) c *= 0.88;
+    if (vv >= top) { float e = vv - top; c = e < 0.3 ? c * (fract(u / 0.36) < 0.5 ? 1.0 : 0.68) : white * 0.95; }
+    if (vv < 0.7) c = vec3(0.4, 0.39, 0.38);
+  } else if (st == 12) {
+    vec3 maroon = vec3(0.42, 0.13, 0.12);
+    c = brickC(wall, u, vv, sd, 0.08, 0.25, wall * 0.9, 0.1, fwv);
+    gl = 0.12;
+    a0 = 0.18; a1 = 0.82; b0 = 0.2; b1 = 0.84; tr = 0.74;
+    float y = fv * fh, pu = min(fu, 1.0 - fu) * bw;
+    if ((y > b1 * fh + 0.06 && y < b1 * fh + 0.42) || (y > b0 * fh - 0.32 && y < b0 * fh - 0.06)) c = brickC(maroon, u, vv, sd, 0.08, 0.25, maroon * 0.8, 0.2, fwv);
+    if (pu < 0.14 && fv > b0 && fv < b1) c = maroon * 1.1;
+    if (vv >= top) { float e = vv - top; c = e < 0.4 ? maroon : white * (fract(u / 0.3) < 0.5 ? 1.0 : 0.85); }
+    if (vv < 0.7) c = vec3(0.45, 0.42, 0.4);
+  } else if (st == 13 || st == 19) {
+    if (st == 13) c = brickC(wall, u, vv, sd, 0.077, 0.25, mix(wall, vec3(0.72), 0.5), 0.2, fwv);
+    else {
+      float bu = fract(u / (bw * 0.5)), ju = min(bu, 1.0 - bu) * bw * 0.5;
+      c = wall * (0.94 + 0.1 * fh1(vec2(floor(u / (bw * 0.5)), fi) + sd));
+      if (fv * fh < 0.04 || ju < 0.025) c *= 0.72;
+    }
+    a0 = 0.27; a1 = 0.73; b0 = 0.3; b1 = 0.78; tr = 0.76;
+    frameC = hb < 0.62 ? vec3(0.92, 0.92, 0.9) : vec3(0.36, 0.25, 0.18);
+    bool balBay = fh1(vec2(bi, sd * 1.7)) < 0.3 && fi > 0.5 && winOK;
+    if (balBay) {
+      bool glz = fh1(vec2(bi + 3.0, fi + sd)) < 0.45;
+      if (fu > 0.07 && fu < 0.93 && fv < 0.36) {
+        if (glz) c = vec3(0.86, 0.85, 0.82) * (0.95 + 0.1 * fh1(vec2(floor(u / 0.6), fi)));
+        else c = fract(u / 0.12) < 0.3 ? vec3(0.2, 0.21, 0.22) : wall * 0.42;
+        if (fv < 0.035) c = vec3(0.62, 0.61, 0.58);
+        col = c; return;
+      }
+      if (glz && fu > 0.07 && fu < 0.93 && fv < 0.95) {
+        glassW(col, em, gl, bi, fi, sd, vv, H);
+        float gx = fract((fu - 0.07) * bw / 0.62);
+        if (gx < 0.06 || fv > 0.92 || abs(fv - 0.7) * fh < 0.03) { col = vec3(0.92, 0.92, 0.9); em = vec3(0.0); gl = 0.0; }
+        return;
+      }
+      if (fu > 0.18 && fu < 0.46 && fv > 0.02 && fv < 0.78) { a0 = 0.18; a1 = 0.46; b0 = 0.02; mullV = false; }
+      else { a0 = 0.52; a1 = 0.78; }
+      if (fv > 0.93) c *= 0.75;
+    }
+    float dxm = max(a0 - fu, fu - a1) * bw, dyt = (fv - b1) * fh, dyb = (b0 - fv) * fh;
+    if (winOK && dxm < 0.1 && dyt > 0.0 && dyt < 0.16) c = st == 13 ? vec3(0.66, 0.65, 0.62) : c * 0.9;
+    if (winOK && dxm < 0.06 && dyb > 0.0 && dyb < 0.05) c = vec3(0.55, 0.56, 0.58);
+    if (vv >= top) c = (st == 13 ? c * (fract(u / 0.25) < 0.5 ? 0.9 : 0.75) : wall * 0.9);
+    if (vv < 0.6) c = vec3(0.5, 0.49, 0.47);
+  } else if (st == 14) {
+    c = brickC(wall, u, vv, sd, 0.077, 0.25, wall * 0.86, 0.12, fwv);
+    a0 = 0.3; a1 = 0.7; b0 = 0.3; b1 = 0.78; tr = 0.76;
+    frameC = hb < 0.6 ? vec3(0.92, 0.92, 0.9) : vec3(0.36, 0.25, 0.18);
+    if (Wd > 12.0 && fi > 0.5 && vv < top) {
+      float L1 = Wd * 0.28, L2 = Wd * 0.72, lw = 1.9;
+      float dl = min(abs(u - L1), abs(u - L2)), lc = abs(u - L1) < abs(u - L2) ? L1 : L2;
+      if (dl < lw) {
+        float y = fv * fh;
+        bool glz = fh1(vec2(floor(lc), fi + sd)) < 0.55;
+        if (y > fh - 0.2) c = vec3(0.7, 0.69, 0.66);
+        else if (y < 1.0) c = glz ? vec3(0.88, 0.87, 0.84) : vec3(0.8, 0.79, 0.76) * (fract(u / 0.5) < 0.06 ? 0.85 : 1.0);
+        else if (glz) {
+          glassW(col, em, gl, floor(u / 0.7), fi, sd, vv, H);
+          if (fract(u / 0.7) < 0.07 || y < 1.05) { col = vec3(0.92, 0.92, 0.9); em = vec3(0.0); gl = 0.0; }
+          return;
+        } else {
+          c = wall * 0.4;
+          if (abs(u - lc) < 1.1 && y > 1.15 && y < fh - 0.45) { glassW(col, em, gl, bi, fi, sd, vv, H); col *= 0.6; em *= 0.8; return; }
+        }
+        if (dl > lw - 0.1) c *= 0.7;
+        col = c; return;
+      }
+    }
+    if (vv >= top) c = wall * (fract(u / 1.4) < 0.15 && vv < top + 0.6 ? 0.5 : 0.95);
+    if (vv < 0.6) c = vec3(0.5, 0.49, 0.47);
+  } else if (st == 15) {
+    float n = vn1(vec2(u, vv) * 0.35 + sd);
+    c = wall * (0.82 + 0.25 * n);
+    if (vn1(vec2(u, vv) * 0.9 + sd * 3.0) > 0.72) c = brickC(vec3(0.55, 0.3, 0.24), u, vv, sd, 0.077, 0.25, vec3(0.6), 0.3, fwv);
+    c *= 1.0 - 0.2 * smoothstep(0.45, 1.0, vn1(vec2(u * 2.2, vv * 0.22) + sd));
+    a0 = 0.3; a1 = 0.7; b0 = 0.24; b1 = 0.8; boarded = true;
+    if (vv >= top) c = wall * (vv < top + 0.25 ? 0.72 : 0.92);
+    if (vv < 0.6) c = vec3(0.4, 0.39, 0.37);
+  } else if (st == 16 || st == 17) {
+    if (st == 16) {
+      float row = floor(vv / 0.6), py = fract(vv / 0.6), px = fract(u / 1.2 + 0.5 * mod(row, 2.0));
+      c = wall * (0.94 + 0.1 * fh1(vec2(floor(u / 1.2 + 0.5 * mod(row, 2.0)), row) + sd));
+      float fade = 1.0 - smoothstep(0.08, 0.3, fwv / 0.6);
+      if (py < 0.03 || px < 0.012) c = mix(c, c * 0.72, fade);
+      a0 = 0.12; a1 = 0.88; b0 = 0.06; b1 = 0.88;
+    } else {
+      c = brickC(wall, u, vv, sd, 0.06, 0.25, vec3(0.3, 0.27, 0.25), 0.4, fwv);
+      bool wide = hb < 0.5;
+      a0 = wide ? 0.12 : 0.3; a1 = 1.0 - a0; b0 = 0.08; b1 = 0.86;
+    }
+    frameC = vec3(0.17, 0.15, 0.13); rev = 0.26; tr = 2.0;
+    if (fi < 0.5) { a0 = 0.05; a1 = 0.95; b0 = 0.04; b1 = 0.92; }
+    if (vv >= top) c = wall * (vv < top + 0.12 ? 0.7 : 1.05);
+  }
+  bool inW = winOK && fu > a0 && fu < a1 && fv > b0 && fv < b1;
+  if (inW && arch == 1) {
+    float R = (a1 - a0) * bw * 0.5, cy = b1 * fh - R, dx = (fu - 0.5) * bw, dy = fv * fh - cy;
+    if (dy > 0.0 && dx * dx + dy * dy > R * R) inW = false;
+  } else if (inW && arch == 2) {
+    float k = (fu - 0.5) / (0.5 - a0);
+    if (fv * fh > b1 * fh - 0.2 * k * k) inW = false;
+  }
+  if (inW) {
+    float fx = min(fu - a0, a1 - fu) * bw, fy = min(fv - b0, b1 - fv) * fh;
+    if (boarded) {
+      col = vec3(0.6, 0.48, 0.33) * (0.88 + 0.16 * fh1(vec2(floor(u / 0.62), floor(vv / 1.22)) + sd));
+      if (fract(u / 0.62) < 0.04 || fract(vv / 1.22) < 0.03) col *= 0.7;
+      if (fx < 0.05 || fy < 0.05) col = wall * 0.5;
+      return;
+    }
+    glassW(col, em, gl, bi, fi, sd, vv, H);
+    bool frame = fx < 0.06 || fy < 0.06;
+    bool mull = (mullV && abs(fu - 0.5) * bw < 0.03) || (tr < 1.5 && abs(fv - (b0 + (b1 - b0) * tr)) * fh < 0.03);
+    if (st == 12) { float t3 = fract((fu - a0) / (a1 - a0) * 3.0); if (min(t3, 1.0 - t3) * (a1 - a0) * bw / 3.0 < 0.03) mull = true; }
+    if (frame || mull) { col = frameC; em = vec3(0.0); gl = 0.0; }
+    else if ((b1 - fv) * fh < rev || (fu - a0) * bw < rev * 0.6) { col *= 0.55; em *= 0.6; }
+    return;
+  }
+  // обрамление окон
+  if (winOK) {
+    float dxm = max(a0 - fu, fu - a1) * bw, dyt = (fv - b1) * fh, dyb = (b0 - fv) * fh;
+    if (st == 10) {
+      if (fi > 0.5) {
+        if (dxm < 0.15 && fv > b0 - 0.02 && dyt < 0.15) c = mix(wall, white, 0.8) * (dxm > 0.1 ? 0.85 : 1.0);
+        if (fi < 1.5 && dxm < 0.32 && dyt > 0.15 && dyt < 0.42) c = mix(wall, white, 0.85) * (dyt < 0.22 ? 0.74 : 1.0);
+        if (fi < 1.5 && dxm < 0.0 && dyb > 0.0 && dyb < 0.95) {
+          float bal = fract((fu - a0) * bw / 0.24);
+          c = mix(wall, white, 0.75);
+          if (dyb > 0.12 && dyb < 0.82 && (bal < 0.3 || bal > 0.7)) c *= 0.55;
+        }
+      } else {
+        float R = (a1 - a0) * bw * 0.5, cy = b1 * fh - R;
+        float dd = length(vec2((fu - 0.5) * bw, fv * fh - cy));
+        if (fv * fh > cy && dd > R && dd < R + 0.22) c = mix(wall, white, 0.4) * 0.92;
+        if (abs(fu - 0.5) * bw < 0.18 && fv * fh > cy + R - 0.05 && fv * fh < cy + R + 0.4) c = mix(wall, white, 0.85);
+      }
+    } else if (st == 11) {
+      if (dxm < 0.12 && fv > b0 && fv < b1) c = mix(c, white, 0.85);
+      if (dxm < 0.12 && dyt > -0.22 && dyt < 0.3) c = mix(c, white, 0.85) * (fract((fu - 0.5) * bw / 0.16) < 0.12 ? 0.8 : 1.0);
+      if (dxm < 0.18 && dyb > 0.0 && dyb < 0.09) c = white * 0.9;
+    } else if (st == 12) {
+      if (dxm < 0.18 && dyb > 0.0 && dyb < 0.08) c = white * 0.92;
+    } else if (st == 15) {
+      if (dxm < 0.12 && fv > b0 - 0.03 && dyt < 0.12) c = wall * 1.08 * (0.85 + 0.2 * vn1(vec2(u, vv) * 3.0));
+    } else if (st == 16 || st == 17) {
+      if (dxm < 0.0 && dyb > 0.0 && dyb < 0.06) c = vec3(0.3, 0.29, 0.28);
+    }
+  }
+  if (edge && st >= 13 && st != 15) c *= 0.94;
+  col = c;
+}
 // u — метры вдоль стены, v — высота над землёй, Wd — длина стены, Hs — верх здания, base — низ, fhO — высота этажа (0 — по стилю)
 void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, float vabs, float Wd, float Hs, vec2 rp, float re, float base, float fhO, bool poly) {
   int st = int(vFac.x + 0.5);
-  float gfl = vFac.y, sd = vFac.z;
+  float gfl = floor(vFac.y + 0.5), sd = floor(vFac.z + 0.5);
   vec3 wall = col;
   if (n.y > 0.5) {
     if (poly) { col = col * (0.82 + 0.3 * fh1(floor(rp * 1.1) + sd)); return; }
@@ -16,6 +282,7 @@ void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, floa
     return;
   }
   if (n.y < -0.5) { col *= 0.4; return; }
+  if (st >= 10) { facadeX(col, em, gl, u, vabs, Wd, Hs, fhO, st, sd, wall, gfl > 0.5 && gfl < 1.5 && base < 0.1); col *= 0.72 + 0.28 * smoothstep(0.0, 1.5, vabs); return; }
   float H = Hs - base;
   float v = vabs - base;
   float vv = vabs;
@@ -309,7 +576,7 @@ export function createArt(THREE, renderer, scene) {
   // ───────── фасады ─────────
   function facadeMaterial(cutU) {
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0 });
-    m.customProgramCacheKey = () => "facade-v3";
+    m.customProgramCacheKey = () => "facade-v5";
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uCut = cutU; sh.uniforms.uNight = uNight; sh.uniforms.uSkyLo = uSkyLo; sh.uniforms.uSkyHi = uSkyHi;
       sh.vertexShader = sh.vertexShader
@@ -362,7 +629,7 @@ totalEmissiveRadiance += facEm;`);
   // фасады настоящих зданий: стены из многоугольников, у каждой вершины метры вдоль стены и высота
   function facadePolyMaterial(cutU) {
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0, vertexColors: true });
-    m.customProgramCacheKey = () => "facade-poly-v2";
+    m.customProgramCacheKey = () => "facade-poly-v4";
     m.onBeforeCompile = (sh) => {
       sh.uniforms.uCut = cutU; sh.uniforms.uNight = uNight; sh.uniforms.uSkyLo = uSkyLo; sh.uniforms.uSkyHi = uSkyHi;
       sh.vertexShader = sh.vertexShader
