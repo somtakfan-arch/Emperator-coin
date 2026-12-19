@@ -567,3 +567,4 @@ h2 { font-size: 28px; }
 
 /* дома: мини-карта и розыск не нужны */
 #city-hud.indoors #c-map, #city-hud.indoors #c-heat { visibility: hidden; }
+.g3d-attr { position: absolute; left: 8px; bottom: 6px; z-index: 5; max-width: 70%; font-size: 10px; color: #fff; text-shadow: 0 1px 2px #000; opacity: 0.85; pointer-events: none; }

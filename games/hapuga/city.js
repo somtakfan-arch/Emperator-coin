@@ -13,6 +13,8 @@ import { createMesher } from "./citymesh.js";
 import { createCars } from "./carmesh.js";
 import { createInteriors } from "./interior.js";
 import { openFitting } from "./fitting.js";
+import { createSigns } from "./signs.js";
+import { GOOGLE_KEY } from "./google-key.js";
 import { createLife, TURF_FOR, RANKS, SKILLS, SKILL_XP, CREW } from "./life.js";
 import { createCrowd } from "./crowd.js";
 import { createExtras } from "./extras.js";
@@ -165,6 +167,7 @@ export async function createCity(kit, api) {
   const art = createArt(THREE, renderer, scene);
   // ночной свет: ближние фонари светят по-настоящему, у тачки фары.
   // Источников всегда одно и то же число, днём они просто гаснут, чтобы шейдеры не пересобирались.
+  const signs = createSigns(THREE, scene);
   const LAMP_N = 6;
   const lampLights = [];
   for (let i = 0; i < LAMP_N; i++) {
@@ -288,6 +291,32 @@ export async function createCity(kit, api) {
   const sky = mesher.skyline(G.I.tall || []);
   if (sky.mesh) { sky.mesh.castShadow = false; scene.add(sky.mesh); }
   const chunks = new Map(); // "i,j" → { grp, own } или null для пустого тайла
+  // ───────── настоящие дома Google 3D ─────────
+  let real3d = false, g3d = null, g3dLoading = false;
+  const g3dAttr = document.getElementById("c-g3d");
+  async function setReal3d(v) {
+    v = !!v && !!GOOGLE_KEY;
+    real3d = v;
+    for (const ch of chunks.values()) if (ch) ch.grp.visible = !v;
+    if (sky.mesh) sky.mesh.visible = !v;
+    under.visible = !v;
+    signs.setOn(!v);
+    if (g3dAttr) g3dAttr.hidden = !v;
+    if (v && !g3d && !g3dLoading) {
+      g3dLoading = true;
+      try {
+        const { createGoogle3D } = await import("./gtiles.js");
+        g3d = await createGoogle3D(THREE, { scene, camera, renderer, key: GOOGLE_KEY, lat0: 55.752, lon0: 37.6175 });
+      } catch (e) {
+        console.warn("[hapuga] Google 3D не загрузился:", e);
+        api.toast("Настоящие дома не загрузились, включаю обычные", 2200);
+        g3dLoading = false;
+        C.settings.real3d = false; return setReal3d(false);
+      }
+      g3dLoading = false;
+      g3d.setOn(real3d);
+    } else if (g3d) g3d.setOn(v);
+  }
   let viewTiles = 2; // радиус в тайлах; от первого лица больше
   const awnings = new Map();
   // вывески, козырьки и мелочи у точек этого тайла
@@ -381,6 +410,7 @@ export async function createCity(kit, api) {
   function buildTile(t) {
     const ch = mesher.build(t, true);
     decorate(t, ch.grp, ch.own);
+    ch.grp.visible = !real3d;
     scene.add(ch.grp);
     return ch;
   }
@@ -2368,6 +2398,7 @@ export async function createCity(kit, api) {
   // сутки в Москве идут 24 минуты: минута — час
   const gameHour = () => (C.settings.time === "day" ? 13 : C.settings.time === "night" ? 23.5 : C.settings.time === "evening" ? 19.6 : ((Date.now() + (C.clockShift || 0)) / 60000 + 10) % 24);
   const clockText = () => { const h = gameHour(); return `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.floor((h % 1) * 60)).padStart(2, "0")}`; };
+  let g3dAttrT = 0;
   function applyGfx() {
     const q = C.settings.gfx;
     renderer.shadowMap.enabled = q !== "low";
@@ -2606,7 +2637,7 @@ export async function createCity(kit, api) {
     life, online, crowd, extras, econ, RANKS, SKILLS, SKILL_XP, CREW,
     markXZ: (x, z, name) => { waypoint = { x, z, name }; api.toast(`Метка: ${name}`, 1600); },
     C, save, api, fmt, money, pay, markers, HOUSES, ALLBIZ, RIDES, DISTRICTS, GANGS, OWNERS, STORY, ITEMS,
-    homeMarker, markerOf, districtName, rent, register, bizRate, foreign, safeCap, mission, addItem, clockText, applyGfx,
+    homeMarker, markerOf, districtName, rent, register, bizRate, foreign, safeCap, mission, addItem, clockText, applyGfx, setReal3d, hasReal3d: !!GOOGLE_KEY,
     homeLevel: () => HOME_LEVELS[C.home],
     setPaused: (v) => { paused = v; },
     heat: () => heat, setHeat: (v) => { heat = v; if (v < 0.5) calmAll(); },
@@ -2626,6 +2657,7 @@ export async function createCity(kit, api) {
     ui.hud.hidden = false;
     if (!chunks.size) loadAround(P.x, P.z);
     applyGfx();
+    if (!!C.settings.real3d !== real3d) setReal3d(C.settings.real3d);
     refreshHero(); refreshMarkers(); updateHud();
     if (P.car) hero.root.visible = false;
     online.start();
@@ -3323,6 +3355,11 @@ export async function createCity(kit, api) {
     art.setTime(gameHour(), fpv ? P.x : camX, fpv ? P.z : camZ);
     extras?.applyLight(art, fogFar0);
     nightLights();
+    if (!real3d) signs.update(P.x, P.z, art.night);
+    if (real3d && g3d) {
+      g3d.update(P.x, P.z, art.night, 1 / 30);
+      if (g3dAttr && (g3dAttrT = (g3dAttrT || 0) - 1) <= 0) { g3dAttrT = 60; g3dAttr.textContent = "Google" + (g3d.attributions() ? " · " + g3d.attributions() : ""); }
+    }
     cars3d.setEnv(1 - art.night * 0.85);
     MAT.water.map.offset.set((now * 0.000015) % 1, (now * 0.00001) % 1);
     under.position.set(Math.round(camera.position.x / 30) * 30, -1.36, Math.round(camera.position.z / 30) * 30);
@@ -3374,6 +3411,6 @@ export async function createCity(kit, api) {
     enter, leave, update, render, resize,
     get active() { return active; },
     resetHero: refreshHero,
-    _dbg: { life, online, crowd, extras, econ, stopped, exitCar, openBiz, openShop, openPrivate, ALLBIZ, get dlg() { return ui.dlg.hidden ? null : ui.dlgTitle.textContent; }, get inside() { return inside; }, get hero() { return hero; }, enterInterior, leaveInterior, useSpot, G, traffic, get fpv() { return fpv; }, renderer, phone, get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
+    _dbg: { setView, signs, life, online, crowd, extras, econ, stopped, exitCar, openBiz, openShop, openPrivate, ALLBIZ, get dlg() { return ui.dlg.hidden ? null : ui.dlgTitle.textContent; }, get inside() { return inside; }, get hero() { return hero; }, enterInterior, leaveInterior, useSpot, G, traffic, get fpv() { return fpv; }, renderer, phone, get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
   };
 }

@@ -5,7 +5,7 @@
 
 const GZ = typeof DecompressionStream !== "undefined";
 // файлы карты лежат как gzip в base64 (.txt), так их отдаёт любой хостинг
-async function fetchGz(url) {
+export async function fetchGz(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error("map " + url + " " + res.status);
   if (!GZ) throw new Error("нет DecompressionStream");

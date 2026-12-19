@@ -72,6 +72,7 @@
   <div class="stamina" id="c-stamina" aria-label="Дыхалка"><i id="c-stamina-fill"></i></div>
   <canvas id="c-map" class="minimap" width="240" height="240" aria-label="Карта, нажми чтобы открыть всю Москву"></canvas>
   <div id="c-district" class="district"></div>
+  <div id="c-g3d" class="g3d-attr" hidden>Google</div>
   <div class="quest">
     <b id="c-quest"></b>
     <span id="c-hint"></span>
@@ -289,7 +290,7 @@
 </section>
 
 <script type="importmap">
-{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
 </script>
 <script type="module" src="game.js"></script>
 </body>

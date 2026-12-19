@@ -786,6 +786,11 @@ export function createPhone(x) {
       body.append(el("h4", "ph-h", "Графика"));
       body.append(chips([["high", "Высокая"], ["mid", "Средняя"], ["low", "Низкая"]], S.gfx, (v) => { S.gfx = v; x.api.persist(); x.applyGfx(); refresh(); }));
       body.append(note("Если телефон греется или игра дёргается, ставь среднюю или низкую."));
+      body.append(el("h4", "ph-h", "Дома"));
+      if (x.hasReal3d) {
+        body.append(chips([[false, "Свои"], [true, "Настоящие (Google 3D)"]], !!S.real3d, (v) => { S.real3d = v; x.api.persist(); x.setReal3d(v); refresh(); }));
+        body.append(note("Настоящие дома — фото Москвы из Google. Нужен интернет, телефон греется сильнее, вблизи дома выглядят размыто."));
+      } else body.append(note("Настоящие дома из Google пока не подключены."));
       body.append(el("h4", "ph-h", "Время суток"));
       body.append(chips([["auto", "Как в городе"], ["day", "День"], ["evening", "Вечер"], ["night", "Ночь"]], S.time, (v) => { S.time = v; x.api.persist(); refresh(); }));
       body.append(note("В городе сутки идут 24 минуты: минута равна часу."));
