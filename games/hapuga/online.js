@@ -24,7 +24,7 @@ const code6 = () => { const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; let s = ""; 
 
 // ───────── хранилища ─────────
 async function firestoreStore() {
-  const { firebaseConfig } = await import("../../exchange/firebase-config.js");
+  const { firebaseConfig } = await import("./firebase-config.js");
   const [{ initializeApp, getApps }, authMod, fs] = await Promise.all([
     import(`${CDN}/firebase-app.js`), import(`${CDN}/firebase-auth.js`), import(`${CDN}/firebase-firestore.js`),
   ]);

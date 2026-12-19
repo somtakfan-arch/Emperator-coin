@@ -10,7 +10,7 @@ export function init() {
   if (ready) return ready;
   ready = (async () => {
     try {
-      const { firebaseConfig } = await import("../../exchange/firebase-config.js");
+      const { firebaseConfig } = await import("./firebase-config.js");
       const [{ initializeApp }, authMod, fs] = await Promise.all([
         import(`${CDN}/firebase-app.js`),
         import(`${CDN}/firebase-auth.js`),
