@@ -265,7 +265,8 @@ service cloud.firestore {
       allow read: if signedIn()
         && get(/databases/$(database)/documents/hapuga_crews/$(resource.data.crew)).data.members.keys().hasAny([request.auth.uid]);
       allow create: if signedIn() && request.resource.data.from == request.auth.uid
-        && request.resource.size() < 900000
+        && (!('audio' in request.resource.data) || request.resource.data.audio.size() < 900000)
+        && (!('text' in request.resource.data) || request.resource.data.text.size() <= 140)
         && get(/databases/$(database)/documents/hapuga_crews/$(request.resource.data.crew)).data.members.keys().hasAny([request.auth.uid]);
       allow delete: if signedIn() && resource.data.from == request.auth.uid;
     }
