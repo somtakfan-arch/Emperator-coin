@@ -868,6 +868,10 @@ class Storage:
             conn.execute("ALTER TABLE custom_cmds ADD COLUMN target TEXT NOT NULL DEFAULT 'self'")
         if cc_cols and "param" not in cc_cols:
             conn.execute("ALTER TABLE custom_cmds ADD COLUMN param TEXT")
+        # Timed per-contact mute: 0 = permanent (back-compat), else unix expiry.
+        cm_cols = {row[1] for row in conn.execute("PRAGMA table_info(contact_mutes)")}
+        if cm_cols and "mute_until" not in cm_cols:
+            conn.execute("ALTER TABLE contact_mutes ADD COLUMN mute_until INTEGER NOT NULL DEFAULT 0")
 
     @contextmanager
     def _connect(self):
@@ -3704,11 +3708,13 @@ class Storage:
 
     # --- per-contact mute (.mute): bot deletes the contact's messages ---
 
-    def mute_contact(self, owner_user_id: int, chat_id: int) -> None:
+    def mute_contact(self, owner_user_id: int, chat_id: int, until_ts: int = 0) -> None:
+        """Mute a contact. until_ts=0 → permanent; else a unix expiry timestamp."""
         with self._connect() as conn:
             conn.execute(
-                "INSERT OR IGNORE INTO contact_mutes (owner_user_id, chat_id) VALUES (?, ?)",
-                (owner_user_id, chat_id),
+                "INSERT INTO contact_mutes (owner_user_id, chat_id, mute_until) VALUES (?, ?, ?) "
+                "ON CONFLICT(owner_user_id, chat_id) DO UPDATE SET mute_until=excluded.mute_until",
+                (owner_user_id, chat_id, int(until_ts)),
             )
 
     def unmute_contact(self, owner_user_id: int, chat_id: int) -> None:
@@ -3721,10 +3727,20 @@ class Storage:
     def is_contact_muted(self, owner_user_id: int, chat_id: int) -> bool:
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT 1 FROM contact_mutes WHERE owner_user_id = ? AND chat_id = ?",
+                "SELECT mute_until FROM contact_mutes WHERE owner_user_id = ? AND chat_id = ?",
                 (owner_user_id, chat_id),
             ).fetchone()
-        return row is not None
+            if row is None:
+                return False
+            until = row[0] or 0
+            if until and until <= int(time.time()):
+                # Timed mute expired → auto-unmute.
+                conn.execute(
+                    "DELETE FROM contact_mutes WHERE owner_user_id = ? AND chat_id = ?",
+                    (owner_user_id, chat_id),
+                )
+                return False
+        return True
 
     # --- dossier / analytics / digest (from captures) ---
 

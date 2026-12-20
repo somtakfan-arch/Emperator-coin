@@ -30,10 +30,58 @@ SPAM_COOLDOWN_SECONDS = 20
 SPAM_ABUSE_LIMIT = 15
 SPAM_ABUSE_WINDOW = 600
 
-_BAN_RE = re.compile(r"^\.ban\s+(\d+)\s*$")
+_BAN_RE = re.compile(r"^\.ban(?:\s+(\S+))?\s*$")
 _UNBAN_RE = re.compile(r"^\.unban\s*$")
-_MUTE_RE = re.compile(r"^\.mute\s*$")
+_MUTE_RE = re.compile(r"^\.mute(?:\s+(\S+))?\s*$")
 _UNMUTE_RE = re.compile(r"^\.unmute\s*$")
+
+# Duration units for .ban/.mute: s/с, m/м, h/ч, d/д. Bare number = minutes.
+_DUR_MULT = {"s": 1, "с": 1, "m": 60, "м": 60, "h": 3600, "ч": 3600, "d": 86400, "д": 86400}
+
+
+def _parse_dur(tok, default_unit="m"):
+    """'10s'/'5m'/'2h'/'1d'/'30' → seconds (bare = minutes). None if invalid.
+    Capped at 365 days."""
+    if not tok:
+        return None
+    m = re.match(r"^(\d+)\s*([a-zA-Zа-яА-Я]*)$", tok.strip())
+    if not m:
+        return None
+    n = int(m.group(1))
+    unit = (m.group(2) or default_unit).lower()[:1]
+    secs = n * _DUR_MULT.get(unit, 60)
+    return secs if 0 < secs <= 365 * 86400 else None
+
+
+def _fmt_dur(secs):
+    """Seconds → compact RU label: 10с / 5м / 2ч / 1д."""
+    secs = int(secs)
+    if secs >= 86400 and secs % 86400 == 0:
+        return f"{secs // 86400}д"
+    if secs >= 3600 and secs % 3600 == 0:
+        return f"{secs // 3600}ч"
+    if secs >= 60 and secs % 60 == 0:
+        return f"{secs // 60}м"
+    return f"{secs}с"
+
+
+async def _send_mod_undo(context, owner_chat_id, kind, chat_id, message, head):
+    """DM the owner a one-tap undo button for a mute/ban, in their OWN bot chat
+    (so the muted/banned contact never sees it and can't free themselves)."""
+    label = "🔓 Разбанить" if kind == "unban" else "🔊 Размутить"
+    who = ""
+    try:
+        c = message.chat
+        who = (getattr(c, "first_name", "") or getattr(c, "title", "")
+               or (("@" + c.username) if getattr(c, "username", None) else "") or "").strip()
+    except Exception:
+        who = ""
+    tail = f" · {who}" if who else ""
+    kb = InlineKeyboardMarkup([[InlineKeyboardButton(label, callback_data=f"mod:{kind}:{chat_id}")]])
+    try:
+        await context.bot.send_message(chat_id=owner_chat_id, text=f"{head}{tail}", reply_markup=kb)
+    except Exception:
+        logger.exception("_send_mod_undo failed")
 _NOMUTE_RE = re.compile(r"^\.nomute\s*$")
 _SPAM_RE = re.compile(r"^\.spam\s+(\d+)\s+(.+)$", re.DOTALL)
 _SPAMBOT_RE = re.compile(r"^\.spambot(?:\s+(.+))?$", re.DOTALL)
@@ -252,14 +300,17 @@ def apply_styles(text: str, styles) -> str:
 
 HELP_TEXT = (
     "Команды (пишутся прямо в чат с собеседником):\n\n"
-    ".ban <минуты> — забанить собеседника на N минут. Пока бан активен, бот "
+    ".ban <время> — забанить собеседника. Время: .ban 10s / 5m / 2h / 1d "
+    "(голое число = минуты, без аргумента — 10 мин). Пока бан активен, бот "
     "удаляет его сообщения (нужно право «удалять сообщения» при подключении; "
-    "без него — просто отвечает «вы заблокированы»).\n"
+    "без него — просто отвечает «вы заблокированы»). После бана тебе в ЛС "
+    "прилетает кнопка «🔓 Разбанить» — один тап, и бан снят.\n"
     ".unban — снять бан раньше времени\n"
     "💡 Забаненный может освободиться сам, написав «unban» — но бан от "
     "🔱 ULTRA PREMIUM несокрушим, его так не снять.\n"
-    ".mute — замутить собеседника навсегда: бот тихо удаляет его сообщения "
-    "(без таймера и без уведомления ему)\n"
+    ".mute [время] — замутить: бот тихо удаляет его сообщения. Без аргумента — "
+    "навсегда; .mute 10m / 2h — на время (сам снимется). Тебе в ЛС прилетает "
+    "кнопка «🔊 Размутить» для быстрого снятия.\n"
     ".unmute — размутить\n"
     ".nomute — обход мута: тумблер, пропускает сообщения даже при муте "
     "(повтори .nomute, чтобы выключить)\n"
@@ -846,13 +897,21 @@ async def try_handle_owner_command(
 
     ban_match = _BAN_RE.match(text)
     if ban_match:
-        minutes = int(ban_match.group(1))
+        arg = ban_match.group(1)
+        secs = _parse_dur(arg) if arg else 600  # default 10 минут
+        if secs is None:
+            await _edit_command_message(
+                context, bcid, chat_id, message_id,
+                mark("⛔ Длительность: .ban 10s / 5m / 2h / 1d (или число минут)."))
+            return True
         if is_ultra_owner:  # ULTRA: unbreakable, much longer ban
-            minutes *= config.ULTRA_BAN_MULT
-        storage.set_ban(bcid, chat_id, int(time.time()) + minutes * 60)
+            secs *= config.ULTRA_BAN_MULT
+        storage.set_ban(bcid, chat_id, int(time.time()) + secs)
+        human = _fmt_dur(secs)
         await _edit_command_message(
-            context, bcid, chat_id, message_id, mark(f"Вы забанены на {minutes} мин.")
+            context, bcid, chat_id, message_id, mark(f"Вы забанены на {human}.")
         )
+        await _send_mod_undo(context, owner_chat_id, "unban", chat_id, message, f"⛔ Бан на {human}")
         return True
 
     if _UNBAN_RE.match(text):
@@ -864,14 +923,25 @@ async def try_handle_owner_command(
     # messages. Unlike .ban it has no timer and shows no "you're banned" notice:
     # the contact just sees their messages vanish. .nomute (per-owner "обход
     # мута") temporarily lets muted contacts' messages through without unmuting.
-    if _MUTE_RE.match(text):
-        storage.mute_contact(message.from_user.id, chat_id)
+    mute_match = _MUTE_RE.match(text)
+    if mute_match:
+        arg = mute_match.group(1)
+        secs = _parse_dur(arg) if arg else 0  # no arg → permanent
+        if arg and secs is None:
+            await _edit_command_message(
+                context, bcid, chat_id, message_id,
+                mark("⛔ Длительность: .mute 10s / 5m / 2h (или без аргумента — навсегда)."))
+            return True
+        until = int(time.time()) + secs if secs else 0
+        storage.mute_contact(message.from_user.id, chat_id, until)
+        dur_line = f" на {_fmt_dur(secs)}" if secs else " навсегда"
         bypass = storage.get_setting(f"nomute:{message.from_user.id}") == "1"
         extra = "\n⚠️ Сейчас включён обход мута (.nomute) — сообщения пока проходят." if bypass else ""
         await _edit_command_message(
             context, bcid, chat_id, message_id,
-            mark("🔇 Собеседник в муте навсегда — его сообщения будут удаляться.\n"
+            mark(f"🔇 Собеседник в муте{dur_line} — его сообщения будут удаляться.\n"
                  "Размутить: напиши .unmute" + extra))
+        await _send_mod_undo(context, owner_chat_id, "unmute", chat_id, message, f"🔇 Мут{dur_line}")
         return True
 
     if _UNMUTE_RE.match(text):

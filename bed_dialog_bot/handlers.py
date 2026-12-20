@@ -9082,6 +9082,46 @@ _LUCK_OUTCOMES = [
 ]
 
 
+async def _handle_mod_callback(query, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """One-tap undo for a mute/ban, from the owner's private bot chat.
+
+    Only a connected owner (the one who issued the moderation) can act — the
+    button lives in the owner's own DM, so the muted/banned contact never sees
+    it."""
+    storage: Storage = context.bot_data["storage"]
+    uid = query.from_user.id
+    parts = query.data.split(":")
+    if len(parts) != 3:
+        await query.answer()
+        return
+    _, action, chat_s = parts
+    try:
+        chat_id = int(chat_s)
+    except Exception:
+        await query.answer()
+        return
+    bcid = storage.get_bcid_for_owner(uid)
+    if not bcid:
+        await query.answer("⛔ Только для владельца.", show_alert=True)
+        return
+    if action == "unban":
+        storage.clear_ban(bcid, chat_id)
+        await query.answer("🔓 Разбанен.")
+        try:
+            await query.edit_message_text("🔓 Разбанен ✅")
+        except Exception:
+            pass
+    elif action == "unmute":
+        storage.unmute_contact(uid, chat_id)
+        await query.answer("🔊 Размучен.")
+        try:
+            await query.edit_message_text("🔊 Размучен ✅")
+        except Exception:
+            pass
+    else:
+        await query.answer()
+
+
 async def _handle_luck_callback(query, context: ContextTypes.DEFAULT_TYPE) -> None:
     """🍀 'Мне повезёт!' — a live global click counter button in the main menu.
 
@@ -9851,6 +9891,8 @@ async def handle_callback_query(update: Update, context: ContextTypes.DEFAULT_TY
         await _handle_troll_callback(query, context)
     elif query.data == "luck:spin":
         await _handle_luck_callback(query, context)
+    elif query.data.startswith("mod:"):
+        await _handle_mod_callback(query, context)
     elif query.data.startswith("menu:"):
         await _handle_menu_callback(query, context)
     elif query.data.startswith("func:"):
