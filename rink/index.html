@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Каток «Ледяной двор» в Парке Победы</title>
+<meta name="description" content="Расписание сеансов, цены и прокат коньков на катке в Парке Победы.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Golos+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ice: #eaf1f4;
+  --board: #ffffff;
+  --blue: #1f5fa8;
+  --red: #d0263a;
+  --ink: #172a3a;
+  --mat: #2f3a44;
+  --muted: #4d6272;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--ice);
+  color: var(--ink);
+  font: 400 1.0625rem/1.55 "Golos Text", system-ui, sans-serif;
+}
+a { color: var(--blue); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--red); outline-offset: 3px; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+/* Шапка */
+.top {
+  display: flex; flex-wrap: wrap; gap: 8px 24px;
+  align-items: baseline; justify-content: space-between;
+  padding-top: 28px; padding-bottom: 20px;
+}
+.brand { font-family: "Dela Gothic One", sans-serif; font-size: 1.375rem; margin: 0; }
+.top p { margin: 0; color: var(--muted); }
+
+/* Площадка */
+.rink-box { position: relative; }
+.rink { display: block; width: 100%; height: auto; }
+.rink .tracks path {
+  fill: none; stroke: #9fb6c4; stroke-width: 2.2; stroke-linecap: round;
+  stroke-dasharray: 1400; stroke-dashoffset: 1400;
+  animation: carve 2.6s cubic-bezier(.4,.1,.3,1) forwards;
+}
+.rink .tracks path:nth-child(2) { animation-delay: .35s; }
+.rink .tracks path:nth-child(3) { animation-delay: .7s; }
+@keyframes carve { to { stroke-dashoffset: 0; } }
+
+.on-ice {
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  pointer-events: none;
+}
+.on-ice div { text-align: center; padding: 0 12%; }
+.on-ice h1 {
+  font-family: "Dela Gothic One", sans-serif; font-weight: 400;
+  font-size: clamp(1.9rem, 6.2vw, 4.75rem); line-height: 1.02;
+  margin: 0 0 .35em;
+  text-shadow: 0 0 2px #fff, 0 0 6px #fff, 0 0 12px #fff, 0 0 18px #fff;
+}
+.on-ice p { display: inline-block; background: #fff; padding: 2px 10px; border-radius: 6px; margin: 0; font-size: clamp(.95rem, 1.6vw, 1.2rem); font-weight: 500; }
+
+/* Сегодня + цены */
+.day {
+  display: grid; grid-template-columns: 1.5fr 1fr; gap: 56px;
+  margin-top: 56px;
+}
+h2 {
+  font-family: "Dela Gothic One", sans-serif; font-weight: 400;
+  font-size: 1.75rem; line-height: 1.15; margin: 0 0 20px;
+}
+.sessions { list-style: none; margin: 0; padding: 0; border-left: 4px solid var(--blue); }
+.sessions li {
+  display: grid; grid-template-columns: 7.5rem 1fr; gap: 16px;
+  padding: 12px 0 12px 20px;
+}
+.sessions time { font-weight: 700; font-variant-numeric: tabular-nums; }
+.sessions .flood { color: var(--muted); }
+.sessions .flood span::before {
+  content: ""; display: inline-block; width: 22px; height: 10px; margin-right: 10px;
+  background: repeating-linear-gradient(90deg, var(--blue) 0 3px, transparent 3px 7px);
+  vertical-align: middle;
+}
+.sessions .now {
+  background: var(--board);
+  border-left: 4px solid var(--red); margin-left: -4px;
+}
+.sessions .now strong { color: var(--red); }
+
+.prices { width: 100%; border-collapse: collapse; }
+.prices td { padding: 11px 0; border-bottom: 1px solid #c9d7df; vertical-align: top; }
+.prices td:last-child { text-align: right; font-weight: 700; white-space: nowrap; padding-left: 16px; }
+.prices small { display: block; color: var(--muted); font-size: .9rem; }
+.note { margin: 16px 0 0; color: var(--muted); font-size: .95rem; max-width: 40ch; }
+
+/* Прокат */
+.rental { margin-top: 80px; background: var(--board); border-radius: 28px; padding: 40px 40px 36px; }
+.rental > p { margin: 0 0 24px; max-width: 60ch; }
+.sizes { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
+.sizes legend { margin-bottom: 12px; font-weight: 500; }
+.sizes button {
+  font: 700 1rem "Golos Text", sans-serif; font-variant-numeric: tabular-nums;
+  width: 52px; height: 52px; border-radius: 50%;
+  border: 2px solid var(--blue); background: transparent; color: var(--blue);
+  cursor: pointer;
+}
+.sizes button.out { border-style: dashed; color: var(--muted); border-color: var(--muted); }
+.sizes button[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff; }
+.answer { min-height: 3.2em; margin: 22px 0 0; font-size: 1.125rem; max-width: 60ch; }
+
+/* Как добраться */
+.way { margin-top: 72px; display: grid; grid-template-columns: 1fr 1.5fr; gap: 56px; }
+.way p { margin: 0 0 12px; max-width: 58ch; }
+
+footer { margin-top: 96px; background: var(--mat); color: #dfe7ec; }
+footer .wrap { padding-top: 28px; padding-bottom: 32px; display: flex; flex-wrap: wrap; gap: 8px 32px; justify-content: space-between; }
+footer a { color: #fff; }
+footer p { margin: 0; }
+
+@media (max-width: 820px) {
+  .day { grid-template-columns: 1fr; gap: 48px; }
+  .way { grid-template-columns: 1fr; gap: 0; }
+  .rental { padding: 28px 20px; border-radius: 20px; }
+  .rink-box { margin: 0 -12px; }
+}
+@media (max-width: 520px) {
+  .on-ice p { display: none; }
+  .status-mobile { display: block !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rink .tracks path { animation: none; stroke-dashoffset: 0; }
+}
+</style>
+</head>
+<body>
+
+<header class="wrap top">
+  <p class="brand">Ледяной двор</p>
+  <p>Парк Победы, у главного пруда. Каждый день с 10:00 до 22:00</p>
+</header>
+
+<main class="wrap">
+  <div class="rink-box">
+    <svg class="rink" viewBox="0 0 1000 440" role="img" aria-label="Схема катка">
+      <rect x="6" y="6" width="988" height="428" rx="150" fill="#fff" stroke="#172a3a" stroke-width="5"/>
+      <line x1="72" y1="38" x2="72" y2="402" stroke="#d0263a" stroke-width="3"/>
+      <line x1="928" y1="38" x2="928" y2="402" stroke="#d0263a" stroke-width="3"/>
+      <rect x="330" y="6" width="12" height="428" fill="#1f5fa8"/>
+      <rect x="658" y="6" width="12" height="428" fill="#1f5fa8"/>
+      <rect x="496" y="6" width="8" height="428" fill="#d0263a"/>
+      <circle cx="500" cy="220" r="82" fill="none" stroke="#1f5fa8" stroke-width="3"/>
+      <circle cx="500" cy="220" r="5" fill="#1f5fa8"/>
+      <g fill="none" stroke="#d0263a" stroke-width="3">
+        <circle cx="190" cy="115" r="66"/><circle cx="190" cy="325" r="66"/>
+        <circle cx="810" cy="115" r="66"/><circle cx="810" cy="325" r="66"/>
+      </g>
+      <g fill="#d0263a">
+        <circle cx="190" cy="115" r="6"/><circle cx="190" cy="325" r="6"/>
+        <circle cx="810" cy="115" r="6"/><circle cx="810" cy="325" r="6"/>
+      </g>
+      <g class="tracks">
+        <path d="M60 300 C 220 180, 360 420, 520 330 S 820 120, 960 210"/>
+        <path d="M110 90 C 300 150, 400 40, 600 110 S 860 300, 940 360"/>
+        <path d="M240 400 C 380 300, 560 420, 700 300 S 880 60, 780 50"/>
+      </g>
+    </svg>
+    <div class="on-ice">
+      <div>
+        <h1 id="headline">Лёд залит, заходите</h1>
+        <p id="status">Следующая заливка в 13:30</p>
+      </div>
+    </div>
+  </div>
+  <p id="status-mobile" class="status-mobile" style="display:none;margin:16px 0 0;font-weight:500"></p>
+
+  <section class="day" aria-labelledby="today-h">
+    <div>
+      <h2 id="today-h">Сеансы сегодня</h2>
+      <ol class="sessions" id="sessions"></ol>
+    </div>
+    <div>
+      <h2>Цены</h2>
+      <table class="prices">
+        <tr><td>Вход на сеанс</td><td>350 ₽</td></tr>
+        <tr><td>Детям до 14 лет<small>и пенсионерам</small></td><td>200 ₽</td></tr>
+        <tr><td>Прокат коньков</td><td>250 ₽</td></tr>
+        <tr><td>Заточка своих коньков</td><td>300 ₽</td></tr>
+        <tr><td>Шкафчик для вещей</td><td>50 ₽</td></tr>
+      </table>
+      <p class="note">Детям до 6 лет вход бесплатный, если рядом взрослый на коньках.</p>
+    </div>
+  </section>
+
+  <section class="rental" aria-labelledby="rent-h">
+    <h2 id="rent-h">Проверьте, есть ли ваш размер</h2>
+    <p>Бронировать прокат не нужно. Коньки выдаём под залог 2000 ₽ или паспорт, после сеанса возвращаем.</p>
+    <fieldset class="sizes" id="sizes">
+      <legend>Размер обуви</legend>
+    </fieldset>
+    <p class="answer" id="answer" aria-live="polite">Нажмите на размер, и мы покажем, сколько пар сейчас свободно.</p>
+  </section>
+
+  <section class="way" aria-labelledby="way-h">
+    <h2 id="way-h">Как добраться</h2>
+    <div>
+      <p>От метро «Парк Победы» семь минут пешком: выход к парку, по главной аллее до пруда, каток справа.</p>
+      <p>Парковка у южного входа, первые два часа бесплатно. Раздевалка и кафе с горячим чаем в домике у борта.</p>
+      <p>Если лёд закрыт из-за оттепели, пишем об этом здесь, на этой странице, с утра до открытия.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Ледяной двор, Парк Победы</p>
+    <p>Телефон кассы: <a href="tel:+70000000000">+7 000 000-00-00</a></p>
+  </div>
+</footer>
+
+<script>
+const plan = [
+  ["10:00", "11:30", "Утренний сеанс", "свободное катание"],
+  ["11:30", "12:00", null, "Заливка льда"],
+  ["12:00", "13:30", "Дневной сеанс", "свободное катание"],
+  ["13:30", "14:00", null, "Заливка льда"],
+  ["14:00", "16:00", "Детский сеанс", "малыши, стулья-помощники"],
+  ["16:00", "16:30", null, "Заливка льда"],
+  ["16:30", "18:30", "Вечерний сеанс", "свободное катание"],
+  ["18:30", "19:00", null, "Заливка льда"],
+  ["19:00", "22:00", "Ночной сеанс", "музыка и подсветка"],
+];
+const toMin = t => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+const d = new Date();
+const now = d.getHours() * 60 + d.getMinutes();
+
+const list = document.getElementById("sessions");
+let current = null;
+plan.forEach(([from, to, name, what]) => {
+  const li = document.createElement("li");
+  const isNow = now >= toMin(from) && now < toMin(to);
+  if (isNow) { li.className = "now"; current = { from, to, name, what }; }
+  if (!name) li.classList.add("flood");
+  li.innerHTML = `<time>${from}–${to}</time>` + (name
+    ? `<span>${isNow ? "<strong>Идёт сейчас.</strong> " : ""}${name}, ${what}</span>`
+    : `<span>${isNow ? "<strong>Идёт сейчас.</strong> " : ""}${what}</span>`);
+  list.appendChild(li);
+});
+
+const nextFlood = plan.find(p => !p[2] && toMin(p[0]) > now);
+let head, sub;
+if (now < toMin("10:00")) {
+  head = "Откроемся в 10:00"; sub = "Первый сеанс до 11:30, лёд заливаем утром";
+} else if (now >= toMin("22:00")) {
+  head = "На сегодня всё"; sub = "Завтра открываемся в 10:00";
+} else if (current && !current.name) {
+  head = "Заливаем лёд"; sub = `Пустим на лёд в ${current.to}`;
+} else {
+  head = "Лёд залит, заходите";
+  sub = nextFlood ? `Следующая заливка в ${nextFlood[0]}` : "Катаемся до 22:00 без перерыва";
+}
+document.getElementById("headline").textContent = head;
+document.getElementById("status").textContent = sub;
+document.getElementById("status-mobile").textContent = sub;
+
+const stock = { 30: 4, 31: 3, 32: 6, 33: 5, 34: 8, 35: 7, 36: 9, 37: 11, 38: 6, 39: 10, 40: 4, 41: 7, 42: 3, 43: 2, 44: 0, 45: 1, 46: 0 };
+const box = document.getElementById("sizes");
+const answer = document.getElementById("answer");
+const pairs = n => n % 10 === 1 && n % 100 !== 11 ? "пара" : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "пары" : "пар");
+Object.entries(stock).forEach(([size, n]) => {
+  const b = document.createElement("button");
+  b.type = "button"; b.textContent = size;
+  b.setAttribute("aria-pressed", "false");
+  if (!n) b.classList.add("out");
+  b.addEventListener("click", () => {
+    box.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false"));
+    b.setAttribute("aria-pressed", "true");
+    if (n) {
+      answer.textContent = `${size}-й размер: свободно ${n} ${pairs(n)}. Подходите к окну проката у входа.`;
+    } else {
+      const near = [size - 1, +size + 1].filter(s => stock[s]);
+      answer.textContent = `${size}-го размера сейчас нет, все пары на льду. ` +
+        (near.length ? `Есть ${near.join(" и ")}-й, их можно примерить.` : "Загляните после заливки, пары вернут.");
+    }
+  });
+  box.appendChild(b);
+});
+</script>
+</body>
+</html>
