@@ -17,6 +17,8 @@ const METRES = {
 // у этих цвет — множитель к цвету из игры, а не готовая краска
 const GRAY = new Set(["rubber", "plaster", "stucco", "peeling", "brick", "brickold", "panel", "ceramic", "lime", "granite", "plank", "seam", "bitumen", "claytile", "rubble", "shutter", "concrete", "jersey", "denim", "leather", "knit", "nylon", "wool", "fleece", "teddy", "skin", "hair", "wallpaper", "wallpaper2", "carpet"]);
 export const WALL_LAYERS = ["plaster", "stucco", "peeling", "brick", "brickold", "panel", "ceramic", "lime", "granite", "plank", "bitumen", "rubble", "shutter", "concrete"];
+// средний цвет цветных текстур: им закрашено всё, пока картинка едет
+const AVG = { asphalt: "4b4b4b", asphalt2: "474746", ballast: "535351", bark: "524e45", birch: "d4d1c9", blades: "527327", checker: "79716d", cobble: "62605c", deck: "785838", env_day: "414249", env_night: "1b130c", foot: "807e7b", forest: "5b5c3e", garage: "545552", gravel: "84827a", laminate: "95714d", lawn: "4b5b33", leaves: "4b6c23", marble: "acadb6", marbledark: "3e403f", meadow: "64613f", oak: "a17e57", parquet: "906f4f", ped: "757575", ply: "7b5e3e", rust: "a2885c", sky: "7f7f7f", slab: "87827d", snow: "dbdbdb", soil: "55482f", step: "7c7873", tilewhite: "f8f8f8", walnut: "5d2b18" };
 export const CLOTH_LAYERS = ["jersey", "denim", "leather", "knit", "nylon", "wool", "fleece", "teddy", "skin", "hair"];
 
 // отражение: небо над крышами и дома напротив. Одно на окна, лужи и реку
@@ -108,7 +110,8 @@ export function createTextures(THREE, renderer) {
     let s = sets.get(name);
     if (!s) {
       const gray = GRAY.has(name);
-      const f = fallback || new THREE.DataTexture(pix(1, 1, gray ? [128, 128, 128, 255] : [120, 118, 114, 255]), 1, 1);
+      const av = AVG[name] ? parseInt(AVG[name], 16) : 0x787672;
+      const f = fallback || new THREE.DataTexture(pix(1, 1, gray ? [128, 128, 128, 255] : [av >> 16, (av >> 8) & 255, av & 255, 255]), 1, 1);
       if (!fallback) { f.colorSpace = gray ? THREE.NoColorSpace : SRGB; f.needsUpdate = true; }
       s = { name, gray, c: { value: f }, n: { value: neutralN() }, q: -1 };
       sets.set(name, s);

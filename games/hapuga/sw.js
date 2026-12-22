@@ -1,4 +1,4 @@
-const CACHE = "hapuga-v20";
+const CACHE = "hapuga-v21";
 const FILES = [
   "./",
   "./index.html",
@@ -10,6 +10,7 @@ const FILES = [
   "./world.js",
   "./story.js", "./cityart.js", "./phone.js", "./fashion.js",
   "./geo.js", "./citymesh.js", "./pirogovka.js", "./pirdata.js", "./human.js", "./carmesh.js", "./interior.js", "./fitting.js", "./life.js", "./online.js", "./crowd.js", "./extras.js", "./econ.js",
+  "./bags.js", "./items.js", "./bag.js", "./guns.js", "./shopint.js", "./market.js",
   // общий план карты; куски Москвы кэшируются сами, когда по ним прошёл
   "./map/index.txt", "./map/graph.txt", "./map/addr.txt",
   "./textures.js",
@@ -36,8 +37,10 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET" || new URL(req.url).origin !== location.origin) return;
+  // код и стили сверяем с сервером каждый раз, иначе новый модуль может встретиться со старым из кэша браузера
+  const fresh = /\.(js|css|html|json)$/.test(new URL(req.url).pathname) && req.mode !== "navigate";
   e.respondWith(
-    fetch(req)
+    fetch(req, fresh ? { cache: "no-cache" } : undefined)
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(req, copy));

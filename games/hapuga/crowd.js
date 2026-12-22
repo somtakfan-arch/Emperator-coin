@@ -1108,6 +1108,10 @@ export function createCrowd(X) {
     get tray() { return tray; }, set tray(v) { tray = v; },
     get parade() { return parade; }, get concert() { return concert; }, get gathers() { return gathers; },
     count: () => people.length,
+    // кто из толпы рядом: для выстрелов и паники
+    list: (x, z, r) => people.filter((p) => !p.dead && Math.abs(p.x - x) < r && Math.abs(p.z - z) < r && (p.y || 0) < 0.5),
+    scare: (x, z, r) => { for (const p of people) { const d = Math.hypot(p.x - x, p.z - z); if (p.dead || d > r || (p.y || 0) > 0.5) continue; p.mode = "flee"; p.t = 3 + Math.random() * 3; p.dir = Math.atan2(p.x - x, p.z - z); } },
+    release,
     _dbg: { startParade, startConcert, spawnGather, endParade: () => parade && endParade(), endConcert: () => concert && endConcert(), people, get tray() { return tray; }, takeTray, sell, pickCrowd, firework, setParadeHead: (s) => { if (parade) parade.head = s; } },
   };
 }

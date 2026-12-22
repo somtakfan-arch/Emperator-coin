@@ -37,7 +37,7 @@ const KIND = {
   "shop:florist": ["#e9f3e4", "#2f6b2a"], "shop:bakery": ["#f3e2c4", "#6b3a1a"], "shop:jewelry": ["#111", "#e6c76f"],
   "shop:books": ["#28406a", "#fff"], "shop:mobile_phone": ["#1b1f2a", "#fff"], "shop:optician": ["#fff", "#1c4f9c"],
 };
-function look(kind, name) {
+export function look(kind, name) {
   for (const [re, bg, fg] of BRANDS) if (re.test(name)) return [bg, fg];
   return KIND[kind] || (kind.startsWith("shop:") ? ["#26323a", "#fff"] : ["#2a2a2e", "#fff"]);
 }
@@ -167,5 +167,12 @@ export function createSigns(THREE, scene) {
   function clear() { for (const tk of [...built.keys()]) drop(tk); }
   let shown = true;
   function setOn(v) { shown = v; for (const b of built.values()) if (b) b.mesh.visible = v; }
-  return { update, clear, setOn, get count() { return built.size; }, get meshes() { return [...built.values()].filter(Boolean).map((b) => b.mesh); } };
+  // вывески магазинов рядом с точкой
+  function nearby(x, z, r) {
+    const out = [];
+    for (let i = Math.floor((x - r) / TILE); i <= Math.floor((x + r) / TILE); i++) for (let j = Math.floor((z - r) / TILE); j <= Math.floor((z + r) / TILE); j++)
+      for (const q of byTile.get(i + "," + j) || []) if (q.s && Math.abs(q.x - x) < r && Math.abs(q.z - z) < r) out.push(q);
+    return out;
+  }
+  return { nearby, update, clear, setOn, get count() { return built.size; }, get meshes() { return [...built.values()].filter(Boolean).map((b) => b.mesh); } };
 }

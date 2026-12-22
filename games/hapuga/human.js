@@ -378,6 +378,8 @@ vec3 pose1(vec3 p, float j) {
     ["armR", 2, [sh, 1.42, 0]], ["foreR", 8, [sh, 1.13, 0]], ["handR", 9, [sh, 0.87, 0]],
     ["legL", 0, [-0.095, 0.91, 0]], ["shinL", 11, [-0.095, 0.5, 0]], ["footL", 12, [-0.095, 0.11, 0]],
     ["legR", 0, [0.095, 0.91, 0]], ["shinR", 14, [0.095, 0.5, 0]], ["footR", 15, [0.095, 0.11, 0]],
+    // пальцы: костяшки и второй сустав, чтобы держать рукоятку
+    ["fingL", 7, [-sh, 0.798, 0]], ["tipL", 17, [-sh, 0.757, 0]], ["fingR", 10, [sh, 0.798, 0]], ["tipR", 19, [sh, 0.757, 0]],
   ];
   const BI = Object.fromEntries(BONES(0.186).map((b, i) => [b[0], i]));
 
@@ -628,6 +630,7 @@ vec3 pose1(vec3 p, float j) {
     const longSleeve = look !== "tee";
     for (const s of [-1, 1]) {
       const A = s < 0 ? BI.armL : BI.armR, F = s < 0 ? BI.foreL : BI.foreR, H = s < 0 ? BI.handL : BI.handR;
+      const FG = o.pup ? H : s < 0 ? BI.fingL : BI.fingR, FT = o.pup ? H : s < 0 ? BI.tipL : BI.tipR;
       const ax = s * sh, ay = 1.42;
       const thick = puff ? 1.35 : look === "coat" ? 1.12 : 1;
       // рукав и плечо — одна поверхность: сверху круглый купол, он же дельтовидная мышца, внутренний край держится за грудь
@@ -645,9 +648,9 @@ vec3 pose1(vec3 p, float j) {
       // кисть: ладонь, пальцы, большой палец
       const wy = ay - 0.55;
       p(U.sphere, T(ax, wy - 0.042, -0.002, 0.0155, 0.046, 0.033, 0, 0, s * 0.06), skin, "skin", H);
-      if (LO) p(U.sphereLo, T(ax - s * 0.004, wy - 0.1, -0.002, 0.012, 0.035, 0.03), skin, "skin", H);
+      if (LO) p(U.sphereLo, T(ax - s * 0.004, wy - 0.1, -0.002, 0.012, 0.035, 0.03), skin, "skin", FG);
       else {
-        for (let k = 0; k < 4; k++) { const fz = -0.0265 + k * 0.0165, fl = [0.066, 0.074, 0.07, 0.056][k]; p(limb(0.0078, 0.0062), T(ax - s * 0.002, wy - 0.076, fz, 1, fl * 0.55, 1, 0, 0, s * -0.10), skin, "skin", H); p(limb(0.0068, 0.0052), T(ax - s * (0.002 + fl * 0.055), wy - 0.076 - fl * 0.55, fz, 1, fl * 0.5, 1, 0, 0, s * -0.34), skin, "skin", H); }
+        for (let k = 0; k < 4; k++) { const fz = -0.0265 + k * 0.0165, fl = [0.066, 0.074, 0.07, 0.056][k]; p(limb(0.0078, 0.0062), T(ax - s * 0.002, wy - 0.076, fz, 1, fl * 0.55, 1, 0, 0, s * -0.10), skin, "skin", FG); p(limb(0.0068, 0.0052), T(ax - s * (0.002 + fl * 0.055), wy - 0.076 - fl * 0.55, fz, 1, fl * 0.5, 1, 0, 0, s * -0.34), skin, "skin", FT); }
         p(limb(0.0095, 0.0066), T(ax - s * 0.004, wy - 0.03, -0.027, 1, 0.052, 1, 0.55, 0, s * -0.3), skin, "skin", H);
       }
       if (o.watch && s < 0) p(U.cylLo, T(ax, wy + 0.012, 0, 0.032, 0.014, 0.032), "#c9a227", "shiny", F);
@@ -730,7 +733,7 @@ vec3 pose1(vec3 p, float j) {
       root, inner, mesh, bones,
       torso: bone("spine"), chest: bone("chest"), head: bone("head"), neck: bone("neck"), hips: bone("hips"),
       legs: [bone("legL"), bone("legR")], knees: [bone("shinL"), bone("shinR")], feet: [bone("footL"), bone("footR")],
-      arms: [bone("armL"), bone("armR")], elbows: [bone("foreL"), bone("foreR")], hands: [bone("handL"), bone("handR")],
+      arms: [bone("armL"), bone("armR")], elbows: [bone("foreL"), bone("foreR")], hands: [bone("handL"), bone("handR")], fingers: [[bone("fingL"), bone("tipL")], [bone("fingR"), bone("tipR")]],
       bag, female: f, look: o,
       dispose() { geo.dispose(); lo.geo.dispose(); },
     };
@@ -810,6 +813,25 @@ vec3 pose1(vec3 p, float j) {
     h.bag?.userData.set(fill || 0, phase, air || slide ? 0 : gait);
   }
 
+  // дотянуться кистью до точки: плечо и локоть сами находят угол. T, pole — в мире, Q — поворот кисти
+  const rT = new V3(), rD = new V3(), rP = new V3(), rU = new V3(), rX = new V3(), rY = new V3(), rZ = new V3(), rM = new M4(), rQ = new THREE.Quaternion(), rQ2 = new THREE.Quaternion();
+  function reach(h, s, T, pole, Q) {
+    const i = s < 0 ? 0 : 1, arm = h.arms[i], fore = h.elbows[i], hand = h.hands[i], par = arm.parent, A = 0.29, B = 0.26;
+    par.updateWorldMatrix(true, false);
+    rM.copy(par.matrixWorld).invert();
+    rT.copy(T).applyMatrix4(rM).sub(arm.position); rP.copy(pole).transformDirection(rM);
+    const D = Math.max(0.1, Math.min(A + B - 0.004, rT.length())); rD.copy(rT).normalize();
+    rP.addScaledVector(rD, -rP.dot(rD)).normalize();
+    const ca = Math.max(-1, Math.min(1, (A * A + D * D - B * B) / (2 * A * D))), sa = Math.sqrt(1 - ca * ca), cb = Math.max(-1, Math.min(1, (D * D - A * A - B * B) / (2 * A * B)));
+    rU.copy(rD).multiplyScalar(ca).addScaledVector(rP, sa);
+    rZ.copy(rP).multiplyScalar(ca).addScaledVector(rD, -sa); rY.copy(rU).negate(); rX.crossVectors(rY, rZ);
+    arm.quaternion.setFromRotationMatrix(rM.makeBasis(rX, rY, rZ));
+    fore.rotation.set(Math.acos(cb), 0, 0);
+    if (Q) { par.getWorldQuaternion(rQ).multiply(arm.quaternion).multiply(fore.quaternion); hand.quaternion.copy(rQ2.copy(rQ).invert().multiply(Q)); }
+  }
+  // сжать пальцы: 0 — ладонь, 1 — кулак
+  function grip(h, s, k, spread = 1) { const F = h.fingers[s < 0 ? 0 : 1]; F[0].rotation.z = -s * 1.35 * k * spread; F[1].rotation.z = -s * 1.5 * k; }
+
   // ───────── рука в кадре от первого лица: предплечье вдоль −z, пальцы расслаблены ─────────
   function arm(s, o) {
     U = U_HI; LO = 0;
@@ -856,5 +878,5 @@ vec3 pose1(vec3 p, float j) {
     m.frustumCulled = false;
     return m;
   }
-  return { make, pose, setBag, MATS, crowdKit, arm };
+  return { bagModel: (k) => bags.make(k, {}), make, pose, setBag, reach, grip, MATS, crowdKit, arm };
 }

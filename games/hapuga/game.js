@@ -995,7 +995,7 @@ $("#nick").addEventListener("change", cleanNick);
 let cityErr = null;
 const booted = bootAccount().catch((e) => console.warn("[hapuga] аккаунт:", e));
 const cityReady = booted.then(() => createCity(R.kit, {
-  save, persist, toast, sfx,
+  save, persist, toast, sfx, audio,
   skinColor: () => skinColor(save.skin),
   resetClock: () => { lastT = performance.now(); },
   openShop: () => { renderShop(); show("shop"); },

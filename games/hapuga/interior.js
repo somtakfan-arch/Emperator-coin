@@ -200,6 +200,7 @@ export function createInteriors(THREE, deps) {
     R.frontWall.push(fw);
     // потолок: виден только от первого лица
     const ceil = mesh(G.box, M("ceil" + (o.ceil || ""), () => TX.mat("stucco", { color: o.ceil || "#f4f2ee", nk: 0.4, macro: 0.1, base: { envMap, envMapIntensity: 0.1, emissive: o.ceil || "#f4f2ee", emissiveIntensity: 0.22 } })), 0, H + 0.05, 0, W, 0.1, D);
+    R.ext = [floorMat, wallMat, ceil.material];
     ceil.castShadow = false;
     R.frontWall.push(ceil);
     R.boxes.push([-W / 2 - 1, -D / 2 - 1, W / 2 + 1, -D / 2 + 0.25], [-W / 2 - 1, D / 2 - 0.25, W / 2 + 1, D / 2 + 1], [-W / 2 - 1, -D / 2, -W / 2 + 0.25, D / 2], [W / 2 - 0.25, -D / 2, W / 2 + 1, D / 2]);
@@ -809,7 +810,18 @@ export function createInteriors(THREE, deps) {
       }
     }
     // cam — где камера; первое лицо всегда внутри, там видны все стены
-    R.cull = (cam) => { for (const w of R.walls || []) { const v = !cam || cam[w.ax] * w.s < w.lim - 0.12; if (w.vis !== v) { w.vis = v; for (const o of w.g) o.visible = v; } } };
+    // за спрятанной стеной продолжаются пол, потолок и боковые стены: иначе по краю кадра видна пустота
+    if (R.walls && R.ext) {
+      const { W, D, H } = R.size, L = 2.6, [fm, wm, cm] = R.ext;
+      for (const w of R.walls) {
+        const g = new THREE.Group(), z = w.ax === "z", A = z ? W : D, c = w.lim + L / 2 + 0.07; R.root.add(g);
+        const put = (mat, u, y, rx, ry, a, b) => { const m = new THREE.Mesh(G.plane, mat); m.scale.set(a, b, 1); m.position.set(z ? u : w.s * c, y, z ? w.s * c : u); m.rotation.set(rx, ry, 0, "YXZ"); g.add(m); };
+        put(fm, 0, 0, -Math.PI / 2, 0, z ? A : L, z ? L : A); put(cm, 0, H, Math.PI / 2, 0, z ? A : L, z ? L : A);
+        for (const q of [-1, 1]) put(wm, q * A / 2, H / 2, 0, z ? -q * Math.PI / 2 : q > 0 ? Math.PI : 0, L, H);
+        g.visible = false; w.ext = g;
+      }
+    }
+    R.cull = (cam) => { for (const w of R.walls || []) { const v = !cam || cam[w.ax] * w.s < w.lim - 0.12; if (w.vis !== v) { w.vis = v; for (const o of w.g) o.visible = v; if (w.ext) w.ext.visible = !v; } } };
     // день и ночь: свет из окна и вид за окном, свечение ламп
     R.update = (t, night) => {
       if (R.sunLight) R.sunLight.intensity = (R.sunBase ??= R.sunLight.intensity) * (1 - night * 0.92);

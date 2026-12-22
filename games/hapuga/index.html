@@ -81,7 +81,36 @@
   <button id="act-btn" class="act-btn" hidden></button>
   <button id="run-btn" class="run-btn" aria-pressed="false">Бег</button>
   <div id="c-cross" class="cross" hidden></div>
+  <div class="vitals" aria-label="Здоровье"><i class="vit vit-hp"><i id="c-hp"></i></i><i class="vit vit-arm" hidden><i id="c-arm"></i></i></div>
+  <div id="c-gun" class="gun">
+    <button id="gun-sw" class="gun-sw" aria-label="Сменить оружие"><img id="gun-ic" alt="" hidden /><span><b id="gun-am">Оружие</b><small id="gun-nm"></small></span></button>
+    <button id="gun-rel" class="gun-btn gun-rel" aria-label="Перезарядить"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M19 8.5A8 8 0 1 0 20 13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20.5 3.5v5.5H15z" fill="currentColor"/></svg></button>
+    <button id="gun-aim" class="gun-btn gun-aim" aria-label="Прицелиться"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <button id="gun-fire" class="gun-btn gun-fire" aria-label="Огонь"><svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path d="M9 21h6v-7.5H9zM9 12.4h6C15 8 13.9 4.8 12 2.6 10.1 4.8 9 8 9 12.4z" fill="currentColor"/></svg></button>
+  </div>
+  <div id="c-aimx" class="aimx" hidden><i></i><i></i><i></i><i></i><b></b></div>
+  <div id="c-heist" class="heist" hidden role="status"><b id="heist-t"></b><i class="heist-bar"><i id="heist-f"></i></i><span id="heist-s"></span></div>
+  <div id="hurt" class="hurt" aria-hidden="true"></div>
 </div>
+
+<section id="inv" class="inv-wrap" hidden aria-label="Инвентарь">
+  <div class="inv">
+    <div class="inv-head"><div><h2 id="inv-title"></h2><p id="inv-sub" class="dim"></p></div><button id="inv-close" class="icon-btn" aria-label="Закрыть"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button></div>
+    <div class="inv-cols">
+      <div class="inv-mine">
+        <div id="inv-hands" class="slots slots-guns"></div>
+        <div id="inv-bag" class="slots"></div>
+        <div id="inv-pocket" class="chips"></div>
+      </div>
+      <div id="inv-other-box" class="inv-other" hidden>
+        <h3 id="inv-other-title"></h3>
+        <div id="inv-other" class="slots"></div>
+        <div class="inv-acts"><button id="inv-all" class="btn"></button><button id="inv-back" class="btn">Забрать всё</button></div>
+      </div>
+    </div>
+    <div id="inv-info" class="inv-info"></div>
+  </div>
+</section>
 
 <section id="phone" class="phone-wrap" hidden aria-label="Телефон">
   <div class="phone">
