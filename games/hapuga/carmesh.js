@@ -6,7 +6,7 @@
 // createCars(THREE, renderer) → { build(spec, color, opts) → { g, lights }, setEnv(k) }
 // spec — запись из RIDES (L, Wd, H, gc, cab, wr, wedge, детали), модель смотрит в −z.
 
-export function createCars(THREE, renderer) {
+export function createCars(THREE, renderer, TX) {
   const V3 = THREE.Vector3, M4 = THREE.Matrix4;
 
   // ───────── отражения: небо, горизонт, асфальт и пара ярких «окон» для бликов ─────────
@@ -44,20 +44,90 @@ export function createCars(THREE, renderer) {
   const paints = new Map();
   const allEnv = [];
   const reg = (m) => { if (m.envMap) allEnv.push(m); return m; };
+  // лак: блёстки металлика, щели дверей, капота и багажника, дорожная грязь понизу, снег на крыше.
+  // Размеры кузова (где кабина, где колёса) приходят в вершинах, поэтому шейдер один на все модели
+  function dress(m) {
+    m.customProgramCacheKey = () => "paint4";
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, TX.U);
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute vec4 aDim; attribute vec4 aDim2; varying vec3 vCP; varying vec3 vCN; varying vec4 vD1; varying vec4 vD2;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCP = position; vCN = normal; vD1 = aDim; vD2 = aDim2;");
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", `#include <common>
+varying vec3 vCP; varying vec3 vCN; varying vec4 vD1; varying vec4 vD2;
+uniform sampler2D tNoise; uniform float uWet; uniform float uSnow; float cR; float cM;
+float cl(float d, float fw) { return clamp((0.0045 - abs(d)) / fw + 0.5, 0.0, 1.0) * min(1.0, 0.012 / fw + 0.25); }`)
+        .replace("#include <color_fragment>", `#include <color_fragment>
+{
+  vec3 p = vCP, n = normalize(vCN); float dist = length(vViewPosition);
+  cR = 0.0; cM = 1.0;
+  float zb0 = vD1.x, zb1 = vD1.y, belt = vD1.z, gc = vD1.w, L2 = vD2.x, hw = vD2.y, wz = vD2.z, wr = vD2.w;
+  if (zb1 - zb0 > 0.8 && dist < 45.0) {
+    float fw = max(fwidth(p.z), fwidth(p.y)) + 1e-5, fx = max(fwidth(p.x), fwidth(p.z)) + 1e-5, s = 0.0;
+    float ax = abs(p.x);
+    if (abs(n.x) > 0.5 && p.y < belt + 0.03 && p.y > gc + 0.13) {
+      float z0 = max(zb0 + 0.30, -wz + wr * 1.25), z1 = min(zb1 - 0.12, wz - wr * 1.12), zm = zb1 - zb0 > 1.95 ? mix(z0, z1, 0.52) : z1;
+      s = max(cl(p.z - z0, fw), cl(p.z - zm, fw));
+      if (zm < z1 - 0.1) s = max(s, cl(p.z - z1, fw));
+      if (p.z > z0 && p.z < z1) s = max(s, cl(p.y - gc - 0.15, fw));
+      // лючок бензобака
+      if (p.x > 0.0) s = max(s, cl(length(vec2(p.z - wz, p.y - belt + 0.13)) - 0.075, fw) * 0.8);
+      // штамповка по борту
+      diffuseColor.rgb *= 1.0 - 0.10 * smoothstep(0.02, 0.0, abs(p.y - (belt - 0.20)));
+    } else if (n.y > 0.35 && p.y < belt + 0.12) {
+      float hx = hw * 0.80;
+      if (p.z < zb0 + 0.06 && p.z > -L2 + 0.14) s = cl(ax - hx, fx);
+      if (ax < hx) s = max(s, max(cl(p.z + L2 - 0.15, fx), cl(p.z - zb0 - 0.02, fx)));
+      if (p.z > zb1 - 0.02 && p.z < L2 - 0.10) s = max(s, cl(ax - hx, fx));
+      if (ax < hx) s = max(s, cl(p.z - zb1 - 0.02, fx));
+    }
+    diffuseColor.rgb *= 1.0 - 0.86 * s; cR = s * 0.6; cM = 1.0 - s;
+  }
+  // блёстки металлика
+  if (dist < 9.0) diffuseColor.rgb *= 1.0 + 0.22 * (fract(sin(dot(floor(p * 700.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453) - 0.5) * smoothstep(9.0, 3.0, dist);
+  // грязь понизу и за колёсами
+  vec4 nz = texture2D(tNoise, p.zy * vec2(0.55, 1.1) + p.x * 0.3);
+  float dirt = smoothstep(gc + 0.42, gc + 0.02, p.y) * (0.25 + 0.75 * nz.r) * (0.55 + 0.35 * uWet);
+  dirt = clamp(dirt + 0.05 * nz.b, 0.0, 0.8);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.15, 0.13), dirt); cR = max(cR, dirt * 0.8); cM *= 1.0 - dirt;
+  float sn = uSnow * smoothstep(0.55, 0.85, n.y) * smoothstep(0.25, 0.5, nz.r + 0.3 * uSnow);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.90, 0.94), sn); cR = max(cR, sn * 0.8); cM *= 1.0 - sn;
+}`)
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(roughness, 0.9, cR);")
+        .replace("#include <metalnessmap_fragment>", "float metalnessFactor = metalness * cM;")
+        .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= cM;\n#endif");
+    };
+    return m;
+  }
   function paint(hex) {
     let m = paints.get(hex);
     if (m) return m;
-    m = reg(new THREE.MeshPhysicalMaterial({ color: hex, metalness: 0.55, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.05, envMap, envMapIntensity: 1 }));
+    m = reg(dress(new THREE.MeshPhysicalMaterial({ color: hex, metalness: 0.5, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.04, envMap, envMapIntensity: 1 })));
     paints.set(hex, m);
     return m;
   }
   const MAT = {
     glass: reg(new THREE.MeshPhysicalMaterial({ color: "#0d141c", metalness: 0.2, roughness: 0.04, clearcoat: 1, envMap, envMapIntensity: 1.1 })),
-    trim: reg(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.15, envMap, envMapIntensity: 0.5 })),
+    trim: reg(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1, envMap, envMapIntensity: 0.5 })),
     chrome: reg(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.14, metalness: 1, envMap, envMapIntensity: 1.3 })),
     light: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
+    // у стоящих машин стёкла, шины и фары одним куском: какая вершина чем блестит, понятно по цвету
+    parked: reg(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.35, envMap, envMapIntensity: 0.9 })),
   };
-  function setEnv(k) { for (const m of allEnv) m.envMapIntensity = (m === MAT.glass ? 1.1 : m === MAT.chrome ? 1.3 : m === MAT.trim ? 0.5 : 1) * k; }
+  const K = new Map([[MAT.glass, 1.1], [MAT.chrome, 1.3], [MAT.trim, 0.5], [MAT.parked, 0.9]]);
+  // настоящие панорамы улицы вместо нарисованного неба: днём одна, ночью другая
+  const envs = { day: null, night: null };
+  let cur = envMap;
+  const users = [];
+  Promise.all([TX.envMap("env_day"), TX.envMap("env_night")]).then(([d, n]) => { envs.day = d; envs.night = n; }).catch(() => {});
+  function setEnv(k, night = 0) {
+    const e = envs.day ? (night > 0.55 ? envs.night : envs.day) : envMap;
+    const mul = envs.day ? (night > 0.55 ? 1.1 : 0.95 * (1 - night)) : k;
+    if (e !== cur) { cur = e; for (const m of allEnv) { m.envMap = e; m.needsUpdate = true; } for (const f of users) f(e); }
+    for (const m of allEnv) m.envMapIntensity = (K.get(m) || 1) * mul;
+    return mul;
+  }
 
   // ───────── сборщик треугольников по корзинам ─────────
   function Bucket() {
@@ -78,6 +148,13 @@ export function createCars(THREE, renderer) {
         B.pos.push(tv.x, tv.y, tv.z); B.nor.push(tn.x, tn.y, tn.z); B.col.push(tmpC.r, tmpC.g, tmpC.b);
       }
     }
+  }
+  // размеры кузова в каждой вершине: по ним лак рисует щели
+  function dims(g, d) {
+    const n = g.attributes.position.count, a = new Float32Array(n * 4), b = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) { a.set(d[0], i * 4); b.set(d[1], i * 4); }
+    g.setAttribute("aDim", new THREE.BufferAttribute(a, 4)); g.setAttribute("aDim2", new THREE.BufferAttribute(b, 4));
+    return g;
   }
   function toGeo(B) {
     const g = new THREE.BufferGeometry();
@@ -125,7 +202,7 @@ export function createCars(THREE, renderer) {
   // ───────── кузов ─────────
   const cache = new Map();
   function model(S, lo = false) {
-    const key = S.id + (lo ? ":lo" : "");
+    const key = S.id + ":" + Number(lo);
     let m = cache.get(key);
     if (m) return m;
     m = makeModel(S, lo);
@@ -189,7 +266,7 @@ export function createCars(THREE, renderer) {
 
     // станции по длине: гуще у концов и у арок
     const zs = new Set();
-    const N = lo ? 12 : 44, NA = lo ? 2 : 6;
+    const N = lo === 2 ? 20 : lo ? 12 : 44, NA = lo === 2 ? 3 : lo ? 2 : 6;
     for (let i = 0; i <= N; i++) { const t = i / N; zs.add(+(-L / 2 + L * (0.5 - 0.5 * Math.cos(t * Math.PI))).toFixed(4)); }
     for (const a of axles) for (let k = -NA; k <= NA; k++) zs.add(+(a + (k / NA) * wr * 1.2).toFixed(4));
     for (const z of [zb0, zr0, zr1, zb1, (zr0 + zr1) / 2 - 0.05, (zr0 + zr1) / 2 + 0.05, zr1 - 0.25, zr1 - 0.12]) if (z > -L / 2 && z < L / 2) zs.add(+z.toFixed(4));
@@ -281,6 +358,8 @@ export function createCars(THREE, renderer) {
     body.addGroup(idxPaint.length, idxRoof.length, 1);
     body.addGroup(idxPaint.length + idxRoof.length, idxGlass.length, 2);
     body.computeVertexNormals();
+    const DM = [[zb0, zb1, belt, gc], [L / 2, hw, wz, wr]];
+    dims(body, DM);
     // нормали на торцах сглаживаются со стенками: для лака это даже лучше
     body.computeBoundingSphere();
 
@@ -313,7 +392,23 @@ export function createCars(THREE, renderer) {
       }
       put(trim, PR.box, T(0, gc + 0.1, -L / 2 + 0.12, W * 0.8, 0.12, 0.22), "#222428");
       put(trim, PR.box, T(0, gc + 0.1, L / 2 - 0.12, W * 0.8, 0.12, 0.22), "#222428");
-      return { body, paintExtra: null, trim: toGeo(trim), chrome: toGeo(chrome), light: toGeo(light), dims: { L, W, belt, roofY, zb0, zb1, cz, wz } };
+      if (lo === 2) {
+        // стоит у тротуара, её видно вблизи: колёса покруглее, зеркала, решётка, номера
+        for (const sx of [-1, 1]) for (const az of axles) {
+          put(trim, PR.cyl, T(sx * (hw - 0.13), wr, az, wr, 0.25, wr, 0, 0, Math.PI / 2), "#101113");
+          put(trim, PR.cyl8, T(sx * (hw - 0.0), wr, az, wr * 0.52, 0.03, wr * 0.52, 0, 0, Math.PI / 2), "#2a2c30");
+          for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; put(chrome, PR.box, T(sx * (hw + 0.015), wr - Math.sin(a) * wr * 0.29, az + Math.cos(a) * wr * 0.29, 0.02, wr * 0.1, wr * 0.56, a, 0, 0), "#b9bec5"); }
+        }
+        for (const sx of [-1, 1]) {
+          const mz = zb0 + 0.25; put(trim, PR.box, T(sx * (planW(mz) + 0.07), belt + 0.08, mz, 0.17, 0.11, 0.09), "#17181b");
+          for (const z of [zb0 + 0.62, (zb0 + zb1) / 2 + 0.4]) if (z < zb1) put(trim, PR.box, T(sx * (planW(z) + 0.004), belt - 0.12, z, 0.025, 0.03, 0.14), "#1c1d20");
+          put(trim, PR.box, T(sx * (hw - 0.02), gc + 0.05, 0, 0.05, 0.08, wz * 2 - wr * 2.4), "#1d1e21");
+        }
+        put(trim, PR.box, T(0, Math.max(gc + 0.18, deck(-L / 2 + 0.25) - 0.16), endZ(0, -1) + 0.0, W * 0.4, 0.14, 0.06), "#0f1012");
+        put(trim, PR.box, T(0, gc + 0.27, endZ(0, -1) - 0.015, 0.52, 0.11, 0.03), "#f4f2ea");
+        put(trim, PR.box, T(0, gc + 0.36, endZ(0, 1) + 0.015, 0.52, 0.11, 0.03), "#f4f2ea");
+      }
+      return { body, idx: [idxPaint, idxRoof, idxGlass], paintExtra: null, trim: toGeo(trim), chrome: toGeo(chrome), light: toGeo(light), dims: { L, W, belt, roofY, zb0, zb1, cz, wz } };
     }
     const blackC = "#121316", rubber = "#18191b", plasticC = "#222428";
     const brightC = S.chrome ? chrome : trim;
@@ -455,7 +550,7 @@ export function createCars(THREE, renderer) {
 
     const parts = {
       body,
-      paintExtra: extraPaint.pos.length ? toGeo(extraPaint) : null,
+      paintExtra: extraPaint.pos.length ? dims(toGeo(extraPaint), [[0, 0, 0, gc], [0, 0, 0, 0]]) : null,
       trim: toGeo(trim), chrome: toGeo(chrome), light: toGeo(light),
       dims: { L, W, belt, roofY, zb0, zb1, cz, wz },
     };
@@ -535,5 +630,19 @@ export function createCars(THREE, renderer) {
     return g;
   }
 
-  return { build, setEnv, paint, MAT, envMap };
+  // машина у тротуара для инстансинга: кузов отдельно (цвет у каждой свой), остальное одним куском. Нос в +x
+  function parked(S) {
+    const m = model(S, 2);
+    const sub = (ix) => { const g = new THREE.BufferGeometry(); for (const k of ["position", "normal", "aDim", "aDim2"]) g.setAttribute(k, m.body.attributes[k]); g.setIndex(ix); return g; };
+    const body = sub([...m.idx[0], ...m.idx[1]]);
+    const glass = sub(m.idx[2]).toNonIndexed(), P = [], N = [], C2 = [];
+    const take = (g, c) => { P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); if (g.attributes.color) C2.push(...g.attributes.color.array); else { tmpC.set(c); for (let i = 0; i < g.attributes.position.count; i++) C2.push(tmpC.r, tmpC.g, tmpC.b); } };
+    take(glass, "#10161d"); take(m.trim); take(m.chrome); take(m.light);
+    const rest = new THREE.BufferGeometry();
+    rest.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); rest.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); rest.setAttribute("color", new THREE.Float32BufferAttribute(C2, 3));
+    rest.computeBoundingSphere(); body.computeBoundingSphere();
+    return { body, rest };
+  }
+
+  return { build, setEnv, paint, parked, MAT, envMap, onEnv(f) { users.push(f); if (cur) f(cur); } };
 }

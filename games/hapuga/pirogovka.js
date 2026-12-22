@@ -152,7 +152,7 @@ export function patchGeo(G) {
 }
 
 // ───────── что стоит на улице ─────────
-export function createPirogovka(THREE, art, G, cutAt, envMap = null) {
+export function createPirogovka(THREE, art, G, cutAt, cars3d, SPECS) {
   const MAT = art.MAT;
   const T = G.T;
   const o3 = new THREE.Object3D();
@@ -170,9 +170,6 @@ export function createPirogovka(THREE, art, G, cutAt, envMap = null) {
   };
   const M = {
     curb: std({ color: "#a29e97", roughness: 0.85 }),
-    // кузов и стёкла отражают небо, как у остальных машин в игре
-    body: std({ color: "#ffffff", roughness: 0.3, metalness: 0.45, envMap, envMapIntensity: 1 }),
-    dark: std({ vertexColors: true, roughness: 0.22, metalness: 0.3, envMap, envMapIntensity: 0.8 }),
     door: std({ color: "#ffffff", roughness: 0.5, metalness: 0.3 }),
     frame: std({ color: "#8e8981", roughness: 0.75 }),
     intercom: std({ color: "#b9bcbf", roughness: 0.35, metalness: 0.7 }),
@@ -204,7 +201,7 @@ export function createPirogovka(THREE, art, G, cutAt, envMap = null) {
   ];
   const SIGN_M = SIGN_TEX.map((map, k) => std({ map, roughness: 0.5, alphaTest: k === 1 ? 0.5 : 0, transparent: false }));
 
-  // ───────── машины: кузов (свой цвет у каждой) и тёмные части — стёкла, колёса, фары, номера ─────────
+  // ───────── сборка геометрии ─────────
   const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
   function merge(parts) {
     const pos = [], nor = [], col = [];
@@ -224,39 +221,9 @@ export function createPirogovka(THREE, art, G, cutAt, envMap = null) {
     geo.computeBoundingSphere();
     return geo;
   }
-  const SHAPES = [
-    { low: [[-2.3, 0.3], [2.3, 0.3], [2.32, 0.62], [2.2, 0.82], [1.1, 0.97], [-1.75, 1.0], [-2.28, 0.92], [-2.32, 0.62]], cab: [[1.08, 0.96], [0.2, 1.4], [-0.95, 1.42], [-1.72, 0.99]], W: 1.8, wx: 1.42, wr: 0.32 },
-    { low: [[-2.05, 0.3], [2.05, 0.3], [2.08, 0.62], [1.95, 0.82], [0.95, 0.98], [-1.98, 1.02], [-2.06, 0.62]], cab: [[0.93, 0.97], [0.05, 1.46], [-1.78, 1.47], [-1.97, 1.01]], W: 1.75, wx: 1.3, wr: 0.31 },
-    { low: [[-2.35, 0.4], [2.35, 0.4], [2.38, 0.76], [2.25, 1.02], [1.4, 1.12], [-2.3, 1.15], [-2.38, 0.76]], cab: [[1.38, 1.11], [0.55, 1.68], [-2.1, 1.7], [-2.28, 1.14]], W: 1.9, wx: 1.5, wr: 0.36 },
-  ];
-  const ext = (pts, w, bevel) => {
-    const sh = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
-    const g = new THREE.ExtrudeGeometry(sh, { depth: w - bevel * 2, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 1 });
-    g.translate(0, 0, -(w - bevel * 2) / 2);
-    return g;
-  };
-  const C_GLASS = lin("#1b2127"), C_TIRE = lin("#0e0e10"), C_RIM = lin("#8d9196"), C_HEAD = lin("#e8ecef"), C_TAIL = lin("#a8161a"), C_PLATE = lin("#f1f1ee"), C_LOW = lin("#1d1e21");
-  const CAR_GEO = SHAPES.map((S) => {
-    const xs = S.low.map((p) => p[0]), front = Math.max(...xs), rear = Math.min(...xs);
-    const c1 = S.cab[1], c2 = S.cab[2];
-    const roof = ext([[c1[0] + 0.02, c1[1] - 0.05], [c2[0] - 0.02, c2[1] - 0.04], [c2[0] - 0.05, c2[1] + 0.03], [c1[0] - 0.02, c1[1] + 0.03]], S.W - 0.12, 0.02);
-    const body = merge([[ext(S.low, S.W, 0.06), null], [roof, null]]);
-    const parts = [[ext(S.cab, S.W - 0.18, 0.03), C_GLASS]];
-    const box = (sx, sy, sz, x, y, z, c) => { const g = new THREE.BoxGeometry(sx, sy, sz); g.translate(x, y, z); parts.push([g, c]); };
-    for (const wx of [S.wx, -S.wx]) for (const s of [1, -1]) {
-      const tire = new THREE.CylinderGeometry(S.wr, S.wr, 0.24, 14); tire.rotateX(Math.PI / 2); tire.translate(wx, S.wr, s * (S.W / 2 - 0.14)); parts.push([tire, C_TIRE]);
-      const rim = new THREE.CylinderGeometry(S.wr * 0.62, S.wr * 0.62, 0.02, 12); rim.rotateX(Math.PI / 2); rim.translate(wx, S.wr, s * (S.W / 2 - 0.01)); parts.push([rim, C_RIM]);
-    }
-    for (const s of [1, -1]) {
-      box(0.06, 0.12, 0.36, front + 0.03, S.low[2][1] + 0.08, s * 0.58, C_HEAD);
-      box(0.06, 0.14, 0.34, rear - 0.03, S.low[2][1] + 0.18, s * 0.6, C_TAIL);
-    }
-    box(0.03, 0.12, 0.52, front + 0.05, S.low[0][1] + 0.18, 0, C_PLATE);
-    box(0.03, 0.12, 0.52, rear - 0.05, S.low[2][1] + 0.02, 0, C_PLATE);
-    box(0.08, 0.2, S.W - 0.3, front + 0.02, S.low[0][1] + 0.08, 0, C_LOW);
-    box(0.08, 0.16, S.W - 0.3, rear - 0.02, S.low[0][1] + 0.06, 0, C_LOW);
-    return { body, dark: merge(parts) };
-  });
+  // те же модели, что ездят по городу, только проще
+  const CAR_GEO = ["camry", "solaris", "kruzak"].map((id) => cars3d.parked(SPECS[id]));
+  const bodyM = cars3d.paint("#ffffff");
 
   // ───────── колоннада ротонды ─────────
   function colGeo() {
@@ -381,11 +348,11 @@ export function createPirogovka(THREE, art, G, cutAt, envMap = null) {
       const list = B.cars.filter((k) => CARS[k + 3] === model);
       if (!list.length) continue;
       const set = (k) => { o3.position.set(CARS[k], 0, CARS[k + 1]); o3.rotation.set(0, CARS[k + 2], 0); o3.scale.set(1, 1, 1); };
-      const body = inst(CAR_GEO[model].body, M.body, list, set, true);
+      const body = inst(CAR_GEO[model].body, bodyM, list, set, true);
       const col = new THREE.Color();
       list.forEach((k, i) => body.setColorAt(i, col.set(PALETTE[CARS[k + 4]] || "#888")));
       add(body);
-      add(inst(CAR_GEO[model].dark, M.dark, list, set, true));
+      add(inst(CAR_GEO[model].rest, cars3d.MAT.parked, list, set, true));
     }
     // бордюры
     add(inst(G1, M.curb, B.curb, ([ci, q]) => {
@@ -432,7 +399,5 @@ export function createPirogovka(THREE, art, G, cutAt, envMap = null) {
     if (!B) return false;
     return B.cars.some((k) => Math.hypot(CARS[k] - x, CARS[k + 1] - z) < r);
   }
-  // ночью отражения гаснут вместе с небом
-  const setEnv = (k) => { M.body.envMapIntensity = k; M.dark.envMapIntensity = 0.8 * k; };
-  return { decorate, parkedNear, setEnv };
+  return { decorate, parkedNear };
 }

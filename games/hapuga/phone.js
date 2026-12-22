@@ -784,8 +784,8 @@ export function createPhone(x) {
       title.textContent = "Настройки";
       const S = x.C.settings;
       body.append(el("h4", "ph-h", "Графика"));
-      body.append(chips([["high", "Высокая"], ["mid", "Средняя"], ["low", "Низкая"]], S.gfx, (v) => { S.gfx = v; x.api.persist(); x.applyGfx(); refresh(); }));
-      body.append(note("Если телефон греется или игра дёргается, ставь среднюю или низкую."));
+      body.append(chips([["auto", "Авто"], ["high", "Высокая"], ["mid", "Средняя"], ["low", "Низкая"]], S.gfxAuto ? "auto" : S.gfx, (v) => { S.gfxAuto = v === "auto"; S.gfx = v === "auto" ? "high" : v; x.api.persist(); x.applyGfx(); refresh(); }));
+      body.append(note("На «Авто» игра сама делает картинку проще, если телефон не тянет. Греется или дёргается, ставь среднюю или низкую."));
       body.append(el("h4", "ph-h", "Дома"));
       if (x.hasReal3d) {
         body.append(chips([[false, "Свои"], [true, "Настоящие (Google 3D)"]], !!S.real3d, (v) => { S.real3d = v; x.api.persist(); x.setReal3d(v); refresh(); }));
