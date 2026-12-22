@@ -735,7 +735,7 @@ vec3 pose1(vec3 p, float j) {
       legs: [bone("legL"), bone("legR")], knees: [bone("shinL"), bone("shinR")], feet: [bone("footL"), bone("footR")],
       arms: [bone("armL"), bone("armR")], elbows: [bone("foreL"), bone("foreR")], hands: [bone("handL"), bone("handR")], fingers: [[bone("fingL"), bone("tipL")], [bone("fingR"), bone("tipR")]],
       bag, female: f, look: o,
-      dispose() { geo.dispose(); lo.geo.dispose(); },
+      dispose() { geo.dispose(); lo.geo.dispose(); skel.dispose(); },
     };
     return h;
   }

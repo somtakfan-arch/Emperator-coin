@@ -62,8 +62,31 @@ export function createShops(X) {
   const idOf = (r) => r.id || `s:${Math.round(r.x)},${Math.round(r.z)}`;
   const closedFor = (r) => Math.max(0, (r.marker ? 150 : REOPEN) - (Date.now() - (C.shops[idOf(r)] || 0)) / 1000);
   let lastNear = null, tick = 0;
+  // ───────── двери под настоящими вывесками: четыре вызова отрисовки на всю улицу ─────────
+  const DOORS = 56, doors = { x: 1e9, z: 1e9, n: -1, t: 0, ims: null };
+  function buildDoors() {
+    const W = 1.7, H = 2.3, box = new THREE.BoxGeometry(1, 1, 1), std = (o) => new THREE.MeshStandardMaterial({ envMap: kit.cars3d.envMap, ...o });
+    const alu = [[-W / 2, H / 2, 0.08, 0.1, H, 0.2], [W / 2, H / 2, 0.08, 0.1, H, 0.2], [0, H, 0.08, W + 0.1, 0.1, 0.2]], glass = [], bar = [];
+    for (const q of [-1, 1]) { const x = q * W / 4; glass.push([x, H / 2 + 0.08, 0.07, W / 2 - 0.16, H - 0.36, 0.03]); alu.push([x, 0.26, 0.08, W / 2 - 0.08, 0.16, 0.07], [x, H - 0.1, 0.08, W / 2 - 0.08, 0.1, 0.07], [q * 0.045, H / 2, 0.08, 0.07, H - 0.1, 0.07]); bar.push([q * 0.13, 1.1, 0.16, 0.03, 0.5, 0.03]); }
+    doors.ims = [
+      [alu, std({ color: "#8d9298", roughness: 0.45, metalness: 0.5, envMapIntensity: 0.7 })], [glass, std({ color: "#5d7482", roughness: 0.08, metalness: 0.35, envMapIntensity: 1.1, emissive: "#ffd9a0", emissiveIntensity: 0 })],
+      [bar, std({ color: "#c9ccd0", roughness: 0.25, metalness: 0.9 })], [[[0, 0.09, 0.32, W + 0.5, 0.18, 0.62]], kit.TX.mat("granite", { color: "#a9a49c", macro: 0.1 })],
+    ].map(([L, m]) => { const im = new THREE.InstancedMesh(box, m, L.length * DOORS); im.count = 0; im.frustumCulled = false; im.receiveShadow = true; im.castShadow = false; X.scene.add(im); return { L, im }; });
+  }
+  function streetDoors(dt) {
+    doors.t -= dt; if (doors.t > 0) return; doors.t = 0.5;
+    if (doors.ims) doors.ims[1].im.material.emissiveIntensity = X.life?.night?.() ? 0.26 : 0; // вечером за стеклом горит свет
+    const all = X.signs.nearby(P.x, P.z, 100), here = Math.hypot(P.x - doors.x, P.z - doors.z) < 14;
+    if (here && doors.n === all.length) return;
+    if (!doors.ims) buildDoors(); if (!here) { doors.x = P.x; doors.z = P.z; } doors.n = all.length;
+    const list = all.filter((r) => shopCat(r.kind)).map((r) => ({ r, d: Math.hypot(r.x - P.x, r.z - P.z) })).sort((a, b) => a.d - b.d).slice(0, DOORS), base = new THREE.Matrix4(), one = new THREE.Matrix4(), rot = new THREE.Quaternion(), up = new V3(0, 1, 0), p = new V3(), sc = new V3(), q0 = new THREE.Quaternion();
+    for (const { L, im } of doors.ims) {
+      let n = 0; for (const { r } of list) { base.compose(p.set(r.x, 0, r.z), rot.setFromAxisAngle(up, r.a), sc.set(1, 1, 1)); for (const b of L) { one.compose(p.set(b[0], b[1], b[2]), q0, sc.set(b[3], b[4], b[5])); im.setMatrixAt(n++, one.premultiply(base)); } }
+      im.count = n; im.instanceMatrix.needsUpdate = true;
+    }
+  }
   function outside(dt, near) {
-    tick -= dt;
+    tick -= dt; streetDoors(dt);
     if (tick <= 0) { tick = 0.2; lastNear = null; if (!P.car) { let bd = 3.1; for (const r of X.signs.nearby(P.x, P.z, 4)) { if (!shopCat(r.kind)) continue; const d = Math.hypot(r.x - P.x, r.z - P.z); if (d < bd) { bd = d; lastNear = r; } } } }
     if (lastNear && !P.car && !X.shift()) near(Math.hypot(lastNear.x - P.x, lastNear.z - P.z) * 0.4 + 0.8, { label: `Зайти: ${lastNear.name}`, fn: () => visit(lastNear) });
   }
@@ -104,8 +127,10 @@ export function createShops(X) {
     {
       // имя магазина во всю открытую часть задней стены
       const b = backSpan(), bw = b.w + 0.62, cw = Math.round(bw * 200);
-      const nt = canvasTex("shop" + rec.name + bg + cw, cw, 120, (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; let fs = 80; g.textAlign = "center"; g.textBaseline = "middle"; do { g.font = `700 ${fs}px "Golos Text", sans-serif`; fs -= 4; } while (g.measureText(rec.name).width > w - 60 && fs > 22); g.fillText(rec.name, w / 2, h / 2 + 4); });
-      const sm = R.mesh(G.plane, M("shopn" + rec.name + bg + cw, () => new THREE.MeshStandardMaterial({ map: nt, roughness: 0.5, emissive: "#fff", emissiveMap: nt, emissiveIntensity: 0.3 })), b.c, 2.5, -D / 2 + 0.135, bw, 0.6, 1); sm.castShadow = false;
+      const nc = document.createElement("canvas"); nc.width = cw; nc.height = 120; ((g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = fg; let fs = 80; g.textAlign = "center"; g.textBaseline = "middle"; do { g.font = `700 ${fs}px "Golos Text", sans-serif`; fs -= 4; } while (g.measureText(rec.name).width > w - 60 && fs > 22); g.fillText(rec.name, w / 2, h / 2 + 4); })(nc.getContext("2d"), cw, 120);
+      const nt = new THREE.CanvasTexture(nc); nt.colorSpace = THREE.SRGBColorSpace; nt.anisotropy = 4;
+      const nm = new THREE.MeshStandardMaterial({ map: nt, roughness: 0.5, emissive: "#fff", emissiveMap: nt, emissiveIntensity: 0.3 }); R.trash = [nt, nm];
+      const sm = R.mesh(G.plane, nm, b.c, 2.5, -D / 2 + 0.135, bw, 0.6, 1); sm.castShadow = false;
     }
     LAY[cat]?.(); panelBox();
     fillStock();

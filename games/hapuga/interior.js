@@ -549,7 +549,7 @@ export function createInteriors(THREE, deps) {
   function home(level, opts = {}) {
     const L = [basement, dorm, flat, house, mansion][Math.max(0, Math.min(4, level))];
     const R = L(opts);
-    return finish(R);
+    return finish(R, 0.62); // мебель у стены прячется вместе со стеной, когда камера за ней
   }
 
   function basement() {
@@ -568,7 +568,7 @@ export function createInteriors(THREE, deps) {
     F.rug(R, -0.4, 0.2, 1.6, 1.1, "#6b3a2a", "#c9a227", "#2a4a3a");
     F.poster(R, -1.5, 1.4, -2.42, 0, "#c8352e", "#1b1b1f", "ХАПУГА");
     F.door(R, 0, 2.47, Math.PI, "Выход");
-    R.spawn = { x: 0, z: 1.6, dir: Math.PI };
+    R.spawn = { x: 0, z: 1.6, dir: 0 };
     R.spots.push(
       { id: "exit", x: 0, z: 2.0, r: 0.9, label: "Выйти на улицу" },
       { id: "safe", x: -2.0, z: 1.6, r: 0.9, label: "Сейф" },
@@ -595,7 +595,7 @@ export function createInteriors(THREE, deps) {
     F.poster(R, 2.42, 1.6, -1.3, -Math.PI / 2, "#1b1b1f", "#c8352e", "ROCK");
     F.plant(R, 2.0, -1.7, 0.8);
     F.door(R, -0.9, 2.97, Math.PI, "Выход");
-    R.spawn = { x: -0.9, z: 2.1, dir: Math.PI };
+    R.spawn = { x: -0.9, z: 2.1, dir: 0 };
     R.spots.push(
       { id: "exit", x: -0.9, z: 2.5, r: 0.9, label: "Выйти на улицу" },
       { id: "safe", x: 1.55, z: 2.3, r: 0.9, label: "Сейф" },
@@ -796,17 +796,18 @@ export function createInteriors(THREE, deps) {
     R.spots.push({ id: "home", x: -W / 2 + 0.7, z: D / 2 - 3.4, r: 0.9, label: "Домой" });
     if (!rides.length) R.spots.push({ id: "empty", x: 0, z: 0, r: 2.5, label: "Гараж пустой: тачки в автосалоне" });
     R.cars = cars;
-    return finish(R);
+    return finish(R, 0.62); // мебель у стены прячется вместе со стеной, когда камера за ней
   }
 
   // ───────── общее ─────────
-  function finish(R) {
+  function finish(R, cut = 0.22) {
     R.size = { W: R.W, D: R.D, H: R.H };
     if (R.walls) {
       const own = new Set(R.walls.flatMap((w) => w.g));
       for (const o of R.root.children) {
         if (own.has(o) || o.isLight || o.userData.keep || (o.isMesh && (o.scale.x > R.W * 0.6 || o.scale.z > R.D * 0.6))) continue;
-        for (const w of R.walls) if (o.position[w.ax] * w.s > w.lim - 0.22) { w.g.push(o); break; }
+        let b = null, bd = cut; for (const w of R.walls) { const q = w.lim - o.position[w.ax] * w.s; if (q < bd) { bd = q; b = w; } }
+        if (b) b.g.push(o);
       }
     }
     // cam — где камера; первое лицо всегда внутри, там видны все стены

@@ -1399,6 +1399,9 @@ export async function createCity(kit, api) {
     if (!inside) return;
     inside.shop?.leave?.();
     inside.R.scene.remove(hero.root);
+    // теневые карты и таблички комнаты видеокарте больше не нужны
+    inside.R.scene.traverse((o) => { if (o.isLight && o.shadow?.map) { o.shadow.map.dispose(); o.shadow.map = null; } });
+    for (const q of inside.R.trash || []) q.dispose();
     scene.add(hero.root);
     camera.add(fpArms);
     inside = null;
@@ -1846,8 +1849,9 @@ export async function createCity(kit, api) {
   function beatGoon(n) {
     const m = mission(); n.t = 1e9;
     if (ms && m?.type === "beat") ms.beaten++;
+    if (ms && m?.type === "chase" && n === ms.runner) ms.caught = true; // подстрелил беглеца — тоже догнал
     addHeat(0.4); api.persist();
-    api.toast(m?.type === "beat" && ms ? `Уложил. Осталось ${Math.max(0, m.n - ms.beaten)}` : "Уложил", 1500);
+    api.toast(m?.type === "beat" && ms ? `Уложил. Осталось ${Math.max(0, m.n - ms.beaten)}` : ms?.caught ? "Упал. Подойди и забери" : "Уложил", 1500);
   }
   // в толпе попали в прохожего: на его месте падает настоящая модель
   function fallen(p) {
@@ -1936,6 +1940,9 @@ export async function createCity(kit, api) {
         break;
       case "beat":
         if (ms.beaten >= m.n) completeMission();
+        break;
+      case "chase":
+        if (ms.caught && Math.hypot(P.x - ms.runner.x, P.z - ms.runner.z) < 3) completeMission();
         break;
       case "escape":
         ms.t += dt;
