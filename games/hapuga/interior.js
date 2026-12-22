@@ -1,6 +1,5 @@
 // Интерьеры: своё жильё (5 уровней, у каждого свой дизайн) и гараж с твоими тачками.
-// Комната строится как кукольный домик: передней стены нет, камера смотрит сверху-спереди.
-// От первого лица передняя стена появляется.
+// Камера ходит за плечом героя. Стена, которая оказалась между камерой и комнатой, на это время исчезает.
 //
 // createInteriors(THREE, { envMap, buildCar, CAR_SPECS }) →
 //   home(level, opts) / garage(rides, opts) → { scene, spawn, spots, boxes, size, update(t, night), dispose() }
@@ -190,10 +189,14 @@ export function createInteriors(THREE, deps) {
       mesh(G.box, col(o.skirting || "#f4f2ec", 0.5), 0, 0.05, 0.09, len, 0.1, 0.03, 0, g);
       return g;
     };
-    wall(0, -D / 2, W, 0, o.backWins || []);
-    wall(-W / 2, 0, D, Math.PI / 2, o.leftWins || []);
-    wall(W / 2, 0, D, -Math.PI / 2, o.rightWins || []);
-    const fw = wall(0, D / 2, W, Math.PI, []);
+    // стена, за которой оказалась камера, прячется вместе с тем, что на ней висит
+    R.walls = [
+      { g: [wall(0, -D / 2, W, 0, o.backWins || [])], ax: "z", s: -1, lim: D / 2 },
+      { g: [wall(-W / 2, 0, D, Math.PI / 2, o.leftWins || [])], ax: "x", s: -1, lim: W / 2 },
+      { g: [wall(W / 2, 0, D, -Math.PI / 2, o.rightWins || [])], ax: "x", s: 1, lim: W / 2 },
+    ];
+    const fw = wall(0, D / 2, W, Math.PI, o.frontWins || []);
+    R.walls.push({ g: [fw], ax: "z", s: 1, lim: D / 2 });
     R.frontWall.push(fw);
     // потолок: виден только от первого лица
     const ceil = mesh(G.box, M("ceil" + (o.ceil || ""), () => TX.mat("stucco", { color: o.ceil || "#f4f2ee", nk: 0.4, macro: 0.1, base: { envMap, envMapIntensity: 0.1, emissive: o.ceil || "#f4f2ee", emissiveIntensity: 0.22 } })), 0, H + 0.05, 0, W, 0.1, D);
@@ -798,6 +801,15 @@ export function createInteriors(THREE, deps) {
   // ───────── общее ─────────
   function finish(R) {
     R.size = { W: R.W, D: R.D, H: R.H };
+    if (R.walls) {
+      const own = new Set(R.walls.flatMap((w) => w.g));
+      for (const o of R.root.children) {
+        if (own.has(o) || o.isLight || o.userData.keep || (o.isMesh && (o.scale.x > R.W * 0.6 || o.scale.z > R.D * 0.6))) continue;
+        for (const w of R.walls) if (o.position[w.ax] * w.s > w.lim - 0.22) { w.g.push(o); break; }
+      }
+    }
+    // cam — где камера; первое лицо всегда внутри, там видны все стены
+    R.cull = (cam) => { for (const w of R.walls || []) { const v = !cam || cam[w.ax] * w.s < w.lim - 0.12; if (w.vis !== v) { w.vis = v; for (const o of w.g) o.visible = v; } } };
     // день и ночь: свет из окна и вид за окном, свечение ламп
     R.update = (t, night) => {
       if (R.sunLight) R.sunLight.intensity = (R.sunBase ??= R.sunLight.intensity) * (1 - night * 0.92);
@@ -836,5 +848,5 @@ export function createInteriors(THREE, deps) {
     return R;
   }
 
-  return { home, garage, F };
+  return { home, garage, F, kit: { Room, shell, lights, finish, tx, col, glow, std, M, G, wood, leather, fabric, canvasTex, rnd, TEX, curtainGeo } };
 }

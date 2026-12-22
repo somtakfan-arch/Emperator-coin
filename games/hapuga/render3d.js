@@ -162,8 +162,6 @@ export function createRenderer(canvas, G) {
     phone: std({ color: 0x15161a, roughness: 0.3 }),
     screen: std({ color: 0x0b1d33, emissive: 0x4aa3ff, emissiveIntensity: 1.2 }),
     cash: std({ color: 0x4cc178 }),
-    burlap: TX.mat("wool", { uv: true, size: 0.14, color: "#b08b57", nk: 1.5, macro: 0 }),
-    rope: std({ color: 0x6f5430 }),
     pole: std({ color: 0x3a3d44, metalness: 0.5, roughness: 0.5 }),
     bulb: std({ color: 0xfff1c9, emissive: 0xffd38a, emissiveIntensity: 2 }),
     copWhite: std({ color: 0xf2f2f2, roughness: 0.35, metalness: 0.3 }),
@@ -438,12 +436,11 @@ export function createRenderer(canvas, G) {
     tieG: geo(new THREE.BoxGeometry(0.06, 0.3, 0.02)),
   };
 
-  // люди — скелетные меши из human.js; мешок для героя берётся отсюда
+  // люди — скелетные меши из human.js
   const HUM = createHumans(THREE, TX);
-  const bagMats = { geo: humanGeo, burlap: M.burlap, rope: M.rope, gold: M.gold };
   let humanSeed = 0;
   function makeHuman(o) {
-    return HUM.make({ seed: humanSeed++, ...o, bagMats: o.bag ? (o.ghost ? { geo: humanGeo, burlap: colorMat("#b08b57"), rope: colorMat("#6f5430"), gold: colorMat("#e0b43a") } : bagMats) : null });
+    return HUM.make({ seed: humanSeed++, ...o });
   }
   const pose = HUM.pose;
 
@@ -451,7 +448,7 @@ export function createRenderer(canvas, G) {
   function ensureHero(top) {
     if (hero && heroSkin === top) return hero;
     if (hero) scene.remove(hero.root);
-    hero = makeHuman({ top, pants: "#2b2e36", skin: "#e2b48f", hair: "#3a2516", hairStyle: "short", look: "hoodie", bag: true, lodDist: 90 });
+    hero = makeHuman({ top, pants: "#2b2e36", skin: "#e2b48f", hair: "#3a2516", hairStyle: "short", look: "hoodie", bag: "heist", lodDist: 90 });
     heroSkin = top;
     scene.add(hero.root);
     return hero;
@@ -478,7 +475,7 @@ export function createRenderer(canvas, G) {
     for (const g of ghostRigs) scene.remove(g.root);
     ghostRigs.length = 0;
     for (const gh of list) {
-      const h = makeHuman({ top: gh.color, pants: "#555b66", skin: "#c9c9c9", look: "hoodie", bag: true, ghost: true });
+      const h = makeHuman({ top: gh.color, pants: "#555b66", skin: "#c9c9c9", look: "hoodie", bag: "heist", ghost: true });
       h.root.add(nameSprite(gh.nick));
       h.root.visible = false;
       scene.add(h.root);
@@ -709,5 +706,5 @@ export function createRenderer(canvas, G) {
     renderer.render(scene, camera);
   }
 
-  return { render, resize, setGhosts, project, kit: { THREE, renderer, makeHuman, pose, facadeMat, colorMat, M, boxUV, CELLS, TX, cars3d, crowdKit: HUM.crowdKit, makeArm: HUM.arm } };
+  return { render, resize, setGhosts, project, kit: { THREE, renderer, makeHuman, pose, setBag: HUM.setBag, facadeMat, colorMat, M, boxUV, CELLS, TX, cars3d, crowdKit: HUM.crowdKit, makeArm: HUM.arm } };
 }

@@ -441,6 +441,13 @@ h2 { font-size: 28px; }
   .hud-top, .chase, .heat, .hud-bottom { max-width: 620px; margin: 0 auto; }
 }
 
+/* телефон боком: меню в две колонки, длинные окна листаются */
+@media (orientation: landscape) and (max-height: 620px) {
+  .screen-menu { flex-direction: row; align-items: stretch; gap: 20px; padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .screen-menu .menu-head { flex: 0 1 38%; }
+  .screen-menu .panel { flex: 1 1 auto; max-width: 480px; max-height: 100%; overflow-y: auto; touch-action: pan-y; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .btn, .toast { transition: none; }
 }

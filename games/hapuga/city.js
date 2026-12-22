@@ -121,7 +121,7 @@ const FIXED = [
 ];
 
 export async function createCity(kit, api) {
-  const { THREE, renderer, makeHuman, pose, facadeMat, colorMat, M, boxUV, CELLS, TX, crowdKit, cars3d, makeArm } = kit;
+  const { THREE, renderer, makeHuman, pose, setBag, facadeMat, colorMat, M, boxUV, CELLS, TX, crowdKit, cars3d, makeArm } = kit;
   const save = api.save;
   save.city = Object.assign({ cash: 0, goods: 0, home: 0, biz: {}, npc: {}, shops: {}, gang: {}, quest: 0, intro: false, lastSeen: Date.now() }, save.city || {});
   const C = save.city;
@@ -322,7 +322,7 @@ export async function createCity(kit, api) {
       g3d.setOn(real3d);
     } else if (g3d) g3d.setOn(v);
   }
-  let viewTiles = 2; // радиус в тайлах; от первого лица больше
+  const viewTiles = 3; // радиус в тайлах
   const awnings = new Map();
   // вывески, козырьки и мелочи у точек этого тайла
   function decorate(t, grp, own) {
@@ -490,7 +490,9 @@ export async function createCity(kit, api) {
 
   // ───────── игрок ─────────
   const P = { x: homeMarker.x, z: homeMarker.z, dir: Math.atan2(-homeMarker.nx, -homeMarker.nz), phase: 0, moving: false, car: null, stamina: 100, speed: 0, cv: 0 };
-  let hero = makeHuman({ ...outfit(), bag: true, lodDist: 90 });
+  // сумка на спине: какая куплена, такая и видна
+  const bagLook = () => (C.bag?.kind && C.bag.kind !== "pockets" ? C.bag.kind : null);
+  let hero = makeHuman({ ...outfit(), bag: bagLook(), lodDist: 90 });
   scene.add(hero.root);
   function refreshHero() {
     hero.root.parent?.remove(hero.root);
@@ -498,7 +500,7 @@ export async function createCity(kit, api) {
     const B = C.wardrobe.body;
     hero = shift?.kind === "cop"
       ? (shift.guard ? makeHuman({ ...B, top: "#1b1b1f", pants: "#1b1b1f", look: "suit", shoeLook: "shoes", shoes: "#111", shades: true, lodDist: 90 }) : makeHuman({ ...B, top: "#24335e", pants: "#1a2444", cop: true, look: "uniform", shoeLook: "shoes", shoes: "#111", lodDist: 90 }))
-      : makeHuman({ ...outfit(), bag: true, lodDist: 90 });
+      : makeHuman({ ...outfit(), bag: bagLook(), lodDist: 90 });
     hero.root.visible = !P.car;
     (inside ? inside.R.scene : scene).add(hero.root);
     buildArms();
@@ -746,7 +748,7 @@ export async function createCity(kit, api) {
   let lastDt = 0.016;
   let sprint = false;     // кнопка «Бег»
   let fpv = false;        // вид от первого лица
-  const look = { yaw: 0, pitch: -0.05 };
+  const look = { yaw: 0, pitch: -0.12, carYaw: 0, idle: 0 }; // куда смотрит камера; idle — сколько секунд её не трогали
   // пока не загрузились тайлы вокруг — стоим (после телепорта, метро, такси)
   let loadingMap = false, loadReady = false;
   function loadAround(x, z) {
@@ -767,7 +769,6 @@ export async function createCity(kit, api) {
   let shift = null;  // работа: мент, почтальон или таксист
   let ms = null;     // текущее задание сюжета: таймер, враги, машина
   let raidT = 200 + Math.random() * 150;
-  let camX = P.x, camZ = P.z;
   let curD = null;
 
   // ───────── интерфейс ─────────
@@ -1331,7 +1332,7 @@ export async function createCity(kit, api) {
     R.scene.add(hero.root);
     R.scene.add(inCam);
     inside = { R, kind, level, x: R.spawn.x, z: R.spawn.z, dir: R.spawn.dir, phase: 0, moving: false, cx: R.spawn.x, cz: R.spawn.z };
-    if (fpv) look.yaw = R.spawn.dir;
+    look.yaw = R.spawn.dir; look.pitch = -0.12; tp.dist = 0;
     ui.hud.classList.add("indoors");
     api.sfx.coin?.();
     if (!C.flags.homeTip) { C.flags.homeTip = true; api.toast("Подходи к вещам: сейф, шкаф, ноутбук, кровать. Глаз вверху — вид от первого лица", 3200); }
@@ -1477,10 +1478,10 @@ export async function createCity(kit, api) {
       const sp = run ? 4.4 : 1.3 + 1.8 * m;
       const n = Math.hypot(mx, mz);
       [I.x, I.z] = I.R.collide(I.x + (mx / n) * sp * dt, I.z + (mz / n) * sp * dt, 0.28);
-      I.dir = fpv ? look.yaw : turn(I.dir, Math.atan2(-mx, -mz), Math.min(1, dt * 12));
+      I.dir = fpv || aiming() ? look.yaw : turn(I.dir, Math.atan2(-mx, -mz), Math.min(1, dt * 12));
       I.phase += dt * (4 + sp * 1.4);
       I.gait = run ? 1 : 0.45;
-    } else if (fpv) I.dir = look.yaw;
+    } else if (fpv || aiming()) I.dir = look.yaw;
     action = null;
     let best = 99;
     for (const s of I.R.spots) {
@@ -1497,25 +1498,22 @@ export async function createCity(kit, api) {
     hero.root.position.set(I.x, 0, I.z);
     hero.root.rotation.set(0, I.dir, 0);
     pose(hero, I.phase, false, false, 0, I.moving ? I.gait : 0);
-    inCam.aspect = camera.aspect; inCam.fov = camera.fov;
+    inCam.aspect = camera.aspect;
     if (fpv) {
+      inCam.fov = baseFov;
       bob = I.moving ? bob + lastDt * 8.5 : bob * 0.9;
       inCam.position.set(I.x, 1.62 + Math.sin(bob * 2) * (I.moving ? 0.025 : 0), I.z);
       inCam.rotation.set(look.pitch, look.yaw, 0, "YXZ");
       inCam.near = 0.05;
       if (fpArms.parent !== inCam) inCam.add(fpArms);
       animArms(lastDt, I.moving, I.gait > 0.5);
-      for (const w of R.frontWall) w.visible = true;
+      R.cull?.(null);
     } else {
-      // кукольный домик: смотрим сверху-спереди, передней стены нет
-      const { W, D } = R.size;
-      I.cx += (I.x * 0.75 - I.cx) * 0.08; I.cz += (I.z * 0.6 - I.cz) * 0.08;
-      const back = 3.2 + D * 0.42, up = 3.4 + Math.max(W, D) * 0.22;
-      inCam.position.set(I.cx, up, I.cz + back);
-      inCam.lookAt(I.cx, 0.7, I.cz - 0.6);
-      inCam.near = 0.3;
       fpArms.visible = false;
-      for (const w of R.frontWall) w.visible = false;
+      shoulderCam(inCam, I.x, 0, I.z, lastDt, (x0, y0, z0, x1, y1, z1) => roomHit(R, x0, y0, z0, x1, y1, z1));
+      inCam.near = 0.05;
+      hero.root.visible = tp.dist > 0.55;
+      R.cull?.(inCam.position);
     }
     inCam.updateProjectionMatrix();
     renderer.render(R.scene, inCam);
@@ -1958,7 +1956,7 @@ export async function createCity(kit, api) {
     return best;
   };
   function teleport(x, z) {
-    P.x = x; P.z = z; camX = x; camZ = z; P.cv = 0;
+    P.x = x; P.z = z; P.cv = 0; tp.dist = 0;
     calmAll();
     loadAround(x, z);
     for (const n of npcs) if (!n.gang && !n.thief) respawnNpc(n);
@@ -2351,16 +2349,13 @@ export async function createCity(kit, api) {
   function setView(on) {
     fpv = on;
     ui.view.classList.toggle("on", fpv);
-    ui.cross.hidden = !fpv;
-    viewTiles = fpv ? 3 : 2;
-    look.yaw = inside ? inside.dir : P.dir; look.pitch = -0.04; look.carYaw = 0;
-    cutAt.value.y = fpv ? 1e6 : cutAt.value.y;
-    camera.near = fpv ? 0.08 : 0.5;
-    camera.far = fpv ? 1600 : 420;
+    look.yaw = inside ? inside.dir : P.dir; look.pitch = fpv ? -0.04 : -0.12; look.carYaw = 0; tp.dist = 0;
+    cutAt.value.y = 1e6;
+    camera.near = 0.08;
+    camera.far = 1600;
     camera.updateProjectionMatrix();
     applyGfx();
     refreshHero();
-    if (fpv && !C.flags.fpvHint) { C.flags.fpvHint = true; api.persist(); api.toast("Води пальцем по экрану — смотреть по сторонам. Джойстик — идти", 2600); }
   }
   ui.view.addEventListener("click", () => { if (active && !paused) setView(!fpv); });
   window.addEventListener("keydown", (e) => { if (active && !paused && (e.key === "v" || e.key === "м") && !(e.target instanceof HTMLInputElement)) setView(!fpv); });
@@ -2368,11 +2363,11 @@ export async function createCity(kit, api) {
   const lookPtr = { id: null, x: 0, y: 0, moved: 0, t: 0 };
   const lookable = (e) => e.target instanceof HTMLCanvasElement && e.target.id !== "c-map";
   window.addEventListener("pointerdown", (e) => {
-    if (!active || !fpv || paused || !lookable(e) || lookPtr.id !== null) return;
+    if (!active || paused || !lookable(e) || lookPtr.id !== null) return;
     lookPtr.id = e.pointerId; lookPtr.x = e.clientX; lookPtr.y = e.clientY; lookPtr.moved = 0; lookPtr.t = performance.now();
   });
   window.addEventListener("pointermove", (e) => {
-    if (document.pointerLockElement && active && fpv && !paused) { turnLook(e.movementX, e.movementY, 0.0026); return; }
+    if (document.pointerLockElement && active && !paused) { turnLook(e.movementX, e.movementY, 0.0026); return; }
     if (e.pointerId !== lookPtr.id) return;
     const dx = e.clientX - lookPtr.x, dy = e.clientY - lookPtr.y;
     lookPtr.x = e.clientX; lookPtr.y = e.clientY; lookPtr.moved += Math.abs(dx) + Math.abs(dy);
@@ -2388,9 +2383,11 @@ export async function createCity(kit, api) {
   window.addEventListener("pointerup", endLook);
   window.addEventListener("pointercancel", endLook);
   function turnLook(dx, dy, k) {
-    if (P.car) look.carYaw = Math.max(-1.9, Math.min(1.9, (look.carYaw || 0) - dx * k));
+    look.idle = 0;
+    if (aiming()) k *= 0.6;
+    if (P.car) { look.carYaw = (look.carYaw || 0) - dx * k; if (fpv) look.carYaw = Math.max(-1.9, Math.min(1.9, look.carYaw)); }
     else look.yaw -= dx * k;
-    look.pitch = Math.max(-1.25, Math.min(1.1, look.pitch - dy * k));
+    look.pitch = Math.max(fpv ? -1.25 : -1.1, Math.min(fpv ? 1.1 : 0.75, look.pitch - dy * k));
   }
 
   // ───────── время суток и качество картинки ─────────
@@ -2405,8 +2402,8 @@ export async function createCity(kit, api) {
     const size = q === "high" ? 2048 : 1024;
     if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === "high" ? 1.75 : q === "mid" ? 1.3 : 1));
-    scene.fog.near = fpv ? 50 : 80;
-    scene.fog.far = fpv ? (q === "low" ? 300 : 520) : q === "low" ? 160 : 240;
+    scene.fog.near = 50;
+    scene.fog.far = q === "low" ? 300 : 520;
     fogFar0 = scene.fog.far;
     TX.setQuality(q);
     scene.traverse((m) => { if (m.material) m.material.needsUpdate = true; });
@@ -2768,6 +2765,50 @@ export async function createCity(kit, api) {
     follow(c, x, z, Math.max(2, c.v * 1.5), dt, 5);
   }
 
+  // руль: джойстик вперёд — газ, назад — тормоз и задний ход, вбок — поворот. С клавиатуры W/S и A/D
+  function driveUpdate(dt) {
+    let gas = 0, steer = 0;
+    const jm = Math.hypot(joy.dx, joy.dy);
+    if (jm > 0.12) {
+      const a = Math.atan2(joy.dx, -joy.dy), b = Math.abs(a); // 0 — вперёд, ±π — назад
+      if (b < 2.2) { gas = Math.min(1, jm); steer = Math.sign(a) * Math.min(1, Math.max(0, b - 0.06) / 0.95); }
+      else { gas = -Math.min(1, jm); steer = Math.sign(a) * Math.min(1, (Math.PI - b) / 0.7); }
+    }
+    if (keys.has("w") || keys.has("arrowup") || keys.has("ц")) gas += 1;
+    if (keys.has("s") || keys.has("arrowdown") || keys.has("ы")) gas -= 1;
+    if (keys.has("a") || keys.has("arrowleft") || keys.has("ф")) steer -= 1;
+    if (keys.has("d") || keys.has("arrowright") || keys.has("в")) steer += 1;
+    gas = Math.max(-1, Math.min(1, gas)); steer = Math.max(-1, Math.min(1, steer));
+    const gr = extras ? extras.grip() : 1, bike = P.car.bike ? 1.6 : 1;
+    const top = (P.car.speed || 15) * (life ? life.carMul() : 1);
+    let v = P.cv || 0;
+    if (gas > 0.02) v += (v < 0 ? 16 : Math.max(2.2, (top * gas - v) * 1.1) * bike) * gr * dt;
+    else if (gas < -0.02) v -= (v > 0.3 ? 20 : 7) * gr * dt;
+    else v -= Math.sign(v) * Math.min(Math.abs(v), (3.2 + Math.abs(v) * 0.25) * dt);
+    if (v > top * Math.max(gas, 0) && gas > 0 && v > top * gas) v = Math.max(top * gas, v - 9 * dt);
+    v = Math.max(-5.5, Math.min(top, v));
+    // на скорости руль тяжелее, на скользком машину сносит
+    P.steer = turn(P.steer || 0, steer, Math.min(1, dt * 7));
+    const sp = Math.abs(v), k = Math.min(1, sp / 3.5) * (2.5 - Math.min(1.35, sp * 0.055)) * (0.55 + 0.45 * gr) * (P.car.bike ? 1.25 : 1);
+    P.dir -= P.steer * k * Math.sign(v || 1) * dt;
+    P.px = P.x; P.pz = P.z;
+    const R = P.car.bike ? 0.6 : 1.15, L = P.car.bike ? 0.5 : (CAR_SPECS[P.car.g.userData.shape] || CAR_SPECS.sedan).L / 2 - 1.05;
+    const fx = -Math.sin(P.dir), fz = -Math.cos(P.dir), nx = P.x + fx * v * dt, nz = P.z + fz * v * dt;
+    // два круга: нос и корма
+    const s = Math.sign(v || 1), [ax, az] = collide(nx + fx * L * s, nz + fz * L * s, R, { x: P.x + fx * L * s, z: P.z + fz * L * s });
+    [P.x, P.z] = collide(ax - fx * L * s, az - fz * L * s, R, P);
+    if (!P.car.bike) for (const c of [...traffic, ...cars]) {
+      if (c === P.car || c.off || !c.g.visible) continue;
+      const dx = P.x - c.x, dz = P.z - c.z, d = Math.hypot(dx, dz);
+      if (d < 2.6 && d > 0.01) { P.x = c.x + (dx / d) * 2.6; P.z = c.z + (dz / d) * 2.6; if (Math.abs(v) > 5) api.sfx.hit(); v *= 0.45; if (c.v) c.v = 0; }
+    }
+    // упёрся в стену: скорость гаснет, при сильном ударе слышно
+    const went = (P.x - P.px) * fx * s + (P.z - P.pz) * fz * s, want = Math.abs(v) * dt;
+    if (want > 0.01 && went < want * 0.6) { if (Math.abs(v) > 7) { api.sfx.hit(); shake = Math.min(0.5, Math.abs(v) * 0.03); } v *= Math.max(0.2, went / want); }
+    P.cv = v;
+    P.moving = Math.abs(v) > 0.3;
+  }
+
   let hideCrowd = false, hideToast = false;
   function update(dt) {
     if (paused) return;
@@ -2781,35 +2822,27 @@ export async function createCity(kit, api) {
     if (keys.has("s") || keys.has("arrowdown") || keys.has("ы")) mz += 1;
     lastDt = dt;
     if (loadingMap) { if (loadReady) finishLoad(); else return; }
-    // от первого лица джойстик вперёд-назад и вбок — относительно взгляда
-    if (fpv && !P.car) { const c = Math.cos(look.yaw), s2 = Math.sin(look.yaw), fx = mx, fz = mz; mx = fx * c + fz * s2; mz = -fx * s2 + fz * c; }
+    // джойстик вперёд-назад и вбок — относительно того, куда смотрит камера
+    if (P.car) { driveUpdate(dt); mx = mz = 0; }
+    else { const c = Math.cos(look.yaw), s2 = Math.sin(look.yaw), fx = mx, fz = mz; mx = fx * c + fz * s2; mz = -fx * s2 + fz * c; }
     if (inside) { insideUpdate(dt, mx, mz); updateHud(); return; }
     const m = Math.min(1, Math.hypot(mx, mz));
-    P.moving = m > 0.08;
-    const ox = P.x, oz = P.z;
+    const ox = P.car ? P.px : P.x, oz = P.car ? P.pz : P.z;
+    if (!P.car) P.moving = m > 0.08;
     // бег: пока есть дыхалка (энергетик — без ограничений)
     const wantRun = (sprint || keys.has("shift")) && !P.car && P.moving;
     P.running = wantRun && (P.stamina > 0 || P.boost > 0);
     if (P.running && !(P.boost > 0)) P.stamina = Math.max(0, P.stamina - dt * 11);
     else if (!P.running) P.stamina = Math.min(100, P.stamina + dt * (P.moving ? 7 : 14));
     if (P.stamina <= 0 && sprint) { sprint = false; ui.run.classList.remove("on"); api.toast("Выдохся. Отдышись", 1100); }
-    if (P.moving) {
-      let sp;
-      if (P.car) {
-        // тачка разгоняется и тормозит, а не дёргается
-        const top = (P.car.speed || 15) * m * (life ? life.carMul() : 1);
-        const gr = extras ? extras.grip() : 1;
-        P.cv = (P.cv || 0) + (top - (P.cv || 0)) * Math.min(1, dt * (top > (P.cv || 0) ? 1.6 * (P.car.bike ? 1.6 : 1) : 3.5) * gr);
-        sp = P.cv;
-      } else sp = (P.running ? 8.4 : 1.6 + 2.8 * m) * (P.boost > 0 ? 1.35 : 1);
+    if (P.moving && !P.car) {
+      const slow = aiming() ? 0.55 : 1;
+      const sp = (P.running ? 8.4 : 1.6 + 2.8 * m) * (P.boost > 0 ? 1.35 : 1) * slow;
       const n = Math.hypot(mx, mz);
-      [P.x, P.z] = collide(P.x + (mx / n) * sp * dt, P.z + (mz / n) * sp * dt, P.car ? 1.2 : 0.4, P);
-      if (P.car && !P.car.bike) for (const c of [...traffic, ...cars]) {
-        if (c.off || !c.g.visible) continue; const dx = P.x - c.x, dz = P.z - c.z, d = Math.hypot(dx, dz); if (d < 2.4 && d > 0.01) { P.x = c.x + (dx / d) * 2.4; P.z = c.z + (dz / d) * 2.4; P.cv *= 0.5; } }
-      P.dir = fpv && !P.car ? look.yaw : turn(P.dir, Math.atan2(-mx, -mz), Math.min(1, dt * (P.car ? 7 * (extras ? 0.5 + extras.grip() / 2 : 1) : 12)));
+      [P.x, P.z] = collide(P.x + (mx / n) * sp * dt, P.z + (mz / n) * sp * dt, 0.4, P);
+      P.dir = fpv || aiming() ? look.yaw : turn(P.dir, Math.atan2(-mx, -mz), Math.min(1, dt * 12));
       P.phase += dt * (4 + sp * 1.4);
-    } else if (P.car) P.cv = Math.max(0, (P.cv || 0) - dt * 20);
-    else if (fpv) P.dir = look.yaw;
+    } else if (!P.car && (fpv || aiming())) P.dir = look.yaw;
     P.speed = Math.hypot(P.x - ox, P.z - oz) / Math.max(dt, 1e-3);
 
     updateChunks(false);
@@ -3198,7 +3231,7 @@ export async function createCity(kit, api) {
     }
     c.save();
     c.translate(S / 2, S / 2);
-    c.rotate(-(fpv && !P.car ? look.yaw : P.dir));
+    c.rotate(-(P.car ? P.dir : look.yaw));
     c.fillStyle = "#ffffff"; c.strokeStyle = "#000"; c.lineWidth = 2;
     c.beginPath(); c.moveTo(0, -11); c.lineTo(7, 8); c.lineTo(-7, 8); c.closePath(); c.fill(); c.stroke();
     c.restore();
@@ -3336,10 +3369,89 @@ export async function createCity(kit, api) {
     return g;
   }
   let bob = 0;
+  // ───────── камера от третьего лица ─────────
+  // пешком — за правым плечом, при прицеле ближе; в машине — сзади. Стена между камерой и героем подтягивает её вперёд
+  const tp = { dist: 0, side: 0.42, yaw: 0, h: 1.52, fov: 0 };
+  let shake = 0;
+  const v3 = new THREE.Vector3(), v3b = new THREE.Vector3();
+  const streetHit = (x0, y0, z0, x1, y1, z1) => {
+    let t = G.hit(x0, z0, x1, z1, y0, y1);
+    if (y1 < 0.25 && y0 > 0.25) t = Math.min(t, (y0 - 0.25) / (y0 - y1)); // не под землю
+    return t;
+  };
+  // стены и высокая мебель комнаты: boxes [x0,z0,x1,z1,высота]
+  function roomHit(R, x0, y0, z0, x1, y1, z1) {
+    let best = 2;
+    const { W, D, H } = R.size, dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+    const slab = (o, d, lim) => { if (d > 1e-6) best = Math.min(best, (lim - o) / d); else if (d < -1e-6) best = Math.min(best, (-lim - o) / d); };
+    slab(x0, dx, W / 2 + 1.9); slab(z0, dz, D / 2 + 1.9); // чуть за стену можно: она прозрачная (R.cull)
+    if (dy > 1e-6) best = Math.min(best, (H - 0.12 - y0) / dy);
+    if (dy < -1e-6) best = Math.min(best, (0.2 - y0) / dy);
+    for (const b of R.boxes) {
+      const h = b[4] || 0;
+      if (h < 1.3) continue;
+      let a = 0, z = 1;
+      for (const [o, d, lo, hi] of [[x0, dx, b[0], b[2]], [z0, dz, b[1], b[3]], [y0, dy, b[5] || 0, h]]) {
+        if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) { a = 2; break; } continue; }
+        let p = (lo - o) / d, q = (hi - o) / d; if (p > q) [p, q] = [q, p];
+        a = Math.max(a, p); z = Math.min(z, q);
+      }
+      if (a > 0.001 && a <= z && a < best) best = a;
+    }
+    return best;
+  }
+  function shoulderCam(cam, x, y, z, dt, hit) {
+    const aim = aiming(), narrow = cam.aspect < 0.8;
+    const want = (photo ? 5.5 : aim ? 1.75 : inside ? 2.7 : P.running ? 4.1 : 3.6) * (narrow ? 1.12 : 1);
+    const side = aim ? 0.52 : 0.4;
+    tp.side += (side - tp.side) * Math.min(1, dt * 9);
+    tp.h += ((aim ? 1.56 : 1.6) - tp.h) * Math.min(1, dt * 9);
+    const cy = Math.cos(look.yaw), sy = Math.sin(look.yaw), cp = Math.cos(look.pitch), sp = Math.sin(look.pitch);
+    const px = x, py = y + tp.h, pz = z;
+    // плечо: вбок от головы, тоже не сквозь стену
+    let s = tp.side; const ts = hit(px, py, pz, px + cy * (s + 0.25), py, pz - sy * (s + 0.25));
+    if (ts < 1) s = Math.max(0, ts * (s + 0.25) - 0.25);
+    const sx = px + cy * s, sz = pz - sy * s;
+    const bx = sy * cp, by = -sp, bz = cy * cp;
+    const t = hit(sx, py, sz, sx + bx * (want + 0.3), py + by * (want + 0.3), sz + bz * (want + 0.3));
+    const max = t < 1 ? Math.max(0.2, t * (want + 0.3) - 0.3) : want;
+    if (!tp.dist) tp.dist = max;
+    tp.dist = max < tp.dist ? max : tp.dist + (max - tp.dist) * Math.min(1, dt * 6);
+    shake = Math.max(0, shake - dt * 1.6);
+    const q = shake * 0.12;
+    cam.position.set(sx + bx * tp.dist + (Math.random() - 0.5) * q, Math.max(y + 0.16, py + by * tp.dist + (Math.random() - 0.5) * q), sz + bz * tp.dist);
+    cam.rotation.set(look.pitch + (aim ? recoilUp : 0), look.yaw, 0, "YXZ");
+    const f0 = cam === camera ? baseFov : cam.fov, f = aim ? f0 * 0.76 : f0 + (P.running && !inside ? 3 : 0);
+    tp.fov = tp.fov ? tp.fov + (f - tp.fov) * Math.min(1, dt * 9) : f;
+    if (Math.abs(cam.fov - tp.fov) > 0.02) { cam.fov = tp.fov; cam.updateProjectionMatrix(); }
+  }
+  function carCam(dt) {
+    const S = CAR_SPECS[P.car.g.userData.shape] || CAR_SPECS.sedan, sp = Math.abs(P.cv || 0);
+    look.idle += dt;
+    if (look.idle > 1.6 && sp > 1) look.carYaw = turn(look.carYaw || 0, 0, Math.min(1, dt * 2.2));
+    // камера чуть отстаёт от поворота
+    tp.yaw = tp.dist ? turn(tp.yaw, P.dir, Math.min(1, dt * 4.2)) : P.dir;
+    const yaw = tp.yaw + (look.carYaw || 0), pitch = Math.min(0.1, look.pitch) - 0.1;
+    const want = (P.car.bike ? 4.4 : S.L * 0.5 + 4.3) + sp * 0.05 + (photo ? 3 : 0), py = (P.car.bike ? 1.4 : S.gc + S.H + 0.75);
+    const bx = Math.sin(yaw) * Math.cos(pitch), by = -Math.sin(pitch), bz = Math.cos(yaw) * Math.cos(pitch);
+    const t = streetHit(P.x, py, P.z, P.x + bx * (want + 0.4), py + by * (want + 0.4), P.z + bz * (want + 0.4));
+    const max = t < 1 ? Math.max(1.2, t * (want + 0.4) - 0.4) : want;
+    if (!tp.dist) tp.dist = max;
+    tp.dist = max < tp.dist ? max : tp.dist + (max - tp.dist) * Math.min(1, dt * 4);
+    shake = Math.max(0, shake - dt * 1.4);
+    const q = shake * 0.4;
+    camera.position.set(P.x + bx * tp.dist + (Math.random() - 0.5) * q, Math.max(0.35, py + by * tp.dist + (Math.random() - 0.5) * q), P.z + bz * tp.dist);
+    camera.rotation.set(pitch + 0.03, yaw, 0, "YXZ");
+    const f = baseFov + Math.min(9, sp * 0.35);
+    tp.fov = tp.fov ? tp.fov + (f - tp.fov) * Math.min(1, dt * 3) : f;
+    if (Math.abs(camera.fov - tp.fov) > 0.02) { camera.fov = tp.fov; camera.updateProjectionMatrix(); }
+  }
+  let recoilUp = 0;
+  const aiming = () => false;
+
   function render(now) {
     autoGfx(now);
     if (inside) { art.setTime(gameHour(), P.x, P.z); renderInside(now); return; }
-    camX += (P.x - camX) * 0.12; camZ += (P.z - camZ) * 0.12;
     if (fpv) {
       if (P.car) {
         // с водительского места: голова слева, смотрим по ходу, можно оглядеться
@@ -3349,7 +3461,7 @@ export async function createCity(kit, api) {
         camera.position.set(P.x + sx * c + sz * s2, sy, P.z - sx * s2 + sz * c);
         if (!lookPtr.id) look.carYaw = (look.carYaw || 0) * 0.94;
         camera.rotation.set(look.pitch * 0.6 - 0.04, P.dir + (look.carYaw || 0), 0, "YXZ");
-        cp.userData.wheel.rotation.z = (joy.dx || 0) * -1.2;
+        cp.userData.wheel.rotation.z = (P.steer || 0) * -1.2;
       } else {
         // покачивание головы при ходьбе, сильнее на бегу
         bob = P.moving ? bob + lastDt * (P.running ? 13 : 8.5) : bob * 0.9;
@@ -3362,15 +3474,10 @@ export async function createCity(kit, api) {
     } else {
       fpArms.visible = false;
       if (P.car?.cockpit) P.car.cockpit.visible = false;
-      // камера под 45°, чтобы видно было фасады; на тачке выше и дальше
-      const hgt = (P.car ? 22 + Math.max(0, (P.car.speed || 15) - 15) * 0.6 : 15) * (photo ? 1.7 : 1);
-      const back = hgt * (P.car ? 0.95 : 1.05);
-      camera.position.set(camX, hgt, camZ + back);
-      camera.rotation.set(0, 0, 0);
-      camera.lookAt(camX, 1, camZ - 2);
-      cutAt.value.set(camX, (hgt / back) * 0.62, camZ);
+      if (P.car) carCam(lastDt); else shoulderCam(camera, P.x, 0, P.z, lastDt, streetHit);
+      cutAt.value.set(P.x, 1e6, P.z);
     }
-    art.setTime(gameHour(), fpv ? P.x : camX, fpv ? P.z : camZ);
+    art.setTime(gameHour(), P.x, P.z);
     extras?.applyLight(art, fogFar0);
     nightLights();
     if (!real3d) signs.update(P.x, P.z, art.night);
@@ -3384,7 +3491,7 @@ export async function createCity(kit, api) {
     art.leafCut.value.copy(cutAt.value);
     under.position.set(Math.round(camera.position.x / 30) * 30, -1.36, Math.round(camera.position.z / 30) * 30);
 
-    hero.root.visible = !P.car && !fpv;
+    hero.root.visible = !P.car && !fpv && (photo || tp.dist > 0.55);
     hero.root.position.set(P.x, 0, P.z);
     hero.root.rotation.y = P.dir;
     pose(hero, P.phase, false, false, Math.min(1.4, C.cash / 1500), P.moving ? (P.running ? 1 : 0.45) : 0);
@@ -3418,9 +3525,11 @@ export async function createCity(kit, api) {
     drawMap(now);
   }
 
+  let baseFov = 60;
   function resize(w, h) {
     camera.aspect = w / h;
-    camera.fov = w < h ? 62 : 45;
+    baseFov = w < h ? 66 : 52;
+    camera.fov = baseFov; tp.fov = 0;
     camera.updateProjectionMatrix();
   }
 
@@ -3431,6 +3540,6 @@ export async function createCity(kit, api) {
     enter, leave, update, render, resize,
     get active() { return active; },
     resetHero: refreshHero,
-    _dbg: { camera, openWardrobe, crowdKit, cars3d, makeHuman, pose, CAR_SPECS, TX, art, scene, applyGfx, setView, signs, life, online, crowd, extras, econ, stopped, exitCar, openBiz, openShop, openPrivate, ALLBIZ, get dlg() { return ui.dlg.hidden ? null : ui.dlgTitle.textContent; }, get inside() { return inside; }, get hero() { return hero; }, enterInterior, leaveInterior, useSpot, G, traffic, get fpv() { return fpv; }, renderer, phone, get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
+    _dbg: { look, tp, kit, setBag, camera, openWardrobe, crowdKit, cars3d, makeHuman, pose, CAR_SPECS, TX, art, scene, applyGfx, setView, signs, life, online, crowd, extras, econ, stopped, exitCar, openBiz, openShop, openPrivate, ALLBIZ, get dlg() { return ui.dlg.hidden ? null : ui.dlgTitle.textContent; }, get inside() { return inside; }, get hero() { return hero; }, enterInterior, leaveInterior, useSpot, G, traffic, get fpv() { return fpv; }, renderer, phone, get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
   };
 }

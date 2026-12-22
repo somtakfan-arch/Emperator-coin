@@ -4,6 +4,7 @@
 // плюс внешность: skin, hair, hairStyle, female, beard. Модель смотрит в −z, ноги в нуле.
 
 import { CLOTH_LAYERS } from "./textures.js";
+import { createBags } from "./bags.js";
 
 export function createHumans(THREE, TX) {
   const V3 = THREE.Vector3, M4 = THREE.Matrix4;
@@ -686,6 +687,15 @@ vec3 pose1(vec3 p, float j) {
     }
     return o.pup ? bld.buildPup(f) : { ...bld.build(!!o.ghost), sh };
   }
+  const bags = createBags(THREE, TX, torsoPt);
+  const bagOf = (o) => bags.make(o.bag === true ? "pack" : o.bag, { female: !!o.female, puff: o.look === "puffer", ghost: !!o.ghost });
+  // сменить сумку на живой модели
+  function setBag(h, kind) {
+    if ((h.bag?.userData.kind || "") === (kind || "")) return;
+    h.bag?.parent?.remove(h.bag);
+    h.bag = kind ? bagOf({ ...h.look, bag: kind }) : null;
+    if (h.bag) h.chest.add(h.bag);
+  }
   function rig(o, hi, lo) {
     const { geo, mats, sh } = hi;
     const f = !!o.female;
@@ -713,24 +723,15 @@ vec3 pose1(vec3 p, float j) {
     meshLo.bind(skel);
     for (const m of [mesh, meshLo]) { m.castShadow = !o.ghost; m.frustumCulled = false; }
     const bone = (n) => bones[BI[n]];
-    // мешок за спиной у героя
-    let bag = null;
-    if (o.bag && o.bagMats) {
-      bag = new THREE.Group();
-      const sack = new THREE.Mesh(o.bagMats.geo.bag, o.bagMats.burlap);
-      const tie = new THREE.Mesh(o.bagMats.geo.tie, o.bagMats.rope); tie.position.y = 1.05; tie.scale.set(0.6, 0.5, 0.6); tie.rotation.x = Math.PI;
-      const knot = new THREE.Mesh(o.bagMats.geo.knot, o.bagMats.rope); knot.position.y = 1.2; knot.scale.setScalar(0.35);
-      const patch = new THREE.Mesh(o.bagMats.geo.patch, o.bagMats.gold); patch.position.set(0.3, -0.1, 0.92); patch.scale.setScalar(0.28);
-      bag.add(sack, tie, knot, patch);
-      for (const m2 of bag.children) m2.castShadow = true;
-      bone("chest").add(bag);
-    }
+    // сумка за спиной у героя
+    const bag = o.bag ? bagOf(o) : null;
+    if (bag) bone("chest").add(bag);
     const h = {
       root, inner, mesh, bones,
       torso: bone("spine"), chest: bone("chest"), head: bone("head"), neck: bone("neck"), hips: bone("hips"),
       legs: [bone("legL"), bone("legR")], knees: [bone("shinL"), bone("shinR")], feet: [bone("footL"), bone("footR")],
       arms: [bone("armL"), bone("armR")], elbows: [bone("foreL"), bone("foreR")], hands: [bone("handL"), bone("handR")],
-      bag, female: f,
+      bag, female: f, look: o,
       dispose() { geo.dispose(); lo.geo.dispose(); },
     };
     return h;
@@ -806,12 +807,7 @@ vec3 pose1(vec3 p, float j) {
       h.hips.rotation.y = -s * (0.05 * walk + 0.06 * run);
       h.inner.position.y = Math.abs(c) * (0.03 * walk + 0.06 * run) - 0.02 * run;
     }
-    if (h.bag) {
-      const f = Math.min(fill, 1.6);
-      const r = 0.2 + 0.34 * Math.pow(f, 0.8);
-      h.bag.scale.set(r * 1.05, r, r * 0.95);
-      h.bag.position.set(0, 0.12 + r * 0.45, 0.2 + r * 0.8);
-    }
+    h.bag?.userData.set(fill || 0, phase, air || slide ? 0 : gait);
   }
 
   // ───────── рука в кадре от первого лица: предплечье вдоль −z, пальцы расслаблены ─────────
@@ -860,5 +856,5 @@ vec3 pose1(vec3 p, float j) {
     m.frustumCulled = false;
     return m;
   }
-  return { make, pose, MATS, crowdKit, arm };
+  return { make, pose, setBag, MATS, crowdKit, arm };
 }
