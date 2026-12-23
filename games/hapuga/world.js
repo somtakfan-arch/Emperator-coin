@@ -103,6 +103,8 @@ const METRO_NAMES = { kremlin: ["Охотный ряд", "Театральная
   city: ["Выставочная", "Деловой центр", "Международная"], arbat: ["Арбатская", "Смоленская"], khamovniki: ["Парк культуры", "Фрунзенская"], yakimanka: ["Октябрьская", "Кропоткинская"],
   zamosk: ["Новокузнецкая", "Третьяковская"], taganka: ["Таганская", "Марксистская"], basman: ["Курская", "Бауманская"], chistye: ["Чистые пруды", "Тургеневская"], meshchansky: ["Проспект Мира", "Сухаревская"], rublevka: ["Барвиха"] };
 const MARKETS = { taganka: "Подвал на Таганке", basman: "Подвал на Хитровке", zamosk: "Склад у Болота", khamovniki: "Подвал в Хамовниках", presnya: "Гаражи на Пресне", tverskaya: "Подворотня на Тверской", meshchansky: "Подвал на Сухаревке", city: "Паркинг под Сити" };
+// отделам полиции нужен дом с длинной ровной стеной и местом перед входом: точки подобраны заранее, номера из index.txt
+const STATION_AT = { kremlin: 3877, kitay: 1760, tverskaya: 1714, patriki: 4326, presnya: 1174, city: 3515, arbat: 2909, khamovniki: 3470, yakimanka: 2673, zamosk: 412, taganka: 270, basman: 791, chistye: 3972, meshchansky: 2286, rublevka: 4902 };
 export function buildMarkers(G, fixed, fixedDistrict = "taganka") {
   const I = G.I, STR = G.STR;
   const norm = (s) => s.toLowerCase().replace(/ё/g, "е");
@@ -185,7 +187,11 @@ export function buildMarkers(G, fixed, fixedDistrict = "taganka") {
   });
   // чёрные рынки: подвалы без вывески, по одному на район
   for (const [id, name] of Object.entries(MARKETS)) { const k = DI[id]; put(take(k, (s) => s.kind === 2 || s.kind === 0), { kind: "market", id: "market-" + id, name, district: id }); }
-  for (const m of markers) if (!m.ref) m.ref = m;
+  for (const m of markers) {
+    if (!m.ref) m.ref = m;
+    const sp = m.kind === "station" && I.spots[STATION_AT[m.district]];
+    if (sp) Object.assign(m, { x: sp[2] + sp[4] * 2.3, z: sp[3] + sp[5] * 2.3, fx: sp[2], fz: sp[3], nx: sp[4], nz: sp[5], h: sp[13], addr: sp[10] ? `${STR[sp[11]]}, ${STR[sp[12]]}` : "" });
+  }
   return markers;
 }
 

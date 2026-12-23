@@ -1,5 +1,7 @@
 // Место сбора у Таганки: кирпичный бар «Хапуга» в неоне, двор с бочками, вертолёт и тачки на подиуме.
 // Местные координаты: x вдоль фасада, z от стены во двор. Стоит под углом, спиной к Садовому.
+import { buildMotors } from "./motors.js";
+
 export const HUB = { x: 2059, z: 1484, a: 0.9, r: 95 };
 
 export function createHub(X) {
@@ -125,11 +127,11 @@ export function createHub(X) {
 
   // свет от неона на стенах и земле: умножает то, что под ним, поэтому кирпич остаётся кирпичом
   const washM = [], wt = cv(128, 128, (g, w, h) => { const r = g.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, "#fff"); r.addColorStop(0.35, "#8a8a8a"); r.addColorStop(0.7, "#222"); r.addColorStop(1, "#000"); g.fillStyle = r; g.fillRect(0, 0, w, h); });
-  const wash = (x, y, z, w, h, c, k, flat = false) => { const m = new THREE.MeshBasicMaterial({ map: wt, transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -16 }); m.userData = { c: neon.COL[c], k }; washM.push(m); const q = new THREE.Mesh(flat ? new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2) : new THREE.PlaneGeometry(w, h), m); q.position.set(x, y, z); q.renderOrder = flat ? 3 : 900; root.add(q); };
+  const wash = (x, y, z, w, h, c, k, flat = false, to = root) => { const m = new THREE.MeshBasicMaterial({ map: wt, transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -16 }); m.userData = { c: neon.COL[c], k }; washM.push(m); const q = new THREE.Mesh(flat ? new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2) : new THREE.PlaneGeometry(w, h), m); q.position.set(x, y, z); q.renderOrder = flat ? 3 : 900; to.add(q); };
   for (const [x, w, z, c, k] of [[-10.9, 6, 0.24, "pink", 9], [-7.2, 6, 0.24, "warm", 9], [-1.8, 5, 0.74, "warm", 10], [1.9, 5, 0.74, "warm", 10], [7.1, 7, 0.24, "pink", 9]]) wash(x, 1.9, z, w, 5.4, c, k);
   for (const [x, z] of [[-8.8, 0.25], [0, 0.75], [7, 0.25]]) { wash(x, 4.6, z, 12, 4.6, "warm", 8); wash(x, 7, z + 0.02, 12, 4, "cyan", 7); }
   wash(11.8, 8.2, 0.7, 7, 5.5, "orange", 10); wash(11.8, 2.4, 0.66, 6, 5, "warm", 5); wash(21.5, 2.6, -1.3, 12, 5, "warm", 7);
-  for (const [x, z, w, h, c, k] of [[0, 4.6, 10, 9, "warm", 7], [7, 4.4, 10, 8, "pink", 6], [-10.5, 3.2, 8, 7, "pink", 5], [-6.4, 4, 8, 7, "warm", 5], [12.4, 5, 9, 9, "orange", 4], [-21, 11.5, 15, 15, "white", 4], [-5.2, 6.6, 9, 9, "orange", 6], [6.6, 7.6, 9, 9, "orange", 6], [0, 14, 34, 18, "warm", 2.2]]) wash(x, 0.05, z, w, h, c, k, true);
+  for (const [x, z, w, h, c, k] of [[0, 4.6, 10, 9, "warm", 7], [7, 4.4, 10, 8, "pink", 6], [-10.5, 3.2, 8, 7, "pink", 5], [-6.4, 4, 8, 7, "warm", 5], [12.4, 5, 9, 9, "orange", 4], [-5.2, 6.6, 9, 9, "orange", 6], [6.6, 7.6, 9, 9, "orange", 6], [0, 14, 34, 18, "warm", 2.2]]) wash(x, 0.05, z, w, h, c, k, true);
 
   // ───────── двор ─────────
   // пыльная площадка с рваным краем
@@ -174,9 +176,9 @@ void main() { vec2 u = vU; float t = uTime + vS; float w = n(vec2(u.x * 5.0, u.y
   for (const x of [16, 21.5, 27]) beam(M.metal, [x, 3.7, -1.4], [x, 4.3, -1.15], 0.025);
   // столбы с проводами и гирляндой над двором
   const pole = (x, z) => { cyl(M.dark, 0.11, 0.15, 8.4, x, 4.2, z); box(M.dark, 1.9, 0.12, 0.12, x, 7.7, z, 0, 0.4); for (const s of [-0.8, -0.3, 0.3, 0.8]) cyl(M.white, 0.035, 0.05, 0.14, x + s * 0.92, 7.83, z - s * 0.39); solid.push([x, z, 0.16, 0.16, 8]); };
-  pole(-17.5, 5); pole(-16, 20); pole(16.5, 18);
+  pole(-18.9, 3.6); pole(-16, 20); pole(16.5, 18);
   const wire = (a, b, sag) => { let q = a; for (let i = 1; i <= 8; i++) { const t = i / 8, c = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * sag, a[2] + (b[2] - a[2]) * t]; beam(M.black, q, c, 0.012); q = c; } };
-  for (const s of [-0.7, 0.7]) { wire([-17.5 + s, 7.85, 5], [-16 + s, 7.85, 20], 0.9); wire([-17.5 + s, 7.85, 5], [-12.8, 6.6, -1 + s], 0.5); }
+  for (const s of [-0.7, 0.7]) { wire([-18.9 + s, 7.85, 3.6], [-16 + s, 7.85, 20], 0.9); wire([-18.9 + s, 7.85, 3.6], [-12.8, 6.6, -1 + s], 0.5); }
   for (const [a, b] of [[[-9.2, 4.7, 2.8], [-16, 6.6, 20]], [[9.2, 4.7, 2.8], [16.5, 6.6, 18]], [[-16, 6.6, 20], [16.5, 6.6, 18]], [[0, 4.6, 3.1], [0.2, 5.6, 19]]]) { S.line(a, b, { c: "warm", step: 0.5, sag: 1.3, s: 0.095 }); wire([a[0], a[1] + 0.05, a[2]], [b[0], b[1] + 0.05, b[2]], 1.3); }
   // флаги
   const flags = []; for (const x of [-6.1, 9.2]) { beam(M.steel, [x, BY + 0.2, BD + 0.3], [x, BY + 3.2, BD + 1.1], 0.03); const g = new THREE.PlaneGeometry(1.0, 1.7, 5, 8).translate(0.5, -0.85, 0), f = new THREE.Mesh(g, M.red); add(f, x, BY + 3.1, BD + 1.08); f.rotation.y = -0.2; f.userData.p0 = g.attributes.position.array.slice(); flags.push(f); }
@@ -187,7 +189,7 @@ void main() { vec2 u = vU; float t = uTime + vS; float w = n(vec2(u.x * 5.0, u.y
     for (let k = 0; k < secs.length - 1; k++) for (let i = 0; i < n; i++) { const a = k * (n + 1) + i, b = a + n + 1; ix.push(a, a + 1, b, a + 1, b + 1, b); }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals(); return g;
   }
-  const heli = new THREE.Group(), HM = { body: std({ color: "#0f3a78", roughness: 0.38, metalness: 0.15, envMap: cars3d.envMap, envMapIntensity: 0.9, side: THREE.DoubleSide }), glass: std({ color: "#1b2733", roughness: 0.06, metalness: 0.7, envMap: cars3d.envMap, envMapIntensity: 1.5, side: THREE.DoubleSide }), stripe: std({ color: "#c9ccd0", roughness: 0.4 }) };
+  const heli = new THREE.Group(), HM = { body: std({ color: "#0f3a78", roughness: 0.38, metalness: 0.15, envMap: cars3d.envMap, envMapIntensity: 0.9, side: THREE.DoubleSide }), glass: std({ color: "#10181f", roughness: 0.12, metalness: 0.2, envMap: cars3d.envMap, envMapIntensity: 0.7, side: THREE.DoubleSide }), stripe: std({ color: "#c9ccd0", roughness: 0.4 }) };
   { const h = (g, m, x = 0, y = 0, z = 0, r = [0, 0, 0]) => { const q = new THREE.Mesh(g, m); q.position.set(x, y, z); q.rotation.set(...r); q.castShadow = true; heli.add(q); return q; };
     h(loft([[-3.0, 0.05, 1.02, 1.12], [-2.85, 0.42, 0.78, 1.36], [-2.45, 0.72, 0.62, 1.72], [-1.8, 0.9, 0.55, 2.12], [-0.9, 0.98, 0.52, 2.34], [0.3, 0.98, 0.52, 2.38], [1.2, 0.86, 0.66, 2.32], [2.0, 0.5, 1.1, 2.16], [2.7, 0.26, 1.5, 2.04], [6.6, 0.12, 1.78, 2.02], [6.7, 0.02, 1.88, 1.92]]), HM.body);
     h(loft([[-2.72, 0.3, 1.18, 1.5], [-2.4, 0.66, 1.2, 1.78], [-1.8, 0.86, 1.3, 2.16], [-1.05, 0.95, 1.42, 2.36], [-0.95, 0.5, 1.6, 2.3]]), HM.glass); for (const s of [-1, 1]) { h(new THREE.BoxGeometry(0.03, 0.62, 0.92), HM.glass, s * 0.985, 1.78, -0.25); h(new THREE.BoxGeometry(0.03, 0.56, 0.7), HM.glass, s * 0.965, 1.78, 0.68); h(new THREE.BoxGeometry(0.02, 0.07, 2.6), HM.stripe, s * 0.99, 1.22, -0.3); }
@@ -196,26 +198,23 @@ void main() { vec2 u = vU; float t = uTime + vS; float w = n(vec2(u.x * 5.0, u.y
     h(new THREE.BoxGeometry(0.07, 1.5, 0.62), HM.body, 0, 2.5, 6.55, [-0.42, 0, 0]); h(new THREE.BoxGeometry(1.7, 0.05, 0.4), HM.body, 0, 1.95, 5.1); h(new THREE.BoxGeometry(0.04, 1.4, 0.12), M.black, 0.14, 2.2, 6.6, [0.5, 0, 0]);
     for (const s of [-1, 1]) { h(new THREE.CylinderGeometry(0.045, 0.045, 3.6, 8), M.metal, s * 0.98, 0.07, -0.4, [Math.PI / 2, 0, 0]); for (const z of [-1.4, 0.6]) h(new THREE.CylinderGeometry(0.035, 0.035, 0.75, 6), M.metal, s * 0.82, 0.36, z, [0, 0, s * 0.5]); }
     function cylMesh(r, l, m, x, y, z) { h(new THREE.CylinderGeometry(r, r, l, 10), m, x, y, z); }
-    add(heli, -9.6, 0, 11.6, -1.28); solid.push([-9.4, 11.6, 2.6, 1.6, 2.6]);
+    add(heli, -7.6, 0, 19.4, -1.12); solid.push([-7.4, 19.3, 2.5, 1.9, 2.6]);
   }
 
   // ───────── тачки ─────────
   const carsHere = [];
   function car(shape, col, x, z, ry, y = 0) { const S0 = CAR_SPECS[shape]; if (!S0) return; const c = cars3d.build(S0, col, { still: true, lodDist: 60 }); add(c.g, x, y, z, ry); carsHere.push(c); const s = Math.abs(Math.sin(ry)), k = Math.abs(Math.cos(ry)); solid.push([x, z, (S0.Wd * k + S0.L * s) / 2, (S0.L * k + S0.Wd * s) / 2, 1.4 + y]); }
-  // подиум с фонариками
-  cyl(M.black, 5.0, 5.2, 0.55, -21, 0.27, 11.5, 0, 0, 0, 36); cyl(M.stone, 4.9, 4.9, 0.04, -21, 0.56, 11.5, 0, 0, 0, 36);
-  for (let i = 0; i < 36; i++) { const a = (i / 36) * 6.2832, b = ((i + 1) / 36) * 6.2832, p = (t, y) => [-21 + Math.cos(t) * 5.12, y, 11.5 + Math.sin(t) * 5.12]; S.line(p(a, 0.42), p(b, 0.42), { c: "white", step: 0.3, s: 0.08 }); if (i % 3 === 0) { const q = p(a, 0.55); beam(M.steel, q, [q[0], 1.3, q[2]], 0.025); } S.line(p(a, 1.28), p(b, 1.28), { c: "warm", step: 0.22, s: 0.055 }); }
-  L(-21, 11.5, 3.4, [1, 0.78, 0.5], 16, 13);
+  // ангар «Левые моторы» и сцена с тачками
+  const glowM = [], motors = buildMotors({ X, M, neon, std, wash, glow: glowM, light: (x, z, y, c, k, d) => L(x, z, y, c, k, d) }); root.add(motors.g); carsHere.push(...motors.cars);
 
   for (const [m, b] of bat) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(b.n, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(b.u, 2)); g.computeBoundingSphere(); const q = new THREE.Mesh(g, m); q.castShadow = !m.isMeshBasicMaterial; q.receiveShadow = true; root.add(q); }
   root.add(S.build());
-  car("lambo", "#d9b21c", -22.2, 10.2, 0.9, 0.58); car("gelik", "#17181b", -19.4, 13.2, 0.7, 0.58);
   car("solaris", "#4c504a", 4.6, 15.5, 1.25); car("diga", "#6b6256", -14.2, 4.6, 1.75); car("niva", "#3c4a3a", 13.6, 11.4, -0.5);
 
   // ───────── стены для ног, пуль и камеры ─────────
   const wall = (x0, z0, x1, z1, h) => { const c = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map((p) => W(...p)); for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; G.addSeg(a[0], a[1], b[0], b[1], { h, hub: true }); } };
   wall(-13.1, -9, 14.1, 0.45, 9); wall(16, -1.7, 27, -1.3, 3.7); wall(10.4, 1.3, 15.5, 2.65, 1.6);
-  wall(-26.1, 6.4, -15.9, 16.6, 0.5);
+  for (const w of motors.walls) { const h = w[w.length - 1], q = w.slice(0, -1).map((p) => W(...motors.at(...p))), n = q.length > 2 ? q.length : 1; for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % q.length]; G.addSeg(a[0], a[1], b[0], b[1], { h, hub: true }); } }
   for (const x of posts) wall(x - 0.09, BD + 0.11, x + 0.09, BD + 0.29, 1.2);
   for (const [x, z, a, b, h] of solid) if (x > -16) wall(x - a, z - b, x + a, z + b, h);
 
@@ -224,13 +223,13 @@ void main() { vec2 u = vU; float t = uTime + vS; float w = n(vec2(u.x * 5.0, u.y
 
   // ───────── кто тут стоит и что можно ─────────
   let near70 = false, t0 = 0, here = false, now0 = 1;
-  const [dx, dz] = W(0, 2.2), [hx, hz] = W(-8.6, 14.2), [sx, sz] = W(-15.2, 11.5), fires = [[-5.2, 6.6], [6.6, 7.6]].map((p) => W(...p));
+  const [dx, dz] = W(0, 2.2), [hx, hz] = W(-6.4, 16.6), fires = [[-5.2, 6.6], [6.6, 7.6]].map((p) => W(...p));
   function update(dt, near) {
     const d = Math.hypot(P.x - HUB.x, P.z - HUB.z); near70 = d < 90; if (d > 48) here = false; else if (d < 24 && !here) { here = true; if (now0++) X.hud?.zone("Бар «Хапуга»", "Тут свои"); } if (d > 40 || P.car) return;
     const at = (x, z, r, a) => { const q = Math.hypot(P.x - x, P.z - z); if (q < r) near(q, a); };
     at(dx, dz, 2.6, { title: "Бар «Хапуга»", label: "Зайти", fn: bar });
     at(hx, hz, 3.0, { title: "Вертолёт", label: "Полететь", fn: fly });
-    at(sx, sz, 2.6, { title: "Тачки на продажу", label: "Посмотреть", fn: () => X.salon.open("cars") });
+    { const ex = P.x - HUB.x, ez = P.z - HUB.z, [u, v] = motors.back(ex * ca - ez * sa, ex * sa + ez * ca); if (Math.abs(u) < 7 && v > motors.RZ - 0.4 && v < motors.RZ + 2.4) near(1.1, { title: "Левые моторы", label: "Открыть", fn: () => X.salon.open("cars") }); }
     for (const f of fires) at(f[0], f[1], 1.5, { title: "Костёр", label: "Погреться", hold: 0.8, again: true, key: "fire", fn: () => { X.C.hp = Math.min(100, X.C.hp + 8); X.api.sfx.tone?.(300, 0.08, "sine", 0.04, 60); } });
   }
   function bar() {
@@ -246,7 +245,7 @@ void main() { vec2 u = vU; float t = uTime + vS; float w = n(vec2(u.x * 5.0, u.y
     for (const k of list) { const n = X.DISTRICTS[k.d]?.name; if (!n || seen.has(n)) continue; seen.add(n); opts.push({ label: n, disabled: X.money() < 900 || X.heat() >= 1, fn: () => { if (X.pay(900)) { X.teleport(k.x, k.z); api.toast(`${n}. Пилот помахал рукой`, 1500); } } }); }
     X.dialog({ title: "Вертолёт", text: X.heat() >= 1 ? "Пилот не полетит, пока за тобой хвост." : `Куда угодно за ${fmt(900)}. Быстрее метро и без копов.`, options: [...opts, { label: "Остаться" }] });
   }
-  const M2 = Object.values(glass);
+  const M2 = [...Object.values(glass), ...glowM];
   function render(now, cam) {
     const vis = near70 || Math.hypot(cam.position.x - HUB.x, cam.position.z - HUB.z) < 260; root.visible = vis; if (!vis) return;
     const lit = neon.lit, t = now / 1000;
@@ -255,5 +254,6 @@ void main() { vec2 u = vU; float t = uTime + vS; float w = n(vec2(u.x * 5.0, u.y
     for (const m of washM) m.color.setRGB(...m.userData.c).multiplyScalar(m.userData.k * lit);
     if (near70 && now - t0 > 33) { t0 = now; for (const f of flags) { const a = f.geometry.attributes.position, p = f.userData.p0; for (let i = 0; i < a.count; i++) a.array[i * 3 + 2] = Math.sin(t * 2.6 + p[i * 3 + 1] * 2.2 + p[i * 3] * 2) * 0.09 * p[i * 3]; a.needsUpdate = true; } }
   }
-  return { update, render, lights, root, W, HUB, door: { x: W(0, 5)[0], z: W(0, 5)[1] } };
+  const mp = W(...motors.at(8.15, 5.7)); // тут паркомат
+  return { update, render, lights, root, W, HUB, meter: [mp[0], mp[1], HUB.a + 1.336], door: { x: W(0, 5)[0], z: W(0, 5)[1] } };
 }

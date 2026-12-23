@@ -202,7 +202,7 @@ export function createCrowd(X) {
     const by = p.y; // высота опоры (сцена, платформа)
     // в кадр попадает? вблизи рисуем всегда: видны тень и плечо
     const dx = p.x - cam.x, dz = p.z - cam.z, dist = Math.hypot(dx, by + 1 - cam.y, dz);
-    if (dist < 9 || (dx * fwd.x + (by + 1 - cam.y) * fwd.y + dz * fwd.z) / dist > viewCos) {
+    if ((dist < 9 || (dx * fwd.x + (by + 1 - cam.y) * fwd.y + dz * fwd.z) / dist > viewCos) && !(dist < 6 && X.camBlock(p.x, p.z))) {
       let lod = dist < near1 ? 0 : dist < near2 ? 1 : 2, k = pack(lod, p.va);
       while (k.n >= k.cap && lod < 2) k = pack(++lod, p.va);
       if (k.n < k.cap) {

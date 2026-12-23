@@ -42,16 +42,18 @@ void main() {
 float Z(vec2 u) { float z = texture2D(d, u).r * 2.0 - 1.0; return 2.0 * cam.x * cam.y / (cam.y + cam.x - z * (cam.y - cam.x)); }
 vec3 V(vec2 u) { float z = Z(u); return vec3((u * 2.0 - 1.0) * cam.zw * z, -z); }`;
   const mAO = pass(`${DEP} uniform vec2 px; uniform float rad;
+// глубину берём ровно из середины точки: на границе двух соседних появляются полосы
 void main() {
-  vec3 p = V(vUv); float z = -p.z;
+  vec2 c0 = (floor(vUv / px + 0.25) + 0.5) * px;
+  vec3 p = V(c0); float z = -p.z;
   if (z > 60.0) { gl_FragColor = vec4(1.0, z, 0.0, 1.0); return; }
-  vec3 r = V(vUv + vec2(px.x, 0.0)) - p, l = p - V(vUv - vec2(px.x, 0.0)), u = V(vUv + vec2(0.0, px.y)) - p, b = p - V(vUv - vec2(0.0, px.y));
+  vec3 r = V(c0 + vec2(px.x, 0.0)) - p, l = p - V(c0 - vec2(px.x, 0.0)), u = V(c0 + vec2(0.0, px.y)) - p, b = p - V(c0 - vec2(0.0, px.y));
   vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(b.z) ? u : b));
   float a0 = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853, s = 0.0;
   vec2 R = rad / z / cam.zw * 0.5;
   for (int i = 0; i < 10; i++) {
     float f = (float(i) + 0.5) / 10.0, a = a0 + float(i) * 2.39996;
-    vec3 v = V(vUv + vec2(cos(a), sin(a)) * R * f) - p; float q = dot(v, v);
+    vec3 v = V((floor((c0 + vec2(cos(a), sin(a)) * R * f) / px) + 0.5) * px) - p; float q = dot(v, v);
     s += max(0.0, dot(v, n) - 0.012 * z * 0.12 - 0.01) / (q + 0.02) * smoothstep(rad * rad * 1.6, 0.0, q);
   }
   gl_FragColor = vec4(clamp(1.0 - s * rad * 0.34, 0.0, 1.0), z, 0.0, 1.0);

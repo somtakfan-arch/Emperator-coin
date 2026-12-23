@@ -123,7 +123,7 @@ export function createSalon(X, o) {
     else if (tab === "plate") {
       ui.list.append(el("h3", "", "Свой номер")); const box = el("div", "s-plate"), inp = el("input"); inp.type = "text"; inp.maxLength = 6; inp.placeholder = "А777АА"; inp.value = pre || C.plate[id] || ""; inp.setAttribute("aria-label", "Буква, три цифры, две буквы"); inp.autocomplete = "off"; box.append(inp, el("b", "", "777")); ui.list.append(box, el("p", "s-note", "Буква, три цифры, две буквы. Буквы только А, В, Е, К, М, Н, О, Р, С, Т, У, Х."));
       const quick = el("div", "s-quick"); for (const n of ["А777АА", "Х142ХА", "В001ОР", "М555ММ", "Е067КХ"]) quick.append(btn(n, () => { pre = n; dirty = true; draw(); })); ui.list.append(quick);
-      inp.addEventListener("input", () => { const p = cleanPlate(inp.value); if (p && p !== pre) { pre = p; dirty = true; ui.card.replaceChildren(el("h3", "", r.name)); foot(); } });
+      inp.addEventListener("input", () => { const at = inp.selectionStart; inp.value = inp.value.toUpperCase(); inp.setSelectionRange(at, at); const p = cleanPlate(inp.value); if (p && p !== pre) { pre = p; dirty = true; ui.card.replaceChildren(el("h3", "", r.name)); foot(); } });
       const foot = () => { ui.card.append(el("p", "", "Блатной номер ставят спереди и сзади.")); act("Прикрутить", PRICE.plate, pre && pre !== C.plate[id], () => { C.plate[id] = pre; }); }; foot();
     }
   }
