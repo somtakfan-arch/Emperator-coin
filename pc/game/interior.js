@@ -199,7 +199,7 @@ export function createInteriors(THREE, deps) {
     R.walls.push({ g: [fw], ax: "z", s: 1, lim: D / 2 });
     R.frontWall.push(fw);
     // потолок: виден только от первого лица
-    const ceil = mesh(G.box, M("ceil" + (o.ceil || ""), () => TX.mat("stucco", { color: o.ceil || "#f4f2ee", nk: 0.4, macro: 0.1, base: { envMap, envMapIntensity: 0.1, emissive: o.ceil || "#f4f2ee", emissiveIntensity: 0.22 } })), 0, H + 0.05, 0, W, 0.1, D);
+    const ceil = mesh(G.box, M("ceil" + (o.ceil || ""), () => TX.mat("stucco", { color: o.ceil || "#f4f2ee", nk: 0.22, rough: 1.7, macro: 0.1, base: { envMap, envMapIntensity: 0.1, emissive: o.ceil || "#f4f2ee", emissiveIntensity: 0.22 } })), 0, H + 0.05, 0, W, 0.1, D);
     R.ext = [floorMat, wallMat, ceil.material];
     ceil.castShadow = false;
     R.frontWall.push(ceil);

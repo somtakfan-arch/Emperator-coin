@@ -11,10 +11,10 @@ export function installShadows(THREE) {
 	vec2 csV( float i, float n, float a ) { float r = sqrt( ( i + 0.5 ) / n ), t = i * 2.3999632 + a; return r * vec2( cos( t ), sin( t ) ); }
 	float csOne( sampler2D m, vec3 c, float ext, float texel, float a, float taps ) {
 		float R = 0.55 / ( ext * 2.0 ), s = 0.0, n = 0.0;
-		for ( float i = 0.0; i < 6.0; i ++ ) { float d = unpackRGBAToDepth( texture2D( m, c.xy + csV( i, 6.0, a ) * R ) ); if ( d < c.z ) { s += d; n ++; } }
+		for ( float i = 0.0; i < 6.0; i ++ ) { float d = unpackRGBAToDepth( textureLod( m, c.xy + csV( i, 6.0, a ) * R, 0.0 ) ); if ( d < c.z ) { s += d; n ++; } }
 		if ( n < 0.5 ) return 1.0;
 		float w = ( c.z - s / n ) * ${RANGE.toFixed(1)} * 0.028 / ( ext * 2.0 ), r = clamp( w, texel * 1.1, R ), q = 0.0;
-		for ( float i = 0.0; i < taps; i ++ ) q += step( c.z, unpackRGBAToDepth( texture2D( m, c.xy + csV( i, taps, a + 1.7 ) * r ) ) );
+		for ( float i = 0.0; i < taps; i ++ ) q += step( c.z, unpackRGBAToDepth( textureLod( m, c.xy + csV( i, taps, a + 1.7 ) * r, 0.0 ) ) );
 		return q / taps;
 	}
 	float cascadeShadow() {
@@ -22,7 +22,7 @@ export function installShadows(THREE) {
 		vec2 e0 = abs( c0.xy - 0.5 ), e1 = abs( c1.xy - 0.5 ), e2 = abs( c2.xy - 0.5 ); float f = 0.485 - nz * 0.05;
 		if ( max( e0.x, e0.y ) < f ) return csOne( directionalShadowMap[ 0 ], vec3( c0.xy, c0.z + directionalLightShadows[ 0 ].shadowBias ), ${EXT[0].toFixed(1)}, 1.0 / directionalLightShadows[ 0 ].shadowMapSize.x, a, 14.0 );
 		if ( max( e1.x, e1.y ) < f ) return csOne( directionalShadowMap[ 1 ], vec3( c1.xy, c1.z + directionalLightShadows[ 1 ].shadowBias ), ${EXT[1].toFixed(1)}, 1.0 / directionalLightShadows[ 1 ].shadowMapSize.x, a, 9.0 );
-		if ( max( e2.x, e2.y ) < 0.495 && c2.z < 1.0 ) { float s = 0.0; for ( float i = 0.0; i < 5.0; i ++ ) s += step( c2.z + directionalLightShadows[ 2 ].shadowBias, unpackRGBAToDepth( texture2D( directionalShadowMap[ 2 ], c2.xy + csV( i, 5.0, a ) * 1.3 / directionalLightShadows[ 2 ].shadowMapSize.x ) ) ); return mix( s / 5.0, 1.0, smoothstep( 0.42, 0.495, max( e2.x, e2.y ) ) ); }
+		if ( max( e2.x, e2.y ) < 0.495 && c2.z < 1.0 ) { float s = 0.0; for ( float i = 0.0; i < 5.0; i ++ ) s += step( c2.z + directionalLightShadows[ 2 ].shadowBias, unpackRGBAToDepth( textureLod( directionalShadowMap[ 2 ], c2.xy + csV( i, 5.0, a ) * 1.3 / directionalLightShadows[ 2 ].shadowMapSize.x, 0.0 ) ) ); return mix( s / 5.0, 1.0, smoothstep( 0.42, 0.495, max( e2.x, e2.y ) ) ); }
 		return 1.0;
 	}
 	#endif

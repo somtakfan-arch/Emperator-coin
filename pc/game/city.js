@@ -513,7 +513,15 @@ export async function createCity(kit, api) {
     for (const m of markersByTile.get(key) || []) m.ring = null;
   }
   // тайлы вокруг игрока: ближние первыми, по одному за кадр (или все сразу после телепорта)
-  let mapWait = false;
+  let mapWait = false, waitGfx = false;
+  const WAIT = "Загружаю район…";
+  // живая картинка готова: снимок двора в меню плавно уступает ей место
+  function reveal() { const w = ui.wait; w.classList.add("go"); setTimeout(() => { w.hidden = true; w.classList.remove("still", "go"); }, 650); }
+  post.onWait = (k, n, ms, st) => {
+    if (n) { if (ms > 250 || waitGfx) { waitGfx = true; ui.wait.hidden = false; ui.wait.textContent = `Готовлю графику: ${k} из ${n}${n > 40 ? ". Долго только в первый раз" : ""}`; } return; }
+    if (waitGfx) { waitGfx = false; ui.wait.textContent = WAIT; if (!menu.on) ui.wait.hidden = true; }
+    if (st && st.ms > 400) window.pc?.note(`шейдеры: ${st.n} за ${(st.ms / 1000).toFixed(1)} с, дольше всех: ${st.slow.slice(0, 4).map(([t, k2]) => (t / 1000).toFixed(1) + " " + k2).join(" | ")}`);
+  };
   function updateChunks(all) {
     const T = G.T, pi = Math.floor(P.x / T), pj = Math.floor(P.z / T), R = viewTiles;
     G.ensure(P.x, P.z, (R + 1.5) * T);
@@ -834,12 +842,12 @@ export async function createCity(kit, api) {
   function loadAround(x, z) {
     loadingMap = true; loadReady = false;
     // пока района нет, под ногами пустая вода: закрываем её заставкой, экран и карточки остаются видны
-    ui.wait.hidden = chunks.has(Math.floor(x / G.T) + "," + Math.floor(z / G.T));
+    if (!menu.on) ui.wait.hidden = chunks.has(Math.floor(x / G.T) + "," + Math.floor(z / G.T));
     return G.ensure(x, z, 700).then(() => { loadReady = true; });
   }
   function finishLoad() {
     loadingMap = false;
-    updateChunks(true); ui.wait.hidden = true;
+    updateChunks(true); if (!menu.on) ui.wait.hidden = true;
     api.resetClock();
   }
   let action = null; // { label, fn }
@@ -2601,7 +2609,7 @@ export async function createCity(kit, api) {
     scene.fog.far = q === "low" ? 420 : q === "mid" ? 700 : 1100;
     fogFar0 = scene.fog.far;
     TX.setQuality(q === "ultra" ? "high" : q); post.setMode(q);
-    scene.traverse((m) => { if (m.material) m.material.needsUpdate = true; });
+    scene.traverse((m) => { if (m.material) m.material.needsUpdate = true; }); post.mark();
   }
 
   // ───────── телефон ─────────
@@ -3050,6 +3058,7 @@ export async function createCity(kit, api) {
 
   let hideCrowd = false, hideToast = false;
   function update(dt) {
+    if (post.waiting) return; // шейдеры ещё собираются, экран закрыт: город ждёт
     // район достраивается и при открытой карточке, иначе за ней голая вода
     if (paused) { if (loadingMap && loadReady) finishLoad(); return; }
     const now = performance.now();
@@ -3688,8 +3697,8 @@ export async function createCity(kit, api) {
     if (dk > 0.05 && ahead > 0.1) { sunS.x = sunV.x * 0.5 + 0.5; sunS.y = sunV.y * 0.5 + 0.5; sunS.k = dk * 0.17 * (streetHit(camera.position.x, camera.position.y, camera.position.z, camera.position.x + art.skyU.uSunV.value.x * 60, camera.position.y + 9, camera.position.z + art.skyU.uSunV.value.z * 60) < 1 ? 0.35 : 1); LK.sun = sunS; } else LK.sun = null;
     dots.flush(scene, renderer, dotsOn());
     sunDir.copy(TX.U.uSun.value); csm.update(camera, sunDir); LK.csm = csm; LK.sunV = sunDir; LK.sunCol = sunCol.copy(sun.color).multiplyScalar(sun.intensity); LK.dens = 0.0016 + dk * 0.0065 + nt * 0.0012 + TX.U.uWet.value * 0.004; LK.lock = P.car ? 7.5 : tp.dist + 0.9;
-    if (menu.on) { LK.dof = [camera.position.distanceTo(hero.root.position), 1.5, 0.12]; LK.lock = 0; post.render(scene, camera, LK); LK.dof = null; return; }
-    post.render(scene, camera, LK);
+    if (menu.on) { LK.dof = [camera.position.distanceTo(hero.root.position), 1.5, 0.12]; LK.lock = 0; const ok = post.render(scene, camera, LK); LK.dof = null; if (ok && ui.wait.classList.contains("still")) reveal(); return ok; }
+    if (!post.render(scene, camera, LK)) return false;
     hud.update(lastDt, P.car ? (fpv ? P.dir : tp.yaw) + (look.carYaw || 0) : look.yaw, camera);
     drawMap(now);
   }
@@ -3708,10 +3717,10 @@ export async function createCity(kit, api) {
   const opts = { fov: 52, sens: 1, invert: 1 }, menu = { on: false, keep: null, t: 0, ok: false };
   function menuView(v) {
     if (v === menu.on) return; menu.on = v; menu.ok = false;
-    if (v) { menu.keep = [P.x, P.z, P.dir]; const [x, z] = hub.W(2.95, 12.1); P.x = x; P.z = z; P.dir = hub.HUB.a + Math.PI + 0.5; tp.dist = 3; refreshHero(); applyGfx(); loadAround(x, z); }
-    else { [P.x, P.z, P.dir] = menu.keep; camera.fov = baseFov; tp.fov = 0; camera.updateProjectionMatrix(); ui.wait.hidden = true; loadAround(P.x, P.z); }
+    if (v) { ui.wait.classList.remove("go"); ui.wait.classList.add("still"); ui.wait.textContent = WAIT; ui.wait.hidden = false; menu.keep = [P.x, P.z, P.dir]; const [x, z] = hub.W(2.95, 12.1); P.x = x; P.z = z; P.dir = hub.HUB.a + Math.PI + 0.5; tp.dist = 3; refreshHero(); applyGfx(); loadAround(x, z); }
+    else { ui.wait.classList.remove("still", "go"); [P.x, P.z, P.dir] = menu.keep; camera.fov = baseFov; tp.fov = 0; camera.updateProjectionMatrix(); ui.wait.hidden = true; loadAround(P.x, P.z); }
   }
-  function menuTick(dt, now) { lastDt = dt; if (loadingMap) { if (!loadReady) return false; finishLoad(); } ui.wait.hidden = true; menu.t += dt; things.update(P, dt); crowd.update(dt, () => {}, now); menu.ok = true; return true; }
+  function menuTick(dt, now) { lastDt = dt; if (loadingMap) { if (!loadReady) return false; finishLoad(); } if (post.waiting) return true; menu.t += dt; things.update(P, dt); crowd.update(dt, () => {}, now); menu.ok = true; return true; }
   function menuCam() {
     const a = hub.HUB.a, s = Math.sin(menu.t * 0.11), [x, z] = hub.W(2.3 + s * 0.35, 15.9 + Math.cos(menu.t * 0.09) * 0.25), [lx, lz] = hub.W(2.1, 6); camera.position.set(x, 1.42 + Math.sin(menu.t * 0.17) * 0.05, z); camera.fov = 36; camera.lookAt(lx, 2.15, lz); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); return a;
   }

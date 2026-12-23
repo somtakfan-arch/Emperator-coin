@@ -154,8 +154,11 @@ export function createCrowd(X) {
   }
   const cam = new THREE.Vector3(), fwd = new THREE.Vector3(), hv = new THREE.Vector3(), AX = new THREE.Vector3(1, 0, 0), AZ = new THREE.Vector3(0, 0, 1);
   let propN = { pole: 0, balloon: 0, light: 0, umb: 0 }, viewCos = 0, near1 = 10, near2 = 40;
+  let tk = 0; // раз в полсекунды смотрим, не зашёл ли прохожий в стену: такого не рисуем
   function draw(p, now) {
     const i = p.slot, h = p.h, w = 1 + (p.w - 1) * 0.55;
+    if (p.wall === undefined || (tk + i) % 30 === 0) p.wall = p.y < 0.5 && Math.abs(p.x - cam.x) + Math.abs(p.z - cam.z) < 130 && !!G.buildingAt(p.x, p.z, 0.2);
+    if (p.wall) { put(M.shadow, i, 0, -50, 0, 0, 0, 0, 0.001, 1, 0.001); return; }
     KIT.act(p, now); // какое движение и где в нём
     const by = p.y; // высота опоры (сцена, платформа)
     // в кадр попадает? вблизи рисуем всегда: видны тень и плечо
@@ -896,7 +899,7 @@ export function createCrowd(X) {
     viewCos = Math.cos(Math.min(1.5, Math.atan(Math.tan((cm.fov * Math.PI) / 360) * Math.hypot(1, cm.aspect)) + 0.16));
     const g = C.settings?.gfx; near1 = g === "low" ? 0 : g === "mid" ? 6 : 10; near2 = g === "low" ? 14 : g === "mid" ? 26 : 40;
     for (const L of packs) for (const k of L) k?.begin();
-    for (const p of people) {
+    tk++; for (const p of people) {
       const d = Math.abs(p.x - P.x) + Math.abs(p.z - P.z);
       if (d > 360) { if (!p.hid) { hide(p); p.hid = true; } continue; }
       p.hid = false;

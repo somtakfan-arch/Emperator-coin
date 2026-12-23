@@ -39,7 +39,7 @@ G = lambda src, slot, fab, **k: dict(src=src, slot=slot, fab=fab, **k)
 WEAR = {
     'm': {
         'hoodie': G('elvs_hooded_sweat_jacket1', 'top', 'fleece'), 'tee': G('male_casualsuit06', 'top', 'jersey', pick='up', bare=1, flat=1), 'shirt': G('elvs_male_shirt_untucked_bd1', 'top', 'cotton'), 'stripe': G('male_casualsuit03', 'top', 'cotton', pick='up', keep=1, lines=1),
-        'jacket': G('male_casualsuit05', 'top', 'canvas', pick='up'), 'denim': G('male_casualsuit01', 'top', 'denim', pick='up'), 'sweater': G('toigo_fisherman_sweater', 'top', 'knit'), 'knit': G('mindfront_knitted_sweater_02', 'top', 'knit'), 'polo': G('namuhekam_male_polo_shirt', 'top', 'jersey', bare=1),
+        'jacket': G('male_casualsuit05', 'top', 'canvas', pick='up'), 'denim': G('male_casualsuit01', 'top', 'denim', pick='up', isl=1), 'sweater': G('toigo_fisherman_sweater', 'top', 'knit'), 'knit': G('mindfront_knitted_sweater_02', 'top', 'knit'), 'polo': G('namuhekam_male_polo_shirt', 'top', 'jersey', bare=1),
         'suit': G('toigo_male_suit_3', 'full', 'wool', accent=1), 'suit2': G('male_elegantsuit01', 'full', 'wool', accent=1), 'work': G('male_worksuit01', 'full', 'canvas', keep=1, bare=1), 'coat': G('mindfront_cardigan_long_open_front', 'over', 'wool'), 'copshirt': G('elvs_male_shirt_tie_tucked1', 'top', 'cotton', paint='cop', notie=1), 'under': G('toigo_fisherman_sweater', 'top', 'knit', core=1),
         'jeans': G('punkduck_male_classic_jeans', 'legs', 'denim'), 'track': G('mindfront_male_trousers_1', 'legs', 'nylon', flat=0.75), 'trousers': G('elvs_male_trouser', 'legs', 'wool'), 'cargo': G('mindfront_male_trousers_2', 'legs', 'canvas'), 'jeans5': G('male_casualsuit05', 'legs', 'denim', pick='down', keep=1),
         'run': G('punkduck_running_shoes_01', 'feet', 'leather', shoe='run'), 'tennis': G('punkduck_tennis_shoes', 'feet', 'leather', shoe='tennis'), 'boots': G('shoes03', 'feet', 'leather', shoe='leather'), 'oxford': G('shoes04', 'feet', 'leather', shoe='leather'),
@@ -139,6 +139,8 @@ def garment_mesh(spec, V, C):
     g = garment('clothes', spec['src']); P = fit(g, V); W = fit_weights(g, C); F, U = g['F'], g['U']
     if spec.get('pick'):
         l = loose(P, F); keep = np.zeros(len(F), bool); y = P[F].mean(1)[:, 1]
+        if spec.get('isl'):  # вещь сшита в один кусок: режем по кускам выкройки
+            uv, inv = np.unique(np.round(U.reshape(-1, 2), 4), axis=0, return_inverse=True); l = loose(np.c_[uv, np.zeros(len(uv))], inv.reshape(len(F), 3))
         for c in np.unique(l): k = l == c; up = np.average(y[k]) > 1.03; keep[k] = up == (spec['pick'] == 'up')
         F, U = F[keep], U[keep]
     if spec.get('core'): k = np.abs(P[F][..., 0]).max(1) < 0.19; F, U = F[k], U[k]
@@ -146,6 +148,7 @@ def garment_mesh(spec, V, C):
         l = loose(P, F); bad = np.zeros(len(F), bool)
         for c in np.unique(l): k = l == c; q = P[F[k]].reshape(-1, 3); bad[k] = np.abs(q[:, 0]).max() < 0.075 and np.ptp(q[:, 1]) > 0.12 and q[:, 2].mean() < 0
         F, U = F[~bad], U[~bad]
+    if len(F) < 50: raise SystemExit(f'пустая вещь: {spec["src"]}')
     P, F, W = compact(P, F, W); return g, P, F, U, W
 
 def main():

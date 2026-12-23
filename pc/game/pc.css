@@ -70,3 +70,11 @@ body.pc { cursor: default; }
   .fitr .s-grid { grid-template-columns: 1fr 1fr; }
   .fitr .salon-card { width: 280px; }
 }
+
+/* надпись загрузки: внизу слева, чтобы не налезала на меню */
+.map-wait { place-items: end start; padding: 0 0 5vh max(24px, 5vw); font-size: 20px; }
+.map-wait.still { background: #14151a url(menu.webp) center / cover; transition: opacity 0.6s; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8); }
+.map-wait.still.go { opacity: 0; }
+
+/* полосы прокрутки: на Windows системные белые */
+* { scrollbar-color: rgba(255, 255, 255, 0.28) transparent; scrollbar-width: thin; }

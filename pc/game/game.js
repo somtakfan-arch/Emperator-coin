@@ -1079,6 +1079,7 @@ function endChase(ok) {
 
 // ───────── цикл ─────────
 let lastT = performance.now();
+const still = $("#map-wait");
 function frame(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000);
   lastT = now;
@@ -1098,7 +1099,7 @@ function frame(now) {
     city.render(now);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.clearRect(0, 0, W, H);
-  } else draw(now);
+  } else if (mode !== "menu" || cityErr) { if (cityErr && !still.hidden) still.hidden = true; draw(now); } // в меню до готовности двора стоит его снимок
   requestAnimationFrame(frame);
 }
 
