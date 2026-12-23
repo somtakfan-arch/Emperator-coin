@@ -2562,7 +2562,7 @@ export async function createCity(kit, api) {
   window.addEventListener("pointercancel", endLook);
   function turnLook(dx, dy, k) {
     look.idle = 0;
-    if (aiming()) k *= 0.6;
+    if (aiming()) k *= 0.6; k *= opts.sens; dy *= opts.invert;
     if (P.car) { look.carYaw = (look.carYaw || 0) - dx * k; if (fpv) look.carYaw = Math.max(-1.9, Math.min(1.9, look.carYaw)); }
     else look.yaw -= dx * k;
     look.pitch = Math.max(fpv ? -1.25 : -1.1, Math.min(fpv ? 1.1 : 0.75, look.pitch - dy * k));
@@ -3621,7 +3621,8 @@ export async function createCity(kit, api) {
       if (P.car) carCam(lastDt); else shoulderCam(camera, P.x, P.knocked ? -0.2 : 0, P.z, lastDt, streetHit);
       cutAt.value.set(P.x, 1e6, P.z);
     }
-    art.setTime(gameHour(), P.x, P.z);
+    if (menu.on) { menuCam(); cutAt.value.set(P.x, 1e6, P.z); }
+    art.setTime(menu.on ? 19.35 : gameHour(), P.x, P.z);
     extras?.applyLight(art, fogFar0);
     nightLights();
     neon.update(Math.min(1, art.night * 2.4), camera, renderer.domElement.height); hub.render(now, camera);
@@ -3637,7 +3638,7 @@ export async function createCity(kit, api) {
     art.leafCut.value.copy(cutAt.value);
     under.position.set(Math.round(camera.position.x / 30) * 30, -1.36, Math.round(camera.position.z / 30) * 30);
 
-    hero.root.visible = !P.car && !fpv && (photo || tp.dist > 0.55);
+    hero.root.visible = menu.on || (!P.car && !fpv && (photo || tp.dist > 0.55));
     hero.root.position.set(P.x, 0, P.z);
     hero.root.rotation.y = P.dir;
     pose(hero, P.phase, false, false, bag.fill(), P.moving ? (P.running ? 1 : 0.45) : 0);
@@ -3680,15 +3681,30 @@ export async function createCity(kit, api) {
     if (dk > 0.05 && ahead > 0.1) { sunS.x = sunV.x * 0.5 + 0.5; sunS.y = sunV.y * 0.5 + 0.5; sunS.k = dk * 0.17 * (streetHit(camera.position.x, camera.position.y, camera.position.z, camera.position.x + art.skyU.uSunV.value.x * 60, camera.position.y + 9, camera.position.z + art.skyU.uSunV.value.z * 60) < 1 ? 0.35 : 1); LK.sun = sunS; } else LK.sun = null;
     dots.flush(scene, renderer, dotsOn());
     sunDir.copy(TX.U.uSun.value); csm.update(camera, sunDir); LK.csm = csm; LK.sunV = sunDir; LK.sunCol = sunCol.copy(sun.color).multiplyScalar(sun.intensity); LK.dens = 0.0016 + dk * 0.0065 + nt * 0.0012 + TX.U.uWet.value * 0.004; LK.lock = P.car ? 7.5 : tp.dist + 0.9;
+    if (menu.on) { LK.dof = [camera.position.distanceTo(hero.root.position), 1.5, 0.12]; LK.lock = 0; post.render(scene, camera, LK); LK.dof = null; return; }
     post.render(scene, camera, LK);
     hud.update(lastDt, P.car ? (fpv ? P.dir : tp.yaw) + (look.carYaw || 0) : look.yaw, camera);
     drawMap(now);
   }
 
+  // ───────── ПК: живой двор за главным меню, настройки, геймпад ─────────
+  const opts = { fov: 52, sens: 1, invert: 1 }, menu = { on: false, keep: null, t: 0, ok: false };
+  function menuView(v) {
+    if (v === menu.on) return; menu.on = v; menu.ok = false;
+    if (v) { menu.keep = [P.x, P.z, P.dir]; const [x, z] = hub.W(2.95, 12.1); P.x = x; P.z = z; P.dir = hub.HUB.a + Math.PI + 0.5; tp.dist = 3; refreshHero(); applyGfx(); loadAround(x, z); }
+    else { [P.x, P.z, P.dir] = menu.keep; camera.fov = baseFov; tp.fov = 0; camera.updateProjectionMatrix(); ui.wait.hidden = true; loadAround(P.x, P.z); }
+  }
+  function menuTick(dt, now) { lastDt = dt; if (loadingMap) { if (!loadReady) return false; finishLoad(); } ui.wait.hidden = true; menu.t += dt; things.update(P, dt); crowd.update(dt, () => {}, now); menu.ok = true; return true; }
+  function menuCam() {
+    const a = hub.HUB.a, s = Math.sin(menu.t * 0.11), [x, z] = hub.W(2.3 + s * 0.35, 15.9 + Math.cos(menu.t * 0.09) * 0.25), [lx, lz] = hub.W(2.1, 6); camera.position.set(x, 1.42 + Math.sin(menu.t * 0.17) * 0.05, z); camera.fov = 36; camera.lookAt(lx, 2.15, lz); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); return a;
+  }
+  function setOptions(o) { opts.fov = o.fov; opts.sens = o.sens / 100; opts.invert = o.invert ? -1 : 1; if (C.settings.gfx !== o.gfx) { C.settings.gfx = o.gfx; C.settings.gfxAuto = false; if (active || menu.on) applyGfx(); } C.settings.gfxAuto = false; baseFov = o.fov; if (!menu.on) { camera.fov = baseFov; tp.fov = 0; camera.updateProjectionMatrix(); } }
+  const padMove = (x, y) => { joy.dx = x; joy.dy = y; }, padLook = (x, y) => { if (!paused) turnLook(x, y, 0.0026); }, padRun = () => ui.run.click(), padGun = (f, a) => { if (menu.f !== f) { menu.f = f; guns.press(f); } if (menu.a !== a) { menu.a = a; guns.setAim(a); } };
+
   let baseFov = 60;
   function resize(w, h) {
     camera.aspect = w / h;
-    baseFov = w < h ? 66 : 52;
+    baseFov = opts.fov;
     camera.fov = baseFov; tp.fov = 0;
     camera.updateProjectionMatrix();
   }
@@ -3700,7 +3716,7 @@ export async function createCity(kit, api) {
     enter, leave, update, render, resize,
     // улицы рядом с героем качаются заранее, пока открыто меню
     prepare: () => (chunks.size ? Promise.resolve() : G.ensure(P.x, P.z, 700)),
-    get active() { return active; },
+    get active() { return active; }, get paused() { return paused; }, setPause: (v) => { paused = v; if (!v) api.resetClock(); }, menuView, menuTick, get menuOn() { return menu.on; }, setOptions, setScale: (k) => { if (Math.abs(post.scaleK - k) > 0.02) post.scaleK = k; }, padMove, padLook, padRun, padGun,
     resetHero: refreshHero,
     _dbg: { dots, hero, get ownCar() { return ownCar; }, look, tp, post, neon, hud, knock, salon, get mapv() { return mapv; }, get hub() { return hub; }, kit, setBag, items, X, get guns() { return guns; }, get bag() { return bag; }, get shops() { return shops; }, get market() { return market; }, get ownCar() { return ownCar; }, hot: (k, v) => { X[k] = v; if (k === "shops") shops = v; else if (k === "market") market = v; }, get paused() { return paused; }, camera, openWardrobe, crowdKit, cars3d, makeHuman, pose, CAR_SPECS, TX, art, scene, applyGfx, setView, signs, life, online, crowd, extras, econ, stopped, exitCar, openBiz, openShop, openPrivate, ALLBIZ, get dlg() { return ui.dlg.hidden ? null : ui.dlgTitle.textContent; }, get inside() { return inside; }, get hero() { return hero; }, enterInterior, leaveInterior, useSpot, G, traffic, get fpv() { return fpv; }, renderer, phone, get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
   };

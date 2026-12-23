@@ -1,3 +1,4 @@
+import { createPcMenu } from "./pcmenu.js";
 import * as net from "./net.js";
 import * as acc from "./account.js";
 import { createRenderer } from "./render3d.js";
@@ -223,6 +224,8 @@ function audio() {
   if (actx.state === "suspended") actx.resume();
   return actx;
 }
+let master = null, volume = 0.8;
+function outNode(a) { if (!master) { master = a.createGain(); master.gain.value = volume; master.connect(a.destination); } return master; }
 function beep(freq, dur, type = "square", vol = 0.06, slide = 0, delay = 0) {
   const a = audio(); if (!a) return;
   const t0 = a.currentTime + delay;
@@ -230,7 +233,7 @@ function beep(freq, dur, type = "square", vol = 0.06, slide = 0, delay = 0) {
   o.type = type; o.frequency.setValueAtTime(freq, t0);
   if (slide) o.frequency.linearRampToValueAtTime(Math.max(30, freq + slide), t0 + dur);
   g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+  o.connect(g).connect(outNode(a)); o.start(t0); o.stop(t0 + dur + 0.02);
 }
 const sfx = {
   coin: () => beep(1046, 0.06, "square", 0.035, 300),
@@ -958,7 +961,8 @@ function renderShop() {
 // кнопки
 $("#play-btn").addEventListener("click", startRun);
 $("#city-btn").addEventListener("click", enterCity);
-$("#city-menu-btn").addEventListener("click", () => { city.leave(); mode = "menu"; refreshMenu(); show("menu"); });
+const toMenu = () => { city.leave(); mode = "menu"; refreshMenu(); show("menu"); city.menuView(true); };
+$("#city-menu-btn").addEventListener("click", () => pcm.openPause());
 $("#again-btn").addEventListener("click", startRun);
 $("#menu-btn").addEventListener("click", () => { mode = "menu"; refreshMenu(); show("menu"); });
 $("#shop-btn").addEventListener("click", () => { cleanNick(); renderShop(); show("shop"); });
@@ -1004,7 +1008,7 @@ const cityReady = booted.then(() => createCity(R.kit, {
   resetClock: () => { lastT = performance.now(); },
   openShop: () => { renderShop(); show("shop"); },
   startChase,
-})).then((c) => { city = c; city.resize(W, H); city.prepare(); return c; }).catch((e) => { cityErr = e; console.error(e); });
+})).then((c) => { city = c; city.resize(W, H); pcm.apply(); if (mode === "menu") city.menuView(true); else city.prepare(); return c; }).catch((e) => { cityErr = e; console.error(e); });
 
 async function enterCity() {
   cleanNick();
@@ -1017,9 +1021,9 @@ async function enterCity() {
   if (city) await Promise.race([city.prepare(), new Promise((r) => setTimeout(r, 12000))]);
   btn.disabled = false; btn.textContent = was;
   if (!city) { toast(cityErr && /DecompressionStream/.test(String(cityErr)) ? "Браузер слишком старый для карты Москвы" : "Не загрузилась карта, проверь интернет", 2600); return; }
-  mode = "city";
+  city.menuView(false); mode = "city";
   show(null);
-  city.enter();
+  city.enter(); pcm.apply();
 }
 
 function startChase(cash, cb) {
@@ -1060,7 +1064,9 @@ function frame(now) {
   } else if (mode === "menu") {
     demoDist += dt * 9; demoPhase += dt * 9;
   }
-  if (mode === "city" && city) {
+  pcm.frame(now);
+  if (mode === "menu" && city?.menuOn && city.menuTick(dt, now)) { city.render(now); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H); }
+  else if (mode === "city" && city) {
     if ($("#shop").hidden) city.update(dt);
     city.render(now);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -1069,6 +1075,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+const pcm = createPcMenu({ save, persist, city: () => city, toMenu, beep: () => beep(520, 0.03, "triangle", 0.03), setVolume: (v) => { volume = v; if (master) master.gain.value = v; } });
 refreshMenu();
 show("menu");
 booted.then(() => { refreshMenu(); if (cloudNote) toast(cloudNote); });

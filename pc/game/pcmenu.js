@@ -1,0 +1,84 @@
+// Меню ПК-версии: главный экран поверх живого двора, пауза на Esc, настройки, геймпад.
+// Старые кнопки меню остаются на странице и делают всю работу, здесь новый вид и новые возможности.
+const $ = (s) => document.querySelector(s), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+export const DEF = { gfx: "high", res: 100, auto: true, fov: 52, sens: 100, invert: false, vol: 80, fps: false };
+
+const KEYS = [["W A S D", "ходьба и руль"], ["Мышь", "обзор"], ["Shift", "бег"], ["E", "действие"], ["ЛКМ", "выстрел, удар"], ["ПКМ", "прицел"], ["R", "перезарядка"], ["1 2 3 4", "оружие"], ["Q", "сменить оружие"], ["Tab", "сумка"], ["T", "телефон"], ["M", "карта"], ["G", "жесты"], ["V", "вид от первого лица"], ["H", "аптечка в нокауте"], ["Esc", "пауза"], ["F11", "полный экран"]];
+const PAD = [["Левый стик", "ходьба и руль"], ["Правый стик", "обзор"], ["A", "действие"], ["B", "бег"], ["X", "перезарядка"], ["Y", "сменить оружие"], ["LT и RT", "прицел и выстрел"], ["LB", "сумка"], ["RB", "телефон"], ["Back", "карта"], ["Start", "пауза"]];
+
+export function createPcMenu({ save, persist, city, setVolume, toMenu, beep }) {
+  const S = (save.pc = Object.assign({}, DEF, save.pc || {})); document.body.classList.add("pc");
+  // ───────── главный экран ─────────
+  const menu = $("#menu"), nav = el("nav", "pcm-nav"), item = (t, fn, cls = "") => { const b = el("button", "pcm-i " + cls, t); b.addEventListener("click", () => { beep(); fn(); }); b.addEventListener("pointerenter", () => mark(b)); return b; };
+  const mark = (b) => { for (const x of b.parentElement.querySelectorAll(".pcm-i")) x.classList.toggle("sel", x === b); };
+  const press = (id) => () => $(id).click();
+  nav.append(item("В город", press("#city-btn"), "sel"), item("Забег недели", press("#play-btn")), item("Магазин", press("#shop-btn")), item("Таблица недели", press("#board-btn")), item("Настройки", () => openSet()), item("Управление", () => openSet("keys")), item("Аккаунт", press("#acc-open-btn")), item("Код", press("#code-open-btn")));
+  if (window.pc) nav.append(item("Выйти", () => window.pc.quit()));
+  menu.querySelector(".panel").classList.add("pcm-side"); menu.append(nav);
+  const note = el("p", "pcm-note"); menu.append(note);
+
+  // ───────── пауза ─────────
+  const pause = el("section", "pcm-pause"); pause.hidden = true; const pn = el("nav", "pcm-nav"); pause.append(el("h2", "", "Пауза"), pn);
+  pn.append(item("Дальше", () => resume(), "sel"), item("Настройки", () => openSet()), item("Управление", () => openSet("keys")), item("В главное меню", () => { pause.hidden = true; city()?.setPause(false); toMenu(); })); if (window.pc) pn.append(item("Выйти из игры", () => window.pc.quit())); document.body.append(pause);
+  let own = false;
+  function openPause() { const c = city(); if (!c || !c.active || !pause.hidden || c.paused) return; own = true; c.setPause(true); pause.hidden = false; mark(pn.firstChild); document.exitPointerLock?.(); }
+  function resume() { if (pause.hidden) return; pause.hidden = true; own = false; city()?.setPause(false); lock(); }
+
+  // ───────── настройки ─────────
+  const set = el("section", "pcs"); set.hidden = true; document.body.append(set); let tab = "gfx";
+  const row = (name, ctl, hint) => { const r = el("div", "pcs-r"), l = el("div"); l.append(el("b", "", name)); if (hint) l.append(el("small", "", hint)); r.append(l, ctl); return r; };
+  const choice = (opts, get, put) => { const b = el("div", "pcs-c"); const draw = () => { for (const x of b.children) x.classList.toggle("on", x.dataset.v === String(get())); }; for (const [v, t] of opts) { const q = el("button", "", t); q.dataset.v = v; q.addEventListener("click", () => { beep(); put(v); draw(); }); b.append(q); } draw(); return b; };
+  const slide = (min, max, step, get, put, unit = "") => { const b = el("label", "pcs-s"), i = el("input"), o = el("output"); i.type = "range"; i.min = min; i.max = max; i.step = step; i.value = get(); const d = () => { o.textContent = i.value + unit; }; i.addEventListener("input", () => { put(+i.value); d(); }); d(); b.append(i, o); return b; };
+  const yes = (get, put) => choice([["true", "Да"], ["false", "Нет"]], get, (v) => put(v === "true"));
+  let win = { mode: "full", vsync: true };
+  const put = (k) => (v) => { S[k] = v; apply(); };
+  async function draw() {
+    if (window.pc) win = await window.pc.get(); set.replaceChildren(); const box = el("div", "pcs-box"), head = el("div", "pcs-h"), body = el("div", "pcs-b");
+    for (const [k, t] of [["gfx", "Картинка"], ["game", "Мышь и звук"], ["keys", "Управление"]]) { const b = el("button", "pcs-t" + (tab === k ? " on" : ""), t); b.addEventListener("click", () => { tab = k; beep(); draw(); }); head.append(b); }
+    const x = el("button", "pcs-x", "Готово"); x.addEventListener("click", closeSet); head.append(x);
+    if (tab === "gfx") {
+      if (window.pc) body.append(row("Экран", choice([["full", "Весь экран"], ["window", "Окно"]], () => win.mode, (v) => { win.mode = v; window.pc.set({ mode: v }); })));
+      body.append(row("Графика", choice([["low", "Низкая"], ["mid", "Средняя"], ["high", "Высокая"], ["ultra", "Ультра"]], () => S.gfx, put("gfx")), "Ультра для мощных видеокарт"), row("Держать плавность", yes(() => S.auto, put("auto")), "Если кадров мало, игра сама снижает чёткость"), row("Чёткость", slide(50, 100, 5, () => S.res, put("res"), "%")), row("Угол обзора", slide(45, 80, 1, () => S.fov, put("fov"), "°")));
+      if (window.pc) body.append(row("Вертикальная синхронизация", yes(() => win.vsync, async (v) => { const r = await window.pc.set({ vsync: v }); if (r.restart) note2.textContent = "Заработает после перезапуска игры."; }))); body.append(row("Счётчик кадров", yes(() => S.fps, put("fps"))));
+    } else if (tab === "game") body.append(row("Чувствительность мыши", slide(20, 250, 5, () => S.sens, put("sens"), "%")), row("Перевернуть обзор", yes(() => S.invert, put("invert"))), row("Громкость", slide(0, 100, 5, () => S.vol, put("vol"), "%")));
+    else { const g = el("div", "pcs-k"); for (const [n, L] of [["Клавиатура и мышь", KEYS], ["Геймпад", PAD]]) { const c = el("div"); c.append(el("h3", "", n)); for (const [k, t] of L) { const p = el("p"); p.append(el("kbd", "", k), el("span", "", t)); c.append(p); } g.append(c); } body.append(g); }
+    const note2 = el("p", "pcs-n"); box.append(head, body, note2); set.append(box);
+  }
+  function openSet(t) { tab = t || "gfx"; set.hidden = false; draw(); }
+  function closeSet() { set.hidden = true; persist(); }
+  function apply() { persist(); setVolume(S.vol / 100); city()?.setOptions(S); fpsEl.hidden = !S.fps; }
+
+  // ───────── кадры в секунду и разрешение под видеокарту ─────────
+  const fpsEl = el("div", "pcm-fps"); fpsEl.hidden = true; document.body.append(fpsEl); let n = 0, t0 = performance.now(), last = t0, slow = 0, k = 1;
+  function frame(now) {
+    n++; const dt = now - last; last = now; pad(Math.min(0.05, dt / 1000));
+    if (now - t0 < 1000) return; const f = (n * 1000) / (now - t0); n = 0; t0 = now; if (S.fps) fpsEl.textContent = Math.round(f) + " к/с"; const c = city(); if (!c || document.hidden || !(c.active || c.menuOn)) return;
+    if (S.auto) { if (f < 50 && f > 3) slow = Math.min(4, slow + 1); else if (f > 57) slow = Math.max(-12, slow - 1); if (slow >= 3 && k > 0.55) { k = Math.max(0.55, k - 0.1); slow = 0; } else if (slow <= -12 && k < 1) { k = Math.min(1, k + 0.05); slow = -4; } } else k = 1;
+    c.setScale(k * (S.res / 100));
+  }
+
+  // ───────── мышь: в игре курсор спрятан, обзор без зажатой кнопки ─────────
+  function lock() { const c = city(); if (!c?.active || c.paused || document.pointerLockElement || !document.hasFocus() || !matchMedia("(pointer: fine)").matches) return; try { const p = $("#game").requestPointerLock({ unadjustedMovement: true }); p?.catch?.(() => { try { $("#game").requestPointerLock()?.catch?.(() => {}); } catch { /* нужен клик */ } }); } catch { /* нужен клик */ } }
+  setInterval(() => { if (navigator.userActivation?.isActive) lock(); }, 250);
+  document.addEventListener("pointerlockchange", () => { if (!document.pointerLockElement) setTimeout(() => { const c = city(); if (c?.active && !c.paused && !document.pointerLockElement) openPause(); }, 60); });
+  addEventListener("keydown", (e) => {
+    if (e.target instanceof HTMLInputElement && e.target.type !== "range") return; const k2 = e.key, stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (!set.hidden) { if (k2 === "Escape") { stop(); closeSet(); } return; }
+    const box = !pause.hidden ? pn : !menu.hidden ? nav : null;
+    if (box) { const L = [...box.querySelectorAll(".pcm-i")], at = L.findIndex((b) => b.classList.contains("sel")); if (k2 === "ArrowDown" || k2 === "ArrowUp") { stop(); mark(L[(at + (k2 === "ArrowDown" ? 1 : -1) + L.length) % L.length]); beep(); } else if (k2 === "Enter" && !e.target.closest?.("input")) { stop(); L[at]?.click(); } else if (k2 === "Escape" && box === pn) { stop(); resume(); } return; }
+    if (k2 === "Escape") { const c = city(); if (c?.active && !c.paused) { stop(); openPause(); } }
+  }, true);
+
+  // ───────── геймпад ─────────
+  const was = {}; let axis = false;
+  const key = (code, down) => dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { key: code, bubbles: true }));
+  function pad(dt) {
+    const g = [...(navigator.getGamepads?.() || [])].find(Boolean), c = city(); if (!g) return; const B = (i) => (g.buttons[i]?.value || 0) > 0.4, edge = (i) => { const v = B(i), r = v && !was[i]; was["u" + i] = !v && was[i]; was[i] = v; return r; }, dz = (v) => (Math.abs(v) < 0.16 ? 0 : (v - Math.sign(v) * 0.16) / 0.84);
+    const E = {}; for (let i = 0; i < 17; i++) E[i] = edge(i); const menuOpen = !pause.hidden || !menu.hidden || !$("#dlg").hidden;
+    if (menuOpen) { if (E[13] || E[12]) key(E[13] ? "ArrowDown" : "ArrowUp", true); if (E[0]) key("Enter", true); if (E[1] || E[9]) key("Escape", true); return; }
+    if (!c?.active || c.paused) { if (E[1] || E[9]) key("Escape", true); return; }
+    const x = dz(g.axes[0] || 0), y = dz(g.axes[1] || 0); if (x || y || axis) { c.padMove(x, y); axis = !!(x || y); } const rx = dz(g.axes[2] || 0), ry = dz(g.axes[3] || 0); if (rx || ry) c.padLook(rx * Math.abs(rx) * dt * 1000, ry * Math.abs(ry) * dt * 700);
+    for (const [i, code] of [[0, "e"], [2, "r"], [3, "q"], [4, "Tab"], [5, "t"], [8, "m"]]) { if (E[i]) key(code, true); if (was["u" + i]) key(code, false); } if (E[1]) c.padRun(); if (E[9]) openPause(); c.padGun(B(7), B(6));
+  }
+  apply(); return { frame, openPause, resume, openSet, apply, S, note: (t) => { note.textContent = t; }, get pauseOpen() { return !pause.hidden; } };
+}
