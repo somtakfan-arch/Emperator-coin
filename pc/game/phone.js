@@ -330,7 +330,7 @@ export function createPhone(x) {
         if (x.C.titles?.length) body.append(note("Титулы: " + x.C.titles.join(", ")));
         body.append(el("h4", "ph-h", "Что открывает уровень"));
         for (const u of L.UNLOCKS) { const r = el("div", "ph-line"); r.append(el("span", null, u.text), el("b", null, l >= u.lvl ? "есть" : `${u.lvl} ур.`)); body.append(r); }
-        body.append(note("Опыт дают налёты, карманы, угоны, задания, события на карте, гонки и большие дела."));
+        body.append(note("Быстрее всего растёшь на крупных налётах: ювелирка сразу поднимает до 4 уровня, банк до 5. Чем больше вынес, тем больше опыта. Ещё его дают карманы, угоны, задания, события на карте и гонки."));
         return;
       }
       if (tab === "skills") {

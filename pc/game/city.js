@@ -1230,7 +1230,7 @@ export async function createCity(kit, api) {
       else { addHeat(1.4); alertCops(18); api.sfx.big(); }
       api.toast((alarmed ? "Сигнализация! " : "Чисто ушёл. ") + `+${fmt(cash())}` + (goods() ? `, хабар +${fmt(goods())}` : ""), 2200);
       api.persist(); refreshMarkers();
-      event("robshop:" + s.id);
+      life?.bigJob?.(1, cash() + goods(), ""); event("robshop:" + s.id);
     };
     const tick = (now) => {
       t += (now - last) / 1000; last = now;
@@ -1438,6 +1438,7 @@ export async function createCity(kit, api) {
   }
   // зайти в любую собранную комнату: магазин, чёрный рынок
   function enterRoom(R, kind, shop = null) {
+    api.snd?.play("doorIn", { v: 0.55 });
     if (P.car) { api.toast("Сначала выйди из тачки", 1200); return false; }
     if (inside) inside.R.scene.remove(hero.root); else scene.remove(hero.root);
     R.scene.add(hero.root); R.scene.add(inCam);
@@ -1451,6 +1452,7 @@ export async function createCity(kit, api) {
     api.sfx.tone(240, 0.09, "triangle", 0.05, -60);
   }
   function leaveInterior() {
+    if (inside) api.snd?.play("doorOut", { v: 0.55 });
     if (!inside) return;
     inside.shop?.leave?.(); guns?.stopFire(); tp.dist = tp.fov = tp.hold = 0;
     inside.R.scene.remove(hero.root);
@@ -1798,12 +1800,12 @@ export async function createCity(kit, api) {
   function enterCar(c) {
     P.car = c; c.open = true;
     P.x = c.x; P.z = c.z; P.dir = c.dir; P.cv = 0; tp.dist = 0; guns?.stopFire();
-    hero.root.visible = false;
+    hero.root.visible = false; api.snd?.play("carOpen", { v: 0.5 }); api.snd?.play("carShut", { v: 0.6, at: 0.5 }); api.snd?.play("start", { v: 0.6, at: 0.9 });
   }
   function exitCar(remove) {
     const c = P.car;
     if (!c) return;
-    P.car = null;
+    P.car = null; api.snd?.play("carOpen", { v: 0.4 }); api.snd?.play("carShut", { v: 0.6, at: 0.45 });
     hero.root.visible = true;
     if (c.valet || (c.lux && remove)) { scene.remove(c.g); return; }
     if (c.own && remove) { scene.remove(c.g); if (c === ownCar) ownCar = null; if (c === rentC) rentC = null; return; }
@@ -3041,12 +3043,12 @@ export async function createCity(kit, api) {
     if (!P.car.bike) for (const c of [...traffic, ...cars]) {
       if (c === P.car || c.off || !c.g.visible) continue;
       const dx = P.x - c.x, dz = P.z - c.z, d = Math.hypot(dx, dz);
-      if (d < 2.6 && d > 0.01) { P.x = c.x + (dx / d) * 2.6; P.z = c.z + (dz / d) * 2.6; if (Math.abs(v) > 5) api.sfx.hit(); v *= 0.45; if (c.v) c.v = 0; }
+      if (d < 2.6 && d > 0.01) { P.x = c.x + (dx / d) * 2.6; P.z = c.z + (dz / d) * 2.6; if (Math.abs(v) > 5) bang(Math.abs(v)); v *= 0.45; if (c.v) c.v = 0; }
     }
     // упёрся в стену: скорость гаснет, при сильном ударе слышно
     const went = (P.x - P.px) * fx * s + (P.z - P.pz) * fz * s, want = Math.abs(v) * dt;
-    if (want > 0.01 && went < want * 0.6) { if (Math.abs(v) > 7) { api.sfx.hit(); shake = Math.min(0.5, Math.abs(v) * 0.03); } v *= Math.max(0.2, went / want); }
-    P.cv = v;
+    if (want > 0.01 && went < want * 0.6) { if (Math.abs(v) > 7) { bang(Math.abs(v)); shake = Math.min(0.5, Math.abs(v) * 0.03); } v *= Math.max(0.2, went / want); }
+    P.cv = v; P.gas = Math.min(1, Math.abs(gas));
     P.moving = Math.abs(v) > 0.3;
   }
 
@@ -3595,8 +3597,9 @@ export async function createCity(kit, api) {
   const aiming = () => !!guns?.aiming();
 
   let salonT = 0;
+  let hearAt = 0;
   function render(now) {
-    autoGfx(now);
+    autoGfx(now); hear(Math.min(0.05, (now - (hearAt || now)) / 1000)); hearAt = now;
     if (salon.opened) { salon.render(now, Math.min(0.05, (now - (salonT || now)) / 1000)); salonT = now; return; }
     if (inside) { art.setTime(gameHour(), P.x, P.z); renderInside(now); return; }
     if (fpv) {
@@ -3694,6 +3697,16 @@ export async function createCity(kit, api) {
   }
 
   // ───────── ПК: живой двор за главным меню, настройки, геймпад ─────────
+  // что слышно вокруг: собираем раз в кадр для sound.js
+  const bang = (v) => { if (!api.snd?.ready) { api.sfx.hit(); return; } api.snd.play("crash", { v: Math.min(1, v / 20), echo: 0.3 }); if (v > 14) api.snd.play("glass", { v: 0.5, at: 0.04 }); };
+  let earT = 0, near = { cars: [], cop: null, people: 0, green: 0, dens: 1, grass: false }, fires = null;
+  function hear(dt) {
+    if (!api.snd) return; const ear = menu.on ? { x: camera.position.x, z: camera.position.z, yaw: hub.HUB.a } : { x: P.x, z: P.z, yaw: P.car ? tp.yaw : look.yaw };
+    if ((earT -= dt) < 0) { earT = 0.25; const D = (c) => Math.hypot(c.x - ear.x, c.z - ear.z); near.cars = [...traffic, ...pcars].filter((c) => D(c) < 45).sort((a, b) => D(a) - D(b)).slice(0, 3); near.cop = pcars.filter((c) => c.state === "chase").sort((a, b) => D(a) - D(b))[0] || null; near.people = crowd?.list?.(ear.x, ear.z, 32)?.length || 0; const h = G.nearestEdge(ear.x, ear.z, anyRoad, 60); near.grass = !h || h.d > h.e.w / 2 + 9; near.green = districtAt(ear.x, ear.z).id === "rublevka" || near.grass ? 1 : 0.25; near.dens = districtAt(ear.x, ear.z).id === "rublevka" ? 0.25 : 1; fires ||= [[-5.2, 6.6], [6.6, 7.6]].map(([x, z]) => hub.W(x, z)); }
+    for (const c of near.cars) { const v = c.hx != null ? Math.hypot(c.x - c.hx, c.z - c.hz) / Math.max(0.004, dt) : 0; c.hx = c.x; c.hz = c.z; c.hv = (c.hv || 0) * 0.9 + Math.min(30, v) * 0.1; }
+    const S = P.car && (CAR_SPECS[P.car.g.userData.shape] || CAR_SPECS.sedan), W = extras?.weather || {}, bar = hub.W(0, 0.6);
+    api.snd.update(dt, { on: (active && !paused) || menu.on, ear, inside: !!inside, night: art.night, wet: TX.U.uWet.value, rain: W.rain ? Math.min(1, W.rain) : 0, people: near.people, green: near.green, dens: near.dens, grass: near.grass, moving: P.moving && !P.knocked && !menu.on, run: P.running, sneak: P.sneak, phase: hero.an?.ph || 0, bar: { x: bar[0], z: bar[1] }, fire: fires || [], cop: near.cop, cars: near.cars.map((c) => ({ x: c.x, z: c.z, sp: c.hv || 0 })), car: S && !menu.on ? { sp: P.cv || 0, gas: P.gas || 0, sport: S.price > 60000 ? 1.12 : S.price < 3000 ? 0.9 : 1 } : null });
+  }
   const opts = { fov: 52, sens: 1, invert: 1 }, menu = { on: false, keep: null, t: 0, ok: false };
   function menuView(v) {
     if (v === menu.on) return; menu.on = v; menu.ok = false;

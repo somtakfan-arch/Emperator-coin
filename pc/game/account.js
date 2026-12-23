@@ -78,7 +78,7 @@ export async function loadCloud(uid) {
   const { fs, db } = await fb();
   const snap = await fs.getDoc(fs.doc(db, "hapuga_saves", uid));
   if (!snap.exists()) return null;
-  const d = snap.data();
+  const d = snap.data(); last = d.at?.toMillis?.() || Date.now(); lastSum = (d.coins || 0) + (d.cash || 0);
   let data = {};
   try { data = JSON.parse(d.data || "{}"); } catch {}
   // деньги берём из проверенных полей, а не из строки
@@ -88,7 +88,10 @@ export async function loadCloud(uid) {
 }
 
 let last = 0;
+let lastSum = 0;
 let busy = false;
+// сколько ещё денег база примет сейчас: правила пускают 600 000 за раз и 1 500 за каждую секунду с прошлого сохранения
+export const moneyRoom = (sum) => Math.max(0, Math.floor(580000 + 1.5 * (Date.now() - last) - (sum - lastSum)));
 // first: первое сохранение нового аккаунта, тогда деньги не больше стартового потолка.
 export async function saveCloud(uid, save, first = false) {
   if (busy) return false;
@@ -100,7 +103,7 @@ export async function saveCloud(uid, save, first = false) {
     if (data.length > MAX) { console.warn("[hapuga] сохранение слишком большое"); return false; }
     const doc = { data, coins: m.coins, cash: m.cash, v: 1, at: fs.serverTimestamp() };
     await fs.setDoc(fs.doc(db, "hapuga_saves", uid), doc);
-    last = Date.now();
+    last = Date.now(); lastSum = m.coins + m.cash;
     return true;
   } catch (e) {
     console.warn("[hapuga] облако не сохранило:", e?.code || e);

@@ -148,7 +148,7 @@ export function createGuns(X) {
   // ───────── звук: хлопок из шума, у каждого класса свой ─────────
   let nbuf = null;
   function sound(cls, vol = 1, far = 0) {
-    const a = api.audio?.(); if (!a) return;
+    const a = api.audio?.(); if (!a) return; if (api.snd?.gun(cls, vol, far)) return;
     if (!nbuf) { nbuf = a.createBuffer(1, a.sampleRate * 0.9, a.sampleRate); const d = nbuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
     const S = { pistol: [2600, 0.16, 180, 0.5], shot: [1500, 0.34, 90, 0.8], auto: [3200, 0.13, 150, 0.45], taser: [5200, 0.25, 0, 0.18] }[cls] || [2600, 0.16, 180, 0.5];
     const t = a.currentTime, n = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(), v = vol * S[3] * 0.5 * Math.max(0.05, 1 - far / 90);
@@ -288,7 +288,7 @@ export function createGuns(X) {
   function startReload() {
     const w = W(), s = slot(); if (!w?.mag || !s || reload > 0 || s.mag >= w.mag) return;
     if (!(C.ammo[w.ammo] > 0)) { api.toast(`Нет патронов: ${AMMO[w.ammo].n.toLowerCase()}. Купи на чёрном рынке`, 1500); return; }
-    reload = w.load; click(500, 0.06); setTimeout(() => click(700, 0.06), w.load * 550);
+    reload = w.load; if (api.snd?.ready) api.snd.play(w.cls === "pistol" ? "reload" : w.cls === "shot" ? "cock" : "reload2", { v: 0.5, rate: 1.55 / Math.max(0.9, w.load) }); else { click(500, 0.06); setTimeout(() => click(700, 0.06), w.load * 550); }
   }
   function doneReload() { const w = W(), s = slot(); if (!w?.mag || !s) return; const k = Math.min(w.mag - s.mag, C.ammo[w.ammo] || 0); s.mag += k; C.ammo[w.ammo] -= k; click(1100, 0.06); api.persist(); hudKey = ""; }
   function muzzle(out) {

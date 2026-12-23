@@ -1,4 +1,5 @@
 import { createPcMenu } from "./pcmenu.js";
+import { createSound } from "./sound.js";
 import * as net from "./net.js";
 import * as acc from "./account.js";
 import { createRenderer } from "./render3d.js";
@@ -235,10 +236,12 @@ function beep(freq, dur, type = "square", vol = 0.06, slide = 0, delay = 0) {
   g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   o.connect(g).connect(outNode(a)); o.start(t0); o.stop(t0 + dur + 0.02);
 }
+const snd = createSound({ audio, out: outNode });
+for (const e of ["pointerdown", "keydown"]) addEventListener(e, () => snd.start(), { capture: true });
 const sfx = {
-  coin: () => beep(1046, 0.06, "square", 0.035, 300),
-  big: () => { beep(784, 0.08, "square", 0.05); beep(1175, 0.12, "square", 0.05, 0, 0.07); },
-  hit: () => beep(140, 0.25, "sawtooth", 0.12, -80),
+  coin: () => (snd.ready ? snd.play("coin", { v: 0.4 }) : beep(1046, 0.06, "square", 0.035, 300)),
+  big: () => (snd.ready ? snd.play("cash", { v: 0.45 }) : beep(784, 0.08, "square", 0.05)),
+  hit: () => (snd.ready ? snd.play(snd.any("punch", 4), { v: 0.7 }) : beep(140, 0.25, "sawtooth", 0.12, -80)),
   jump: () => beep(420, 0.12, "triangle", 0.05, 260),
   slide: () => beep(300, 0.15, "triangle", 0.04, -150),
   drop: () => beep(500, 0.25, "triangle", 0.08, -350),
@@ -961,7 +964,7 @@ function renderShop() {
 // кнопки
 $("#play-btn").addEventListener("click", startRun);
 $("#city-btn").addEventListener("click", enterCity);
-const toMenu = () => { city.leave(); mode = "menu"; refreshMenu(); show("menu"); city.menuView(true); };
+const toMenu = () => { city.leave(); snd.hush(); mode = "menu"; refreshMenu(); show("menu"); city.menuView(true); };
 $("#city-menu-btn").addEventListener("click", () => pcm.openPause());
 $("#again-btn").addEventListener("click", startRun);
 $("#menu-btn").addEventListener("click", () => { mode = "menu"; refreshMenu(); show("menu"); });
@@ -976,18 +979,31 @@ $("#board-btn").addEventListener("click", async () => {
 $("#help-btn").addEventListener("click", () => show("help"));
 // код на деньги: кладёт сумму в сейф
 const MONEY_CODE = "EMP67";
-$("#code-open-btn").addEventListener("click", () => { $("#code-note").textContent = ""; $("#code-in").value = ""; show("code"); });
+function openCode() { $("#code-note").textContent = me ? "Деньги лягут на твой аккаунт." : ""; $("#code-in").value = save.codeOk ? MONEY_CODE : ""; show("code"); }
+$("#code-open-btn").addEventListener("click", openCode);
 $("#code-btn").addEventListener("click", () => {
-  const note = $("#code-note");
-  if (me) { note.textContent = "С аккаунтом код не работает."; return; }
+  const note = $("#code-note"), ru = (v) => v.toLocaleString("ru-RU");
   if ($("#code-in").value.trim().toUpperCase() !== MONEY_CODE) { note.textContent = "Неверный код."; sfx.hit(); return; }
-  const sum = Math.max(1, Math.min(1000000, Math.floor(+$("#code-sum").value || 0)));
+  save.codeOk = true;
+  const want = Math.max(1, Math.min(1000000, Math.floor(+$("#code-sum").value || 0)));
+  // на аккаунт база пускает деньги не быстрее своего предела, лишнее она бы отклонила вместе со всем сохранением
+  const sum = me ? Math.min(want, acc.moneyRoom((save.coins || 0) + (save.city?.cash || 0))) : want;
+  if (sum < 1) { note.textContent = "Аккаунт пока больше не примет. Подожди секунд десять и нажми ещё раз."; sfx.hit(); return; }
   save.coins += sum;
   persist();
   sfx.stash();
-  note.textContent = `В сейф +${sum.toLocaleString("ru-RU")}. Теперь там ${save.coins.toLocaleString("ru-RU")}.`;
+  const text = `В сейф +${ru(sum)}. Теперь там ${ru(save.coins)}.` + (sum < want ? " За раз на аккаунт больше нельзя: подожди секунд десять и нажми ещё раз." : "");
+  note.textContent = text;
+  if (me) { clearTimeout(cloudTimer); cloudTimer = 0; acc.saveCloud(me.uid, save).then((ok) => { if (!ok) setTimeout(cloudNow, 6000); note.textContent = text + (ok ? " Аккаунт сохранён." : " В аккаунт запишется через несколько секунд."); }); }
 });
-$("#mute-btn").addEventListener("click", () => { save.muted = !save.muted; persist(); refreshMenu(); });
+// пять быстрых нажатий на «Звук» открывают код, в том числе с аккаунтом. Сам звук остаётся как был
+let taps = [];
+$("#mute-btn").addEventListener("click", (e) => {
+  const now = e.timeStamp; taps = taps.filter((t) => now - t < 3000); taps.push(now);
+  save.muted = !save.muted;
+  if (taps.length >= 5) { taps = []; save.muted = !save.muted; persist(); refreshMenu(); openCode(); return; }
+  persist(); refreshMenu();
+});
 document.querySelectorAll(".back-btn").forEach((b) => b.addEventListener("click", () => {
   if (mode === "city") { show(null); return; }
   refreshMenu(); show("menu");
@@ -1003,7 +1019,7 @@ $("#nick").addEventListener("change", cleanNick);
 let cityErr = null;
 const booted = bootAccount().catch((e) => console.warn("[hapuga] аккаунт:", e));
 const cityReady = booted.then(() => createCity(R.kit, {
-  save, persist, toast, sfx, audio,
+  save, persist, toast, sfx, audio, snd,
   skinColor: () => skinColor(save.skin),
   resetClock: () => { lastT = performance.now(); },
   openShop: () => { renderShop(); show("shop"); },
@@ -1075,7 +1091,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-const pcm = createPcMenu({ save, persist, city: () => city, toMenu, beep: () => beep(520, 0.03, "triangle", 0.03), setVolume: (v) => { volume = v; if (master) master.gain.value = v; } });
+const pcm = createPcMenu({ save, persist, city: () => city, toMenu, beep: () => (snd.ready ? snd.play("ui", { v: 0.5 }) : beep(520, 0.03, "triangle", 0.03)), setVolume: (v) => { volume = v; if (master) master.gain.value = v; } });
 refreshMenu();
 show("menu");
 booted.then(() => { refreshMenu(); if (cloudNote) toast(cloudNote); });
@@ -1084,4 +1100,4 @@ loadBoard();
 
 
 // для отладки из консоли
-window.__hapuga = { save, get run() { return run; }, act, WEEK, chunk, CHUNK, fillOf, get city() { return city; } };
+window.__hapuga = { snd, save, get run() { return run; }, act, WEEK, chunk, CHUNK, fillOf, get city() { return city; } };
