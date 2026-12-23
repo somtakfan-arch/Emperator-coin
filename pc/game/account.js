@@ -23,9 +23,9 @@ export function fb() {
   return base;
 }
 
-// Текущий игрок или null. Ждёт, пока Firebase вспомнит прошлый вход.
+// Текущий игрок, null, если он точно вышел, и undefined, если до Firebase не достучались. Ждёт, пока Firebase вспомнит прошлый вход.
 export async function user() {
-  try { return (await fb()).auth.currentUser; } catch { return null; }
+  try { return (await fb()).auth.currentUser; } catch { return undefined; }
 }
 
 const ERR = {
@@ -74,6 +74,8 @@ export async function signOut() {
 const MAX = 900000;
 const money = (s) => ({ coins: Math.max(0, Math.floor(s.coins || 0)), cash: Math.max(0, Math.floor(s.city?.cash || 0)) });
 
+// аккаунт общий с телефоном: графику компа в него не пишем, у телефона остаётся своя
+let phone = { gfx: "high", gfxAuto: true };
 export async function loadCloud(uid) {
   const { fs, db } = await fb();
   const snap = await fs.getDoc(fs.doc(db, "hapuga_saves", uid));
@@ -81,6 +83,7 @@ export async function loadCloud(uid) {
   const d = snap.data(); last = d.at?.toMillis?.() || Date.now(); lastSum = (d.coins || 0) + (d.cash || 0);
   let data = {};
   try { data = JSON.parse(d.data || "{}"); } catch {}
+  const st = data.city?.settings; if (st && st.gfx !== "ultra") phone = { gfx: st.gfx, gfxAuto: st.gfxAuto };
   // деньги берём из проверенных полей, а не из строки
   data.coins = d.coins || 0;
   if (data.city) data.city.cash = d.cash || 0;
@@ -99,7 +102,7 @@ export async function saveCloud(uid, save, first = false) {
   try {
     const { fs, db } = await fb();
     const m = money(save);
-    const data = JSON.stringify({ ...save, uid: undefined });
+    const data = JSON.stringify({ ...save, uid: undefined, pc: undefined, city: save.city && { ...save.city, settings: { ...save.city.settings, ...phone } } });
     if (data.length > MAX) { console.warn("[hapuga] сохранение слишком большое"); return false; }
     const doc = { data, coins: m.coins, cash: m.cash, v: 1, at: fs.serverTimestamp() };
     await fs.setDoc(fs.doc(db, "hapuga_saves", uid), doc);

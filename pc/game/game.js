@@ -16,6 +16,7 @@ const save = Object.assign(
   { nick: "", coins: 0, shoes: 0, bag: 0, smoke: 1, bribe: 0, skin: "gray", owned: ["gray"], best: null, muted: false, runs: 0 },
   (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || "{}"); } catch { return {}; } })()
 );
+const openedAt = save.savedAt || 0; // когда играли в прошлый раз: меню сохраняет настройки сразу при запуске, и savedAt уже не годится
 let me = null; // вошедший игрок
 let cloudTimer = 0;
 const persist = () => {
@@ -28,22 +29,30 @@ const cloudNow = () => { if (!me) return; clearTimeout(cloudTimer); cloudTimer =
 document.addEventListener("visibilitychange", () => { if (document.hidden) cloudNow(); });
 addEventListener("pagehide", cloudNow);
 const FRESH = { nick: "", coins: 0, shoes: 0, bag: 0, smoke: 1, bribe: 0, skin: "gray", owned: ["gray"], best: null, muted: false, runs: 0 };
-const resetSave = (data) => { for (const k of Object.keys(save)) delete save[k]; Object.assign(save, structuredClone(FRESH), data || {}); };
+// настройки компа (save.pc) принадлежат компу, а не игроку: переживают вход, выход и загрузку из облака
+const resetSave = (data) => { const { pc } = save; for (const k of Object.keys(save)) delete save[k]; Object.assign(save, structuredClone(FRESH), data || {}); if (pc) save.pc = pc; else delete save.pc; };
 
 // Вход: подтягиваем сохранение аккаунта до того, как строится город.
-const withTimeout = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
+const SLOW = Symbol("не дождались");
+const withTimeout = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(SLOW), ms))]);
 let cloudNote = "";
+// Связи нет или она слишком медленная: играем с тем, что лежит на устройстве, и облако не трогаем.
+// Иначе старый прогресс лёг бы поверх нового. Сверим при следующем запуске, там победит более свежий.
+const noCloud = () => { me = null; cloudNote = "Аккаунт не ответил, проверь интернет. Пока играешь с сохранением на этом устройстве, с аккаунтом сверимся при следующем запуске."; };
 async function bootAccount() {
-  me = await withTimeout(acc.user(), 6000);
+  const u = await withTimeout(acc.user(), 10000);
+  if (u === SLOW || u === undefined) { if (save.uid) noCloud(); return; }
+  me = u;
   if (!me) {
     // вышли из аккаунта на этом телефоне: чужой прогресс не показываем
     if (save.uid) { resetSave(); persist(); }
     return;
   }
-  let cloud = null;
-  try { cloud = await withTimeout(acc.loadCloud(me.uid), 8000); } catch (e) { console.warn(e); }
+  let cloud = SLOW;
+  try { cloud = await withTimeout(acc.loadCloud(me.uid), 15000); } catch (e) { console.warn(e); }
+  if (cloud === SLOW) { noCloud(); return; }
   const mine = save.uid === me.uid;
-  if (cloud && !(mine && (save.savedAt || 0) > (cloud.savedAt || 0))) {
+  if (cloud && !(mine && openedAt > (cloud.savedAt || 0))) {
     resetSave(cloud);
   } else if (!cloud) {
     // новый аккаунт: переносим прогресс с этого телефона, деньги не больше стартового потолка
