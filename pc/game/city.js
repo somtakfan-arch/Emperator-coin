@@ -1,0 +1,3705 @@
+// Город: настоящий центр Москвы по данным OpenStreetMap (geo.js, citymesh.js). Районы, река, Кремль, метро,
+// копы пешком и на машинах, банды, дом, бизнесы, налёты, угон, доставка, работы и скупка хабара.
+// 3D берётся из render3d.js (kit), погоня — это забег из game.js (api.startChase).
+// Мир грузится тайлами 200 м вокруг игрока, дальние выгружаются. Люди ходят по тротуарам, машины ездят по полосам.
+
+import { createPost } from "./post.js";
+import { createNeon } from "./neon.js";
+import { createHub } from "./hub.js";
+import { createMeters } from "./meters.js";
+import { createMapView, glyph } from "./mapview.js";
+import { createHud } from "./hud.js";
+import { createKnock } from "./knock.js";
+import { createSalon } from "./salon.js";
+import { createItems, nameOf, WEAPONS } from "./items.js";
+import { createBag } from "./bag.js";
+import { createGuns } from "./guns.js";
+import { createShops } from "./shopint.js";
+import { createMarket } from "./market.js";
+import { STORY, STORY_INTRO, ITEMS } from "./story.js";
+import { createArt } from "./cityart.js";
+import { createPhone } from "./phone.js";
+import { ITEM_BY_ID, styleScore } from "./fashion.js";
+import { DISTRICTS, DI, buildMarkers, ihash } from "./world.js";
+import { loadGeo } from "./geo.js";
+import { createMesher } from "./citymesh.js";
+import { patchGeo, createPirogovka, addRealPlaces } from "./pirogovka.js";
+import { createInteriors } from "./interior.js";
+import { openFitting } from "./fitting.js";
+import { neonOf, createSigns } from "./signs.js";
+import { GOOGLE_KEY } from "./google-key.js";
+import { createLife, TURF_FOR, RANKS, SKILLS, SKILL_XP, CREW } from "./life.js";
+import { createCrowd } from "./crowd.js";
+import { createExtras } from "./extras.js";
+import { createEcon } from "./econ.js";
+import { createStation, stationFacade } from "./station.js";
+import { createDots } from "./dots.js";
+import { canvasTex } from "./props.js";
+import { createOnline } from "./online.js";
+
+const $ = (s) => document.querySelector(s);
+
+const HOME_LEVELS = [
+  { name: "Подвал", safe: 500, price: 0, h: 3.5, w: 10, color: "#6b625a" },
+  { name: "Комната в общаге", safe: 2000, price: 400, h: 13, w: 12, color: "#b5a58c" },
+  { name: "Квартира", safe: 8000, price: 3000, h: 19, w: 13, color: "#e0915a" },
+  { name: "Дом", safe: 30000, price: 12000, h: 8, w: 15, color: "#f2cc8f" },
+  { name: "Особняк", safe: 150000, price: 50000, h: 11, w: 16, color: "#f4f1ea" },
+];
+
+// хозяева чужих точек
+const OWNERS = {
+  tolik: { boss: "Барыга Толик", bossFrom: "Толика" },
+  olig: { boss: "Олигарх Вадик", bossFrom: "Вадика" },
+  sport: { boss: "Бульдог", bossTo: "Бульдогу", gang: "Спортики", top: "#7c1f22", pants: "#7c1f22", turf: ["kiosk", "auto", "barber", "chop", "jewelry"], dot: "#ff5a4f" },
+  jackal: { boss: "Жека Шакал", bossTo: "Жеке Шакалу", gang: "Шакалы", top: "#46265f", pants: "#1b1b1f", turf: ["laundry", "casino", "hotel", "depot", "exchange"], dot: "#c084ff" },
+};
+const GANGS = ["sport", "jackal"];
+
+// rate: выручка в минуту на 1 уровне, cap: сколько максимум копится в кассе
+const BUSINESSES = [
+  { id: "flowers", name: "Цветы 24", price: 300, rate: 2, cap: 400, block: [0, 1], color: "#e8609a" },
+  { id: "shawa", name: "Шаурма у вокзала", price: 600, rate: 3, cap: 600, block: [1, 0], color: "#c8352e" },
+  { id: "kiosk", name: "Табачка", price: 900, rate: 4, cap: 800, block: [3, 0], color: "#d9a21b", picks: true },
+  { id: "barber", name: "Барбершоп", price: 1800, rate: 7, cap: 1500, block: [3, 1], color: "#2f8f9d", owner: "sport" },
+  { id: "wash", name: "Автомойка", price: 2500, rate: 10, cap: 2400, block: [1, 1], color: "#3f7ec2" },
+  { id: "coffee", name: "Кофейня", price: 3500, rate: 13, cap: 3000, block: [1, 2], color: "#9a6440" },
+  { id: "bakery", name: "Пекарня", price: 4500, rate: 16, cap: 3800, block: [0, 3], color: "#e39b4b", owner: "sport" },
+  { id: "laundry", name: "Прачечная", price: 5000, rate: 18, cap: 4200, block: [3, 3], color: "#5aa0e0" },
+  { id: "pawn", name: "Ломбард Толика", price: 6000, rate: 22, cap: 5000, block: [3, 2], color: "#8a6430", owner: "tolik", fence: true, picks: true },
+  { id: "pizza", name: "Пиццерия", price: 8000, rate: 28, cap: 7000, block: [0, 4], color: "#e2543b" },
+  { id: "tattoo", name: "Тату-салон", price: 10000, rate: 34, cap: 8500, block: [1, 4], color: "#3b3355", owner: "jackal" },
+  { id: "club", name: "Клуб «Подвал»", price: 15000, rate: 50, cap: 12000, block: [1, 3], color: "#6a2a7a", owner: "tolik" },
+  { id: "hotel", name: "Гостиница", price: 25000, rate: 80, cap: 20000, block: [3, 4], color: "#2e8a73" },
+  { id: "auto", name: "Автосалон", price: 40000, rate: 120, cap: 30000, block: [4, 0], color: "#2f7a4a", cars: true },
+  { id: "casino", name: "Казино «Шакал»", price: 60000, rate: 170, cap: 45000, block: [4, 3], color: "#8a2d9e", owner: "jackal", gamble: true },
+];
+
+// магазины для налёта: base + rate в секунду, сигнализация срабатывает между aMin и aMax секундами
+const SHOPS = [
+  { id: "grocery", name: "Продукты 24", block: [2, 1], color: "#3f9e4a", base: 40, rate: 45, goods: 0, aMin: 3, aMax: 7 },
+  { id: "pharmacy", name: "Аптека", block: [2, 3], color: "#1fa38a", base: 60, rate: 75, goods: 0, aMin: 2.5, aMax: 6 },
+  { id: "jewelry", name: "Ювелирка", block: [4, 2], color: "#c9a227", base: 0, rate: 25, goods: 300, aMin: 2, aMax: 5 },
+  { id: "exchange", name: "Обменник", block: [2, 4], color: "#2b5fa8", base: 100, rate: 380, goods: 0, aMin: 1.6, aMax: 4.2 },
+];
+const SHOP_REOPEN = 150; // секунд
+
+const PLACES = [
+  { id: "station", kind: "station", name: "Полиция", block: [2, 0], color: "#2f5fd0" },
+  { id: "chop", kind: "chop", name: "Разборка Бульдога", block: [4, 1], color: "#c4572a" },
+  { id: "depot", kind: "depot", name: "Доставка", block: [4, 4], color: "#2a9d9a" },
+];
+
+const RING = {
+  home: "#4cc178", mine: "#ffb23f", sale: "#f3eee6", npc: "#ff4140", shop: "#ff6fc8", closed: "#6b6e78",
+  station: "#3f74ff", chop: "#ff8a3d", depot: "#3fd6cf", taxi: "#ffd23f", house: "#c9f27a", metro: "#e8453c",
+  work: "#b98cff", rival: "#ff3fa4", market: "#c77dff",
+};
+const THIEF_PAY = 180;
+
+// свои тачки: speed в метрах в секунду (угнанная едет 15, полиция до 14.5).
+// У каждой своя форма: длина L, ширина Wd, высота кузова H, клиренс gc, кабина [длина, высота, сдвиг, скос спереди, скос сзади],
+// колёса wr, клин капота wedge и детали: спойлер, багажник, кенгурятник, запаска, хром, крыша другого цвета, кузов пикапа
+export const RIDES = [
+  { id: "kopeyka", name: "Копейка", price: 900, speed: 11.5, color: "#8a2d2d", L: 4.1, Wd: 1.62, H: 0.62, gc: 0.22, cab: [2.0, 0.6, 0.15, 0.12, 0.1], wr: 0.3, chrome: true, tag: "старая, но своя" },
+  { id: "diga", name: "Дига", price: 1500, speed: 12.5, color: "#d8d2c2", L: 4.0, Wd: 1.65, H: 0.66, gc: 0.22, cab: [1.9, 0.62, 0.05, 0.3, 0.12], wr: 0.3, tag: "на ней все начинали" },
+  { id: "niva", name: "Нива", price: 3500, speed: 13, color: "#2f5f3a", L: 3.7, Wd: 1.7, H: 0.78, gc: 0.38, cab: [2.0, 0.72, 0.25, 0.15, 0.05], wr: 0.38, rack: true, spare: true, tag: "проедет где угодно" },
+  { id: "solaris", name: "Солярис", price: 5000, speed: 14, color: "#e7e3da", L: 4.3, Wd: 1.72, H: 0.66, gc: 0.2, cab: [2.1, 0.6, 0.15, 0.4, 0.35], wr: 0.32, tag: "такси на минималках" },
+  { id: "sedan", name: "Седан", price: 6000, speed: 15, color: "#2a6fd6", L: 4.4, Wd: 1.8, H: 0.68, gc: 0.2, cab: [2.2, 0.6, 0.2, 0.35, 0.3], wr: 0.34, tag: "без лишнего" },
+  { id: "mini", name: "Мини", price: 9000, speed: 15.5, color: "#2a9d4a", L: 3.6, Wd: 1.72, H: 0.64, gc: 0.18, cab: [2.0, 0.6, 0.15, 0.2, 0.12], wr: 0.32, roof: "#f4f1ea", stripes: true, tag: "белая крыша и полосы" },
+  { id: "camry", name: "Камри", price: 12000, speed: 16, color: "#1f1f24", L: 4.85, Wd: 1.84, H: 0.68, gc: 0.2, cab: [2.3, 0.6, 0.25, 0.45, 0.4], wr: 0.35, chrome: true, tag: "три с половиной" },
+  { id: "bmw", name: "Бэха", price: 18000, speed: 17, color: "#2b3f6b", L: 4.7, Wd: 1.84, H: 0.64, gc: 0.17, cab: [2.1, 0.58, 0.3, 0.45, 0.35], wr: 0.36, spoiler: "lip", tag: "низкая, злая" },
+  { id: "pickup", name: "Пикап", price: 22000, speed: 16, color: "#b0413a", L: 5.2, Wd: 1.9, H: 0.82, gc: 0.4, cab: [1.9, 0.72, -0.9, 0.3, 0.05], wr: 0.42, bed: true, bull: true, tag: "кузов для хабара" },
+  { id: "tesla", name: "Тесла", price: 38000, speed: 19, color: "#f4f4f4", L: 4.7, Wd: 1.86, H: 0.62, gc: 0.16, cab: [2.6, 0.6, 0.1, 0.6, 0.55], wr: 0.35, glassRoof: true, noGrille: true, tag: "тихая и быстрая" },
+  { id: "gelik", name: "Гелик", price: 45000, speed: 18, color: "#2f3a2f", L: 4.6, Wd: 1.9, H: 0.95, gc: 0.38, cab: [2.6, 0.85, 0.2, 0.05, 0.02], wr: 0.4, spare: true, chrome: true, boxy: true, tag: "квадратный, как надо" },
+  { id: "kruzak", name: "Крузак", price: 55000, speed: 17.5, color: "#e9e4d8", L: 4.95, Wd: 1.96, H: 0.92, gc: 0.36, cab: [2.8, 0.8, 0.15, 0.3, 0.12], wr: 0.4, rack: true, chrome: true, tag: "двести, без пробега" },
+  { id: "merin", name: "Мерин", price: 70000, speed: 19, color: "#2b2d33", L: 5.1, Wd: 1.9, H: 0.68, gc: 0.18, cab: [2.5, 0.62, 0.3, 0.5, 0.45], wr: 0.37, chrome: true, tag: "S-класс" },
+  { id: "porsche", name: "Порш", price: 95000, speed: 21, color: "#c8352e", L: 4.5, Wd: 1.85, H: 0.55, gc: 0.13, cab: [2.0, 0.5, 0.4, 0.6, 0.9], wr: 0.36, wedge: 0.15, spoiler: "duck", tag: "911, классика" },
+  { id: "lambo", name: "Ламба", price: 150000, speed: 23, color: "#f2c230", L: 4.7, Wd: 2.0, H: 0.5, gc: 0.12, cab: [1.9, 0.48, 0.2, 0.9, 0.5], wr: 0.38, wedge: 0.3, spoiler: "wing", tag: "клин и крыло" },
+  { id: "urus", name: "Урус", price: 180000, speed: 22, color: "#f2a33a", L: 5.1, Wd: 2.0, H: 0.8, gc: 0.28, cab: [2.5, 0.66, 0.3, 0.7, 0.7], wr: 0.42, wedge: 0.2, tag: "кроссовер с характером" },
+  { id: "ferrari", name: "Феррари", price: 220000, speed: 24.5, color: "#d42a2a", L: 4.6, Wd: 1.98, H: 0.5, gc: 0.12, cab: [1.8, 0.48, 0.5, 0.75, 0.65], wr: 0.37, wedge: 0.25, spoiler: "lip", stripes: true, tag: "красная, итальянская" },
+  { id: "rolls", name: "Роллс", price: 300000, speed: 20, color: "#3a3355", L: 5.6, Wd: 2.0, H: 0.8, gc: 0.2, cab: [2.6, 0.66, 0.5, 0.3, 0.3], wr: 0.42, chrome: true, roof: "#e9e4d8", bigGrille: true, tag: "двери против хода" },
+  { id: "maybach", name: "Майбах", price: 350000, speed: 20.5, color: "#1b1b1f", L: 5.5, Wd: 1.98, H: 0.72, gc: 0.18, cab: [2.8, 0.62, 0.4, 0.45, 0.4], wr: 0.4, chrome: true, roof: "#b9b9c0", tag: "чёрно-серебряный" },
+  { id: "bugatti", name: "Бугатти", price: 400000, speed: 27, color: "#1d3f9e", L: 4.6, Wd: 2.02, H: 0.52, gc: 0.12, cab: [2.0, 0.5, 0.3, 0.8, 0.6], wr: 0.39, wedge: 0.22, roof: "#121318", spoiler: "wing", tag: "быстрее всех в Москве" },
+];
+export const CAR_SPECS = Object.fromEntries(RIDES.map((r) => [r.id, r]));
+CAR_SPECS.police = { ...CAR_SPECS.sedan, id: "police" };
+CAR_SPECS.taxi = { ...CAR_SPECS.solaris, id: "taxi", taxi: true };
+
+// ───────── мир ─────────
+// сюжетные точки стоят в Таганке у настоящих домов (world.js раскладывает их по входам зданий)
+const FIXED = [
+  { kind: "home", id: "home", ref: { name: "Дом" } },
+  ...BUSINESSES.map((b) => ({ kind: "biz", id: b.id, ref: b })),
+  ...SHOPS.map((s) => ({ kind: "shop", id: s.id, ref: s })),
+  ...PLACES.map((p) => ({ kind: p.kind, id: p.id, ref: p })),
+  { kind: "taxi", id: "taxi", ref: { name: "Стоянка такси" } },
+];
+
+export async function createCity(kit, api) {
+  const { THREE, renderer, makeHuman, pose, setBag, facadeMat, colorMat, M, boxUV, CELLS, TX, crowdKit, cars3d, makeArm } = kit;
+  const save = api.save;
+  save.city = Object.assign({ cash: 0, goods: 0, home: 0, biz: {}, npc: {}, shops: {}, gang: {}, quest: 0, intro: false, lastSeen: Date.now() }, save.city || {});
+  const C = save.city;
+  C.goods = C.goods || 0;
+  if (C.picks == null) C.picks = 3;
+  C.houses = C.houses || {};
+  C.garage = C.garage || [];
+  C.shops = C.shops || {};
+  C.gang = C.gang || {};
+  C.watches = C.watches || 0;
+  C.inv = C.inv || {};
+  C.flags = C.flags || {};
+  // слабый телефон начинает со средней графики, дальше игра сама следит за кадрами (autoGfx)
+  C.settings = Object.assign({ time: "auto", gfx: (navigator.deviceMemory || 8) <= 4 ? "mid" : "high" }, C.settings || {});
+  C.settings.gfxAuto ??= C.settings.gfx !== "low";
+  C.wardrobe = Object.assign({ owned: [], wear: {} }, C.wardrobe || {});
+  C.wardrobe.body = Object.assign({ skin: "#e2b48f", hair: "#3a2516", hairStyle: "short", beard: false }, C.wardrobe.body || {});
+  // новая внешность по умолчанию тем, кто старую не трогал
+  if (!C.flags.lookV2) { C.flags.lookV2 = 1; const b = C.wardrobe.body; if (b.hairStyle === "short" && b.hair === "#3a2516") { b.hairStyle = "knot"; b.hair = "#1b1410"; } }
+  if (!C.flags.lookV3) { C.flags.lookV3 = 1; const b = C.wardrobe.body; if (b.hairStyle === "knot" && b.hair === "#1b1410") b.hair = "#5f3420"; }
+  C.paint = C.paint || {};
+  C.stats = C.stats || {};
+  C.news = C.news || [];
+  C.bankLog = C.bankLog || [];
+  // сюжет «Флешка» заменил старый: все начинают его с начала, деньги и имущество остаются
+  let storyReset = false;
+  if (!C.story2) { storyReset = C.intro && C.quest > 0; C.story2 = true; C.quest = 0; C.flags = {}; C.intro = false; }
+  for (const g of GANGS) C.gang[g] = Object.assign({ anger: 0, paid: 0, beaten: 0 }, C.gang[g] || {});
+  // старый частный сектор снесли: деньги за купленные там дома возвращаются в сейф
+  let refund = 0;
+  for (const id of Object.keys(C.houses)) {
+    const m = /^p(\d+)$/.exec(id);
+    if (m) { refund += 8000 + +m[1] * 4500; delete C.houses[id]; }
+  }
+  if (refund) { save.coins += refund; api.persist(); }
+
+  // ───────── данные карты ─────────
+  const G = await loadGeo("map/");
+  patchGeo(G); // Малая Пироговская вручную: дома, ширина улицы, машины у тротуаров
+  const markers = buildMarkers(G, FIXED);
+  addRealPlaces(markers, DISTRICTS[DI.khamovniki], DI.khamovniki); // «Магнит», «36,6», «Кофемания» и другие — у своих дверей
+  for (const m of markers) m.ring = null;
+  const ALLBIZ = markers.filter((m) => m.kind === "biz").map((m) => m.ref);
+  const HOUSES = markers.filter((m) => m.kind === "house").map((m) => m.ref);
+  const districtAt = (x, z) => DISTRICTS[G.districtIdx(x, z)] || DISTRICTS[DI.taganka];
+
+  // ───────── сцена ─────────
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 420);
+  TX.setQuality(C.settings.gfx);
+  const art = createArt(THREE, renderer, scene, TX);
+  // ночной свет: ближние фонари светят по-настоящему, у тачки фары.
+  // Источников всегда одно и то же число, днём они просто гаснут, чтобы шейдеры не пересобирались.
+  const neon = createNeon(THREE, TX);
+  const signs = createSigns(THREE, scene, neon);
+  const LAMP_N = 6;
+  const lampLights = [];
+  for (let i = 0; i < LAMP_N; i++) {
+    const L = new THREE.PointLight(0xffc27a, 0, 26, 1.1);
+    L.position.set(0, -50, 0);
+    scene.add(L); lampLights.push(L);
+  }
+  const headL = new THREE.SpotLight(0xfff1d8, 0, 60, 0.55, 0.45, 1);
+  scene.add(headL, headL.target);
+  let lampScan = 0;
+  function nightLights() {
+    const n = Math.max(art.night, neon.lit * 0.75);
+    if (n < 0.05) { for (const L of lampLights) L.intensity = 0; headL.intensity = 0; return; }
+    if (--lampScan <= 0) {
+      lampScan = 12;
+      const best = [];
+      for (const ch of chunks.values()) {
+        const ls = ch?.grp?.userData.lamps;
+        if (!ls) continue;
+        for (const l of ls) {
+          const d = (l[0] - P.x) ** 2 + (l[1] - P.z) ** 2;
+          if (d > 2500) continue;
+          if (best.length < LAMP_N) { best.push([d, l]); best.sort((a, b) => a[0] - b[0]); }
+          else if (d < best[LAMP_N - 1][0]) { best[LAMP_N - 1] = [d, l]; best.sort((a, b) => a[0] - b[0]); }
+        }
+      }
+      // половина источников — ближние вывески, бочки и неон у бара: они красят стены и асфальт
+      const col = [...(hub?.lights || [])].map((l) => [(l[0] - P.x) ** 2 + (l[1] - P.z) ** 2, l]).filter((q) => q[0] < 1400);
+      for (const s of signs.nearby(P.x, P.z, 26)) { const c = neonOf(s); if (c) col.push([(s.x - P.x) ** 2 + (s.z - P.z) ** 2 + 30, [s.x + Math.sin(s.a) * 1.3, s.z + Math.cos(s.a) * 1.3, 2.9, neon.COL[c], 9, 11]]); }
+      col.sort((a, b) => a[0] - b[0]); const nc = Math.min(4, col.length, Math.max(3, LAMP_N - best.length));
+      lampLights.forEach((L, i) => {
+        const b = i < nc ? null : best[i - nc];
+        if (i < nc) { const l = col[i][1]; L.position.set(l[0], l[2], l[1]); L.color.setRGB(...l[3]); L.userData.k = l[4]; L.distance = l[5]; L.decay = 1.3; L.userData.fire = l[6]; }
+        else if (b) { L.position.set(b[1][0], 6.4, b[1][1]); L.color.set(0xffc27a); L.userData.k = 14; L.distance = 26; L.decay = 1.1; L.userData.fire = 0; }
+        else L.position.set(0, -50, 0);
+      });
+    }
+    for (const L of lampLights) L.intensity = L.position.y > 0 ? n * L.userData.k * (L.userData.fire ? 0.8 + 0.2 * Math.sin(performance.now() / 70 + L.position.x) * Math.sin(performance.now() / 113) : 1) : 0;
+    if (P.car && !inside) {
+      const fx = -Math.sin(P.dir), fz = -Math.cos(P.dir);
+      headL.position.set(P.x + fx * 2, 1.1, P.z + fz * 2);
+      headL.target.position.set(P.x + fx * 22, 0, P.z + fz * 22);
+      headL.intensity = n * 60;
+    } else headL.intensity = 0;
+  }
+  const MAT = art.MAT, sun = art.sun, post = createPost(THREE, renderer);
+  post.setMode(C.settings.gfx);
+
+  const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...o });
+  const box = (w, h, d, mat, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; };
+
+  // под всем — вода: она видна в реке и за краем карты. Плоскость ездит за камерой
+  const under = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), MAT.water);
+  under.rotation.x = -Math.PI / 2;
+  under.position.y = -1.36;
+  scene.add(under);
+
+  const labelTex = (text, bg, fg = "#fff") => {
+    const c = document.createElement("canvas");
+    c.width = 512; c.height = 128;
+    const g = c.getContext("2d");
+    g.fillStyle = bg; g.fillRect(0, 0, 512, 128);
+    g.fillStyle = fg;
+    g.font = '58px "Russo One", sans-serif';
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(text, 256, 68, 490);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const stripeTex = (a, b) => {
+    const c = document.createElement("canvas");
+    c.width = 64; c.height = 4;
+    const g = c.getContext("2d");
+    for (let k = 0; k < 8; k++) { g.fillStyle = k % 2 ? b : a; g.fillRect(k * 8, 0, 8, 4); }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+
+  // общие геометрии и материалы для кусков мира
+  const G1 = new THREE.BoxGeometry(1, 1, 1);
+  // дома срезаются наискось, если стоят между камерой и игроком: иначе высотки закрывают обзор
+  const cutAt = { value: new THREE.Vector3() };
+  const facadeM = art.facadeMaterial(cutAt);
+  const cutMats = new Map();
+  const cutMat = (m) => { let c = cutMats.get(m); if (!c) { c = art.cutMaterial(m, cutAt); cutMats.set(m, c); } return c; };
+  // треугольная призма для двускатных крыш: конёк вдоль z
+  const prism = (() => {
+    const v = [-0.5, 0, 0.5, 0.5, 0, 0.5, 0, 1, 0.5, 0.5, 0, -0.5, -0.5, 0, -0.5, 0, 1, -0.5,
+      -0.5, 0, 0.5, 0, 1, 0.5, 0, 1, -0.5, -0.5, 0, 0.5, 0, 1, -0.5, -0.5, 0, -0.5,
+      0.5, 0, 0.5, 0.5, 0, -0.5, 0, 1, -0.5, 0.5, 0, 0.5, 0, 1, -0.5, 0, 1, 0.5];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
+    g.computeVertexNormals();
+    return g;
+  })();
+  const GEO = {
+    sign: new THREE.BoxGeometry(9, 1.6, 0.3), awning: new THREE.BoxGeometry(9.6, 0.14, 2.2),
+    dome: new THREE.SphereGeometry(1, 16, 12), half: new THREE.SphereGeometry(1, 16, 10, 0, Math.PI), cone: new THREE.ConeGeometry(1, 1, 10),
+    cyl: new THREE.CylinderGeometry(1, 1, 1, 18), cyl8: new THREE.CylinderGeometry(1, 1, 1, 8), roof: new THREE.ConeGeometry(1, 1, 4),
+    mansard: new THREE.CylinderGeometry(0.66, 1, 1, 4), obelisk: new THREE.CylinderGeometry(0.35, 0.75, 1, 4), torus: new THREE.TorusGeometry(1, 0.08, 6, 16),
+    prism, disc: new THREE.CircleGeometry(1, 10).rotateX(-Math.PI / 2), head: new THREE.SphereGeometry(1, 10, 8),
+  };
+  const ROOF_COLS = ["#7a3b2e", "#4a4f6b", "#2f4a3a", "#5b4636", "#3d5a6b"];
+
+  const ringGeo = new THREE.RingGeometry(1.1, 1.5, 32);
+  const ringMats = {};
+  for (const k in RING) ringMats[k] = new THREE.MeshBasicMaterial({ color: RING[k], transparent: true, opacity: 0.85 });
+  const markerOf = (id) => markers.find((m) => m.id === id);
+  const homeMarker = markerOf("home");
+  const markersByTile = new Map();
+  for (const m of markers) { const k = Math.floor(m.x / G.T) + "," + Math.floor(m.z / G.T); let l = markersByTile.get(k); if (!l) markersByTile.set(k, (l = [])); l.push(m); }
+
+  // ───────── машины ─────────
+  // кузов, колёса и детали собирает carmesh.js: гладкий лофт с арками, лак с отражениями
+  function buildCar(color, cop, shape, parent = scene, still = false, num = undefined) {
+    const S = CAR_SPECS[cop ? "police" : shape] || CAR_SPECS.sedan;
+    const r = cars3d.build(S, color, { cop, still, taxi: S.taxi, num });
+    parent.add(r.g);
+    return r;
+  }
+
+  // ───────── куски мира: настоящие тайлы 200 м ─────────
+  const mesher = createMesher(THREE, art, cutAt);
+  const piro = createPirogovka(THREE, art, G, cutAt, cars3d, CAR_SPECS);
+  TX.start(["asphalt", "asphalt2", "slab", "foot", "granite", "ped", "lawn", "meadow"]);
+  const sky = mesher.skyline(G.I.tall || []);
+  if (sky.mesh) { sky.mesh.castShadow = false; scene.add(sky.mesh); }
+  const chunks = new Map(); // "i,j" → { grp, own } или null для пустого тайла
+  // ───────── настоящие дома Google 3D ─────────
+  let real3d = false, g3d = null, g3dLoading = false;
+  const g3dAttr = document.getElementById("c-g3d");
+  async function setReal3d(v) {
+    v = !!v && !!GOOGLE_KEY;
+    real3d = v;
+    for (const ch of chunks.values()) if (ch) ch.grp.visible = !v;
+    if (sky.mesh) sky.mesh.visible = !v;
+    under.visible = !v;
+    signs.setOn(!v);
+    if (g3dAttr) g3dAttr.hidden = !v;
+    if (v && !g3d && !g3dLoading) {
+      g3dLoading = true;
+      try {
+        const { createGoogle3D } = await import("./gtiles.js");
+        g3d = await createGoogle3D(THREE, { scene, camera, renderer, key: GOOGLE_KEY, lat0: 55.752, lon0: 37.6175 });
+      } catch (e) {
+        console.warn("[hapuga] Google 3D не загрузился:", e);
+        api.toast("Настоящие дома не загрузились, включаю обычные", 2200);
+        g3dLoading = false;
+        C.settings.real3d = false; return setReal3d(false);
+      }
+      g3dLoading = false;
+      g3d.setOn(real3d);
+    } else if (g3d) g3d.setOn(v);
+  }
+  const viewTiles = 3; // радиус в тайлах
+  let doorSet = null, stationFront = null;
+  const doorMats = () => doorSet || (doorSet = {
+    alu: new THREE.MeshStandardMaterial({ color: "#8d9298", roughness: 0.45, metalness: 0.5, envMap: cars3d.envMap, envMapIntensity: 0.7 }), frame: std({ color: "#7a736b", roughness: 0.7 }),
+    steel: new THREE.MeshStandardMaterial({ color: "#c9ccd0", roughness: 0.25, metalness: 0.9, envMap: cars3d.envMap }), glass: new THREE.MeshStandardMaterial({ color: "#5d7482", roughness: 0.08, metalness: 0.35, envMap: cars3d.envMap, envMapIntensity: 1.1 }),
+    step: TX.mat("granite", { color: "#a9a49c", macro: 0.1 }), leafs: ["#9a6a48", "#7b8f80", "#8d7468", "#b07a50", "#8494a4"].map((c) => TX.mat("plaster", { uv: false, color: c, size: 1.2, nk: 0.4, rough: 0.6, macro: 0.1 })),
+  });
+  const awnings = new Map();
+  let awnG = null;
+  function awnGeo() {
+    if (awnG) return awnG;
+    // x — вдоль фасада, z — от стены; полосы идут по скату, поэтому u растёт вдоль x
+    const P0 = [], U = [], I = [], w = 1.75, pts = [[0.02, 0.62], [1.2, 0.2], [1.2, -0.06]];
+    const quad = (a, b, c, d2, u0, u1) => { const n = P0.length / 3; P0.push(...a, ...b, ...c, ...d2); U.push(u0, 1, u1, 1, u1, 0, u0, 0); I.push(n, n + 3, n + 2, n, n + 2, n + 1); };
+    for (let k = 0; k < 2; k++) { const [z0, y0] = pts[k], [z1, y1] = pts[k + 1]; quad([-w, y0, z0], [w, y0, z0], [w, y1, z1], [-w, y1, z1], 0, 1); }
+    for (const q of [-1, 1]) quad([q * w, 0.62, 0.02], [q * w, 0.62, 0.021], [q * w, 0.2, 1.2], [q * w, 0.2, 0.02], 0, 0.04);
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P0, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();
+    return (awnG = g);
+  }
+  // вывески, козырьки и мелочи у точек этого тайла
+  function decorate(t, grp, own) {
+    const list = markersByTile.get(t.i + "," + t.j);
+    if (!list) return;
+    const add = (o) => { grp.add(o); return o; };
+    const mesh = (geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.y = ry; m.castShadow = true; return add(m); };
+    const sign = (mk, name, color, y, w = 1) => {
+      const tex = labelTex(name, color), mat = std({ map: tex, emissive: "#ffffff", emissiveIntensity: 0.18 });
+      own.push(tex, mat);
+      const ry = Math.atan2(mk.nx, mk.nz);
+      return mesh(GEO.sign, mat, mk.fx + mk.nx * 0.2, y, mk.fz + mk.nz * 0.2, w * 0.72, 0.8, 1, ry);
+    };
+    const awning = (mk, color) => {
+      let mat = awnings.get(color);
+      if (!mat) { const tex = stripeTex(color, "#f4f1ea"); mat = std({ map: tex, side: THREE.DoubleSide }); awnings.set(color, mat); }
+// козырёк: скат на 1,2 м и свисающий край
+      const g = new THREE.Group(); g.position.set(mk.fx, 2.62, mk.fz); g.rotation.y = Math.atan2(mk.nx, mk.nz); grp.add(g);
+      const p = new THREE.Mesh(awnGeo(), mat); p.castShadow = p.receiveShadow = true; g.add(p);
+    };
+    // дверь: у заведений стеклянная в алюминиевой раме, у домов и подвалов железная с филёнками
+    const door = (mk) => {
+      const g = new THREE.Group(), shop = mk.kind === "biz" || mk.kind === "shop"; g.position.set(mk.fx, 0, mk.fz); g.rotation.y = Math.atan2(mk.nx, mk.nz); grp.add(g);
+      const put = (mat, x, y, z, w, h, d) => { const m = new THREE.Mesh(G1, mat); m.position.set(x, y, z); m.scale.set(w, h, d); m.castShadow = m.receiveShadow = true; g.add(m); };
+      const D = doorMats(), W = shop ? 1.7 : 1.24, H = 2.3, fr = shop ? D.alu : D.frame;
+      put(fr, -W / 2, H / 2, 0.08, 0.1, H, 0.2); put(fr, W / 2, H / 2, 0.08, 0.1, H, 0.2); put(fr, 0, H, 0.08, W + 0.1, 0.1, 0.2); put(D.step, 0, 0.09, 0.32, W + 0.5, 0.18, 0.62);
+      if (shop) {
+        for (const q of [-1, 1]) { const x = q * W / 4; put(D.glass, x, H / 2 + 0.08, 0.07, W / 2 - 0.16, H - 0.36, 0.03); put(fr, x, 0.26, 0.08, W / 2 - 0.08, 0.16, 0.07); put(fr, x, H - 0.1, 0.08, W / 2 - 0.08, 0.1, 0.07); put(fr, q * 0.045, H / 2, 0.08, 0.07, H - 0.1, 0.07); put(D.steel, q * 0.13, 1.1, 0.16, 0.03, 0.5, 0.03); }
+      } else {
+        const leaf = D.leafs[Math.abs(Math.round(mk.x * 3 + mk.z * 7)) % D.leafs.length];
+        put(leaf, 0, H / 2 + 0.06, 0.06, W - 0.1, H - 0.14, 0.09); put(leaf, 0, 1.68, 0.12, W - 0.4, 0.74, 0.04); put(leaf, 0, 0.74, 0.12, W - 0.4, 0.86, 0.04);
+        put(D.steel, W / 2 - 0.17, 1.12, 0.17, 0.035, 0.26, 0.05); put(D.steel, W / 2 - 0.17, 1.36, 0.13, 0.07, 0.07, 0.04); put(D.alu, -W / 2 - 0.26, 1.42, 0.03, 0.17, 0.26, 0.05);
+      }
+      return g;
+    };
+    // сбоку от точки вдоль фасада
+    const side = (mk, d, out) => [mk.x + mk.nz * d + mk.nx * out, mk.z - mk.nx * d + mk.nz * out];
+    for (const mk of list) {
+      const ring = new THREE.Mesh(ringGeo, ringMats[ringKind(mk)]);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(mk.x, 0.14, mk.z);
+      add(ring);
+      mk.ring = ring;
+      const r = mk.ref, hy = Math.min(4.6, Math.max(2.8, (mk.h || 6) - 1.2));
+      switch (mk.kind) {
+        case "home": door(mk); break;
+        case "biz": case "shop": door(mk); sign(mk, r.name, r.color, hy); awning(mk, r.color); break;
+        case "station": {
+          stationFront ||= stationFacade({ THREE, TX, G, envMap: cars3d.envMap }); for (const [x, z, ry] of stationFront(mk, grp, own)) { const car = buildCar(null, true, null, grp, true); car.g.position.set(x, 0, z); car.g.rotation.y = ry; }
+          break;
+        }
+        case "chop": door(mk); sign(mk, "Разборка", "#c4572a", hy); awning(mk, "#c4572a"); break;
+        case "depot": {
+          door(mk); sign(mk, "Доставка", "#2a9d9a", hy);
+          const [x, z] = side(mk, 2.6, -0.4);
+          for (const [dy, dd] of [[0.5, 0], [0.5, 1], [1.5, 0.5]]) mesh(G1, M.wood, x + mk.nz * dd, dy, z - mk.nx * dd, 0.95, 0.95, 0.95, Math.atan2(mk.nx, mk.nz));
+          break;
+        }
+        case "metro": {
+          // павильон-вход и столб с красной «М»
+          const ry = Math.atan2(mk.nx, mk.nz);
+          const [px, pz] = side(mk, 0, -2.4);
+          mesh(G1, MAT.granite, px, 1.6, pz, 4.4, 3.2, 3, ry);
+          mesh(G1, doorMats().glass, px + mk.nx * 1.52, 1.2, pz + mk.nz * 1.52, 2.2, 2.4, 0.1, ry);
+          const tex = labelTex("М", "#c8352e"), mat = std({ map: tex, emissive: "#ff3a2a", emissiveIntensity: 0.5 });
+          own.push(tex, mat);
+          const [sx, sz] = side(mk, 3.2, 0.4);
+          mesh(G1, doorMats().alu, sx, 2.6, sz, 0.2, 5.2, 0.2);
+          mesh(G1, mat, sx, 5.6, sz, 1.6, 1.6, 0.25, ry);
+          const st = labelTex(r.name.replace(/^(Метро|Станция) /, ""), "#c8352e");
+          const sm = std({ map: st, emissive: "#ffffff", emissiveIntensity: 0.2 });
+          own.push(st, sm);
+          mesh(GEO.sign, sm, px + mk.nx * 1.6, 3.6, pz + mk.nz * 1.6, 0.5, 0.6, 1, ry);
+          break;
+        }
+        case "taxi": {
+          const [x, z] = side(mk, -4, 1.6);
+          const t2 = buildCar("#ffd23f", false, "taxi", grp, true);
+          t2.g.position.set(x, 0, z); t2.g.rotation.y = Math.atan2(mk.nz, -mk.nx);
+          const tex = labelTex("Такси", "#c99a00"), mat = std({ map: tex, emissive: "#ffffff", emissiveIntensity: 0.2 });
+          own.push(tex, mat);
+          mesh(G1, doorMats().alu, mk.x + mk.nz * 1.8, 1.4, mk.z - mk.nx * 1.8, 0.12, 2.8, 0.12);
+          mesh(GEO.sign, mat, mk.x + mk.nz * 1.8, 3.1, mk.z - mk.nx * 1.8, 0.3, 0.5, 0.4, Math.atan2(mk.nx, mk.nz));
+          break;
+        }
+        case "watches": door(mk); sign(mk, "Часы и сувениры", "#c9a227", hy); awning(mk, "#c9a227"); break;
+        case "valet": {
+          door(mk); sign(mk, "Парковщик", "#c44569", hy);
+          const [x, z] = side(mk, 5, 2.6);
+          const c2 = buildCar("#f2c230", false, "lambo", grp, true); c2.g.position.set(x, 0, z); c2.g.rotation.y = Math.atan2(mk.nz, -mk.nx);
+          break;
+        }
+        case "market": {
+          // железная дверь, фонарь над ней и ящики: вывески нет
+          door(mk);
+          mesh(G1, std({ color: "#c77dff", emissive: "#a050ff", emissiveIntensity: 1.6 }), mk.fx + mk.nx * 0.16, 2.55, mk.fz + mk.nz * 0.16, 0.5, 0.1, 0.12, Math.atan2(mk.nx, mk.nz));
+          const [x, z] = side(mk, 1.9, -0.7); for (const [dy, dd] of [[0.3, 0], [0.3, 0.7], [0.85, 0.3]]) mesh(G1, M.wood, x + mk.nz * dd, dy, z - mk.nx * dd, 0.6, 0.55, 0.55, Math.atan2(mk.nx, mk.nz) + dd * 0.2);
+          break;
+        }
+        case "promo": door(mk); sign(mk, "Клуб «Движ»", "#8a2d9e", hy); break;
+        case "guard": {
+          const [x, z] = side(mk, 0, -1.8);
+          mesh(G1, MAT.booth, x, 1.4, z, 2.4, 2.8, 2.4, Math.atan2(mk.nx, mk.nz));
+          sign(mk, "Охрана", "#2a2d34", 3.4, 0.6);
+          break;
+        }
+        case "house": door(mk); break;
+      }
+    }
+  }
+  function buildTile(t) {
+    const ch = mesher.build(t, true);
+    decorate(t, ch.grp, ch.own);
+    piro.decorate(t, ch.grp, ch.own);
+    const str = neon.street(ch.grp.userData.lamps || []); if (str) { ch.grp.add(str); ch.own.push(str.geometry); }
+    ch.grp.visible = !real3d;
+    scene.add(ch.grp);
+    return ch;
+  }
+  function dropChunk(key) {
+    const ch = chunks.get(key);
+    chunks.delete(key);
+    if (!ch) return;
+    scene.remove(ch.grp);
+    ch.grp.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
+    for (const d of ch.own) d.dispose();
+    for (const m of markersByTile.get(key) || []) m.ring = null;
+  }
+  // тайлы вокруг игрока: ближние первыми, по одному за кадр (или все сразу после телепорта)
+  let mapWait = false;
+  function updateChunks(all) {
+    const T = G.T, pi = Math.floor(P.x / T), pj = Math.floor(P.z / T), R = viewTiles;
+    G.ensure(P.x, P.z, (R + 1.5) * T);
+    G.touch(P.x, P.z, 1);
+    let budget = all ? 99 : 1;
+    const want = [];
+    for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) if (a * a + b * b <= R * R + 1) want.push([a * a + b * b, pi + a, pj + b]);
+    want.sort((p, q) => p[0] - q[0]);
+    mapWait = false;
+    for (const [d, i, j] of want) {
+      const key = i + "," + j;
+      if (chunks.has(key)) continue;
+      if (!G.loaded(i * T + 1, j * T + 1)) { if (d <= 2) mapWait = true; continue; }
+      if (budget <= 0) break;
+      const t = G.tile(i, j);
+      chunks.set(key, t ? buildTile(t) : null);
+      if (t) budget--;
+    }
+    for (const key of [...chunks.keys()]) {
+      const [i, j] = key.split(",").map(Number);
+      if (Math.abs(i - pi) > R + 1 || Math.abs(j - pj) > R + 1) dropChunk(key);
+    }
+  }
+
+  // ───────── дом: настоящий подъезд, над ним табличка ─────────
+  let homeLabel = null;
+  const floatLabel = (text, color) => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTex(text, color), depthWrite: false }));
+    s.scale.set(7, 1.75, 1);
+    return s;
+  };
+  function rebuildHome() {
+    const mk = homeMarker, L = HOME_LEVELS[C.home];
+    if (homeLabel) { scene.remove(homeLabel); homeLabel.material.map.dispose(); homeLabel.material.dispose(); }
+    homeLabel = floatLabel("Дом: " + L.name, "#2f7d4d");
+    homeLabel.position.set(mk.fx + mk.nx * 0.8, Math.min(5.6, (mk.h || 8) + 1), mk.fz + mk.nz * 0.8);
+    scene.add(homeLabel);
+  }
+
+  function ringKind(m) {
+    let k = m.kind;
+    if (k === "biz") {
+      const b = m.ref;
+      k = C.biz[b.id] ? "mine" : online?.ownerOf("biz", b.id) ? "rival" : b.owner && !C.npc[b.id + ":taken"] ? "npc" : "sale";
+    } else if (k === "shop") k = shopClosed(m.ref) ? "closed" : "shop";
+    else if (k === "house") k = C.houses[m.id] ? "mine" : online?.ownerOf("house", m.ref.id) ? "rival" : houseClosed(m.ref) ? "closed" : "house";
+    else if (k === "watches" || k === "valet" || k === "promo" || k === "guard") k = "work";
+    return k;
+  }
+  function refreshMarkers() {
+    for (const m of markers) {
+      const k = ringKind(m);
+      m.color = RING[k];
+      if (m.ring) m.ring.material = ringMats[k];
+    }
+  }
+
+  // ───────── игрок ─────────
+  const P = { x: homeMarker.x, z: homeMarker.z, dir: Math.atan2(-homeMarker.nx, -homeMarker.nz), phase: 0, moving: false, car: null, stamina: 100, speed: 0, cv: 0 };
+  // сумка на спине: какая куплена, такая и видна
+  const bagLook = () => (C.bag?.kind && C.bag.kind !== "pockets" ? C.bag.kind : null);
+  let hero = makeHuman({ ...outfit(), bag: bagLook(), lodDist: 90 });
+  scene.add(hero.root);
+  function refreshHero() {
+    hero.root.parent?.remove(hero.root);
+    hero.dispose?.();
+    const B = C.wardrobe.body;
+    hero = shift?.kind === "cop"
+      ? (shift.guard ? makeHuman({ ...B, top: "#1b1b1f", pants: "#1b1b1f", look: "suit", shoeLook: "shoes", shoes: "#111", shades: true, lodDist: 90 }) : makeHuman({ ...B, top: "#24335e", pants: "#1a2444", cop: true, look: "uniform", shoeLook: "shoes", shoes: "#111", lodDist: 90 }))
+      : makeHuman({ ...outfit(), bag: bagLook(), lodDist: 90 });
+    hero.root.visible = !P.car;
+    (inside ? inside.R.scene : scene).add(hero.root);
+    if (C.maskOn) showMask();
+    buildArms();
+  }
+
+  const randInt = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const pickR = (a) => a[Math.floor(Math.random() * a.length)];
+
+  // ───────── дороги: люди по тротуарам, машины по своей полосе ─────────
+  const carRoad = (e) => e.cl <= 9;
+  const walkRoad = (e) => e.cl >= 2 && e.cl <= 10;
+  const curbRoad = (e) => e.cl >= 4 && e.cl <= 8 && e.len > 25;
+  const sideOff = (e) => (e.cl === 10 ? 1.2 : e.w / 2 + 1.7);
+  const laneOff = (e) => e.lane ?? (e.oneway ? Math.min(1.8, e.w / 6) : Math.min(e.w / 4, 1.9));
+  // ребро и место на нём рядом с точкой: дальше r0, ближе r1
+  function spotNear(x, z, r0, r1, filter = walkRoad) {
+    const list = G.edgesNear(x, z, r1, filter);
+    for (let t = 0; t < 30 && list.length; t++) {
+      const e = pickR(list), s = Math.random() * e.len, p = G.along(e, s), d = Math.hypot(p.x - x, p.z - z);
+      if (d >= r0 && d <= r1) return { e, s };
+    }
+    const ne = G.nearestEdge(x, z, filter, 400);
+    return ne ? { e: ne.e, s: ne.s } : null;
+  }
+  // поставить на ребро; rs: +1 правая сторона по ходу, −1 левая
+  function putOn(a, sp, rs = 1) { a.e = sp.e; a.s = sp.s; a.fwd = Math.random() < 0.5; a.rs = rs; a.legs = 0; }
+  function snapTo(a, filter) {
+    const ne = G.nearestEdge(a.x, a.z, filter, 200);
+    if (!ne) return false;
+    a.e = ne.e; a.s = ne.s; a.fwd = Math.random() < 0.5; a.legs = 0;
+    if (a.rs == null) a.rs = 1;
+    return true;
+  }
+  // шаг вдоль графа: на перекрёстке случайный поворот, назад только в тупике; машины уважают одностороннее
+  function stepAgent(a, dist, filter, car) {
+    let e = a.e;
+    a.s += a.fwd ? dist : -dist;
+    for (let g = 0; g < 8 && (a.s > e.len || a.s < 0); g++) {
+      const n = a.s > e.len ? e.b : e.a, over = a.s > e.len ? a.s - e.len : -a.s;
+      let opts = G.adj[n].filter((f) => f !== e && filter(f) && (!car || !f.oneway || f.a === n));
+      if (!opts.length) opts = [e];
+      // машины чаще едут по большим улицам и прямо
+      let f = opts[0];
+      if (opts.length > 1) {
+        const p = G.along(e, a.fwd ? e.len : 0), hx = a.fwd ? p.dx : -p.dx, hz = a.fwd ? p.dz : -p.dz;
+        let tot = 0;
+        const w = opts.map((o) => { const q = G.along(o, o.a === n ? 0 : o.len), ox = o.a === n ? q.dx : -q.dx, oz = o.a === n ? q.dz : -q.dz; const v = (1.2 + hx * ox + hz * oz) * (car && o.cl <= 5 ? 1.6 : 1); tot += v; return v; });
+        let r = Math.random() * tot;
+        for (let k = 0; k < opts.length; k++) { r -= w[k]; if (r <= 0) { f = opts[k]; break; } }
+      }
+      a.fwd = f.a === n;
+      e = a.e = f;
+      a.s = a.fwd ? over : f.len - over;
+      a.legs++;
+    }
+    if (a.s > e.len) a.s = e.len; if (a.s < 0) a.s = 0;
+  }
+  // куда агент должен встать сейчас: точка на ребре со сдвигом вбок
+  function aim(a, off) {
+    const p = G.along(a.e, a.s), sg = a.fwd ? 1 : -1, hx = p.dx * sg, hz = p.dz * sg;
+    return [p.x - hz * off * a.rs, p.z + hx * off * a.rs, hx, hz];
+  }
+  // идёт или едет за целью: догоняет её не быстрее max, разворачивается плавно
+  function follow(a, tx, tz, max, dt, k = 8) {
+    const dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz);
+    if (d < 1e-3) return 0;
+    const st = Math.min(d, max * dt);
+    a.x += (dx / d) * st; a.z += (dz / d) * st;
+    if (st > 0.002) a.dir = turn(a.dir, Math.atan2(-dx, -dz), Math.min(1, dt * k));
+    return st;
+  }
+
+  // припаркованные тачки вдоль бордюров
+  // машины у обочин: разные модели, чёрные и дорогие ценятся на разборке больше
+  const CAR_LOOKS = [
+    { color: "#c8352e", value: 900, shape: "solaris" }, { color: "#2a6fd6", value: 600, shape: "diga" }, { color: "#f2c230", value: 450, shape: "kopeyka" },
+    { color: "#e7e3da", value: 500, shape: "niva" }, { color: "#1f1f24", value: 1300, shape: "camry" }, { color: "#3fae6a", value: 700, shape: "mini" },
+    { color: "#ff7a2f", value: 1100, shape: "sedan" }, { color: "#8a8f9a", value: 1600, shape: "bmw" }, { color: "#b0413a", value: 1200, shape: "pickup" },
+    { color: "#f4f4f4", value: 1800, shape: "tesla" },
+  ];
+  const cars = [];
+  function placeCar(c) {
+    for (let t = 0; t < 30; t++) {
+      const sp = spotNear(P.x, P.z, 35, 170, curbRoad);
+      if (!sp) return;
+      const rs = Math.random() < 0.5 ? 1 : -1, p = G.along(sp.e, sp.s), off = sp.e.w / 2 - 1.1;
+      const x = p.x - p.dz * off * rs, z = p.z + p.dx * off * rs;
+      if (cars.some((o) => o !== c && Math.hypot(o.x - x, o.z - z) < 6) || piro.parkedNear(x, z, 6)) continue;
+      const D = districtAt(x, z);
+      c.x = x; c.z = z; c.dir = Math.atan2(-p.dx * rs, -p.dz * rs); c.open = false;
+      c.value = Math.round(c.base * Math.max(0.8, D.wealth));
+      c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.dir; c.g.visible = true;
+      return;
+    }
+  }
+
+  // полиция и обычный поток едут по графу дорог, по правой полосе
+  const pcars = [];
+  function spawnPcar() {
+    const { g, lights } = buildCar(null, true);
+    const pc = { g, lights, car: true, cop: true, state: "patrol", cool: 0, dir: 0, x: 0, z: 0 };
+    resetPcar(pc);
+    pcars.push(pc);
+    return pc;
+  }
+  function resetPcar(pc, r0 = 120, r1 = 320) {
+    const sp = spotNear(P.x, P.z, r0, r1, carRoad);
+    if (!sp) return;
+    putOn(pc, sp, 1);
+    const [x, z, hx, hz] = aim(pc, laneOff(pc.e));
+    pc.x = x; pc.z = z; pc.dir = Math.atan2(-hx, -hz); pc.state = "patrol"; pc.path = null;
+  }
+  // обычные машины: едут, где-то сворачивают; далеко уехали — появляются снова у игрока
+  const TRAFFIC = ["#c8352e", "#2a6fd6", "#e7e3da", "#1f1f24", "#8a8f9a", "#f4f4f4", "#2f5f3a", "#ffd23f", "#b0413a", "#3a3355", "#d8d2c2"];
+  const SHAPES = ["solaris", "sedan", "camry", "diga", "bmw", "kruzak", "gelik", "tesla", "merin", "mini", "niva", "pickup", "kopeyka"];
+  const traffic = [];
+  function resetTraffic(c, r0 = 90, r1 = 260) {
+    const sp = spotNear(P.x, P.z, r0, r1, carRoad);
+    if (!sp) return;
+    putOn(c, sp, 1);
+    const [x, z, hx, hz] = aim(c, laneOff(c.e));
+    c.x = x; c.z = z; c.dir = Math.atan2(-hx, -hz); c.v = c.speed;
+  }
+
+  // ───────── прохожие, копы и банды ─────────
+  const LOOKS = [
+    { top: "#5a2a35", pants: "#1f2128", bag: "#8a6a3a" }, { top: "#2f4660", pants: "#26272b", bag: "#5a2c28" },
+    { top: "#8f8069", pants: "#2e2620", bag: "#1c1d20" }, { top: "#3c4a34", pants: "#1f2126", bag: "#6e675a" },
+    { top: "#6b4c33", pants: "#26282d", bag: "#33283f" }, { top: "#2c4a4c", pants: "#212329", bag: "#6a4236" },
+    { top: "#9a927f", pants: "#2c3447", bag: "#26406a" }, { top: "#1c1d21", pants: "#39404a", bag: "#6e5a24" },
+    { top: "#4a1f20", pants: "#17171a", bag: "#8a857a" }, { top: "#b9b3a4", pants: "#4a4036", bag: "#2a2638" },
+    { top: "#17181b", pants: "#17181b", bag: "#2b2d33" }, { top: "#34363c", pants: "#1a2438", bag: "#1c1d20" },
+  ];
+  const BLOGGER = [{ top: "#cfc9bd", pants: "#9a6f80" }, { top: "#a87488", pants: "#cfc9bd" }, { top: "#1b1b1f", pants: "#a8a294" }, { top: "#b39c6c", pants: "#2b2e36" }];
+  const RICH = [{ top: "#1b1b1f", pants: "#1b1b1f", bag: "#c9a227" }, { top: "#e9e4d8", pants: "#3d4a6b", bag: "#8a6430" }];
+  const SKINS = ["#e8c4a8", "#d9a882", "#c08a64", "#8a5a3c", "#f0d2b8", "#5a3a28"];
+  const HAIRS = ["#1b1410", "#3a2516", "#6b4426", "#b98a4a", "#d9c08a", "#8a8a8a", "#2a1a10"];
+  const handbagGeo = new THREE.BoxGeometry(0.34, 0.28, 0.14);
+  const phoneGeo = new THREE.BoxGeometry(0.09, 0.17, 0.02);
+  const camGeo = new THREE.BoxGeometry(0.22, 0.15, 0.12);
+  const npcs = [];
+  // случайная внешность и одежда: из 6 фасонов, 4 обувей, 5 головных уборов
+  const TOPS = ["hoodie", "tee", "jacket", "coat", "puffer", "suit", "tee", "jacket"];
+  const people = (o) => {
+    const female = o.female ?? Math.random() < 0.5;
+    const look = o.look || pickR(TOPS);
+    const formal = look === "suit" || look === "coat";
+    const r = Math.random();
+    return makeHuman({
+      skin: pickR(SKINS), hair: pickR(HAIRS), female, look,
+      shoeLook: formal ? "shoes" : r < 0.15 ? "boots" : "sneakers", boots: !formal && r < 0.15,
+      shoes: formal ? pickR(["#111", "#3a2516", "#6b4a32"]) : pickR(["#d9d6cf", "#17181b", "#17181b", "#5e626b", "#6a2622", "#26395a"]),
+      hat: Math.random() < 0.25 ? pickR(["cap", "beanie", "bucket"]) : "none", hatColor: pickR(["#1c1d21", "#1c1d21", "#5a2320", "#8a857a", "#3c442b"]),
+      glasses: Math.random() < 0.18 ? pickR(["shades", "specs"]) : null, beard: !female && Math.random() < 0.3,
+      shorts: look === "tee" && Math.random() < 0.3, watch: Math.random() < 0.3, chain: look === "tee" && Math.random() < 0.15,
+      ...o, female,
+    });
+  };
+  function dress(n, D) {
+    if (n.rig) { scene.remove(n.rig.root); n.rig.dispose?.(); }
+    const G2 = OWNERS[n.type];
+    let rig, bag = null, role = null;
+    if (n.type === "cop") rig = makeHuman({ top: "#24335e", pants: "#1a2444", skin: pickR(SKINS), hair: "#2a1a10", cop: true, look: "uniform", shoeLook: "shoes", shoes: "#111", female: Math.random() < 0.2 });
+    else if (n.type === "goon") rig = makeHuman({ top: "#16171b", pants: "#16171b", skin: "#d9a882", hair: "#1b1410", shades: true, look: "suit", shoeLook: "shoes", shoes: "#0d0d0f", hairStyle: "buzz" });
+    else if (n.type === "thief") rig = makeHuman({ top: "#b8571b", pants: "#1f2128", skin: pickR(SKINS), hood: true, look: "hoodie", hat: "beanie", hatColor: "#1c1d21" });
+    else if (G2) rig = makeHuman({ top: G2.top, pants: G2.pants, skin: pickR(SKINS), hair: "#1b1410", look: n.type === "sport" ? "jacket" : "tee", chain: true, hat: n.type === "sport" ? "cap" : "none", hatColor: "#1b1b1f", hairStyle: "buzz", shades: Math.random() < 0.4 });
+    else {
+      role = D.bloggers && Math.random() < 0.5 ? "blogger" : D.tourists && Math.random() < 0.45 ? "tourist" : null;
+      const look = role === "blogger" ? pickR(BLOGGER) : D.wealth >= 2.2 && Math.random() < 0.5 ? pickR(RICH) : pickR(LOOKS);
+      rig = people({ top: look.top, pants: look.pants, female: role === "blogger" ? true : undefined });
+      bag = new THREE.Mesh(handbagGeo, colorMat(look.bag || "#c44569"));
+      bag.position.set(0.36, 0.25, 0.05);
+      rig.torso.add(bag);
+      if (role === "blogger") {
+        const ph = new THREE.Mesh(phoneGeo, colorMat("#17181b"));
+        ph.position.set(0, -0.62, -0.08);
+        rig.arms[0].add(ph);
+      } else if (role === "tourist") {
+        const cam = new THREE.Mesh(camGeo, colorMat("#17181b"));
+        cam.position.set(0, 0.25, -0.2);
+        rig.torso.add(cam);
+      }
+    }
+    scene.add(rig.root);
+    n.rig = rig; n.bag = bag; n.role = role;
+    n.hasBag = n.type === "walk"; n.flyer = false; n.done = false; n.t = 0;
+  }
+  // поставить человека на тротуар рядом с точкой (или у центра, если задан)
+  function placeNpc(n, at = P, r0 = 20, r1 = 120) {
+    const sp = spotNear(at.x, at.z, r0, r1, walkRoad);
+    if (sp) {
+      putOn(n, sp, Math.random() < 0.5 ? 1 : -1);
+      const [x, z] = aim(n, sideOff(n.e));
+      n.x = x; n.z = z;
+    } else { n.x = at.x + 5; n.z = at.z + 5; }
+    n.state = "walk"; n.cool = 0;
+    return districtAt(n.x, n.z);
+  }
+  function spawnNpc(type, at, r0, r1) {
+    const n = { type, cop: type === "cop", thief: type === "thief", goon: type === "goon", gang: OWNERS[type]?.gang ? type : null, dir: 0, phase: Math.random() * 6,
+      speed: type === "cop" ? 1.6 : OWNERS[type] ? 1.3 : 1.1 + Math.random() * 0.5, state: "walk", t: 0, cool: 0 };
+    if (n.gang) n.home = turfCenter(type);
+    const D = placeNpc(n, at || P, r0 ?? 20, r1 ?? 120);
+    dress(n, D);
+    npcs.push(n);
+    return n;
+  }
+  // ушёл далеко от игрока — появляется снова где-то рядом
+  function respawnNpc(n) {
+    const D = n.gang ? placeNpc(n, n.home, 0, 90) : placeNpc(n, P, n.cop ? (districtAt(P.x, P.z).cops >= 1.5 ? 25 : 50) : 30, 120);
+    if (!n.cop && !n.gang) dress(n, D);
+  }
+  function turfCenter(g) {
+    const ids = OWNERS[g].turf.map(markerOf).filter(Boolean);
+    return ids.length ? { x: ids.reduce((a, m) => a + m.x, 0) / ids.length, z: ids.reduce((a, m) => a + m.z, 0) / ids.length } : { x: homeMarker.x, z: homeMarker.z };
+  }
+
+  for (let k = 0; k < 14; k++) {
+    const look = CAR_LOOKS[k % CAR_LOOKS.length];
+    const { g } = buildCar(look.color, false, look.shape);
+    const c = { g, base: look.value, value: look.value, color: look.color, x: 1e5, z: 1e5 };
+    cars.push(c);
+    placeCar(c);
+  }
+  for (let k = 0; k < 5; k++) spawnPcar();
+  for (let k = 0; k < 26; k++) {
+    const { g } = buildCar(TRAFFIC[k % TRAFFIC.length], false, SHAPES[k % SHAPES.length]);
+    const c = { g, speed: 8 + Math.random() * 4, x: 0, z: 0, dir: 0 };
+    traffic.push(c);
+    resetTraffic(c, 20, 260);
+  }
+  for (let i = 0; i < 24; i++) spawnNpc("walk");
+  for (let i = 0; i < 8; i++) spawnNpc("cop");
+  for (const g of GANGS) { const h = turfCenter(g); for (let i = 0; i < 5; i++) spawnNpc(g, h, 0, 90); }
+
+  // ───────── состояние ─────────
+  let life = null, online = null, crowd = null, extras = null, econ = null, guns = null, bag = null, shops = null, market = null, hub = null, meters = null; // модули города, создаются ниже
+  let fogFar0 = 240;
+  let heat = 0;
+  let paused = false;
+  let lastDt = 0.016;
+  let sprint = false;     // кнопка «Бег»
+  let fpv = false;        // вид от первого лица
+  const look = { yaw: 0, pitch: -0.12, carYaw: 0, idle: 0 }; // куда смотрит камера; idle — сколько секунд её не трогали
+  // пока не загрузились тайлы вокруг — стоим (после телепорта, метро, такси)
+  let loadingMap = false, loadReady = false;
+  function loadAround(x, z) {
+    loadingMap = true; loadReady = false;
+    // пока района нет, под ногами пустая вода: закрываем её заставкой, экран и карточки остаются видны
+    ui.wait.hidden = chunks.has(Math.floor(x / G.T) + "," + Math.floor(z / G.T));
+    return G.ensure(x, z, 700).then(() => { loadReady = true; });
+  }
+  function finishLoad() {
+    loadingMap = false;
+    updateChunks(true); ui.wait.hidden = true;
+    api.resetClock();
+  }
+  let action = null; // { label, fn }
+  let job = null;    // доставка: { to, pay, gray, left }
+  let shift = null;  // работа: мент, почтальон или таксист
+  let ms = null;     // текущее задание сюжета: таймер, враги, машина
+  let raidT = 200 + Math.random() * 150;
+  let curD = null;
+
+  // ───────── интерфейс ─────────
+  const ui = {
+    hud: $("#city-hud"), cash: $("#c-cash"), safe: $("#c-safe"), goods: $("#c-goods"), goodsBox: $("#c-goods-box"),
+    stars: [...document.querySelectorAll("#c-heat i")], map: $("#c-map"),
+    quest: $("#c-quest"), hint: $("#c-hint"), act: $("#act-btn"), actT: $("#act-t"), actL: $("#act-l"), joy: $("#joy"), knob: $("#joy-knob"),
+    carBtn: $("#c-car-btn"), district: $("#c-district"), invBtn: $("#c-inv-btn"),
+    run: $("#run-btn"), view: $("#c-view-btn"), stamina: $("#c-stamina"), staminaFill: $("#c-stamina-fill"), cross: $("#c-cross"),
+    lvl: $("#c-lvl"), rank: $("#c-rank"), lvlFill: $("#c-lvl-fill"),
+    dlg: $("#dlg"), dlgTitle: $("#dlg-title"), dlgText: $("#dlg-text"), dlgBody: $("#dlg-body"), dlgOpts: $("#dlg-opts"), fade: $("#fade"), wait: $("#map-wait"),
+  };
+  const mapCtx = ui.map.getContext("2d");
+  const actK = { l: "", t: "" };
+  const fmt = (n) => Math.floor(n).toLocaleString("ru-RU");
+
+  let dlgCleanup = null;
+  function dialog({ title, text, body, options, cleanup }) {
+    if (dlgCleanup) { dlgCleanup(); dlgCleanup = null; }
+    paused = true;
+    dlgCleanup = cleanup || null;
+    ui.dlgTitle.textContent = title;
+    ui.dlgText.textContent = text || "";
+    ui.dlgBody.innerHTML = "";
+    if (body) ui.dlgBody.append(body);
+    ui.dlgOpts.innerHTML = "";
+    // без мини-игры внутри это карточка сбоку от героя, город за ней виден
+    ui.dlg.classList.toggle("card", !body); ui.hud.classList.add("talk");
+    options.forEach((o, i) => {
+      const b = document.createElement("button"), k = document.createElement("kbd"), t = document.createElement("span");
+      b.className = "btn" + (o.main ? " btn-main" : ""); t.textContent = o.label;
+      if (o.sub) { const s = document.createElement("small"); s.textContent = o.sub; t.append(s); }
+      if (!body && i < 9) { k.textContent = i + 1; b.append(k); }
+      b.append(t); b.disabled = !!o.disabled;
+      b.addEventListener("click", () => { if (!o.keep) closeDialog(); o.fn?.(); });
+      b.addEventListener("pointerenter", () => { if (!b.disabled) dlgMark(b); });
+      ui.dlgOpts.append(b);
+    });
+    const L = [...ui.dlgOpts.children]; dlgMark(L.find((b) => b.classList.contains("btn-main") && !b.disabled) || L.find((b) => !b.disabled));
+    ui.dlg.hidden = false; ui.dlgOpts.scrollTop = 0; document.exitPointerLock?.();
+  }
+  const dlgMark = (b) => { for (const o of ui.dlgOpts.children) o.classList.toggle("sel", o === b); b?.scrollIntoView?.({ block: "nearest" }); };
+  // клавиши: стрелки или W и S выбирают, E берёт, цифры сразу, Esc закрывает последним пунктом
+  window.addEventListener("keydown", (e) => {
+    if (ui.dlg.hidden || !ui.dlg.classList.contains("card") || e.target instanceof HTMLInputElement) return;
+    const L = [...ui.dlgOpts.children].filter((b) => !b.disabled), at = L.findIndex((b) => b.classList.contains("sel")), k = e.key.toLowerCase(), step = ["arrowdown", "s", "ы"].includes(k) ? 1 : ["arrowup", "w", "ц"].includes(k) ? -1 : 0;
+    const go = (b) => { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat && b && !b.disabled) b.click(); };
+    if (step && L.length) { e.preventDefault(); dlgMark(L[(at + step + L.length) % L.length]); } else if (["e", "у", "enter"].includes(k)) go(L[at]); else if (k >= "1" && k <= "9") go(ui.dlgOpts.children[+k - 1]); else if (k === "escape" && /^(Уйти|Назад|Не сейчас|Понял|Закрыть|Ясно|Отмена|Потом|Держись|Не надо)/.test(L[L.length - 1]?.querySelector("span").textContent || "")) go(L[L.length - 1]);
+  }, true);
+  function closeDialog() {
+    if (dlgCleanup) { dlgCleanup(); dlgCleanup = null; }
+    ui.dlg.hidden = true; paused = false; ui.hud.classList.remove("talk"); api.resetClock();
+  }
+  const say = (title, text) => dialog({ title, text, options: [{ label: "Понял", main: true }] });
+
+  function updateHud() {
+    const short = (n) => (n >= 1e6 ? (Math.floor(n / 1e5) / 10).toString().replace(".", ",") + "М" : n >= 1e4 ? Math.floor(n / 1000) + "К" : fmt(n));
+    ui.cash.textContent = short(C.cash);
+    ui.safe.textContent = short(save.coins);
+    ui.goodsBox.hidden = C.goods < 1;
+    ui.goods.textContent = fmt(C.goods);
+    ui.stars.forEach((el, i) => { el.style.opacity = 0.18 + Math.max(0, Math.min(1, heat - i)) * 0.82; });
+    if (shift) {
+      const left = `Осталось ${Math.max(0, Math.ceil(shift.left))} с`;
+      if (shift.kind === "cop") { ui.quest.textContent = `${shift.guard ? "Охрана" : "Патруль"}: поймано ${shift.caught} из 3`; ui.hint.textContent = `Воры в оранжевом, на карте оранжевые точки. ${left}`; }
+      else if (shift.kind === "promo") { ui.quest.textContent = `Флаеры: роздано ${shift.given} из ${PROMO_N}`; ui.hint.textContent = `Подходи к прохожим. ${left}`; }
+      else if (shift.kind === "valet") { ui.quest.textContent = `Парковщик: тачка ${shift.n + 1} из 3, гони на парковку`; ui.hint.textContent = `${left}. Можно и угнать, но клиент заявит.`; }
+      else if (shift.kind === "post") { ui.quest.textContent = `Почта: адрес ${shift.i + 1} из ${shift.stops.length}, ${shift.stops[shift.i].ref.name}`; ui.hint.textContent = `${left}. Успеешь, и сверху 200.`; }
+      else { ui.quest.textContent = shift.stage === "pickup" ? `Такси: забери клиента, ${shift.from.ref.name}` : `Такси: вези в ${shift.to.ref.name}`; ui.hint.textContent = `За смену ${fmt(shift.earned)}.` + (shift.stage === "ride" ? ` ${left} до конца чаевых` : ""); }
+    } else if (job) {
+      ui.quest.textContent = (job.gray ? "Серая посылка: " : "Посылка: ") + job.to.ref.name;
+      ui.hint.textContent = `Осталось ${Math.ceil(job.left)} с, заплатят ${fmt(job.pay)}`;
+    } else if (online?.hud() || life?.hud(!!mission()) || extras?.hud() || crowd?.hud()) {
+      const [q, h] = online?.hud() || life.hud(!!mission()) || extras.hud() || crowd.hud();
+      ui.quest.textContent = q; ui.hint.textContent = h;
+    } else {
+      const m = mission();
+      ui.quest.textContent = m ? m.title : C.mode === "free" ? "Москва твоя" : "Сюжет пройден. Москва твоя";
+      let hint = m ? m.hint : "Скупай бизнесы, особняки и тачки.";
+      if (m && ms) {
+        if (m.type === "beat") hint = `Уложено ${ms.beaten} из ${m.n}. ` + hint;
+        if (m.type === "cash") hint = `Есть ${fmt(money())} из ${fmt(m.amount)}. ` + hint;
+        if ((m.type === "tail" || m.type === "catch") && ms.car) hint = `До машины ${Math.round(Math.hypot(ms.car.x - P.x, ms.car.z - P.z))} м. ` + hint;
+        if (ms.t > 0 && m.type !== "escape") hint = `Осталось ${Math.ceil(ms.t)} с. ` + hint;
+      }
+      ui.hint.textContent = hint;
+    }
+    ui.act.hidden = !action;
+    holdUpdate(lastDt);
+    ui.run.hidden = !!P.car;
+    ui.stamina.hidden = !!P.car || (P.stamina >= 99.5 && !P.running);
+    ui.staminaFill.style.width = P.stamina + "%";
+    ui.stamina.classList.toggle("low", P.stamina < 25);
+    ui.cross.classList.toggle("hot", !!action);
+    ui.carBtn.hidden = !C.garage.length;
+    ui.carBtn.classList.toggle("on", !!P.car?.own);
+    if (action && (action.label !== actK.l || (action.title || "") !== actK.t)) { actK.l = action.label; actK.t = action.title || ""; ui.actT.textContent = actK.t; ui.actL.textContent = actK.l; }
+    if (life) {
+      const l = life.level();
+      if (ui.lvl.textContent !== String(l)) { ui.lvl.textContent = l; ui.rank.textContent = life.rank(); }
+      ui.lvlFill.style.width = Math.round(life.levelProgress() * 100) + "%";
+    }
+  }
+
+  function event(ev) {
+    life?.onEvent(ev);
+    extras?.onEvent(ev); econ?.onEvent(ev);
+    const m = mission();
+    if (m?.type === "ev" && m.ev === ev && ms) completeMission();
+  }
+
+  // quiet: рост розыска не от твоего дела (свидетель дозвонился), без новых свидетелей
+  function addHeat(v, quiet) {
+    if (v > 0 && extras?.stream) v *= 1.15; // зрители стрима стучат
+    if (v > 0 && C.maskOn) v *= 0.66; // лица не видно
+    heat = Math.max(0, Math.min(5, heat + (v > 0 && life ? v * life.heatMul() : v)));
+    let live = false;
+    try { live = active && !inside; } catch { live = false; }
+    if (v > 0 && !quiet && live) { econ?.crime(v); crowd?.witness(econ ? econ.witnessChance() : 0.5); }
+  }
+
+  // ───────── деньги ─────────
+  const safeCap = () => HOME_LEVELS[C.home].safe + HOUSES.reduce((a, h) => a + (C.houses[h.id] ? h.safe : 0), 0);
+  const money = () => C.cash + save.coins;
+  function pay(price) {
+    // сначала из кармана, остальное из сейфа
+    if (money() < price) return false;
+    const fromCash = Math.min(C.cash, price);
+    C.cash -= fromCash;
+    save.coins -= price - fromCash;
+    api.persist();
+    return true;
+  }
+  const bizRate = (b, st) => b.rate * Math.pow(1.5, (st?.lvl || 1) - 1);
+  const foreign = (b) => b.owner && !C.biz[b.id] && !C.npc[b.id + ":taken"];
+  function register(b) {
+    if (foreign(b)) {
+      const last = C.npc[b.id] || Date.now() - 40 * 60000;
+      return Math.min(b.cap, b.rate * 1.2 * ((Date.now() - last) / 60000));
+    }
+    const st = C.biz[b.id];
+    if (!st) return 0;
+    if (st.issue) return Math.min(b.cap * st.lvl, st.frozen || 0);
+    return Math.min(b.cap * st.lvl, bizRate(b, st) * ((Date.now() - st.last) / 60000));
+  }
+  const shopClosed = (s) => (Date.now() - (C.shops[s.id] || 0)) / 1000 < SHOP_REOPEN;
+
+  // ───────── дом ─────────
+  // ───────── бизнесы ─────────
+  function fenceOption(rate) {
+    const v = Math.floor(C.goods * rate);
+    return { label: `Сдать хабар за ${fmt(v)}`, sub: rate < 1 ? "Толик берёт 70% цены" : "твой ломбард, полная цена", disabled: C.goods < 1, fn: () => {
+      C.cash += v; C.goods = 0; api.persist(); api.sfx.big(); api.toast(`Хабар сдан, +${fmt(v)} налом`); event("fence");
+    } };
+  }
+  const lootOption = (rate) => ({ label: "Сдать вещи из сумки", sub: "полцены, без вопросов", disabled: !bag.lootValue(), fn: () => market.sell(rate, "Ломбард") });
+  function gambleOptions(b) {
+    const bet = (v) => ({ label: `Поставить ${fmt(v)}`, sub: "47% удвоить", disabled: C.cash < v, fn: () => {
+      if (Math.random() < 0.47) { C.cash += v; api.sfx.big(); api.toast(`Выиграл +${fmt(v)}`); }
+      else { C.cash -= v; api.sfx.hit(); api.toast(`Проиграл ${fmt(v)}`); }
+      api.persist();
+      openBiz(b);
+    } });
+    return [bet(100), bet(1000)];
+  }
+
+  function openBiz(b) {
+    const st = C.biz[b.id];
+    const reg = register(b);
+    if (st) {
+      const upPrice = Math.round(b.price * 0.6 * st.lvl);
+      const guardPrice = Math.round(b.price * 0.4 * (st.guard + 1));
+      dialog({
+        title: b.name,
+        text: st.issue ? `${life.ISSUES[st.issue.kind].name}! ${life.ISSUES[st.issue.kind].text} В кассе застыло ${fmt(reg)}.` : `Уровень ${st.lvl}, охрана ${st.guard} из 3. Касса ${fmt(reg)}, капает ${fmt(bizRate(b, st))} в минуту, даже когда тебя нет в игре.` + turfNote(b),
+        options: [
+          ...(life ? life.issueOptions(b) : []),
+          { label: `Забрать выручку ${fmt(reg)}`, main: !st.issue, disabled: reg < 1 || !!st.issue, fn: () => collectBiz(b) },
+          ...(b.fence ? [fenceOption(1), lootOption(0.6)] : []),
+          ...(b.picks ? [picksOption(), gearOption()] : []),
+          ...(b.cars ? [{ label: "Каталог тачек", fn: openDealer }] : []),
+          ...(b.gamble ? gambleOptions(b) : []),
+          { label: "Расширить бизнес", sub: `${fmt(upPrice)}, выручка ×1.5`, disabled: st.lvl >= 5 || money() < upPrice, fn: () => {
+            st.last = Date.now() - (reg / bizRate(b, { lvl: st.lvl + 1 })) * 60000;
+            if (pay(upPrice)) { st.lvl++; api.persist(); api.toast("Бизнес расширен"); }
+          } },
+          { label: "Нанять охрану", sub: `${fmt(guardPrice)}, реже обносят`, disabled: st.guard >= 3 || money() < guardPrice, fn: () => { if (pay(guardPrice)) { st.guard++; api.persist(); api.toast("Охрана на месте"); } } },
+          { label: "Уйти" },
+        ],
+      });
+      return;
+    }
+    const rival = online?.ownerOf("biz", b.id);
+    if (rival) {
+      const v = online.raidAmount("biz", b);
+      dialog({
+        title: b.name,
+        text: `Это бизнес игрока ${rival.nick}. Можно обнести его кассу: простоишь у неё ${40} секунд, а хозяину сразу придёт уведомление. Успеет приехать — сорвёт налёт.`,
+        options: [
+          ...(b.fence ? [fenceOption(0.7), lootOption(0.45)] : []),
+          ...(b.picks ? [picksOption(), gearOption()] : []),
+          { label: `Грабить кассу игрока`, main: true, sub: life.level() < 2 ? "откроется на 2 уровне" : `примерно ${fmt(v)}`, disabled: life.level() < 2 || !!online.myRaid, fn: () => { dutyCrime(); online.startRaid("biz", b, P.x, P.z); } },
+          { label: "Уйти" },
+        ],
+      });
+      return;
+    }
+    if (foreign(b)) {
+      const O = OWNERS[b.owner];
+      const beaten = O.gang ? Math.min(5, C.gang[b.owner].beaten) : 0;
+      const buyout = Math.round(b.price * (1.5 - beaten * 0.1));
+      dialog({
+        title: b.name,
+        text: O.gang
+          ? `Точка банды «${O.gang}», держит ${O.boss}. В кассе примерно ${fmt(reg)}. Обнесёшь, и вся банда выйдет тебя искать.${beaten ? " Тебя тут уже побаиваются, отжать дешевле." : ""}`
+          : `Хозяин: ${O.boss}. В кассе примерно ${fmt(reg)}. Обнесёшь, поднимется розыск, копы будут рядом.`,
+        options: [
+          ...(b.fence ? [fenceOption(0.7), lootOption(0.45)] : []),
+          ...(b.picks ? [picksOption(), gearOption()] : []),
+          ...(b.gamble ? gambleOptions(b) : []),
+          { label: "Вскрыть кассу", main: true, disabled: reg < 20, sub: reg < 20 ? "касса пустая, зайди позже" : `нужна отмычка, у тебя ${C.picks}`, fn: () => crack(b) },
+          { label: `Отжать у ${O.gang ? "банды" : O.bossFrom}`, sub: `${fmt(buyout)}`, disabled: money() < buyout, fn: () => {
+            if (!pay(buyout)) return;
+            C.npc[b.id + ":taken"] = true; C.biz[b.id] = { lvl: 1, guard: 0, last: Date.now() }; afterBuy("biz", b, buyout);
+            if (O.gang) C.gang[b.owner].anger += 1;
+            api.persist(); refreshMarkers();
+            api.toast("Теперь это твоё", 1800); event("buy:" + b.id); if (O.gang) event("takegang");
+          } },
+          { label: "Не сейчас" },
+        ],
+      });
+      return;
+    }
+    dialog({
+      title: b.name,
+      text: `${b.district ? districtName(b.district) + ". " : ""}Продаётся. Выручка ${fmt(b.rate)} в минуту, касса держит до ${fmt(b.cap)}.`,
+      options: [
+        { label: `Купить за ${fmt(b.price)}`, main: true, disabled: money() < b.price, fn: () => {
+          if (!pay(b.price)) return;
+          C.biz[b.id] = { lvl: 1, guard: 0, last: Date.now() }; api.persist(); refreshMarkers();
+          api.toast("Бизнес твой", 1800); event("buy:" + b.id); afterBuy("biz", b, b.price);
+        } },
+        ...(b.fence ? [fenceOption(0.7), lootOption(0.45)] : []),
+        ...(b.picks ? [picksOption(), gearOption()] : []),
+        ...(b.cars ? [{ label: "Каталог тачек", fn: openDealer }] : []),
+        ...(b.gamble ? gambleOptions(b) : []),
+        { label: "Не сейчас" },
+      ],
+    });
+  }
+
+  // отмычки: продаются у Толика и в Табачке
+  const PICKS_PRICE = 150;
+  function picksOption() {
+    return { label: `Купить 3 отмычки за ${PICKS_PRICE}`, sub: `сейчас у тебя ${C.picks}`, disabled: money() < PICKS_PRICE, fn: () => {
+      if (pay(PICKS_PRICE)) { C.picks += 3; api.persist(); api.sfx.coin(); api.toast(`Отмычек теперь ${C.picks}`); }
+    } };
+  }
+  const noPicks = () => say("Нет отмычек", "Без отмычки замок не открыть. Купи их в ломбарде Толика, в Табачке или в хозтоварах у Рижской, по 3 штуки за 150.");
+
+  // взлом: двигаешь отмычку ползунком и пробуешь повернуть замок.
+  // Чем ближе к нужному месту, тем сильнее замок поддаётся. Мимо — отмычка изнашивается и ломается.
+  function lockpick({ title, tol = 10, onWin: win, quit = "Бросить", onQuit }) {
+    if (C.picks < 1) { noPicks(); return; }
+    tol += life ? life.lockTol() : 0;
+    const onWin = () => { life?.skillXp("lock", 25); win(); };
+    const sweet = 15 + Math.random() * 150;
+    let wear = 0, busyTurn = false, over = false;
+    const wrap = document.createElement("div");
+    wrap.className = "lock";
+    wrap.innerHTML = `
+      <div class="lock-face">
+        <div class="lock-core"><div class="lock-hole"></div></div>
+        <div class="lock-pick"></div>
+      </div>
+      <input class="lock-slider" type="range" min="0" max="180" step="1" value="90" aria-label="Положение отмычки">
+      <div class="lock-wear"><div class="lock-wear-fill"></div></div>
+      <p class="crack-count"></p>`;
+    const core = wrap.querySelector(".lock-core"), pick = wrap.querySelector(".lock-pick"), slider = wrap.querySelector(".lock-slider");
+    const wearFill = wrap.querySelector(".lock-wear-fill"), count = wrap.querySelector(".crack-count");
+    const angle = () => +slider.value;
+    const setPick = () => { pick.style.transform = `rotate(${angle() - 90}deg)`; };
+    const info = (msg) => { count.textContent = `${msg} Отмычек: ${C.picks}.`; wearFill.style.width = wear * 100 + "%"; };
+    slider.addEventListener("input", setPick);
+    setPick();
+    info("Двигай отмычку и жми «Повернуть». Чем сильнее замок поддаётся, тем ты ближе.");
+    const turn = () => {
+      if (busyTurn || over) return;
+      const d = Math.abs(angle() - sweet);
+      const amount = d <= tol ? 1 : Math.max(0, 1 - (d - tol) / 55);
+      busyTurn = true;
+      core.style.transform = `rotate(${Math.round(amount * 90)}deg)`;
+      if (amount >= 1) {
+        api.sfx.big(); over = true;
+        setTimeout(() => { closeDialog(); onWin(); }, 450);
+        return;
+      }
+      wear += 0.28 + (1 - amount) * 0.1;
+      setTimeout(() => {
+        core.style.transform = "";
+        busyTurn = false;
+        const hint = amount > 0.75 ? `Почти! Замок поддался на ${Math.round(amount * 100)}%.` : amount > 0.35 ? `Теплее, поддался на ${Math.round(amount * 100)}%.` : "Не туда, замок стоит мёртво.";
+        if (wear >= 1) {
+          C.picks--; wear = 0; api.sfx.hit(); api.persist();
+          wrap.classList.add("snap"); setTimeout(() => wrap.classList.remove("snap"), 300);
+          if (C.picks < 1) { over = true; closeDialog(); if (onQuit) { api.toast("Последняя отмычка сломалась", 1600); onQuit(); } else say("Отмычки кончились", "Последняя сломалась. Купи ещё в ломбарде или в Табачке."); return; }
+          info(hint + " Хрусь, отмычка сломалась, достал новую.");
+        } else {
+          api.sfx.coin();
+          info(hint);
+        }
+      }, 420);
+    };
+    dialog({ title, body: wrap, options: [
+      { label: "Повернуть", main: true, keep: true, fn: turn },
+      { label: quit, fn: () => { over = true; closeDialog(); onQuit?.(); } },
+    ] });
+  }
+
+  // драка: долби кнопку, пока шкала не дойдёт до конца, противник её отжимает
+  function mash({ title, text, onWin: win, onFail, quit }) {
+    const onWin = () => { life?.skillXp("fight", 30); win(); };
+    const hit = 0.09 + (life ? life.fightPow() : 0);
+    const wrap = document.createElement("div");
+    wrap.className = "mash";
+    wrap.innerHTML = '<div class="loot-bar"><div class="loot-fill"></div></div><p class="crack-count"></p>';
+    const fill = wrap.querySelector(".loot-fill"), count = wrap.querySelector(".crack-count");
+    let power = 0.35, left = 7, raf = 0, last = performance.now(), over = false;
+    const end = (win) => { if (over) return; over = true; closeDialog(); (win ? onWin : onFail)(); };
+    count.textContent = text;
+    const tick = (now) => {
+      const dt = (now - last) / 1000; last = now;
+      left -= dt; power = Math.max(0, power - dt * 0.1);
+      fill.style.width = power * 100 + "%";
+      count.textContent = `${text} Осталось ${Math.max(0, Math.ceil(left))} с.`;
+      if (power <= 0 || left <= 0) { end(false); return; }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    dialog({ title, body: wrap, cleanup: () => { over = true; cancelAnimationFrame(raf); }, options: [
+      { label: "Бей", main: true, keep: true, fn: () => {
+        if (over) return;
+        power += hit; api.sfx.coin();
+        if (power >= 1) end(true);
+      } },
+      { label: quit },
+    ] });
+  }
+
+  function crack(b) {
+    dutyCrime();
+    lockpick({ title: "Касса: " + b.name, tol: 9, onWin: () => robbed(b) });
+  }
+
+  function robbed(b) {
+    const v = Math.floor(register(b));
+    C.cash += v;
+    C.npc[b.id] = Date.now();
+    const gang = OWNERS[b.owner]?.gang;
+    if (gang) { addHeat(1.5); angerGang(b.owner, 2); alertCops(25); api.toast(`Касса пустая, +${fmt(v)}. ${gang} вышли на охоту`, 2400); }
+    else { addHeat(3); alertCops(55); api.toast(`Касса пустая, у тебя +${fmt(v)}. Копы едут`, 2200); }
+    api.persist();
+    api.sfx.big();
+    event("rob:" + b.id);
+  }
+
+  // ───────── магазины: заходим внутрь (shopint.js) ─────────
+  const kindOf = (s) => ({ grocery: "shop:convenience", pharmacy: "pharmacy", jewelry: "shop:jewelry", exchange: "bureau_de_change" }[s.id]
+    || (/аптек|36,6|горздрав|ригла/i.test(s.name) ? "pharmacy" : /ювелир|золот|часы/i.test(s.name) ? "shop:jewelry" : /обмен|банк|сбер|втб/i.test(s.name) ? "bureau_de_change" : /бутик|цум|одежд|мода/i.test(s.name) ? "shop:clothes" : /винн|вино|красное/i.test(s.name) ? "shop:wine" : /связ|мтс|билайн|мегафон|техник/i.test(s.name) ? "shop:mobile_phone" : /кофе|кафе|ресторан|бар/i.test(s.name) ? "cafe" : "shop:convenience"));
+  function openShop(s) {
+    const mk = markers.find((m) => m.ref === s) || P;
+    shops.visit({ id: s.id, kind: kindOf(s), name: s.name, x: mk.x, z: mk.z, marker: true });
+  }
+
+  // быстрый налёт без захода внутрь: вагон метро, частный дом
+  function holdup(s) {
+    const wrap = document.createElement("div");
+    wrap.className = "loot";
+    wrap.innerHTML = '<div class="loot-bar"><div class="loot-fill"></div></div><p class="crack-count"></p>';
+    const fill = wrap.querySelector(".loot-fill"), count = wrap.querySelector(".crack-count");
+    const alarmAt = s.aMin + Math.random() * (s.aMax - s.aMin);
+    let t = 0, raf = 0, last = performance.now(), done = false;
+    const cash = () => Math.floor(s.base + s.rate * t), goods = () => Math.floor(s.goods * t);
+    const finish = (alarmed) => {
+      if (done) return;
+      done = true;
+      C.cash += cash(); C.goods += goods();
+      C.shops[s.id] = Date.now();
+      C.stats.robs = (C.stats.robs || 0) + 1;
+      news(`${districtAt(P.x, P.z).name}: обнесли «${s.name}»${alarmed ? ", сработала сигнализация" : ", грабитель ушёл тихо"}`);
+      if (alarmed) { addHeat(3.2); alertCops(70); sendCars(2); api.sfx.hit(); }
+      else { addHeat(1.4); alertCops(18); api.sfx.big(); }
+      api.toast((alarmed ? "Сигнализация! " : "Чисто ушёл. ") + `+${fmt(cash())}` + (goods() ? `, хабар +${fmt(goods())}` : ""), 2200);
+      api.persist(); refreshMarkers();
+      event("robshop:" + s.id);
+    };
+    const tick = (now) => {
+      t += (now - last) / 1000; last = now;
+      fill.style.width = Math.min(100, (t / s.aMax) * 100) + "%";
+      const warn = t > alarmAt - 0.8;
+      wrap.classList.toggle("warn", warn);
+      count.textContent = warn ? (s.warn || "Кассир тянется под прилавок") : `В сумке ${fmt(cash())}` + (s.goods ? `, ${s.goodsWord || "золота на"} ${fmt(goods())}` : "");
+      if (t >= alarmAt) { closeDialog(); finish(true); return; }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    dialog({ title: "Налёт: " + s.name, body: wrap, cleanup: () => cancelAnimationFrame(raf), options: [
+      { label: "Валить", main: true, fn: () => finish(false) },
+    ] });
+  }
+
+  // ───────── отделение, доставка, разборка ─────────
+  function openDepot() {
+    if (shift) { say("Доставка", "Сначала закончи смену."); return; }
+    if (job) { say("Доставка", `У тебя уже есть заказ: ${job.to.ref.name}.`); return; }
+    const pool = markers.filter((m) => m.kind !== "depot" && m.kind !== "station" && m.kind !== "home" && inRange(m, P, 70, 420));
+    const to = pool[Math.floor(Math.random() * pool.length)];
+    const dist = Math.hypot(to.x - P.x, to.z - P.z);
+    const reward = Math.round(120 + dist * 2.2), time = Math.round(dist / 5 + 18);
+    const name = to.ref.name;
+    dialog({
+      title: "Доставка",
+      text: `Заказ в «${name}». Время ${time} с. Серую посылку копам лучше не показывать: если стопнут, отберут и добавят розыск.`,
+      options: [
+        { label: `Обычная, ${fmt(reward)}`, main: true, fn: () => { job = { to, pay: reward, gray: false, left: time }; api.toast("Беги, время пошло"); } },
+        { label: "Смена почтальона", sub: "4 адреса, 70 за каждый и 200 сверху за скорость", fn: startPost },
+        { label: `Серая, ${fmt(reward * 2.5)}`, sub: "розыск +1", fn: () => { job = { to, pay: Math.round(reward * 2.5), gray: true, left: time }; addHeat(1); api.toast("Не попадись"); } },
+        { label: "Не сейчас" },
+      ],
+    });
+  }
+
+  // ───────── частные дома ─────────
+  const HOUSE_REOPEN = 240;
+  const houseClosed = (h) => (Date.now() - (C.shops["h:" + h.id] || 0)) / 1000 < HOUSE_REOPEN;
+  const rent = (h) => { const st = C.houses[h.id]; return st ? Math.min(h.rate * 60, h.rate * ((Date.now() - st.last) / 60000)) : 0; };
+  function openPrivate(h) {
+    const rival = !C.houses[h.id] && online?.ownerOf("house", h.id);
+    if (rival) {
+      dialog({
+        title: h.name,
+        text: `Дом игрока ${rival.nick}. Вскроешь дверь и будешь выносить вещи 40 секунд, хозяину придёт уведомление.`,
+        options: [
+          { label: "Обнести дом игрока", main: true, sub: life.level() < 2 ? "откроется на 2 уровне" : `нужна отмычка, примерно ${fmt(online.raidAmount("house", h))}`, disabled: life.level() < 2 || !!online.myRaid, fn: () => {
+            dutyCrime();
+            lockpick({ title: "Дверь: " + h.name, tol: h.big ? 8 : 11, onWin: () => online.startRaid("house", h, P.x, P.z) });
+          } },
+          { label: "Уйти" },
+        ],
+      });
+      return;
+    }
+    if (C.houses[h.id]) {
+      const r = rent(h);
+      dialog({
+        title: h.name,
+        text: `Твой дом. Сейф тут добавляет ${fmt(h.safe)} к общему. Жильцы платят ${fmt(h.rate)} в минуту, накопилось ${fmt(r)}.`,
+        options: [
+          { label: "Зайти внутрь", main: true, fn: () => enterInterior("home", h.big ? 4 : 3) },
+          { label: `Забрать аренду ${fmt(r)}`, disabled: r < 1, fn: () => { C.cash += Math.floor(r); C.houses[h.id].last = Date.now(); api.persist(); api.toast(`+${fmt(r)} налом`); } },
+          { label: "Уйти" },
+        ],
+      });
+      return;
+    }
+    const closed = houseClosed(h);
+    dialog({
+      title: h.name,
+      text: closed
+        ? "После налёта хозяева сменили замки и сидят дома. Приходи позже."
+        : `${h.big ? "Особняк за высоким забором. Охрана на обходе, хозяева на Мальдивах." : "Дом за забором. Хозяева на работе, во дворе тихо."} Купишь, и он станет твоим: больше места в сейфе (+${fmt(h.safe)}) и аренда ${fmt(h.rate)} в минуту.`,
+      options: [
+        { label: `Купить за ${fmt(h.price)}`, main: closed, sub: life.level() < life.houseLevel(h) ? `особняки с ${life.houseLevel(h)} уровня` : "", disabled: money() < h.price || life.level() < life.houseLevel(h), fn: () => {
+          if (!pay(h.price)) return;
+          C.houses[h.id] = { last: Date.now() }; api.persist(); refreshMarkers(); api.sfx.big(); afterBuy("house", h, h.price);
+          api.toast(`${h.name} теперь твой`, 2000);
+          if (h.big) event("mansion");
+        } },
+        ...(closed ? [] : [{ label: "Обнести", main: true, sub: `нужна отмычка, у тебя ${C.picks}`, fn: () => {
+          dutyCrime();
+          lockpick({ title: "Дверь: " + h.name, tol: h.big ? 8 : 11, onWin: () => holdup({
+            id: "h:" + h.id, name: h.name, base: 30, rate: 40 + h.rate * 2, goods: 60 + h.rate * 4, aMin: h.big ? 2 : 2.5, aMax: h.big ? 5 : 6,
+            warn: "Наверху скрипнула кровать, хозяин дома", goodsWord: "вещей на",
+          }) });
+        } }]),
+        { label: "Уйти" },
+      ],
+    });
+  }
+
+  // ───────── свои тачки ─────────
+  function openDealer() {
+    dialog({
+      title: "Автосалон",
+      text: "Своя тачка законная: на разборку её не сдашь, зато копы её не отберут. Чем дороже, тем быстрее. Полиция разгоняется до 14, всё что быстрее, от неё уйдёт.",
+      options: [
+        ...RIDES.map((r) => {
+          const own = C.garage.includes(r.id);
+          if (own) return { label: r.name, sub: C.ride === r.id ? "ездишь на ней" : `твоя, скорость ${r.speed}, выбрать`, disabled: C.ride === r.id, fn: () => { C.ride = r.id; api.persist(); api.toast(`Теперь ездишь на «${r.name}»`); openDealer(); } };
+          const need = life.carLevel(r.price);
+          return { label: `${r.name} за ${fmt(r.price)}`, sub: life.level() < need ? `с ${need} уровня` : `скорость ${r.speed}`, disabled: money() < r.price || life.level() < need, fn: () => {
+            if (!pay(r.price)) return;
+            C.garage.push(r.id); C.ride = r.id; api.persist(); api.sfx.big();
+            api.toast(`«${r.name}» твоя. Кнопка с машинкой вверху вызывает её`, 2600);
+            openDealer();
+          } };
+        }),
+        { label: "Уйти" },
+      ],
+    });
+  }
+  // где твоя тачка стоит сейчас: из неё вышел, она ждёт, в багажнике вещи
+  let ownCar = null;
+  const rearOf = (c, k = 0.35) => { const L = (CAR_SPECS[c.g.userData.shape] || CAR_SPECS.sedan).L / 2 + k; return { x: c.x + Math.sin(c.dir) * L, z: c.z + Math.cos(c.dir) * L }; };
+  function trunkAct(c, near) {
+    const r = rearOf(c), d = Math.hypot(P.x - r.x, P.z - r.z);
+    if (d > 1.5) return;
+    if (c.own) near(d - 0.6, { title: "Багажник", label: "Открыть", fn: () => { api.sfx.tone(180, 0.12, "triangle", 0.08, 60); bag.openTrunk(c.id, c.name); } });
+    else if (c.boot) near(d - 0.6, { title: "Чужой багажник", label: "Открыть", fn: () => openBoot(c) });
+    else if (!c.open) near(d - 0.6, { title: "Багажник", label: `Вскрыть, отмычек ${C.picks}`, fn: () => { if (shift) { api.toast("Ты на смене, не до этого", 1400); return; } lockpick({ title: "Багажник", tol: 13, quit: "Отойти", onWin: () => { c.boot = bootLoot(c); addHeat(0.5); openBoot(c); } }); } });
+  }
+  const openBoot = (c) => bag.open({ title: "Чужой багажник", slots: () => c.boot, takeOnly: true });
+  // в дорогой тачке и лежит дорогое
+  function bootLoot(c) {
+    const lux = Math.min(1, (c.value || 200) / 1500), S = Array(8).fill(null), n = 1 + Math.floor(Math.random() * 3.4);
+    const A = ["tools", "radio", "tyres", "booze", "jacket", "snack", "sneakers"], B = ["laptop", "handbag", "perfume", "camera", "wine", "swiss", "bonds", "painting"];
+    for (let i = 0; i < n; i++) bag.put(S, pickR(Math.random() < 0.15 + lux * 0.6 ? B : A), 1 + (Math.random() < 0.3 ? 1 : 0));
+    if (Math.random() < 0.07) { const w = pickR(["bat", "crowbar", "osa", "pm"]); bag.put(S, w, 1, { mag: 0 }); }
+    return S;
+  }
+  // куда поставить тачку, чтобы не воткнуть её в чужую или в стену: ищем вокруг игрока
+  function carSpot() {
+    const busy = (x, z) => [...cars, ...pcars, ...traffic, ownCar, rentC].some((c) => c && Math.hypot(c.x - x, c.z - z) < 4.7);
+    for (const r of [0, 3, 4.5, 6, 8, 10]) for (let k = 0; k < (r ? 10 : 1); k++) {
+      const a = P.dir + (k / 10) * Math.PI * 2, x = P.x - Math.sin(a) * r, z = P.z - Math.cos(a) * r, [cx, cz] = collide(x, z, 1.7, P);
+      if (Math.hypot(cx - x, cz - z) < 0.3 && !busy(x, z)) return { x, z, dir: P.dir };
+    }
+    return { x: P.x, z: P.z, dir: P.dir };
+  }
+  // взятая напрокат: ездит как своя, но время тикает
+  let rentC = null;
+  function rentCar(r, price, sec) {
+    if (P.car) { api.toast("Сначала выйди из тачки", 1200); return; }
+    if (!pay(price)) return;
+    if (rentC) scene.remove(rentC.g);
+    const { g } = buildCar(r.color, false, r.id);
+    rentC = { g, own: true, rent: true, id: "rent", name: r.name, speed: r.speed, open: true, ...carSpot(), left: sec };
+    enterCar(rentC); api.persist(); api.toast(`«${r.name}» твоя на ${Math.round(sec / 60)} минут`, 1600);
+  }
+  const rentTime = () => { const s = Math.max(0, Math.ceil(rentC.left)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  function updRent(dt) {
+    if (!rentC || (rentC.left -= dt) > 0) return;
+    if (P.car === rentC) exitCar(true); else scene.remove(rentC.g);
+    rentC = null; api.toast("Аренда кончилась, тачку забрали", 2000);
+  }
+  function ownCarToggle() {
+    if (paused) return;
+    if (P.car?.own) { exitCar(false); return; }
+    if (P.car) { api.toast("Ты уже за рулём", 1200); return; }
+    if (shift && shift.kind !== "post") { api.toast("Ты на смене", 1200); return; }
+    const r = RIDES.find((x) => x.id === C.ride) || RIDES.find((x) => x.id === C.garage[0]);
+    if (!r) return;
+    if (ownCar && ownCar.id === r.id && Math.hypot(ownCar.x - P.x, ownCar.z - P.z) < 25) { enterCar(ownCar); return; }
+    if (ownCar) scene.remove(ownCar.g);
+    const { g } = buildCar(rideColor(r), false, r.id, scene, false, C.plate?.[r.id]);
+    ownCar = null; ownCar = { g, own: true, id: r.id, name: r.name, speed: r.speed, open: true, ...carSpot() };
+    salon.dressCar(ownCar);
+    enterCar(ownCar);
+    api.toast(`«${r.name}» подана`, 1200);
+  }
+  ui.carBtn.addEventListener("click", ownCarToggle);
+  // перекрасил или поменял номер: своя тачка на улице и в гараже меняется сразу
+  function refreshOwn(id) {
+    if (ownCar?.id === id) {
+      const r = RIDES.find((x) => x.id === id), was = ownCar.g, { g } = buildCar(rideColor(r), false, id, was.parent || scene, false, C.plate?.[id]);
+      g.position.copy(was.position); g.rotation.copy(was.rotation); g.visible = was.visible; was.parent?.remove(was); ownCar.g = g; ownCar.cockpit = null; salon.dressCar(ownCar);
+    }
+    if (inside?.kind === "garage") { const { x, z, dir } = inside; enterInterior("garage", inside.level); Object.assign(inside, { x, z, dir }); }
+  }
+
+
+  // ───────── внутри: своё жильё и гараж ─────────
+  const items = createItems(THREE, { TX, envMap: cars3d.envMap, renderer });
+  const ITEM_NAME = nameOf;
+  const interiors = createInteriors(THREE, { envMap: cars3d.envMap, buildCar, CAR_SPECS, TX });
+  const inCam = new THREE.PerspectiveCamera(50, 1, 0.05, 120);
+  let inside = null; // { R, kind, x, z, dir, phase, moving }
+  function garageRides() {
+    return C.garage.map((id) => RIDES.find((r) => r.id === id)).filter(Boolean).map((r) => ({ id: r.id, name: r.name, color: rideColor(r), num: C.plate?.[r.id] }));
+  }
+  function enterInterior(kind, level = C.home) {
+    if (P.car) { api.toast("Сначала выйди из тачки", 1200); return; }
+    const was = inside;
+    const R = kind === "garage" ? interiors.garage(garageRides(), { level }) : interiors.home(level);
+    if (was) was.R.scene.remove(hero.root); else scene.remove(hero.root);
+    R.scene.add(hero.root);
+    R.scene.add(inCam);
+    startInside(R, kind, level);
+    if (!C.flags.homeTip) { C.flags.homeTip = true; api.toast("Подходи к вещам: сейф, шкаф, ноутбук, кровать. Глаз вверху — вид от первого лица", 3200); }
+  }
+  // зайти в любую собранную комнату: магазин, чёрный рынок
+  function enterRoom(R, kind, shop = null) {
+    if (P.car) { api.toast("Сначала выйди из тачки", 1200); return false; }
+    if (inside) inside.R.scene.remove(hero.root); else scene.remove(hero.root);
+    R.scene.add(hero.root); R.scene.add(inCam);
+    startInside(R, kind, 0); inside.shop = shop; if (shop && kind !== "station" && kind !== "market") ui.hud.classList.add("in-shop");
+    return true;
+  }
+  function startInside(R, kind, level) {
+    inside = { R, kind, level, x: R.spawn.x, z: R.spawn.z, dir: R.spawn.dir, phase: 0, moving: false, cx: R.spawn.x, cz: R.spawn.z };
+    look.yaw = R.spawn.dir; look.pitch = -0.12; tp.dist = tp.fov = tp.hold = 0; guns?.stopFire();
+    ui.hud.classList.add("indoors");
+    api.sfx.tone(240, 0.09, "triangle", 0.05, -60);
+  }
+  function leaveInterior() {
+    if (!inside) return;
+    inside.shop?.leave?.(); guns?.stopFire(); tp.dist = tp.fov = tp.hold = 0;
+    inside.R.scene.remove(hero.root);
+    // теневые карты и таблички комнаты видеокарте больше не нужны
+    inside.R.scene.traverse((o) => { if (o.isLight && o.shadow?.map) { o.shadow.map.dispose(); o.shadow.map = null; } });
+    for (const q of inside.R.trash || []) q.dispose();
+    scene.add(hero.root);
+    camera.add(fpArms);
+    inside = null;
+    ui.hud.classList.remove("indoors", "in-shop");
+  }
+  function openHome() { enterInterior("home"); }
+  function openSafe() {
+    const room = Math.max(0, safeCap() - save.coins);
+    dialog({
+      title: "Сейф",
+      text: `В сейфе ${fmt(save.coins)} из ${fmt(safeCap())}. В кармане ${fmt(C.cash)}. Деньги в сейфе копы не заберут.`,
+      options: [
+        { label: "Положить весь налик", sub: room < C.cash ? `влезет ${fmt(room)}` : "", disabled: C.cash < 1 || room < 1, main: true, fn: () => {
+          const v = Math.min(C.cash, room); C.cash -= v; save.coins += v; api.persist(); api.toast(`В сейфе +${fmt(v)}`); event("deposit");
+        } },
+        { label: "Взять 500", disabled: save.coins < 1, fn: () => { const v = Math.min(500, save.coins); save.coins -= v; C.cash += v; api.persist(); } },
+        { label: "Взять 5000", disabled: save.coins < 1, fn: () => { const v = Math.min(5000, save.coins); save.coins -= v; C.cash += v; api.persist(); } },
+        { label: "Схрон: вещи и стволы", sub: "сюда менты не доберутся", fn: () => bag.openStash() },
+        { label: "Закрыть" },
+      ],
+    });
+  }
+  function sleep() {
+    dialog({
+      title: "Кровать",
+      text: heat > 0.05 ? "Ляжешь, и про тебя забудут: розыск в ноль. Проснёшься утром с полной дыхалкой." : "Проспишь до утра, дыхалка полная.",
+      options: [
+        { label: "Лечь спать", main: true, fn: () => {
+          heat = 0; calmAll(); P.stamina = 100;
+          if (C.settings.time === "auto") { C.clockShift = (C.clockShift || 0) + ((rawH(8) - rawH(gameHour()) + 24) % 24) * 60000; }
+          api.persist(); api.toast("Выспался. Утро, 08:00", 1800);
+        } },
+        { label: "Не сейчас" },
+      ],
+    });
+  }
+  function openTv() {
+    const list = C.news.slice(-5).reverse();
+    dialog({ title: "Новости Москвы", text: list.length ? list.map(([t, x]) => `${t} · ${x}`).join("\n") : "Пока тихо. Город ждёт, что ты натворишь.", options: [{ label: "Выключить" }] });
+  }
+  function eatFridge() {
+    P.stamina = 100; P.boost = Math.max(P.boost || 0, 15);
+    api.toast("Перекусил: дыхалка полная, 15 секунд бегаешь быстрее", 1800);
+  }
+
+  // ноутбук: переезд и заработок из дома
+  C.farm = Object.assign({ rigs: 0, last: Date.now() }, C.farm || {});
+  C.flip = C.flip || null; // { id, buy, sell, ready }
+  C.blogAt = C.blogAt || 0;
+  const FARM_PRICE = (n) => 4000 + n * 2500, FARM_RATE = 45; // в минуту с одной фермы
+  const farmIncome = () => Math.min(C.farm.rigs * FARM_RATE * 180, C.farm.rigs * FARM_RATE * ((Date.now() - C.farm.last) / 60000));
+  function openLaptop() {
+    const next = HOME_LEVELS[C.home + 1];
+    const inc = Math.floor(farmIncome());
+    const flipLeft = C.flip ? Math.max(0, Math.ceil((C.flip.ready - Date.now()) / 1000)) : 0;
+    const blogLeft = Math.max(0, Math.ceil((C.blogAt - Date.now()) / 1000));
+    const blogPay = Math.round(150 * sty() * (1 + C.home * 0.5));
+    dialog({
+      title: "Ноутбук",
+      text: `Ферма: ${C.farm.rigs} шт., капает ${fmt(C.farm.rigs * FARM_RATE)} в минуту, накопилось ${fmt(inc)}.`,
+      options: [
+        { label: `Забрать с фермы ${fmt(inc)}`, main: inc > 0, disabled: inc < 1, fn: () => { C.cash += inc; C.farm.last = Date.now(); api.persist(); api.sfx.big(); api.toast(`+${fmt(inc)} с фермы`); openLaptop(); } },
+        { label: `Купить ферму за ${fmt(FARM_PRICE(C.farm.rigs))}`, sub: `+${FARM_RATE} в минуту, даже когда ты не в игре`, disabled: money() < FARM_PRICE(C.farm.rigs) || C.farm.rigs >= 10, fn: () => {
+          if (inc > 0) { C.cash += inc; }
+          if (!pay(FARM_PRICE(C.farm.rigs))) return;
+          C.farm.rigs++; C.farm.last = Date.now(); api.persist(); api.toast(`Ферм: ${C.farm.rigs}`); openLaptop();
+        } },
+        C.flip
+          ? { label: flipLeft ? `Перепродажа «${C.flip.name}»: ещё ${flipLeft} с` : `Продать «${C.flip.name}» за ${fmt(C.flip.sell)}`, main: !flipLeft, disabled: flipLeft > 0, fn: () => {
+            C.cash += C.flip.sell; api.toast(`Перепродал, +${fmt(C.flip.sell - C.flip.buy)} чистыми`, 1800); news(`Перекуп заработал на «${C.flip.name}»`); C.flip = null; api.persist(); api.sfx.big(); openLaptop();
+          } }
+          : flipOffer(),
+        { label: blogLeft ? `Блог: новый пост через ${blogLeft} с` : `Выложить пост в блог: +${fmt(blogPay)}`, sub: "чем стильнее шмот и круче дом, тем больше платят", disabled: blogLeft > 0, fn: () => {
+          C.cash += blogPay; C.blogAt = Date.now() + 90000; api.persist(); api.sfx.coin(); api.toast(`Пост залетел: +${fmt(blogPay)}`); openLaptop();
+        } },
+        next ? { label: `Переехать: ${next.name}`, sub: `${fmt(next.price)}, сейф до ${fmt(next.safe)}`, disabled: money() < next.price, fn: () => {
+          if (!pay(next.price)) return;
+          C.home++; api.persist(); rebuildHome(); api.sfx.big(); api.toast("Новый дом: " + next.name, 1800); event("home" + C.home);
+          enterInterior("home");
+        } } : { label: "Лучше жилья в Москве нет", disabled: true },
+        { label: "Закрыть" },
+      ],
+    });
+  }
+  // перекуп: берёшь тачку с объявления, через пару минут продаёшь дороже
+  function flipOffer() {
+    const pool = RIDES.filter((r) => r.price <= Math.max(3000, money() * 0.8));
+    const r = pool.length ? pool[Math.floor((Date.now() / 120000) % pool.length)] : RIDES[0];
+    const buy = Math.round(r.price * 0.55), sell = Math.round(r.price * 0.85);
+    return { label: `Перекуп: «${r.name}» за ${fmt(buy)}`, sub: `через 2 минуты продашь за ${fmt(sell)}`, disabled: money() < buy, fn: () => {
+      if (!pay(buy)) return;
+      C.flip = { id: r.id, name: r.name, buy, sell, ready: Date.now() + 120000 }; api.persist(); api.toast("Тачка твоя, объявление висит", 1600); openLaptop();
+    } };
+  }
+  function openGarageCar(id) {
+    const r = RIDES.find((x) => x.id === id);
+    if (!r) return;
+    dialog({
+      title: r.name,
+      text: `${r.tag}. Скорость ${r.speed}.`,
+      options: [
+        { label: "Сесть и выехать", main: true, fn: () => { C.ride = r.id; api.persist(); leaveInterior(); ownCarToggle(); } },
+        { label: "Краска, свет, номер", sub: "покрутить тачку в студии", fn: () => salon.open("paint", r.id) },
+        { label: "Отойти" },
+      ],
+    });
+  }
+  function useSpot(s) {
+    const id = s.id;
+    if (id === "exit") leaveInterior();
+    else if (id === "garage") enterInterior("garage", inside.level);
+    else if (id === "home") enterInterior("home", inside.level);
+    else if (id === "safe") openSafe();
+    else if (id === "bed") sleep();
+    else if (id === "wardrobe") openWardrobe();
+    else if (id === "laptop") openLaptop();
+    else if (id === "tv") openTv();
+    else if (id === "fridge") eatFridge();
+    else if (id === "piano") { api.sfx.coin?.(); api.toast("Сыграл «Собачий вальс». Соседи аплодируют", 1600); }
+    else if (id === "bar") { api.toast("Налил себе сок. Бармен ты сам", 1400); }
+    else if (id === "pool") { const w = Math.random() < 0.5; api.toast(w ? "Шар в лузе, красавчик" : "Промазал. Бывает", 1300); }
+    else if (id.startsWith("car:")) openGarageCar(id.slice(4));
+  }
+  function insideUpdate(dt, mx, mz) {
+    const I = inside, m = Math.min(1, Math.hypot(mx, mz));
+    I.moving = m > 0.08;
+    if (I.moving) {
+      const run = (sprint || keys.has("shift")) && !P.knocked;
+      const sp = P.knocked ? 0.75 : run ? 4.4 : 1.3 + 1.8 * m;
+      const n = Math.hypot(mx, mz);
+      [I.x, I.z] = I.R.collide(I.x + (mx / n) * sp * dt, I.z + (mz / n) * sp * dt, 0.28);
+      I.dir = fpv || aiming() ? look.yaw : turn(I.dir, Math.atan2(-mx, -mz), Math.min(1, dt * 12));
+      I.phase += dt * (4 + sp * 1.4);
+      I.gait = run ? 1 : 0.45;
+    } else if (fpv || aiming()) I.dir = look.yaw;
+    action = null; dots.begin();
+    let best = 99;
+    for (const s of I.R.spots) {
+      if (!s.label || !s.r) continue;
+      const d = Math.hypot(I.x - s.x, I.z - s.z); dots.add(s.x, 1.15, s.z, d, 9);
+      if (d < s.r && d < best) { best = d; action = { label: s.label, fn: () => useSpot(s) }; }
+    }
+    if (I.shop) { P.moving = I.moving; P.running = I.moving && I.gait > 0.6; I.shop.update(dt, (d, a) => { if (d < best) { best = d; action = a; } }); }
+  }
+  function renderInside(now) {
+    const I = inside, R = I.R;
+    const t = now / 1000;
+    R.update(t, art.night);
+    hero.root.visible = !fpv;
+    hero.root.position.set(I.x, 0, I.z);
+    hero.root.rotation.set(0, I.dir, 0);
+    pose(hero, I.phase, false, false, bag.fill(), I.moving ? I.gait : 0);
+    guns.poseHero(hero, I.moving, I.gait > 0.6, I.phase); hud.pose(hero, now, I.moving); knock.pose(hero, I.phase, I.moving);
+    I.shop?.render(now);
+    inCam.aspect = camera.aspect;
+    if (fpv) {
+      inCam.fov = baseFov;
+      bob = I.moving ? bob + lastDt * 8.5 : bob * 0.9;
+      inCam.position.set(I.x, 1.62 + Math.sin(bob * 2) * (I.moving ? 0.025 : 0), I.z);
+      inCam.rotation.set(look.pitch, look.yaw, 0, "YXZ");
+      inCam.near = 0.05;
+      if (fpArms.parent !== inCam) inCam.add(fpArms);
+      animArms(lastDt, I.moving, I.gait > 0.5);
+      R.cull?.(null);
+    } else {
+      fpArms.visible = false;
+      shoulderCam(inCam, I.x, P.knocked ? -0.2 : 0, I.z, lastDt, (x0, y0, z0, x1, y1, z1) => roomHit(R, x0, y0, z0, x1, y1, z1));
+      inCam.near = 0.05;
+      hero.root.visible = tp.dist > 0.55;
+      R.cull?.(inCam.position);
+    }
+    inCam.updateProjectionMatrix();
+    guns.render(lastDt);
+    LK.exposure = 1.02; LK.dusk = 0.25; LK.night = 0; LK.bloom = 0.42; LK.thr = 1.0; LK.sat = 0.94; LK.sun = null; LK.ao = 0.9;
+    dots.flush(R.scene, renderer, dotsOn()); post.render(R.scene, inCam, LK);
+    hud.update(lastDt, look.yaw, inCam);
+  }
+
+  // ───────── работа ─────────
+  const busy = () => !!(shift || job || P.car || extras?.jobBusy());
+  const inRange = (m, p, a, b) => { const d = Math.hypot(m.x - p.x, m.z - p.z); return d > a && d < b; };
+  const farMarkers = (from, d, max = 520) => markers.filter((m) => m !== from && m.kind !== "taxi" && m.kind !== "home" && inRange(m, from, d, max));
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+
+  function startCop(guard) {
+    shift = { kind: "cop", guard: !!guard, pay: guard ? 400 : THIEF_PAY, left: 150, caught: 0, thieves: [] };
+    for (let k = 0; k < 3; k++) {
+      const n = spawnNpc("thief", P, 50, 150);
+      n.state = "rob"; n.speed = 3.2;
+      shift.thieves.push(n);
+    }
+    heat = 0; calmAll(); refreshHero();
+    api.toast(guard ? "Костюм охранника твой. Лови воров на Рублёвке" : "Форма твоя. Лови воров", 1800);
+  }
+
+  function startPost() {
+    const stops = [];
+    let at = { x: P.x, z: P.z }, path = 0;
+    const pool = markers.filter((m) => m.kind !== "depot" && m.kind !== "taxi" && m.kind !== "home" && inRange(m, P, 0, 400));
+    for (let k = 0; k < 4; k++) {
+      const cand = pool.filter((m) => !stops.includes(m)).sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z)).slice(1, 5);
+      const m = pick(cand);
+      path += Math.hypot(m.x - at.x, m.z - at.z);
+      stops.push(m); at = m;
+    }
+    shift = { kind: "post", stops, i: 0, left: Math.round(path / 5.5 + 25), earned: 0 };
+    api.toast("Сумка с письмами твоя. Первый адрес на карте", 1800);
+  }
+
+  function startTaxi() {
+    const { g } = buildCar("#ffd23f", false, "taxi");
+    const top = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.35, 0.4), std({ map: labelTex("Такси", "#1b1b1f", "#ffd23f"), emissive: "#ffd23f", emissiveIntensity: 0.3 }));
+    top.position.set(0, 1.62, 0.15);
+    g.add(top);
+    const car = { g, taxi: true, open: true, x: P.x, z: P.z, dir: 0 };
+    const pass = people({ top: pick(LOOKS).top, pants: "#33363c" });
+    scene.add(pass.root);
+    shift = { kind: "taxi", car, pass, earned: 0, left: 0 };
+    [P.x, P.z] = [P.x, P.z + 3.5];
+    enterCar(car);
+    nextFare();
+    api.toast("Смена началась. Клиент ждёт", 1800);
+  }
+  function nextFare() {
+    shift.stage = "pickup";
+    shift.from = pick(farMarkers({ x: P.x, z: P.z }, 35, 260));
+    shift.pass.root.visible = true;
+    shift.pass.root.position.set(shift.from.x + 1.2, 0, shift.from.z + 0.6);
+  }
+
+  function endShift(msg, fired) {
+    const sh = shift;
+    if (!sh) return;
+    shift = null;
+    if (sh.kind === "cop") {
+      for (const n of npcs) if (n.thief) { n.dead = true; scene.remove(n.rig.root); }
+      refreshHero();
+      if (sh.guard && sh.caught > 0) event("guard");
+    }
+    if (sh.kind === "valet" && P.car === sh.car) { P.car = null; hero.root.visible = true; scene.remove(sh.car.g); }
+    if (sh.kind === "taxi") {
+      if (P.car === sh.car) { P.car = null; hero.root.visible = true; }
+      scene.remove(sh.car.g); scene.remove(sh.pass.root);
+    }
+    if (fired) addHeat(2);
+    api.persist();
+    api.toast(msg, 2400);
+  }
+  // преступление на смене: увольняют на месте
+  function dutyCrime() {
+    if (shift?.kind === "cop") endShift("Спалился в форме. Уволили, розыск вырос", true);
+  }
+
+  function openTaxi() {
+    dialog({
+      title: "Стоянка такси",
+      text: "Диспетчер: «Машина заправлена. Вози клиентов, плачу за каждую поездку. Довёз быстро — клиент оставит чаевые»",
+      options: [
+        { label: "Сесть за руль", main: true, disabled: busy(), sub: busy() ? "сначала закончи другое дело" : "", fn: startTaxi },
+        { label: "Не сейчас" },
+      ],
+    });
+  }
+
+  function updateShift(dt) {
+    const sh = shift;
+    sh.left -= dt;
+    if (sh.kind === "cop") {
+      if (sh.left <= 0) endShift(`Смена кончилась. Поймал ${sh.caught} из 3`);
+    } else if (sh.kind === "promo") {
+      if (sh.left <= 0) { endShift(`Время вышло. Роздано ${sh.given}, +${fmt(sh.earned)}`); if (sh.given >= PROMO_N / 2) event("promo"); }
+    } else if (sh.kind === "valet") {
+      if (sh.left <= 0) endShift("Гости ждали слишком долго. Ключи отобрали");
+      else if (P.car === sh.car && Math.hypot(P.x - sh.to.x, P.z - sh.to.z) < 4.5) {
+        P.car = null; hero.root.visible = true; scene.remove(sh.car.g);
+        { const v = Math.round(150 * sty()); C.cash += v; sh.earned += v; } sh.n++; api.sfx.big(); api.persist();
+        if (sh.n >= 3) endShift(`Все тачки на парковке, +${fmt(sh.earned)}`);
+        else { api.toast("Припарковал, +150. Следующего гостя пригнали к тебе", 1800); nextValet(); }
+      }
+    } else if (sh.kind === "post") {
+      const m = sh.stops[sh.i];
+      if (Math.hypot(P.x - m.x, P.z - m.z) < 2.6) {
+        C.cash += 70; sh.earned += 70; sh.i++; api.sfx.coin();
+        if (sh.i >= sh.stops.length) {
+          const bonus = sh.left > 0 ? 200 : 0;
+          C.cash += bonus; life?.onEvent("post");
+          endShift(`Почта разнесена: +${fmt(sh.earned + bonus)}` + (bonus ? ", с бонусом за скорость" : ""));
+        } else api.toast(`Письмо вручено, +70. Дальше: ${sh.stops[sh.i].ref.name}`, 1600);
+      }
+    } else if (sh.kind === "taxi") {
+      if (sh.stage === "pickup") {
+        if (Math.hypot(P.x - sh.from.x, P.z - sh.from.z) < 4.5) {
+          sh.pass.root.visible = false;
+          sh.to = pick(farMarkers(sh.from, 90, 600));
+          const d = Math.hypot(sh.to.x - sh.from.x, sh.to.z - sh.from.z);
+          sh.fare = Math.round(60 + d * 1.4); sh.left = Math.round(d / 9 + 12); sh.stage = "ride";
+          api.toast(`Клиент сел. Вези в «${sh.to.ref.name}»`, 1800);
+        }
+      } else if (Math.hypot(P.x - sh.to.x, P.z - sh.to.z) < 4.5) {
+        const tip = sh.left > 0 ? Math.round(sh.fare * 0.4) : 0;
+        const v = Math.round((sh.fare + tip) * sty());
+        C.cash += v; sh.earned += v; api.sfx.big(); api.persist(); life?.onEvent("taxi");
+        api.toast(`Поездка +${fmt(sh.fare)}` + (tip ? `, чаевые +${fmt(tip)}` : ", без чаевых, долго ехал"), 1800);
+        nextFare();
+      }
+    }
+  }
+
+  function catchThief(n) {
+    n.dead = true; scene.remove(n.rig.root);
+    const v = shift.pay;
+    C.cash += v; shift.caught++; C.stats.thieves = (C.stats.thieves || 0) + 1; life?.onEvent("thief"); if (!shift.guard) station.caught(); api.sfx.big(); api.persist();
+    if (shift.caught >= 3) { C.cash += 150; endShift(`Все трое пойманы. +${fmt(v)} и премия 150`); }
+    else api.toast(`Задержан, +${v}`, 1500);
+  }
+
+  function openChop() {
+    say("Разборка Бульдога", "Бульдог: «Пригони тачку, заплачу налом. Красные дороже, чёрные ещё дороже. Только без хвоста».");
+  }
+
+  function chopCar() {
+    const c = P.car;
+    if (c.valet) {
+      shift = null;
+      P.car = null; hero.root.visible = true; scene.remove(c.g);
+      C.cash += c.value; addHeat(2.5); alertCops(40); api.persist(); api.sfx.big();
+      api.toast(`Тачку клиента разобрали, +${fmt(c.value)}. Клиент уже звонит в полицию`, 2600);
+      return;
+    }
+    const angry = C.gang.sport.anger > 0.5;
+    const v = Math.round(c.value * (angry ? 0.6 : 1));
+    exitCar(true);
+    C.cash += v; C.stats.cars = (C.stats.cars || 0) + 1; api.persist(); api.sfx.big();
+    news("Сводка: в Таганке на разборке опять разбирают угнанную тачку");
+    api.toast(angry ? `Бульдог зол на тебя и платит меньше: +${fmt(v)}` : `Тачка сдана, +${fmt(v)}`, 2200);
+    event("chop");
+  }
+
+  function enterCar(c) {
+    P.car = c; c.open = true;
+    P.x = c.x; P.z = c.z; P.dir = c.dir; P.cv = 0; tp.dist = 0; guns?.stopFire();
+    hero.root.visible = false;
+  }
+  function exitCar(remove) {
+    const c = P.car;
+    if (!c) return;
+    P.car = null;
+    hero.root.visible = true;
+    if (c.valet || (c.lux && remove)) { scene.remove(c.g); return; }
+    if (c.own && remove) { scene.remove(c.g); if (c === ownCar) ownCar = null; if (c === rentC) rentC = null; return; }
+    P.cv = 0;
+    if (remove) placeCar(c);
+    else { c.x = P.x; c.z = P.z; c.dir = P.dir; [P.x, P.z] = collide(P.x + Math.cos(P.dir) * 1.8, P.z - Math.sin(P.dir) * 1.8, 0.4, P); }
+  }
+  function stealCar(c) {
+    if (shift) { api.toast("Ты на смене, не до этого", 1400); return; }
+    if (c.open) { enterCar(c); return; }
+    lockpick({ title: "Угон", tol: 12, quit: "Отойти",
+      onWin: () => { enterCar(c); addHeat(0.8); api.sfx.big(); api.toast("Заводится. Гони на разборку", 1800); },
+    });
+  }
+
+  // ───────── сюжет «Флешка» ─────────
+  // C.mode: "story" — идёт сюжет, "free" — взял 80 000 и живёт без сюжета
+  const mission = () => (C.mode === "free" ? undefined : STORY[C.quest]);
+  // в сюжете задания платят вдвое больше, а за каждую главу премия
+  const CH_BONUS = [8000, 12000, 18000, 25000, 35000, 60000];
+  const chapterOf = (q) => STORY.slice(0, q + 1).filter((m) => m.ch).length - 1;
+  const START_FREE = 80000;
+  const storyTotal = () => STORY.reduce((a, m) => a + (m.reward || 0) * 2, 0) + CH_BONUS.reduce((a, b) => a + b, 0);
+  const missionRisky = () => { const m = mission(); return m && (m.time || ["escape", "chase", "tail", "catch", "beat"].includes(m.type)); };
+  function cleanupMission() {
+    if (!ms) return;
+    for (const n of ms.goons) { n.dead = true; scene.remove(n.rig.root); }
+    if (ms.car) scene.remove(ms.car.g);
+    if (ms.crate) scene.remove(ms.crate.mesh);
+    ms = null;
+  }
+  function startMission() {
+    cleanupMission();
+    while (STORY[C.quest]?.only && !C.flags[STORY[C.quest].only]) C.quest++;
+    const m = mission();
+    if (!m) return;
+    ms = { t: m.time || 0, beaten: 0, goons: [], lost: 0, close: 0, asked: false };
+    if (m.ch) api.toast(m.ch, 2600);
+    if (m.startHeat) { addHeat(m.startHeat); alertCops(40); }
+    if (m.type === "beat") spawnGoons(m.n);
+    else if (m.type === "escape") { heat = Math.max(heat, m.heat); alertCops(90); sendCars(Math.min(3, m.heat - 1)); }
+    else if (m.type === "chase") {
+      const n = spawnNpc("goon", P, 10, 40);
+      const a = Math.random() * Math.PI * 2;
+      [n.x, n.z] = collide(P.x + Math.cos(a) * 16, P.z + Math.sin(a) * 16, 0.4, P);
+      n.runner = true; n.state = "run";
+      ms.goons.push(n); ms.runner = n;
+    } else if (m.type === "tail" || m.type === "catch") ms.car = spawnStoryCar(m);
+    else if (m.type === "pickup") {
+      const mk = markerOf(m.target);
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), std({ color: "#ffd23f", emissive: "#ffb000", emissiveIntensity: 0.8 }));
+      mesh.position.set(mk.x + 3, 0.6, mk.z);
+      scene.add(mesh);
+      ms.crate = { mesh, x: mk.x + 3, z: mk.z, ref: { name: "Ячейка" } };
+    }
+  }
+  function completeMission(talk) {
+    const m = mission();
+    cleanupMission();
+    if (m.give) addItem(m.give);
+    if (m.take) addItem(m.take, -1);
+    const earned = (m.reward || 0) * 2;
+    if (earned) C.cash += earned;
+    life?.onEvent("mission");
+    const q = C.quest;
+    C.quest++;
+    // глава закрыта: следующее задание начинает новую или сюжет кончился
+    let bonus = 0;
+    if (!C.flags.tookFree && (m.end || !STORY[C.quest] || STORY[C.quest].ch)) {
+      bonus = CH_BONUS[Math.min(CH_BONUS.length - 1, chapterOf(q))] || 0;
+      save.coins += bonus;
+    }
+    api.persist(); api.sfx.big();
+    api.toast("Задание выполнено" + (earned ? ` +${fmt(earned)}` : "") + (bonus ? `. Глава закрыта: премия ${fmt(bonus)} в сейф` : ""), bonus ? 2800 : 1800);
+    // сообщение сразу: пока оно открыто, следующее задание не стартует
+    const msg = talk || m.msg;
+    if (msg && active) dialog({ title: msg[0], text: msg[1], options: [{ label: m.end ? "Конец. Играть дальше" : "Дальше", main: true }] });
+  }
+  function failMission(reason) {
+    cleanupMission();
+    api.sfx.hit();
+    if (active) dialog({ title: "Провал", text: reason + " Задание начнётся заново.", options: [{ label: "Ещё раз", main: true }] });
+  }
+  function spawnGoons(n) {
+    for (let k = 0; k < n; k++) {
+      const g = spawnNpc("goon", P, 40, 70);
+      g.speed = 1.3;
+      ms.goons.push(g);
+    }
+  }
+  // уложил человека Глыбы из оружия
+  function beatGoon(n) {
+    const m = mission(); n.t = 1e9;
+    if (ms && m?.type === "beat") ms.beaten++;
+    if (ms && m?.type === "chase" && n === ms.runner) ms.caught = true; // подстрелил беглеца — тоже догнал
+    addHeat(0.4); api.persist();
+    api.toast(m?.type === "beat" && ms ? `Уложил. Осталось ${Math.max(0, m.n - ms.beaten)}` : ms?.caught ? "Упал. Подойди и забери" : "Уложил", 1500);
+  }
+  // в толпе попали в прохожего: на его месте падает настоящая модель
+  function fallen(p) {
+    const n = npcs.filter((q) => q.type === "walk" && q.state !== "down" && q.state !== "scared").sort((a, b) => Math.hypot(b.x - P.x, b.z - P.z) - Math.hypot(a.x - P.x, a.z - P.z))[0];
+    if (!n) return null;
+    n.x = p.x; n.z = p.z; n.dir = p.dir || 0; n.e = null; n.state = "flee"; n.t = 4; n.hp = null; crowd.release(p);
+    return n;
+  }
+  function goonFight(n) {
+    n.cool = 6;
+    const m = mission();
+    mash({ title: "Драка: люди Глыбы", text: "Долби «Бей», пока шкала не дойдёт до конца.", quit: "Убежать",
+      onWin: () => {
+        n.state = "down"; n.t = 1e9;
+        if (ms && m?.type === "beat") ms.beaten++;
+        addHeat(0.3); api.sfx.big(); api.persist();
+        api.toast(m?.type === "beat" && ms ? `Уложил. Осталось ${Math.max(0, m.n - ms.beaten)}` : "Уложил", 1500);
+      },
+      onFail: () => {
+        const lost = Math.floor(C.cash * 0.3);
+        C.cash -= lost; n.cool = 5; api.persist(); api.sfx.hit();
+        api.toast(`Отпинали${lost ? ` и забрали ${fmt(lost)}` : ""}. Вставай`, 1800);
+      },
+    });
+  }
+  // машина, за которой следишь или которую догоняешь: едет по дорогам, через реку только по мостам
+  function spawnStoryCar(m) {
+    const { g } = buildCar(m.type === "catch" ? "#e8e1cd" : "#16171b", false, m.type === "catch" ? "maybach" : "gelik");
+    const c = { g, x: P.x, z: P.z, dir: 0, dist: 0, goal: m.steps * 48, speed: m.speed, ref: { name: "Машина" } };
+    const sp = spotNear(P.x, P.z, 25, 70, (e) => carRoad(e) && e.cl <= 7);
+    if (sp) { putOn(c, sp, 1); const [x, z, hx, hz] = aim(c, laneOff(c.e)); c.x = x; c.z = z; c.dir = Math.atan2(-hx, -hz); }
+    return c;
+  }
+  function driveStoryCar(c, dt) {
+    if (!c.e) return;
+    stepAgent(c, c.speed * dt, (e) => carRoad(e) && e.cl <= 7, true);
+    const [x, z] = aim(c, laneOff(c.e));
+    c.dist += follow(c, x, z, c.speed * 1.4, dt, 6);
+    c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.dir;
+  }
+  function updateMission(dt) {
+    if (!ms) { if (!paused && mission()) startMission(); return; }
+    const m = mission();
+    if (!m) return;
+    if (m.time) { ms.t -= dt; if (ms.t <= 0) { failMission("Не успел."); return; } }
+    const tg = m.target ? markerOf(m.target) : null;
+    const dist = tg ? Math.hypot(P.x - tg.x, P.z - tg.z) : 1e9;
+    const near = dist < (P.car ? 5 : 3.2);
+    if (dist > 7 || m.type === "talk") ms.asked = false; // разговор не закрыть без ответа: если его перебили, он откроется снова
+    switch (m.type) {
+      case "go":
+        if (!near) break;
+        if (m.clean && heat >= 0.05) { if (!ms.asked) { ms.asked = true; api.toast("С розыском не пустят. Сначала остынь", 2000); } break; }
+        if (m.car && !P.car) { if (!ms.asked) { ms.asked = true; api.toast("Сюда нужно приехать на тачке", 2000); } break; }
+        completeMission();
+        break;
+      case "talk":
+        if (!near || P.car || ms.asked) break;
+        ms.asked = true;
+        dialog({ title: m.talk[0], text: m.talk[1], options: m.choice.map((c) => ({ label: c.label, sub: c.cash ? `+${fmt(c.cash)}` : "", fn: () => {
+          C.flags[c.set] = true;
+          if (c.cash) C.cash += c.cash;
+          completeMission([m.talk[0], c.msg]);
+        } })) });
+        break;
+      case "pay":
+        if (!near || P.car || ms.asked) break;
+        ms.asked = true;
+        dialog({ title: tg.ref.name, text: `Лиса ждёт деньги: ${fmt(m.amount)}. У тебя ${fmt(money())}.`, options: [
+          { label: `Отдать ${fmt(m.amount)}`, main: true, disabled: money() < m.amount, fn: () => { if (pay(m.amount)) completeMission(); } },
+          { label: "Позже" },
+        ] });
+        break;
+      case "crack":
+        if (!near || P.car || ms.asked) break;
+        ms.asked = true;
+        dutyCrime();
+        lockpick({ title: "Замок: " + tg.ref.name, tol: m.tol || 9, quit: "Отойти", onWin: () => completeMission() });
+        break;
+      case "pickup":
+        if (Math.hypot(P.x - ms.crate.x, P.z - ms.crate.z) < (P.car ? 4 : 2)) {
+          if (!P.car) completeMission();
+          else if (!ms.asked) { ms.asked = true; api.toast("Выйди из тачки и подбери", 1800); }
+        }
+        else ms.crate.mesh.rotation.y += dt * 2;
+        break;
+      case "beat":
+        if (ms.beaten >= m.n) completeMission();
+        break;
+      case "chase":
+        if (ms.caught && Math.hypot(P.x - ms.runner.x, P.z - ms.runner.z) < 3) completeMission();
+        break;
+      case "escape":
+        ms.t += dt;
+        if (ms.t > 3 && heat < 0.3) completeMission();
+        break;
+      case "cash":
+        if (money() >= m.amount) completeMission();
+        break;
+      case "tail": case "catch": {
+        const c = ms.car;
+        driveStoryCar(c, dt);
+        const d = Math.hypot(P.x - c.x, P.z - c.z);
+        if (m.type === "catch") {
+          ms.t += dt;
+          if (d < 4.5 && P.car) completeMission();
+          else if (d > 160) failMission("Кортеж ушёл.");
+          else if (ms.t > 150) failMission("Не догнал.");
+          break;
+        }
+        ms.close = d < 6 ? ms.close + dt : 0;
+        if (d < 50) ms.seen = true;
+        ms.lost = d > 50 && ms.seen ? ms.lost + dt : 0;
+        ms.t += ms.seen ? 0 : dt;
+        if (!ms.seen && ms.t > 30) { failMission("Не успел сесть на хвост."); break; }
+        if (ms.close > 1.5) failMission("Водитель тебя заметил.");
+        else if (ms.lost > 7) failMission("Потерял машину.");
+        else if (c.dist >= c.goal) completeMission();
+        break;
+      }
+    }
+  }
+
+  // ───────── инвентарь ─────────
+  function addItem(id, n = 1) {
+    C.inv[id] = Math.max(0, (C.inv[id] || 0) + n);
+    if (!C.inv[id]) delete C.inv[id];
+    api.persist();
+  }
+  // бандана: лицо не запомнят, но мент рядом насторожится
+  let maskM = null;
+  function showMask() {
+    maskM?.parent?.remove(maskM);
+    if (!C.maskOn) return;
+    maskM = maskM || makeMask();
+    hero.head.add(maskM);
+  }
+  // бандана на нижней половине лица, узел сзади, спереди свисает углом
+  function makeMask() {
+    const cx = canvasTex(THREE, 1024, 256, (c, w, h) => {
+      c.fillStyle = "#1a1c22"; c.fillRect(0, 0, w, h); c.strokeStyle = c.fillStyle = "#e9e6dd"; c.lineWidth = 3;
+      for (let r = 0; r < 5; r++) for (let k = 0; k < 22; k++) {
+        const x = (k + (r % 2) / 2) * (w / 22) + 8, y = 30 + r * 48; c.save(); c.translate(x, y); c.rotate(((k * 7 + r * 5) % 9) * 0.7);
+        if ((k + r) % 3) { c.beginPath(); c.moveTo(0, -13); c.bezierCurveTo(13, -9, 12, 11, 0, 11); c.bezierCurveTo(-9, 11, -8, 0, 0, -13); c.stroke(); c.beginPath(); c.arc(1, 4, 3, 0, 7); c.fill(); } else for (let q = 0; q < 6; q++) { c.beginPath(); c.arc(Math.cos(q * 1.047) * 7, Math.sin(q * 1.047) * 7, 2.4, 0, 7); c.fill(); }
+        c.restore();
+      }
+      c.fillRect(0, 5, w, 4); c.fillRect(0, h - 9, w, 4);
+    });
+    const NA = 56, NT = 14, pos = [], uv = [], ix = [];
+    for (let t = 0; t <= NT; t++) for (let a = 0; a <= NA; a++) {
+      const an = -Math.PI + (a / NA) * Math.PI * 2, v = t / NT, ca = Math.cos(an), sa = Math.sin(an), fr = Math.max(0, ca), y0 = 0.05 + 0.016 * fr * fr, y1 = 0.018 - 0.05 * Math.max(0, ca + 0.35) - 0.075 * fr ** 6, y = y0 + (y1 - y0) * v;
+      const nose = 0.026 * Math.exp(-((an / 0.34) ** 2)) * Math.exp(-(((y - 0.052) / 0.034) ** 2)), jaw = Math.max(0, -y) * 0.22, fold = 0.0022 * Math.sin(an * 11 + v * 6) * v * fr;
+      pos.push(sa * (0.0865 - jaw + fold), y, ca > 0 ? -(ca ** 0.8) * (0.103 + nose - jaw * 0.3 + fold) : (-ca) ** 0.9 * 0.103); uv.push(a / NA, 1 - v);
+    }
+    for (let t = 0; t < NT; t++) for (let a = 0; a < NA; a++) { const i = t * (NA + 1) + a; ix.push(i, i + NA + 1, i + 1, i + 1, i + NA + 1, i + NA + 2); }
+    const g = new THREE.Group(), geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(ix); geo.computeVertexNormals();
+    const m = new THREE.MeshStandardMaterial({ map: cx, roughness: 0.92, side: THREE.DoubleSide }), a = new THREE.Mesh(geo, m); a.castShadow = true; g.add(a);
+    const kn = new THREE.Mesh(new THREE.SphereGeometry(0.017, 10, 8), m); kn.position.set(0, 0.034, 0.112); kn.scale.set(1.2, 0.9, 0.8); g.add(kn);
+    for (const q of [-1, 1]) { const tl = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.075, 1, 3), m); tl.position.set(q * 0.016, -0.005, 0.122); tl.rotation.set(-0.25, 0, q * 0.35); g.add(tl); }
+    return g;
+  }
+  function wearMask(on) { if (on && !bag.count("mask")) return false; C.maskOn = !!on; showMask(); return true; }
+
+  function useItem(id) {
+    if (!C.inv[id]) return;
+    if (id === "smoke") {
+      heat = Math.max(0, heat - 2); calmAll();
+      for (const n of npcs) if (n.goon || (n.gang && n.state === "hunt")) { n.cool = 8; n.state = "walk"; }
+      api.toast("Дым! Копы тебя потеряли", 1800);
+    } else if (id === "energy") { P.boost = 30; api.toast("Энергетик: 30 секунд бегаешь быстрее", 1800); }
+    else if (id === "cap") {
+      heat = Math.max(0, heat - 1);
+      for (const g of GANGS) C.gang[g].paid = Math.max(C.gang[g].paid, Date.now() + 120000);
+      api.toast("Переоделся. Розыск ниже, банды не узнают", 1800);
+    } else return;
+    addItem(id, -1);
+    api.sfx.coin();
+  }
+  const openInventory = () => bag.open();
+  ui.invBtn.addEventListener("click", () => { if (active && !paused) openInventory(); });
+  const gearOption = () => ({ label: "Снаряжение", sub: "шашки, энергетики, кепки, конверты", fn: openGear });
+  function openGear() {
+    dialog({
+      title: "Снаряжение",
+      text: `Всё уходит в инвентарь, кнопка с сумкой вверху. В кармане ${fmt(C.cash)}, в сейфе ${fmt(save.coins)}.`,
+      options: [
+        ...Object.entries(ITEMS).filter(([, it]) => it.price).map(([id, it]) => ({ label: `${it.name} за ${fmt(it.price)}`, sub: `${it.desc}. У тебя ${C.inv[id] || 0}`, disabled: money() < it.price, fn: () => {
+          if (pay(it.price)) { addItem(id); api.sfx.coin(); api.toast(`${it.name} в инвентаре`); openGear(); }
+        } })),
+        { label: "Уйти" },
+      ],
+    });
+  }
+
+  // ───────── Москва: метро, лоток, парковщик, промоутеры, охрана ─────────
+  const districtName = (id) => DISTRICTS.find((d) => d.id === id)?.name || "";
+  const nearest = (f) => {
+    let best = null, bd = Infinity;
+    for (const m of markers) if (f(m)) { const d = (m.x - P.x) ** 2 + (m.z - P.z) ** 2; if (d < bd) { bd = d; best = m; } }
+    return best;
+  };
+  function teleport(x, z) {
+    P.x = x; P.z = z; P.cv = 0; tp.dist = 0;
+    calmAll();
+    loadAround(x, z);
+    for (const n of npcs) if (!n.gang && !n.thief) respawnNpc(n);
+    for (const c of cars) placeCar(c);
+    for (const pc of pcars) resetPcar(pc);
+    for (const c of traffic) resetTraffic(c, 25, 260);
+  }
+
+  const METRO_FARE = 30;
+  function openMetro(mk) {
+    const D = DISTRICTS[mk.d];
+    const wrap = document.createElement("div");
+    wrap.className = "metro-list";
+    for (const m of markers) {
+      if (m.kind !== "metro" || m === mk) continue;
+      const b = document.createElement("button");
+      b.className = "btn metro-st";
+      b.textContent = m.ref.name.replace(/^(Метро|Станция) /, "");
+      const s = document.createElement("small");
+      s.textContent = DISTRICTS[m.d].name;
+      b.append(s);
+      b.disabled = money() < METRO_FARE;
+      b.addEventListener("click", () => {
+        closeDialog();
+        if (!pay(METRO_FARE)) return;
+        teleport(m.x, m.z);
+        api.toast(`${m.ref.name}. ${DISTRICTS[m.d].tag}`, 2600);
+        event("metro");
+      });
+      wrap.append(b);
+    }
+    const left = (C.shops["m:" + mk.id] || 0) + 120000 - Date.now();
+    dialog({
+      title: mk.ref.name,
+      text: `Проезд ${METRO_FARE}. Куда едем? В вагоне можно пощипать карманы, только пассажиры тут нервные.`,
+      body: wrap,
+      options: [
+        { label: "Щипать в вагоне", sub: left > 0 ? `пассажиры настороже, ещё ${Math.ceil(left / 60000)} мин` : "чем дольше, тем больше унесёшь", disabled: left > 0, fn: () => {
+          dutyCrime();
+          holdup({ id: "m:" + mk.id, name: "Вагон метро", base: 0, rate: Math.round(30 * D.wealth), goods: Math.round(20 * D.wealth), aMin: 2.5, aMax: 6.5,
+            warn: "Пассажир почуял руку в кармане", goodsWord: "телефонов на" });
+        } },
+        { label: "Выйти" },
+      ],
+    });
+  }
+
+  const WATCH_PRICE = 300;
+  function openWatches() {
+    dialog({
+      title: "Лоток с часами",
+      text: `Продавец: «Ролексы по 60, бери пачку. Туристы с фотиками берут за 150–250, если красиво рассказать». У тебя ${C.watches} шт.`,
+      options: [
+        { label: `Купить 5 часов за ${WATCH_PRICE}`, main: true, disabled: money() < WATCH_PRICE, fn: () => { if (pay(WATCH_PRICE)) { C.watches += 5; api.persist(); api.sfx.coin(); api.toast(`Часов в сумке: ${C.watches}`); } } },
+        { label: "Уйти" },
+      ],
+    });
+  }
+  function sellWatch(n) {
+    dutyCrime();
+    n.done = true; C.watches--;
+    if (Math.random() < 0.72) { const v = Math.round(randInt(150, 250) * sty()); C.cash += v; api.sfx.big(); api.toast(`Турист доволен, +${v}. Часов осталось ${C.watches}`); event("watch"); }
+    else { addHeat(0.8); alertCops(18); api.sfx.hit(); api.toast("Турист понял, что это подделка, и зовёт полицию", 2000); }
+    api.persist();
+  }
+
+  function blogger(n) {
+    n.done = true;
+    dialog({
+      title: "Блогерша",
+      text: "«Ой, снимешь меня? Чтобы свет красивый и пруд сзади. Я заплачу». Телефон последней модели уже у тебя в руках.",
+      options: [
+        { label: "Снять сторис", sub: `+${Math.round(120 * sty())}`, main: true, fn: () => { const v = Math.round(120 * sty()); C.cash += v; api.persist(); api.sfx.coin(); api.toast(`Сторис вышла огонь, +${v}`); event("story"); } },
+        { label: "Снять и уйти с телефоном", sub: "хабар +300, но она заорёт", fn: () => {
+          dutyCrime();
+          C.goods += 300; n.hasBag = false; if (n.bag) n.bag.visible = false;
+          addHeat(1.6); alertCops(30);
+          n.state = "flee"; n.t = 3; n.dir = Math.atan2(-(n.x - P.x), -(n.z - P.z));
+          api.persist(); api.sfx.big(); api.toast("Телефон твой. Беги", 1600); event("story");
+        } },
+        { label: "Отказаться" },
+      ],
+    });
+  }
+
+  const PROMO_N = 12;
+  function openPromo() {
+    dialog({
+      title: "Промоутеры «Движа»",
+      text: `«Раздай ${PROMO_N} флаеров за две минуты. По 15 за каждый и 150 сверху, если успеешь все. Сегодня в клубе все наши».`,
+      options: [
+        { label: "Взять флаеры", main: true, disabled: busy(), sub: busy() ? "сначала закончи другое дело" : "", fn: () => {
+          shift = { kind: "promo", left: 120, given: 0, earned: 0 };
+          for (const n of npcs) n.flyer = false;
+          api.toast("Подходи к прохожим и давай флаер", 1800);
+        } },
+        { label: "Не сейчас" },
+      ],
+    });
+  }
+  function giveFlyer(n) {
+    { const v = Math.round(15 * sty()); n.flyer = true; shift.given++; shift.earned += v; C.cash += v; } api.sfx.coin();
+    if (shift.given >= PROMO_N) { C.cash += 150; endShift(`Флаеры розданы, +${fmt(shift.earned + 150)} с премией`); event("promo"); }
+    api.persist();
+  }
+
+  const VALET_CARS = [
+    { color: "#f2c230", shape: "lambo", value: 9000, name: "Ламба" },
+    { color: "#1f1f24", shape: "gelik", value: 6000, name: "Гелик" },
+    { color: "#e7e3da", shape: "porsche", value: 7500, name: "Порш" },
+    { color: "#2b2d33", shape: "merin", value: 6500, name: "Мерин" },
+  ];
+  function openValet() {
+    dialog({
+      title: "Парковщик у ресторана",
+      text: "Администратор: «Гости подъезжают на дорогих тачках. Отгони три на парковку за три минуты, 150 за каждую». Тачки дорогие. Бульдог на разборке за такую дал бы хорошо.",
+      options: [
+        { label: "Взять ключи", main: true, disabled: busy(), sub: busy() ? "сначала закончи другое дело" : "", fn: () => { shift = { kind: "valet", n: 0, left: 180, earned: 0 }; nextValet(); } },
+        { label: "Не сейчас" },
+      ],
+    });
+  }
+  function nextValet() {
+    const v = VALET_CARS[shift.n % VALET_CARS.length];
+    const { g } = buildCar(v.color, false, v.shape);
+    const car = { g, valet: true, value: v.value, speed: 17, open: true, x: P.x, z: P.z, dir: P.dir };
+    enterCar(car);
+    shift.car = car;
+    const sp = spotNear(P.x, P.z, 120, 260, curbRoad);
+    const p = sp ? G.along(sp.e, sp.s) : { x: P.x + 100, z: P.z, dx: 1, dz: 0 }, off = sp ? sp.e.w / 2 - 1.1 : 0;
+    shift.to = { x: p.x - p.dz * off, z: p.z + p.dx * off, ref: { name: "Парковка" } };
+    api.toast(`${v.name} гостя. Гони на парковку, она на карте`, 1800);
+  }
+
+  function openGuard() {
+    dialog({
+      title: "Пост охраны",
+      text: "Начальник охраны: «Воры лезут к особнякам каждую ночь. Поймаешь троих за две с половиной минуты, заплачу по 400». Полиции сюда без звонка не заезжают.",
+      options: [
+        { label: "Выйти на смену", main: true, disabled: heat >= 0.05 || busy(), sub: heat >= 0.05 ? "с розыском не возьмут" : busy() ? "сначала закончи другое дело" : "", fn: () => startCop(true) },
+        { label: "Не сейчас" },
+      ],
+    });
+  }
+
+  // ───────── банды ─────────
+  function angerGang(g, v) {
+    C.gang[g].anger = Math.min(5, C.gang[g].anger + v);
+    for (const n of npcs) if (n.gang === g && n.state !== "down") { n.state = "hunt"; n.cool = 0; }
+  }
+
+  function gangStop(n) {
+    const g = n.gang, O = OWNERS[g], st = C.gang[g];
+    const angry = st.anger > 0.5;
+    const toll = Math.max(50, Math.round(C.cash * 0.3 + (angry ? st.anger * 250 : 0)));
+    n.state = "walk"; n.cool = 12;
+    dialog({
+      title: O.gang,
+      text: angry
+        ? `${O.boss} передаёт привет. «Ты обнёс нашу точку. Гони ${fmt(toll)}, или ляжешь прямо тут».`
+        : `«Опа, ты на нашей земле. Тут платят ${O.bossTo}. Гони ${fmt(toll)} и гуляй».`,
+      options: [
+        { label: `Отдать ${fmt(toll)}`, disabled: C.cash < toll, fn: () => { C.cash -= toll; st.paid = Date.now() + 180000; st.anger = 0; api.persist(); api.toast("Заплатил. Три минуты не тронут"); } },
+        { label: "Драться", main: true, sub: "долби кнопку", fn: () => fight(n) },
+        { label: "Свалить", sub: "побежит за тобой", fn: () => { n.cool = 1.5; n.state = "hunt"; } },
+      ],
+    });
+  }
+
+  function fight(n) {
+    const g = n.gang, O = OWNERS[g];
+    mash({ title: "Драка: " + O.gang, text: "Долби «Бей», пока шкала не дойдёт до конца.", quit: "Убежать",
+      onWin: () => {
+        const v = 80 + Math.floor(Math.random() * 180);
+        C.cash += v; C.gang[g].beaten++; C.gang[g].anger = Math.min(5, C.gang[g].anger + 0.5);
+        n.state = "down"; n.t = 40;
+        addHeat(0.6); api.persist(); api.sfx.big();
+        api.toast(`Уложил. Карманы его: +${fmt(v)}`, 1800);
+        event("fight");
+      },
+      onFail: () => {
+        const lost = Math.floor(C.cash * 0.5);
+        C.cash -= lost; n.state = "walk"; n.cool = 20; api.persist(); api.sfx.hit();
+        api.toast(`Отпинали и вытрясли ${fmt(lost)}`, 2000);
+      },
+    });
+  }
+
+  function alertCops(radius) {
+    for (const n of npcs) if (n.cop && n.state !== "down" && Math.hypot(n.x - P.x, n.z - P.z) < radius) { n.state = "chase"; n.cool = 0; }
+  }
+  function sendCars(k) {
+    [...pcars].sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z)).slice(0, k).forEach((pc) => { pc.state = "chase"; pc.cool = 0; });
+  }
+
+  // ───────── остановка копом ─────────
+  // из тачки тебя сначала надо вытащить: пока едешь, не возьмут, а встал — дёргают дверь
+  let pullT = 0, cuffT = 0;
+  function arrestTry(cop) {
+    if (P.car && !P.car.taxi) {
+      if (P.speed > 2.2) { pullT = Math.max(0, pullT - 0.05); return; }
+      pullT += lastDt;
+      if (pullT < 1.4) { if (!cop.warned) { cop.warned = true; api.toast("Мент дёргает дверь. Газуй!", 1300); api.sfx.hit(); } return; }
+      pullT = 0; cop.warned = false;
+      api.toast("Тебя выкинули из тачки мордой в асфальт", 1700);
+    } else if (!P.car) {
+      if (P.knocked) return;
+      cuffT += lastDt * 2.2; knock.progress(cuffT / 1.3, P.handsUp ? "Сдаёшься…" : "Арест… вырывайся!"); if (cuffT < 1.3) return; cuffT = 0;
+    }
+    stopped(cop);
+  }
+  function calm(cop) { cop.cool = 25; cop.state = cop.car ? "back" : "walk"; }
+  function calmAll() {
+    for (const n of npcs) if (n.cop && n.state === "chase") { n.state = "walk"; n.cool = 12; }
+    for (const pc of pcars) if (pc.state === "chase") { pc.state = "back"; pc.cool = 12; }
+  }
+  // что нашли при обыске: товар, стволы, патроны. Багажник и схрон не трогают
+  function seized() { const r = bag.confiscate(); C.maskOn = false; showMask(); return (r.v ? ` Товар на ${fmt(r.v)} изъяли.` : "") + (r.guns ? ` Стволы забрали: ${r.guns}.` : ""); }
+  // очнулся: налик и товар при себе пропали, остальное цело
+  const places = () => [{ id: "sklif", name: "Склиф", sub: "Больница на Сухаревке", x: 1016, z: -2405 }, { id: "home", name: "Твой дом", sub: G.addrOf(G.buildingAt(homeMarker.x, homeMarker.z, 25)) || "Схрон и гардероб рядом", x: homeMarker.x, z: homeMarker.z }, ...(hub ? [{ id: "bar", name: "Бар «Хапуга»", sub: "Свои дотащили", x: hub.door.x, z: hub.door.z }] : [])];
+  function respawn(p, done) {
+    ui.fade?.classList.add("on");
+    setTimeout(() => {
+      if (inside) { shops.S?.leave(true); leaveInterior(); }
+      if (P.car) exitCar(true);
+      bag.dropLoot(); C.cash = 0; heat = 0; calmAll(); job = null; if (shift) endShift("Смену сорвали"); if (ms && missionRisky()) failMission("Тебя вырубили.");
+      done(); C.maskOn = false; showMask();
+      const h = G.nearestEdge(p.x, p.z, walkRoad, 400), q = p.id === "sklif" && h ? G.along(h.e, h.s) : p; teleport(q.x, q.z);
+      ui.fade?.classList.remove("on"); paused = false; api.resetClock(); api.persist(); hud.zone(p.name, "Очухался. Пропали нал и товар, остальное цело", 4000);
+    }, 700);
+  }
+  function stopped(cop) {
+    const notes = [];
+    if (P.car?.taxi || P.car?.valet) { endShift("Смену сорвали"); notes.push("Смену сорвали."); }
+    if (P.car?.own) exitCar(false);
+    if (P.car) { exitCar(true); notes.push("Тачку забрали на штрафстоянку."); addHeat(0.5); }
+    if (job?.gray) { job = null; notes.push("Серую посылку нашли и отобрали."); addHeat(1); }
+    const checkOnly = heat < 0.5;
+    const serious = heat >= 3 || !!(ms && missionRisky());
+    const cash = C.cash;
+    const bribe = Math.round(60 + heat * 90 + cash * 0.1);
+    const lieChance = Math.max(0.1, 0.65 - heat * 0.12 + (cash < 100 ? 0.15 : 0));
+    const bribeChance = Math.max(0.15, 0.9 - heat * 0.12);
+    const jail = () => (serious ? sizo() : station());
+    // серьёзный арест: СИЗО, три выхода
+    const sizo = (fineK = 0.2) => {
+      heat = 0; calmAll();
+      if (ms && missionRisky()) failMission("Тебя закрыли в СИЗО.");
+      const lawyer = Math.max(20000, Math.round(save.coins * 0.15));
+      const sit = () => {
+        const fine = Math.max(100, Math.round(save.coins * fineK)), lost = C.cash, goods = C.goods;
+        C.cash = 0; C.goods = 0; save.coins = Math.max(0, save.coins - fine); job = null; life?.onJail(); econ?.rep(-5); const took = seized();
+        C.clockShift = (C.clockShift || 0) + 6 * 60000; api.persist();
+        say("СИЗО", `Отсидел до суда. Забрали ${fmt(lost)} налика${goods ? " и весь хабар" : ""}, штраф ${fmt(fine)} из сейфа.${took} Вышел через шесть часов.`);
+        teleport(nearest((m) => m.kind === "station").x, nearest((m) => m.kind === "station").z);
+      };
+      const escape = () => {
+        mash({ title: "Побег", text: "Замок открыт. Конвойный заметил, вали его!", onWin: () => {
+          const s0 = spotNear(P.x + (Math.random() - 0.5) * 600, P.z + (Math.random() - 0.5) * 600, 0, 80), sp = s0 ? G.along(s0.e, s0.s) : { x: P.x, z: P.z };
+          teleport(sp.x, sp.z); heat = 0; addHeat(3, true); life?.gainXp?.(60); event("escape");
+          say("Побег", "Ушёл через двор СИЗО. Налик при тебе, но вся Москва тебя ищет: три звезды.");
+        }, onFail: () => { api.toast("Скрутили при побеге. Штраф больше", 1800); sit2(); } });
+      };
+      const sit2 = () => { fineK = 0.3; sit(); };
+      dialog({
+        title: "СИЗО",
+        text: `Майор Рябов закрыл тебя в СИЗО на Матросской. С розыском так просто не отпустят. В кармане ${fmt(C.cash)}, в сейфе ${fmt(save.coins)}.`,
+        options: [
+          { label: "Отсидеть", sub: `заберут налик и хабар, штраф ${Math.round(fineK * 100)}% сейфа`, fn: sit },
+          { label: `Адвокат ${fmt(lawyer)}`, sub: "выйдешь сразу, налик и хабар при тебе", disabled: save.coins + C.cash < lawyer, fn: () => {
+            let need = lawyer; const fromSafe = Math.min(save.coins, need); save.coins -= fromSafe; need -= fromSafe; C.cash -= need;
+            api.persist(); api.sfx.coin(); say("Адвокат", "Нашёл ошибку в протоколе. Ты свободен.");
+          } },
+          { label: "Побег", main: true, sub: C.picks ? `вскрыть камеру отмычкой (есть ${C.picks}), потом конвойный` : "нужна отмычка", disabled: C.picks < 1, fn: () => {
+            lockpick({ title: "Замок камеры", tol: 8, quit: "Сдаться", onWin: escape, onQuit: sit2 });
+          } },
+        ],
+      });
+    };
+    const station = () => {
+      const fine = Math.max(50, Math.round(save.coins * 0.1));
+      const lost = C.cash, goods = C.goods;
+      C.cash = 0; C.goods = 0; save.coins = Math.max(0, save.coins - fine); heat = 0; job = null; calmAll(); life?.onJail(); const took = seized(); api.persist();
+      if (ms && (missionRisky())) failMission("Тебя забрали в отделение.");
+      say("Отделение", `Рябов забрал ${fmt(lost)} налика${goods ? " и весь хабар" : ""}, выписал штраф ${fmt(fine)} из сейфа.${took} Отпустили утром.`);
+      const st = nearest((m) => m.kind === "station");
+      teleport(st.x, st.z);
+    };
+    const free = (msg) => { heat = 0; calm(cop); calmAll(); api.persist(); api.toast(msg, 1800); event("stopfree"); };
+    dialog({
+      title: checkOnly ? "Проверка документов" : "Стоять, полиция",
+      text: (checkOnly
+        ? `Патрульный: «Документы. Что в карманах?» В кармане ${fmt(cash)}.`
+        : `Майор Рябов: «Попался, курьер. Сам всё отдашь или поедем в отделение?» В кармане ${fmt(cash)}.`) + (notes.length ? " " + notes.join(" ") : ""),
+      options: [
+        ...(C.inv.envelope ? [{ label: "Отдать конверт", sub: `отпустят наверняка, конвертов ${C.inv.envelope}`, main: true, fn: () => { addItem("envelope", -1); free("Конверт взял. Свободен"); } }] : []),
+        { label: `Отдать налик (${fmt(cash)})`, disabled: cash < 1, fn: () => { C.cash = 0; heat = 0; calm(cop); calmAll(); api.persist(); api.toast("Отдал всё, отпустили"); } },
+        { label: `Сунуть взятку ${fmt(bribe)}`, sub: `шанс ${Math.round(bribeChance * 100)}%`, disabled: cash < bribe, fn: () => {
+          C.cash -= bribe;
+          if (Math.random() < bribeChance) free("Взял и отвернулся");
+          else { api.toast("Взятку взял, а тебя всё равно забрал", 1800); jail(); }
+        } },
+        { label: "Наплести, что ты курьер", sub: `шанс ${Math.round(lieChance * 100)}%`, fn: () => {
+          if (Math.random() < lieChance) free("Поверил. Иди, курьер");
+          else jail();
+        } },
+        { label: "Рвануть", main: true, sub: "розыск вырастет, оторвись от них", fn: () => {
+          addHeat(Math.max(0.6, 2 - heat), true); cop.cool = 2.2; cop.state = cop.car ? cop.state : "walk"; P.stamina = 100; P.boost = Math.max(P.boost || 0, 4);
+          for (const n of npcs) if (n.cop && n !== cop && n.state !== "down" && Math.hypot(n.x - P.x, n.z - P.z) < 45) { n.state = "chase"; n.cool = 0; }
+          api.toast("Беги! Оторвись или спрячься", 1500); event("run");
+        } },
+      ],
+    });
+  }
+
+  // ───────── пока тебя не было и пока ты тут ─────────
+  function raid(b, st, share, cap = Infinity) {
+    const reg = register(b);
+    const lost = Math.floor(Math.min(cap, reg * share));
+    if (lost > 0) st.last += (lost / bizRate(b, st)) * 60000;
+    return lost;
+  }
+  function offlineEvents() {
+    const away = (Date.now() - (C.lastSeen || Date.now())) / 3600000;
+    const lines = [];
+    for (const b of ALLBIZ) {
+      const st = C.biz[b.id];
+      if (!st) continue;
+      const chance = Math.min(0.8, away * 0.12) * (1 - st.guard * 0.3);
+      if (Math.random() < chance) {
+        const lost = raid(b, st, 0.5);
+        const who = OWNERS[GANGS[Math.floor(Math.random() * 2)]].gang;
+        if (lost > 0) lines.push(`${b.name}: ${who} обнесли на ${fmt(lost)}`);
+      }
+    }
+    C.lastSeen = Date.now();
+    api.persist();
+    if (lines.length) say("Пока тебя не было", "Лиса: " + lines.join(". ") + ". Найми охрану.");
+  }
+
+  // ───────── управление ─────────
+  const joy = { id: null, x: 0, y: 0, dx: 0, dy: 0 };
+  ui.joy.addEventListener("pointerdown", (e) => {
+    joy.id = e.pointerId; ui.joy.setPointerCapture(e.pointerId);
+    const r = ui.joy.getBoundingClientRect();
+    joy.x = r.left + r.width / 2; joy.y = r.top + r.height / 2;
+    moveJoy(e);
+  });
+  const moveJoy = (e) => {
+    if (e.pointerId !== joy.id) return;
+    let dx = e.clientX - joy.x, dy = e.clientY - joy.y;
+    const m = Math.hypot(dx, dy), max = 46;
+    if (m > max) { dx *= max / m; dy *= max / m; }
+    joy.dx = dx / max; joy.dy = dy / max;
+    ui.knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  };
+  ui.joy.addEventListener("pointermove", moveJoy);
+  const endJoy = (e) => { if (e.pointerId !== joy.id) return; joy.id = null; joy.dx = joy.dy = 0; ui.knob.style.transform = ""; };
+  ui.joy.addEventListener("pointerup", endJoy);
+  ui.joy.addEventListener("pointercancel", endJoy);
+  const keys = new Set();
+  window.addEventListener("keydown", (e) => {
+    if (!active || e.target instanceof HTMLInputElement) return;
+    keys.add(e.key.toLowerCase());
+    if ((e.key === "e" || e.key === "у" || e.key === "Enter") && action && !paused) { if (action.hold) hold.on = true; else if (!e.repeat) action.fn(); }
+  });
+  window.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+  // обычное действие — нажал, долгое (грести кассу, полку) — держишь
+  let actHold = 0, lastTouch = matchMedia("(pointer: coarse)").matches;
+  const hold = { on: false, t: 0, a: null };
+  ui.act.addEventListener("click", () => { if (action && !paused && !action.hold) action.fn(); });
+  ui.act.addEventListener("pointerdown", (e) => { if (action?.hold && !paused) { hold.on = true; ui.act.setPointerCapture(e.pointerId); } });
+  for (const t of ["pointerup", "pointercancel"]) ui.act.addEventListener(t, () => { hold.on = false; });
+  window.addEventListener("pointerdown", (e) => { lastTouch = e.pointerType !== "mouse"; }, true);
+  window.addEventListener("keyup", (e) => { if (e.key === "e" || e.key === "у") hold.on = false; });
+  function holdUpdate(dt) {
+    const a = action;
+    if (!a?.hold || !hold.on) { hold.t = 0; }
+    else {
+      if (hold.a !== a.key) { hold.a = a.key; hold.t = 0; }
+      hold.t += dt;
+      if (hold.t >= a.hold) { hold.t = 0; a.fn(); if (!a.again) hold.on = false; }
+    }
+    ui.act.style.setProperty("--p", a?.hold ? Math.round((hold.t / a.hold) * 100) + "%" : "0%");
+    ui.act.classList.toggle("holding", !!a?.hold);
+  }
+  // бег: тап включает и выключает, удержание — бежит, пока держишь
+  let runHold = 0;
+  ui.run.addEventListener("pointerdown", (e) => { e.preventDefault(); runHold = performance.now(); sprint = !sprint; if (sprint) guns?.stopAim(); ui.run.classList.toggle("on", sprint); ui.run.setAttribute("aria-pressed", sprint); });
+  ui.run.addEventListener("pointerup", () => { if (performance.now() - runHold > 450) { sprint = false; ui.run.classList.remove("on"); ui.run.setAttribute("aria-pressed", "false"); } });
+  // вид от первого лица
+  // ───────── свои руки в кадре от первого лица ─────────
+  const fpArms = new THREE.Group();
+  scene.add(camera);
+  camera.add(fpArms);
+  let reachT = 0;
+  function buildArms() {
+    for (const c of [...fpArms.children]) { fpArms.remove(c); c.traverse((m) => m.geometry?.dispose()); }
+    const o = shift?.kind === "cop" ? { look: shift.guard ? "suit" : "uniform", top: shift.guard ? "#1b1b1f" : "#24335e", skin: C.wardrobe.body.skin } : outfit();
+    for (const s of [-1, 1]) {
+      const a = new THREE.Group();
+      a.add(makeArm(s, o));
+      a.userData.base = new THREE.Vector3(s * 0.2, -0.25, -0.3);
+      a.position.copy(a.userData.base);
+      a.rotation.set(0.12, s * 0.18, 0);
+      fpArms.add(a);
+    }
+    if (o.watch !== false && C.wardrobe.wear.chain) { /* цепь в кадре не видна */ }
+  }
+  function animArms(dt, moving, running) {
+    const show = fpv && !P.car;
+    fpArms.visible = show;
+    if (!show) return;
+    reachT = Math.max(0, reachT - dt);
+    fpArms.children.forEach((a, k) => {
+      const b = a.userData.base, ph = bob + k * Math.PI;
+      const amp = moving ? (running ? 0.06 : 0.02) : 0.004;
+      a.position.set(b.x, b.y + Math.sin(ph) * amp - (running ? 0.03 : 0), b.z + Math.cos(ph) * amp * (running ? 1.4 : 0.6));
+      a.rotation.x = 0.12 + (running ? Math.sin(ph) * 0.35 : 0);
+      if (k === 1 && reachT > 0) { const t = Math.sin((reachT / 0.3) * Math.PI); a.position.z -= t * 0.22; a.position.y += t * 0.1; a.rotation.x -= t * 0.4; }
+    });
+  }
+  ui.act.addEventListener("pointerdown", () => { reachT = 0.3; });
+  function setView(on) {
+    fpv = on;
+    ui.view.classList.toggle("on", fpv);
+    look.yaw = inside ? inside.dir : P.dir; look.pitch = fpv ? -0.04 : -0.12; look.carYaw = 0; tp.dist = 0;
+    cutAt.value.y = 1e6;
+    camera.near = 0.08;
+    camera.far = 1600;
+    camera.updateProjectionMatrix();
+    applyGfx();
+    refreshHero();
+  }
+  ui.view.addEventListener("click", () => { if (active && !paused) setView(!fpv); });
+  window.addEventListener("keydown", (e) => { if (active && !paused && (e.key === "v" || e.key === "м") && !(e.target instanceof HTMLInputElement)) setView(!fpv); });
+  // смотреть по сторонам: палец по свободной части экрана, мышь с зажатой кнопкой (или после клика — с захватом)
+  const lookPtr = { id: null, x: 0, y: 0, moved: 0, t: 0 };
+  const lookable = (e) => e.target instanceof HTMLCanvasElement && e.target.id !== "c-map";
+  window.addEventListener("pointerdown", (e) => {
+    if (!active || paused || !lookable(e) || lookPtr.id !== null) return;
+    lookPtr.id = e.pointerId; lookPtr.x = e.clientX; lookPtr.y = e.clientY; lookPtr.moved = 0; lookPtr.t = performance.now();
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (document.pointerLockElement && active && !paused) { turnLook(e.movementX, e.movementY, 0.0026); return; }
+    if (e.pointerId !== lookPtr.id) return;
+    const dx = e.clientX - lookPtr.x, dy = e.clientY - lookPtr.y;
+    lookPtr.x = e.clientX; lookPtr.y = e.clientY; lookPtr.moved += Math.abs(dx) + Math.abs(dy);
+    turnLook(dx, dy, e.pointerType === "mouse" ? 0.004 : 0.0068);
+  });
+  const endLook = (e) => {
+    if (e.pointerId !== lookPtr.id) return;
+    lookPtr.id = null;
+    // короткий тап без движения — действие по прицелу
+    if (lookPtr.moved < 8 && performance.now() - lookPtr.t < 300 && action && !action.hold && !guns.armed()) action.fn();
+    else if (lookPtr.moved < 8 && e.pointerType === "mouse" && !document.pointerLockElement) e.target.requestPointerLock?.();
+  };
+  window.addEventListener("pointerup", endLook);
+  window.addEventListener("pointercancel", endLook);
+  function turnLook(dx, dy, k) {
+    look.idle = 0;
+    if (aiming()) k *= 0.6;
+    if (P.car) { look.carYaw = (look.carYaw || 0) - dx * k; if (fpv) look.carYaw = Math.max(-1.9, Math.min(1.9, look.carYaw)); }
+    else look.yaw -= dx * k;
+    look.pitch = Math.max(fpv ? -1.25 : -1.1, Math.min(fpv ? 1.1 : 0.75, look.pitch - dy * k));
+  }
+
+  // ───────── время суток и качество картинки ─────────
+  // сутки в Москве идут 24 минуты: минута — час
+  // сутки длятся 24 минуты: утро и день 9, закат и сумерки 8, ночь 7
+  const WR = [0, 9, 17, 24], WH = [6.2, 18.2, 21.2, 30.2];
+  const warpH = (r) => { let k = 0; while (k < 2 && r >= WR[k + 1]) k++; return (WH[k] + (r - WR[k]) / (WR[k + 1] - WR[k]) * (WH[k + 1] - WH[k])) % 24; };
+  const rawH = (h) => { if (h < WH[0]) h += 24; let k = 0; while (k < 2 && h >= WH[k + 1]) k++; return WR[k] + (h - WH[k]) / (WH[k + 1] - WH[k]) * (WR[k + 1] - WR[k]); };
+  const gameHour = () => (C.settings.time === "day" ? 13 : C.settings.time === "night" ? 23.5 : C.settings.time === "evening" ? 19.6 : warpH(((Date.now() + (C.clockShift || 0)) / 60000 + 10) % 24));
+  const clockText = () => { const h = gameHour(); return `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.floor((h % 1) * 60)).padStart(2, "0")}`; };
+  let g3dAttrT = 0;
+  function applyGfx() {
+    const q = C.settings.gfx;
+    renderer.shadowMap.enabled = q !== "low";
+    sun.castShadow = q !== "low";
+    const size = q === "high" ? 2048 : 1024;
+    if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === "high" ? 1.75 : q === "mid" ? 1.3 : 1));
+    scene.fog.near = 50;
+    scene.fog.far = q === "low" ? 300 : 520;
+    fogFar0 = scene.fog.far;
+    TX.setQuality(q); post.setMode(q);
+    scene.traverse((m) => { if (m.material) m.material.needsUpdate = true; });
+  }
+
+  // если телефон не тянет, картинка сама становится проще: меряем кадры отрезками по 5 секунд
+  const fpsM = { last: 0, t: 0, n: 0, bad: 0 };
+  function autoGfx(now) {
+    const dt = now - fpsM.last; fpsM.last = now;
+    if (!C.settings.gfxAuto || C.settings.gfx === "low" || !TX.ready || paused || document.hidden || dt > 400 || dt <= 0) { fpsM.t = fpsM.n = 0; return; }
+    fpsM.t += dt; fpsM.n++;
+    if (fpsM.t < 5000) return;
+    const fps = (fpsM.n * 1000) / fpsM.t;
+    fpsM.t = fpsM.n = 0;
+    fpsM.bad = fps < 27 ? fpsM.bad + 1 : 0;
+    if (fpsM.bad < 2) return;
+    fpsM.bad = 0;
+    C.settings.gfx = C.settings.gfx === "high" ? "mid" : "low";
+    api.persist(); applyGfx();
+    api.toast("Сделал графику попроще, чтобы не лагало. Вернуть можно в настройках телефона", 3600);
+  }
+
+  // ───────── телефон ─────────
+  const sty = () => 1 + styleScore(C.wardrobe.wear) / 200;
+  function news(text) {
+    C.news.push([clockText(), text]);
+    if (C.news.length > 40) C.news.splice(0, C.news.length - 40);
+  }
+  const bankLog = (t) => { C.bankLog.push(`${clockText()} · ${t}`); if (C.bankLog.length > 30) C.bankLog.splice(0, C.bankLog.length - 30); };
+  function buyHouse(h) {
+    if (C.houses[h.id] || online?.ownerOf("house", h.id) || (life && life.level() < life.houseLevel(h)) || !pay(h.price)) return false;
+    afterBuy("house", h, h.price);
+    C.houses[h.id] = { last: Date.now() }; api.persist(); refreshMarkers(); api.sfx.big();
+    api.toast(`${h.name} теперь твой`, 2000);
+    news(`Сделка дня: ${h.name} ушёл новому хозяину за ${fmt(h.price)}`);
+    bankLog(`покупка: ${h.name}, −${fmt(h.price)}`);
+    if (h.big) event("mansion");
+    return true;
+  }
+  function collectRent(h) {
+    const r = Math.floor(rent(h));
+    if (r < 1) return;
+    C.cash += r; C.houses[h.id].last = Date.now(); api.persist(); api.toast(`+${fmt(r)} налом`);
+  }
+  function sellHouse(h) {
+    if (!C.houses[h.id]) return;
+    collectRent(h);
+    delete C.houses[h.id];
+    online?.release("house", h.id);
+    const v = Math.round(h.price * 0.7);
+    save.coins += v; api.persist(); refreshMarkers();
+    api.toast(`Продано, +${fmt(v)} в сейф`, 1800);
+    bankLog(`продажа: ${h.name}, +${fmt(v)}`);
+  }
+  function buyBiz(b) {
+    if (C.biz[b.id] || foreign(b) || online?.ownerOf("biz", b.id) || !pay(b.price)) return false;
+    afterBuy("biz", b, b.price);
+    C.biz[b.id] = { lvl: 1, guard: 0, last: Date.now() }; api.persist(); refreshMarkers();
+    api.toast("Бизнес твой", 1800); event("buy:" + b.id);
+    news(`${b.name} сменил владельца`);
+    bankLog(`покупка: ${b.name}, −${fmt(b.price)}`);
+    return true;
+  }
+  function collectBiz(b, k = 1) {
+    const st = C.biz[b.id], reg = register(b);
+    if (!st || reg < 1) return;
+    if (st.issue) { api.toast("Сначала реши проблему на точке", 1600); return; }
+    const inc = online ? online.income(b.district, Math.floor(reg * k)) : { v: Math.floor(reg * k), note: "" };
+    const v = inc.v;
+    C.cash += v; st.last = Date.now(); api.persist(); api.toast(`+${fmt(v)} налом` + (inc.note ? `, ${inc.note}` : ""), 2000);
+  }
+  function upgradeBiz(b) {
+    const st = C.biz[b.id];
+    const up = Math.round(b.price * 0.6 * st.lvl), reg = register(b);
+    if (st.lvl >= 5 || !pay(up)) return;
+    st.last = Date.now() - (reg / bizRate(b, { lvl: st.lvl + 1 })) * 60000;
+    st.lvl++; api.persist(); api.toast("Бизнес расширен");
+  }
+  const rideColor = (r) => C.paint[r.id] || r.color;
+  function buyCar(r) {
+    if (C.garage.includes(r.id) || (life && life.level() < life.carLevel(r.price)) || !pay(r.price)) return false;
+    C.garage.push(r.id); C.ride = r.id; api.persist(); api.sfx.big();
+    api.toast(`«${r.name}» твоя. Кнопка с машинкой вверху подаёт её`, 2400);
+    news(`В Москве на одну «${r.name}» больше`);
+    bankLog(`тачка «${r.name}», −${fmt(r.price)}`);
+    return true;
+  }
+  function callCar() {
+    if (P.car?.own) exitCar(false);
+    if (P.car) { api.toast("Ты уже за рулём", 1200); return; }
+    ownCarToggle();
+  }
+  function bank(v, fee, label) {
+    if (v > 0) { v = Math.min(v, C.cash); const got = Math.floor(v * (1 - fee)); C.cash -= v; save.coins += got; bankLog(`${label}: +${fmt(got)}${fee ? `, комиссия ${fmt(v - got)}` : ""}`); }
+    else { const w = Math.min(-v, save.coins); save.coins -= w; C.cash += w; bankLog(`${label}: ${fmt(w)}`); }
+    api.persist(); api.sfx.coin();
+  }
+  // приехать к своему: телепорт, если не висит погоня
+  function goTo(mk, name) {
+    if (heat >= 2) { api.toast("С розыском так не выйдет, сначала оторвись", 1800); return; }
+    if (P.car) exitCar(!P.car.own);
+    teleport(mk.x, mk.z);
+    api.toast(name ? `Ты на месте: ${name}` : "Ты на месте", 1400);
+  }
+  function taxiBlocked() {
+    const m = mission();
+    if (heat >= 2) return "С розыском таксист тебя не повезёт. Сначала оторвись от копов.";
+    if (shift) return "Ты на смене. Закончи её, потом вызывай такси.";
+    if (m && ms && ["tail", "catch", "chase", "escape", "beat"].includes(m.type)) return "Сейчас не до такси: задание горит.";
+    return "";
+  }
+  const taxiPrice = (x, z) => Math.round(40 + Math.hypot(x - P.x, z - P.z) * 0.05);
+  const fade = $("#fade");
+  function taxiRide(x, z, name, price) {
+    if (taxiBlocked() || !pay(price)) return;
+    paused = true;
+    const { g } = buildCar("#ffd23f", false, "taxi");
+    g.position.set(P.x + 3, 0, P.z); g.rotation.y = Math.PI / 2;
+    api.toast("Такси подъехало", 1000);
+    setTimeout(() => {
+      hero.root.visible = false;
+      fade.classList.add("on");
+      setTimeout(() => {
+        scene.remove(g);
+        if (P.car) exitCar(!P.car.own);
+        teleport(x, z);
+        g.position.set(P.x + 3, 0, P.z);
+        scene.add(g);
+        hero.root.visible = true;
+        fade.classList.remove("on");
+        paused = false; api.resetClock();
+        C.stats.taxi = (C.stats.taxi || 0) + 1;
+        bankLog(`такси до «${name}», −${fmt(price)}`);
+        api.toast(`Приехали: ${name}`, 1600);
+        setTimeout(() => scene.remove(g), 2500);
+      }, 900);
+    }, 900);
+  }
+  // одежда
+  let lastChange = 0;
+  function wear(id) {
+    const it = ITEM_BY_ID.get(id);
+    if (!it || !C.wardrobe.owned.includes(id)) return;
+    C.wardrobe.wear[it.slot] = id;
+    if (heat >= 0.5 && Date.now() - lastChange > 180000 && (it.slot === "top" || it.slot === "hat")) { lastChange = Date.now(); heat = Math.max(0, heat - 1); api.toast("Переоделся, копы потеряли приметы", 1600); }
+    api.persist(); refreshHero();
+  }
+  // примерочная: образ целиком, предпросмотр на своём персонаже
+  function openWardrobe(mode = "closet") {
+    paused = true;
+    openFitting({
+      THREE, makeHuman, pose, C, mode, fmt, money,
+      onClose: () => { paused = false; },
+      onDone: (draft, body, need) => {
+        const cost = need.reduce((a, it) => a + it.price, 0);
+        if (cost && !pay(cost)) { api.toast("Не хватает денег", 1200); return false; }
+        for (const it of need) C.wardrobe.owned.push(it.id);
+        const oldTop = C.wardrobe.wear.top, oldHat = C.wardrobe.wear.hat;
+        C.wardrobe.wear = { ...draft };
+        C.wardrobe.body = { ...body };
+        if (heat >= 0.5 && Date.now() - lastChange > 180000 && (draft.top !== oldTop || draft.hat !== oldHat)) { lastChange = Date.now(); heat = Math.max(0, heat - 1); api.toast("Переоделся, копы потеряли приметы", 1600); }
+        api.persist(); refreshHero();
+        if (need.length) { api.sfx.big(); api.toast(`Обновка: ${need.length} шт. за ${fmt(cost)}`, 1600); news("Новый образ в городе: стиль " + styleScore(draft)); }
+        else api.toast("Переоделся", 1000);
+        return true;
+      },
+    });
+  }
+  function unwear(slot) { delete C.wardrobe.wear[slot]; api.persist(); refreshHero(); }
+  function buyItem(it) {
+    if (C.wardrobe.owned.includes(it.id) || !pay(it.price)) return false;
+    C.wardrobe.owned.push(it.id);
+    wear(it.id);
+    api.sfx.coin();
+    return true;
+  }
+  function outfit() {
+    const W = C.wardrobe.wear, g = (s) => ITEM_BY_ID.get(W[s]);
+    const top = g("top"), pants = g("pants"), shoes = g("shoes"), hat = g("hat"), gl = g("glasses"), ch = g("chain");
+    return {
+      ...C.wardrobe.body,
+      shoeLook: shoes?.look === "shoes" ? "shoes" : shoes?.look === "boots" ? "boots" : "sneakers",
+      top: top ? top.color : api.skinColor(), look: top ? top.look : "hoodie",
+      pants: pants ? pants.color : "#212228", stripes: pants ? null : "#dedbd2", pantsFab: pants ? undefined : "jersey", shorts: pants?.look === "shorts",
+      shoes: shoes ? shoes.color : "#17181b", boots: shoes?.look === "boots",
+      trim: top ? null : "#5c5e67", hat: hat ? hat.look : "none", hatColor: hat ? hat.color : "#1c1d21",
+      glasses: gl ? gl.look : null, chain: !!ch,
+    };
+  }
+  // фото: интерфейс прячется, камера отъезжает, тап возвращает
+  let photo = false;
+  function photoMode() {
+    photo = true;
+    ui.hud.classList.add("photo");
+    api.toast("Режим фото. Нажми на экран, чтобы вернуться", 2000);
+    setTimeout(() => window.addEventListener("pointerdown", () => { photo = false; ui.hud.classList.remove("photo"); }, { once: true }), 300);
+  }
+  // ───────── уровни, события, дела и онлайн ─────────
+  // купил — застолбить в онлайне; если другой игрок успел раньше, вернуть деньги
+  function afterBuy(kind, ref, price) {
+    online?.claim(kind, ref.id, ref.name).then((ok) => {
+      if (ok) return;
+      if (kind === "biz") delete C.biz[ref.id]; else delete C.houses[ref.id];
+      save.coins += price; api.persist(); refreshMarkers();
+      say("Опередили", `«${ref.name}» за секунду до тебя купил другой игрок. ${fmt(price)} вернулись в сейф.`);
+    });
+  }
+  function turfNote(b) {
+    const c = online?.controller(b.district);
+    if (!c) return "";
+    return online.crew && c.id === online.crew.id ? ` Район держит твоя банда: выручка +10%.` : ` Район держит банда [${c.tag}]: 10% выручки уходит им.`;
+  }
+  // налёт игрока на твой дом: забирает часть накопленной аренды
+  function robHouseRent(h, cap) {
+    const st = C.houses[h.id];
+    if (!st) return 0;
+    const lost = Math.floor(Math.min(cap, rent(h)));
+    st.last += (lost / h.rate) * 60000;
+    return lost;
+  }
+  const worth = () => money()
+    + ALLBIZ.reduce((a, b) => a + (C.biz[b.id] ? b.price * (C.biz[b.id].lvl || 1) : 0), 0)
+    + HOUSES.reduce((a, h) => a + (C.houses[h.id] ? h.price : 0), 0)
+    + C.garage.reduce((a, id) => a + (RIDES.find((r) => r.id === id)?.price || 0), 0)
+    + HOME_LEVELS.slice(0, C.home + 1).reduce((a, l) => a + l.price, 0);
+  const dots = createDots({ THREE }), dotsOn = () => active && !P.car && !P.knocked && !guns.aiming() && ui.dlg.hidden;
+  const X = {
+    dot: dots.add,
+    THREE, scene, camera, crowdKit, G, P, C, save, api, fmt, RIDES, GANGS, OWNERS, HOUSES, ALLBIZ, markers, homeMarker, TURF_FOR,
+    buildCar, people, makeHuman, pose, labelTex, stripeTex, spotNear, putOn, aim, stepAgent, follow, carRoad, laneOff, walkRoad, curbRoad, collide,
+    districtAt, turfCenter, angerGang, dialog, say, closeDialog, mash, lockpick, addHeat, heat: () => heat, setHeat: (v) => { heat = v; if (v < 0.5) calmAll(); },
+    alertCops, sendCars, news, money, pay, gameHour, busy, missionRisky, enterCar, exitCar, register, bizRate, refreshMarkers, dutyCrime, outfit, raid, robHouseRent, worth,
+    active: () => active, event, shiftKind: () => shift?.kind, kit,
+    cars, placeCar, nearest, markerOf, addItem, DISTRICTS, districtName, RIDES, traffic, pcars, npcs, CAR_SPECS, TX, items, look, useItem, reach: kit.reach, grip: kit.grip, setBag, interiors, signs, near: null,
+    pause: (v) => { paused = v; }, paused: () => paused, inside: () => inside, sceneNow: () => (inside ? inside.R.scene : scene), cam: () => (inside ? inCam : camera), me: () => inside || P, roomHit, roomShot, turnLook, shift: () => shift, ownCar: () => ownCar, stopped, updateHud, heroRig: () => (hero.root.visible ? hero : null), deposit: () => { const v = Math.min(C.cash, Math.max(0, safeCap() - save.coins)); C.cash -= v; save.coins += v; api.toast(v ? `На счёт: ${fmt(v)}` : "Лимит счёта исчерпан, купи дом побольше", 1500); if (v) event("deposit"); }, shake: (k) => { shake = Math.max(shake, k); },
+    lastTouch: () => lastTouch, camBlock, catchThief, startCop, endShift, beatGoon, fallen, die: (done, who) => knock.down(who, done), yaw: () => look.yaw, wearMask, showMask, enterRoom, leaveInterior, shopClosed, hero: () => hero, onBag: () => { setBag(hero, bagLook()); if (C.maskOn && !bag.count("mask")) { C.maskOn = false; showMask(); } }, pickR, setAct: (a) => { action = a; }, holdFor: (s) => { actHold = s; },
+    weather: () => extras?.weather, rush: () => extras?.rush(), onXp: (v) => econ?.seasonXp(v), rep: (v, did) => econ?.rep(v, did),
+  };
+  bag = createBag(X); X.bag = bag;
+  guns = createGuns(X); X.guns = guns;
+  const hud = createHud(X, { currentTarget: () => currentTarget(), clock: () => clockText(), nameOf, dt: () => lastDt, openMap: () => openBigMap(), whistle: () => { for (const n of npcs) if (!n.cop && !n.gang && n.state === "walk" && Math.hypot(n.x - P.x, n.z - P.z) < 14) n.dir = Math.atan2(-(P.x - n.x), -(P.z - n.z)); } });
+  X.hud = hud;
+  const knock = createKnock(X, { exitCar: () => exitCar(true), stopRun: () => { sprint = false; ui.run.classList.remove("on"); }, places, respawn });
+  X.knock = knock;
+  const toast0 = api.toast; api.toast = (t, ms = 1400) => { toast0(t, ms); if (active) setTimeout(() => hud.feed(t), ms); };
+  shops = createShops(X); X.shops = shops;
+  market = createMarket(X); X.market = market;
+  const station = createStation(X); X.station = station;
+  Object.assign(X, { neon, cars3d, openPhone: (a) => phone.open(a), teleport });
+  const salon = createSalon(X, { RIDES, CAR_SPECS, renderer, post, buyCar, callCar, refreshOwn, trunkSize: bag.trunkSize, openWardrobe: () => openWardrobe("closet") });
+  X.salon = salon;
+  try { await document.fonts.load('60px "Russo One"', "ХАПУГА"); } catch { /* нарисуем запасным шрифтом */ }
+  document.fonts.load('800 italic 60px "Sofia Sans Extra Condensed"', "ПОЛИЦИЯ").then(() => cars3d.relabel()).catch(() => {});
+  hub = createHub(X);
+  life = createLife(X);
+  online = createOnline(X);
+  X.life = life; X.online = online;
+  crowd = createCrowd(X);
+  X.crowd = crowd;
+  extras = createExtras(X);
+  econ = createEcon(X);
+  X.extras = extras; X.econ = econ;
+  X.callCar = callCar; X.rentCar = rentCar;
+  meters = createMeters(X); X.meters = meters; meters.add(...hub.meter);
+
+  const phone = createPhone({
+    life, online, crowd, extras, econ, market, bag, items, RANKS, SKILLS, SKILL_XP, CREW,
+    markXZ: (x, z, name) => { waypoint = { x, z, name }; api.toast(`Метка: ${name}`, 1600); },
+    C, save, api, fmt, money, pay, markers, HOUSES, ALLBIZ, RIDES, DISTRICTS, GANGS, OWNERS, STORY, ITEMS,
+    homeMarker, markerOf, districtName, rent, register, bizRate, foreign, safeCap, mission, addItem, clockText, applyGfx, setReal3d, hasReal3d: !!GOOGLE_KEY,
+    homeLevel: () => HOME_LEVELS[C.home],
+    setPaused: (v) => { paused = v; },
+    heat: () => heat, setHeat: (v) => { heat = v; if (v < 0.5) calmAll(); },
+    openFitting: (m) => openWardrobe(m), currentTarget, goTo, buyHouse, collectRent, sellHouse, buyBiz, collectBiz, upgradeBiz, buyCar, callCar, rideColor, bank, carPic: (im, r, c) => salon.pic(im, r, c), openSalon: (t, id) => salon.open(t, id),
+    taxiBlocked, taxiPrice, taxiRide, wear, unwear, buyItem, photoMode,
+    openBigMap, openInventory,
+    searchAddr: (q) => G.search(q, 25),
+    addrHere: () => G.addrOf(G.buildingAt(P.x, P.z, 25)),
+    setWaypoint, addrSpot, startStoryLater, storyTotal, isFree: () => C.mode === "free", clearWaypoint: () => { waypoint = null; }, get waypoint() { return waypoint; },
+  });
+  $("#c-phone-btn").addEventListener("click", () => { if (active && !paused) phone.open(); });
+
+  // ───────── кадр ─────────
+  let active = false;
+  function enter() {
+    active = true;
+    ui.hud.hidden = false;
+    if (!chunks.size) loadAround(P.x, P.z);
+    applyGfx();
+    if (!!C.settings.real3d !== real3d) setReal3d(C.settings.real3d);
+    refreshHero(); refreshMarkers(); updateHud();
+    if (P.car) hero.root.visible = false;
+    online.start();
+    if (!C.mode && C.quest === 0) { chooseMode(); return; }
+    if (!C.mode) C.mode = "story";
+    life.onEnter();
+    if (!C.intro) {
+      C.intro = true; api.persist();
+      let k = 0;
+      const step = () => dialog({ title: k === 0 ? "Хапуга: Флешка" : "Хапуга", text: (k === 0 && storyReset ? "Сюжет новый, начинается с начала. Деньги, дома, бизнесы и тачки остаются твоими. " : "") + STORY_INTRO[k], options: [{ label: k < STORY_INTRO.length - 1 ? "Дальше" : "Погнали", main: true, fn: () => { k++; if (k < STORY_INTRO.length) step(); } }] });
+      step();
+    } else {
+      offlineEvents();
+      if (refund) { say("Москва", `Город вырос до всего центра Москвы. Старый частный сектор снесли, за твои дома там вернули ${fmt(refund)} в сейф. Новые дома и особняки ищи на Рублёвке, Остоженке и в Замоскворечье.`); refund = 0; }
+    }
+  }
+  // выбор в начале: сюжет с заработком или сразу деньги без сюжета
+  function chooseMode() {
+    dialog({
+      title: "Как играешь?",
+      text: `Сюжет «Флешка»: 6 глав и ${STORY.length} заданий. Каждое платит, за каждую главу премия, за всё прохождение около ${fmt(storyTotal())}. Или бери ${fmt(START_FREE)} сразу и живи в Москве как хочешь, без сюжета.`,
+      options: [
+        { label: "Сюжет и заработок", main: true, fn: () => { C.mode = "story"; api.persist(); enter(); } },
+        { label: `${fmt(START_FREE)} сразу, без сюжета`, fn: () => {
+          C.mode = "free"; C.intro = true; C.flags.tookFree = true;
+          save.coins += START_FREE;
+          api.persist(); updateHud(); refreshMarkers(); life.onEnter();
+          say("Москва твоя", `${fmt(START_FREE)} лежат в сейфе. Заданий нет: зарабатывай как хочешь. Передумаешь — сюжет можно начать в телефоне, в «Заданиях», но премий за главы уже не будет.`);
+        } },
+      ],
+    });
+  }
+  function startStoryLater() {
+    C.mode = "story"; C.quest = 0; C.intro = true; api.persist(); refreshMarkers(); updateHud();
+    say("Флешка", STORY_INTRO.join(" "));
+  }
+  function leave() {
+    active = false; ui.hud.hidden = true;
+    online.pause();
+    if (dlgCleanup) { dlgCleanup(); dlgCleanup = null; }
+    ui.dlg.hidden = true; paused = false; ui.hud.classList.remove("talk");
+    C.lastSeen = Date.now(); api.persist();
+  }
+
+  // стены настоящих домов, заборы и вода; o — откуда шли (чтобы не пустить в реку)
+  // кто встал между камерой и героем, того не рисуем: иначе вместо города чужая спина
+  function camBlock(x, z) {
+    const c = camera.position, dx = P.x - c.x, dz = P.z - c.z, ax = x - c.x, az = z - c.z;
+    if (tp.dist > 1.2 && ax * ax + az * az < 2.9) return true; // вплотную к камере
+    if (P.car || tp.dist < 0.6) return false;
+    const t = (ax * dx + az * dz) / (dx * dx + dz * dz || 1);
+    if (t < -0.3 || t > 0.85) return false;
+    const ex = ax - dx * t, ez = az - dz * t; return ex * ex + ez * ez < 0.22;
+  }
+  function collide(x, z, r, o) {
+    return G.collide(o ? o.x : x, o ? o.z : z, x, z, r);
+  }
+  const turn = (from, to, k) => { let d = to - from; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return from + d * k; };
+
+  // двое выскакивают из машины с оружием: берём самых дальних постовых
+  function crewOut(pc) {
+    const L = npcs.filter((n) => n.cop && n.state !== "down" && Math.hypot(n.x - P.x, n.z - P.z) > 30).sort((a, b) => Math.hypot(b.x - P.x, b.z - P.z) - Math.hypot(a.x - P.x, a.z - P.z)).slice(0, 2);
+    L.forEach((n, i) => { const s = i ? 1 : -1; n.x = pc.x + Math.cos(pc.dir) * s * 1.5; n.z = pc.z - Math.sin(pc.dir) * s * 1.5; n.e = null; n.state = "chase"; n.cool = 0; n.armed = true; n.hp = null; });
+    if (L.length) api.toast("Экипаж вышел, стреляют", 1300);
+  }
+  // обыскать лежачего и обчистить того, кто на мушке
+  function frisk(n) {
+    n.looted = true; const D = districtAt(P.x, P.z), v = Math.round((n.cop ? 60 : n.gang || n.goon ? 160 : 45) * (0.6 + Math.random()) * Math.max(0.8, n.gang ? 1 : D.wealth || 1));
+    C.cash += v; let t = `+${fmt(v)}`;
+    if (n.cop || n.gang || n.goon) { const k = 6 + Math.floor(Math.random() * 14); bag.addAmmo("p9", k); t += `, патроны +${k}`; if (n.gunId && Math.random() < 0.3 && bag.giveWeapon(n.gunId, 0)) t += `, ${WEAPONS[n.gunId].n}`; }
+    else if (Math.random() < 0.45 && bag.add("phone", 1)) t += ", телефон";
+    api.sfx.big(); api.toast(`В карманах: ${t}`, 1700); api.persist(); addHeat(0.3);
+  }
+  function mug(n) {
+    n.robbed = 1; n.fear = 1.2; const D = districtAt(P.x, P.z), v = Math.round((40 + Math.random() * 110) * Math.max(0.8, D.wealth || 1));
+    C.cash += v; let t = `+${fmt(v)}`;
+    if (Math.random() < 0.6) { const id = pickR(D.wealth >= 2 ? ["phone", "swiss", "ring", "chain", "ears"] : ["phone", "ears", "watch"]); if (bag.add(id, 1)) t += `, ${ITEM_NAME(id).toLowerCase()}`; }
+    if (n.bag) { n.hasBag = false; n.bag.visible = false; n.t = 0; }
+    dutyCrime(); addHeat(1.1); api.sfx.big(); api.toast(`Отдал всё: ${t}`, 1700); C.stats.mugs = (C.stats.mugs || 0) + 1; api.persist(); event("mug");
+  }
+
+  function updatePcar(pc, dt) {
+    pc.cool = Math.max(0, pc.cool - dt);
+    const dp = Math.hypot(P.x - pc.x, P.z - pc.z);
+    const sees = shift?.kind !== "cop" && pc.cool <= 0 && ((heat >= 2 && dp < 22 + heat * 5) || (P.car && heat >= 1 && dp < 30) || (life?.heliOn() && dp < 320));
+    if (pc.state !== "chase" && sees) { pc.state = "chase"; pc.path = null; api.toast("Мигалки за спиной", 1000); }
+    if (pc.dead > 0) { pc.dead -= dt; if (pc.dead <= 0) { pc.dead = 0; pc.dmg = 0; if (dp > 80) resetPcar(pc); } return false; }
+    pc.crew = Math.max(0, (pc.crew || 0) - dt);
+    if (pc.state === "chase" && heat >= 3 && !P.car && dp < 24 && (pc.crew > 0 || G.sees(pc.x, pc.z, P.x, P.z))) {
+      if (pc.crew <= 0) { pc.crew = 25; crewOut(pc); }
+      return false;
+    }
+    if (pc.state === "chase") {
+      if (dp > (life?.heliOn() ? 360 : 140) || pc.cool > 0) { pc.state = "patrol"; snapTo(pc, carRoad); pc.legs = 0; return false; }
+      const sp = Math.min(14.5, (P.car ? 11.5 : 8.6) + heat * 0.5);
+      let tx = P.x, tz = P.z;
+      // не видит — едет по улицам туда, где тебя видели
+      if (dp > 12 && !G.sees(pc.x, pc.z, P.x, P.z)) {
+        pc.pt = (pc.pt || 0) - dt;
+        if (!pc.path || pc.pt <= 0) { pc.path = G.path(pc.x, pc.z, P.x, P.z, carRoad, 2500) || null; pc.pi = 0; pc.pt = 1.5; }
+        if (pc.path) {
+          while (pc.pi < pc.path.length - 1 && Math.hypot(pc.path[pc.pi][0] - pc.x, pc.path[pc.pi][1] - pc.z) < 5) pc.pi++;
+          [tx, tz] = pc.path[pc.pi];
+        }
+      } else pc.path = null;
+      pc.dir = turn(pc.dir, Math.atan2(-(tx - pc.x), -(tz - pc.z)), Math.min(1, dt * 5));
+      [pc.x, pc.z] = collide(pc.x - Math.sin(pc.dir) * sp * dt, pc.z - Math.cos(pc.dir) * sp * dt, 1.2, pc);
+      if (dp < 3) { arrestTry(pc); return paused; }
+      return false;
+    }
+    // патруль по своей полосе
+    if (!pc.e) { resetPcar(pc); return false; }
+    stepAgent(pc, 8.5 * dt, carRoad, true);
+    const [x, z] = aim(pc, laneOff(pc.e));
+    follow(pc, x, z, 12, dt, 5);
+    return false;
+  }
+  function updateTraffic(c, dt, mul = 1) {
+    if (!c.e) return;
+    // притормаживает перед тобой и полицией; в час пик ползёт
+    let v = c.speed * (c.e.cl <= 4 ? mul : 1);
+    const fx = -Math.sin(c.dir), fz = -Math.cos(c.dir);
+    const ahead = (o) => { const dx = o.x - c.x, dz = o.z - c.z, f = dx * fx + dz * fz; return f > 0 && f < 9 && Math.abs(dx * fz - dz * fx) < 2.2; };
+    if (ahead(P) || pcars.some(ahead) || traffic.some((o) => o !== c && !o.off && ahead(o))) v = 0;
+    c.v += (v - c.v) * Math.min(1, dt * (v < c.v ? 4 : 1.2));
+    stepAgent(c, c.v * dt, carRoad, true);
+    const [x, z] = aim(c, laneOff(c.e));
+    follow(c, x, z, Math.max(2, c.v * 1.5), dt, 5);
+  }
+
+  // руль: джойстик вперёд — газ, назад — тормоз и задний ход, вбок — поворот. С клавиатуры W/S и A/D
+  function driveUpdate(dt) {
+    let gas = 0, steer = 0;
+    const jm = Math.hypot(joy.dx, joy.dy);
+    if (jm > 0.12) {
+      const a = Math.atan2(joy.dx, -joy.dy), b = Math.abs(a); // 0 — вперёд, ±π — назад
+      if (b < 2.2) { gas = Math.min(1, jm); steer = Math.sign(a) * Math.min(1, Math.max(0, b - 0.06) / 0.95); }
+      else { gas = -Math.min(1, jm); steer = Math.sign(a) * Math.min(1, (Math.PI - b) / 0.7); }
+    }
+    if (keys.has("w") || keys.has("arrowup") || keys.has("ц")) gas += 1;
+    if (keys.has("s") || keys.has("arrowdown") || keys.has("ы")) gas -= 1;
+    if (keys.has("a") || keys.has("arrowleft") || keys.has("ф")) steer -= 1;
+    if (keys.has("d") || keys.has("arrowright") || keys.has("в")) steer += 1;
+    gas = Math.max(-1, Math.min(1, gas)); steer = Math.max(-1, Math.min(1, steer));
+    const gr = extras ? extras.grip() : 1, bike = P.car.bike ? 1.6 : 1;
+    const top = (P.car.speed || 15) * (life ? life.carMul() : 1);
+    let v = P.cv || 0;
+    if (gas > 0.02) v += (v < 0 ? 16 : Math.max(2.2, (top * gas - v) * 1.1) * bike) * gr * dt;
+    else if (gas < -0.02) v -= (v > 0.3 ? 20 : 7) * gr * dt;
+    else v -= Math.sign(v) * Math.min(Math.abs(v), (3.2 + Math.abs(v) * 0.25) * dt);
+    if (v > top * Math.max(gas, 0) && gas > 0 && v > top * gas) v = Math.max(top * gas, v - 9 * dt);
+    v = Math.max(-5.5, Math.min(top, v));
+    // на скорости руль тяжелее, на скользком машину сносит
+    P.steer = turn(P.steer || 0, steer, Math.min(1, dt * 7));
+    const sp = Math.abs(v), k = Math.min(1, sp / 3.5) * (2.5 - Math.min(1.35, sp * 0.055)) * (0.55 + 0.45 * gr) * (P.car.bike ? 1.25 : 1);
+    P.dir -= P.steer * k * Math.sign(v || 1) * dt;
+    P.px = P.x; P.pz = P.z;
+    const R = P.car.bike ? 0.6 : 1.15, L = P.car.bike ? 0.5 : (CAR_SPECS[P.car.g.userData.shape] || CAR_SPECS.sedan).L / 2 - 1.05;
+    const fx = -Math.sin(P.dir), fz = -Math.cos(P.dir), nx = P.x + fx * v * dt, nz = P.z + fz * v * dt;
+    // два круга: нос и корма
+    const s = Math.sign(v || 1), [ax, az] = collide(nx + fx * L * s, nz + fz * L * s, R, { x: P.x + fx * L * s, z: P.z + fz * L * s });
+    [P.x, P.z] = collide(ax - fx * L * s, az - fz * L * s, R, P);
+    if (!P.car.bike) for (const c of [...traffic, ...cars]) {
+      if (c === P.car || c.off || !c.g.visible) continue;
+      const dx = P.x - c.x, dz = P.z - c.z, d = Math.hypot(dx, dz);
+      if (d < 2.6 && d > 0.01) { P.x = c.x + (dx / d) * 2.6; P.z = c.z + (dz / d) * 2.6; if (Math.abs(v) > 5) api.sfx.hit(); v *= 0.45; if (c.v) c.v = 0; }
+    }
+    // упёрся в стену: скорость гаснет, при сильном ударе слышно
+    const went = (P.x - P.px) * fx * s + (P.z - P.pz) * fz * s, want = Math.abs(v) * dt;
+    if (want > 0.01 && went < want * 0.6) { if (Math.abs(v) > 7) { api.sfx.hit(); shake = Math.min(0.5, Math.abs(v) * 0.03); } v *= Math.max(0.2, went / want); }
+    P.cv = v;
+    P.moving = Math.abs(v) > 0.3;
+  }
+
+  let hideCrowd = false, hideToast = false;
+  function update(dt) {
+    // район достраивается и при открытой карточке, иначе за ней голая вода
+    if (paused) { if (loadingMap && loadReady) finishLoad(); return; }
+    const now = performance.now();
+    hideCrowd = heat > 0 && !!crowd?.hidden();
+    // ход: пешком или на угнанной тачке
+    let mx = joy.dx, mz = joy.dy;
+    if (keys.has("a") || keys.has("arrowleft") || keys.has("ф")) mx -= 1;
+    if (keys.has("d") || keys.has("arrowright") || keys.has("в")) mx += 1;
+    if (keys.has("w") || keys.has("arrowup") || keys.has("ц")) mz -= 1;
+    if (keys.has("s") || keys.has("arrowdown") || keys.has("ы")) mz += 1;
+    lastDt = dt;
+    if (loadingMap) { if (loadReady) finishLoad(); else return; }
+    // джойстик вперёд-назад и вбок — относительно того, куда смотрит камера
+    if (P.car) { driveUpdate(dt); mx = mz = 0; }
+    else { const c = Math.cos(look.yaw), s2 = Math.sin(look.yaw), fx = mx, fz = mz; mx = fx * c + fz * s2; mz = -fx * s2 + fz * c; }
+    if (inside) { insideUpdate(dt, mx, mz); guns.update(dt); knock.update(dt); if (knock.on) action = null; updateHud(); return; }
+    guns.update(dt); cuffT = Math.max(0, cuffT - dt); knock.update(dt);
+    if (paused) return;
+    const m = Math.min(1, Math.hypot(mx, mz));
+    const ox = P.car ? P.px : P.x, oz = P.car ? P.pz : P.z;
+    if (!P.car) P.moving = m > 0.08;
+    // бег: пока есть дыхалка (энергетик — без ограничений)
+    const wantRun = (sprint || keys.has("shift")) && !P.car && P.moving && !P.knocked && !P.handsUp;
+    P.running = wantRun && (P.stamina > 0 || P.boost > 0);
+    if (P.running && !(P.boost > 0)) P.stamina = Math.max(0, P.stamina - dt * 11);
+    else if (!P.running) P.stamina = Math.min(100, P.stamina + dt * (P.moving ? 7 : 14));
+    if (P.stamina <= 0 && sprint) { sprint = false; ui.run.classList.remove("on"); api.toast("Выдохся. Отдышись", 1100); }
+    if (P.moving && !P.car) {
+      const slow = P.knocked ? 0.2 : P.handsUp ? 0.5 : aiming() ? 0.55 : 1;
+      const sp = (P.running ? 8.4 : 1.6 + 2.8 * m) * (P.boost > 0 ? 1.35 : 1) * slow;
+      const n = Math.hypot(mx, mz);
+      [P.x, P.z] = collide(P.x + (mx / n) * sp * dt, P.z + (mz / n) * sp * dt, 0.4, P);
+      P.dir = fpv || aiming() ? look.yaw : turn(P.dir, Math.atan2(-mx, -mz), Math.min(1, dt * 12));
+      P.phase += dt * (4 + sp * 1.4);
+    } else if (!P.car && (fpv || aiming())) P.dir = look.yaw;
+    P.speed = Math.hypot(P.x - ox, P.z - oz) / Math.max(dt, 1e-3);
+
+    updateChunks(false);
+    const D = districtAt(P.x, P.z);
+    if (D !== curD) {
+      if (curD) hud.zone(D.name, D.tag);
+      curD = D; ui.district.textContent = D.name;
+      const rt = econ?.repTag(D.id);
+      if (rt) ui.district.textContent += ` · ${rt}`;
+      const tc = online?.controller(D.id);
+      if (tc) ui.district.textContent += ` · держит [${tc.tag}]`;
+    }
+
+    if (P.boost > 0) P.boost -= dt;
+    if (shift) { updateShift(dt); if (paused) return; }
+    updateMission(dt);
+    if (paused) return;
+    // доставка
+    if (job) {
+      job.left -= dt;
+      if (Math.hypot(P.x - job.to.x, P.z - job.to.z) < 2.6) {
+        C.cash += job.pay; api.sfx.big(); api.toast(`Доставлено, +${fmt(job.pay)}`); job = null; api.persist(); event("courier");
+      } else if (job.left <= 0) { api.toast("Опоздал, клиент отказался", 1800); job = null; }
+    }
+
+    // налёты банд на твои точки, пока ты в городе
+    raidT -= dt;
+    if (raidT <= 0) {
+      raidT = 180 + Math.random() * 160;
+      const mine = ALLBIZ.filter((b) => C.biz[b.id] && C.biz[b.id].guard < 3);
+      if (mine.length) {
+        const b = mine[Math.floor(Math.random() * mine.length)], st = C.biz[b.id];
+        if (Math.random() > st.guard * 0.3) {
+          const lost = raid(b, st, 0.4);
+          if (lost > 0) { api.toast(`${OWNERS[GANGS[Math.floor(Math.random() * 2)]].gang} тряхнули «${b.name}» на ${fmt(lost)}. Найми охрану`, 2600); api.persist(); }
+        }
+      }
+    }
+    for (const g of GANGS) C.gang[g].anger = Math.max(0, C.gang[g].anger - dt / 150);
+
+    let chased = false;
+    action = null; dots.begin();
+    let best = 99;
+    const near = (d, a) => { if (d < best) { best = d; action = a; } };
+
+    const tWant = extras ? extras.trafficWant(14, traffic.length - 14) : 14, tMul = extras ? extras.trafficMul() : 1;
+    for (let i = 0; i < traffic.length; i++) {
+      const c = traffic[i];
+      const on = i < tWant;
+      if (!on) { c.g.visible = false; c.off = true; continue; }
+      if (c.off) { c.off = false; c.g.visible = true; resetTraffic(c, 100, 260); }
+      if (Math.hypot(c.x - P.x, c.z - P.z) > 300) resetTraffic(c, 150, 280);
+      updateTraffic(c, dt, tMul);
+    }
+    const nightCops = life?.night() && heat < 2;
+    for (let i = 0; i < pcars.length; i++) {
+      const pc = pcars[i];
+      // ночью патрулей меньше: двое стоят в отделении, пока нет розыска
+      pc.g.visible = !(nightCops && i >= 3);
+      if (nightCops && i >= 3) { if (pc.state === "chase") pc.state = "patrol"; continue; }
+      if (pc.state !== "chase" && Math.hypot(pc.x - P.x, pc.z - P.z) > 340) resetPcar(pc, 160, 320);
+      if (updatePcar(pc, dt)) return;
+      if (pc.state === "chase") chased = true;
+    }
+
+    // прохожие, копы и банды
+    for (const n of npcs) {
+      n.cool = Math.max(0, n.cool - dt);
+      const dp = Math.hypot(P.x - n.x, P.z - n.z);
+      if (!n.gang && !n.thief && !n.goon && n.state !== "chase" && dp > 140) { respawnNpc(n); continue; }
+      if (n.gang && n.state === "walk" && dp > 70 && Math.hypot(n.x - n.home.x, n.z - n.home.z) > 180) { respawnNpc(n); continue; }
+      if (n.state === "down") {
+        n.t -= dt;
+        if (!P.car && n.looted === false) dots.add(n.x, 0.45, n.z, dp, 14);
+        if (!P.car && dp < 1.7 && n.looted === false) near(dp, { label: "Обыскать", fn: () => frisk(n) });
+        if (n.t <= 0) { n.hp = null; if (n.t > -1e6 && dp > 30 && !n.goon) respawnNpc(n); n.state = "walk"; n.cool = 15; n.fallT = undefined; }
+        continue;
+      }
+      n.stand = false;
+      if (n.state === "scared") {
+        n.fear -= dt; n.hands = true;
+        if (!P.car && dp < 2 && !n.robbed) near(dp - 0.5, { label: "Обчистить", fn: () => mug(n) });
+        if (n.fear <= 0) { n.hands = false; n.state = "flee"; n.t = 5; n.dir = Math.atan2(-(n.x - P.x), -(n.z - P.z)); }
+        continue;
+      }
+      n.hands = false;
+      if (n.cuffT > 0) { n.cuffT -= dt; n.stand = true; continue; } // надевает браслеты, ведёт knock.js
+      if (n.cop && shift?.kind === "cop") { /* свой */ }
+      else if (n.cop) {
+        const sees = heat >= 1 && dp < (life?.night() ? 4 + heat * 2.4 : 6 + heat * 3) * (hideCrowd ? 0.45 : 1);
+        if (n.state !== "chase" && sees && n.cool <= 0) { n.state = "chase"; api.toast("Стоять", 900); }
+        if (n.state === "chase") {
+          chased = true;
+          if (dp > (heat >= 3 ? 55 : 26)) { n.state = "walk"; n.armed = false; guns.armNpc(n, false); }
+          else {
+            // от трёх звёзд стреляют: держат дистанцию, а не бегут под руку
+            if ((heat >= 3 || n.armed) && !P.knocked) { if (guns.npcShoot(n, dt, dp, G.sees(n.x, n.z, P.x, P.z))) { n.stand = true; continue; } } else guns.armNpc(n, false);
+            const sp = dp < 0.95 ? 0 : 6.4 + heat * 0.25;
+            n.dir = Math.atan2(-(P.x - n.x), -(P.z - n.z));
+            [n.x, n.z] = collide(n.x + ((P.x - n.x) / dp) * sp * dt, n.z + ((P.z - n.z) / dp) * sp * dt, 0.4, n);
+            n.phase += dt * 14;
+            if (dp < (P.car ? 2.6 : 1.3)) { arrestTry(n); if (paused) { n.state = "walk"; snapTo(n, walkRoad); return; } }
+            continue;
+          }
+        }
+        // случайная проверка документов, если ты рядом и при деньгах
+        if (heat < 1 && !P.car && dp < 2.2 && n.cool <= 0 && C.cash > 150) {
+          n.cool = 40;
+          if (Math.random() < 0.35) { stopped(n); return; }
+        }
+      } else if (n.thief) {
+        if (n.dead) continue;
+        if (n.state === "rob") {
+          let w = n.target;
+          if (!w || !w.hasBag || w.state !== "walk") {
+            w = null; let bd = 1e9;
+            for (const o of npcs) if (o.bag && o.hasBag && o.state === "walk") { const d = Math.hypot(o.x - n.x, o.z - n.z); if (d < bd) { bd = d; w = o; } }
+            n.target = w;
+          }
+          if (w) {
+            const d = Math.hypot(w.x - n.x, w.z - n.z);
+            if (d < 1) {
+              w.hasBag = false; w.bag.visible = false; w.state = "flee"; w.t = 3; w.dir = n.dir;
+              n.state = "run";
+              if (dp < 40) api.toast("Вор вырвал сумку", 1200);
+            } else {
+              n.dir = Math.atan2(-(w.x - n.x), -(w.z - n.z));
+              [n.x, n.z] = collide(n.x + ((w.x - n.x) / d) * 3.2 * dt, n.z + ((w.z - n.z) / d) * 3.2 * dt, 0.4, n);
+            }
+          }
+          if (dp < 9) n.state = "run";
+        } else {
+          // убегает от игрока, немного петляя
+          const a = Math.atan2(n.x - P.x, n.z - P.z) + Math.sin(n.phase * 0.15) * 0.6;
+          const sp = dp < 20 ? 6.3 : 3;
+          n.dir = Math.atan2(-Math.sin(a), -Math.cos(a));
+          [n.x, n.z] = collide(n.x + Math.sin(a) * sp * dt, n.z + Math.cos(a) * sp * dt, 0.4, n);
+        }
+        n.phase += dt * 12;
+        if (dp < 1.3) catchThief(n);
+        continue;
+      } else if (n.goon) {
+        if (n.dead) continue;
+        if (n.runner) {
+          // убегает с добычей, петляя
+          const a = Math.atan2(n.x - P.x, n.z - P.z) + Math.sin(n.phase * 0.12) * 0.7;
+          const sp = dp < 22 ? 6.5 : 3.4;
+          n.dir = Math.atan2(-Math.sin(a), -Math.cos(a));
+          [n.x, n.z] = collide(n.x + Math.sin(a) * sp * dt, n.z + Math.cos(a) * sp * dt, 0.4, n);
+          n.phase += dt * 12; n.state = "run";
+          if (dp < 1.4 && !P.car) { n.dead = true; scene.remove(n.rig.root); completeMission(); return; }
+          continue;
+        }
+        if (dp < 75 && n.cool <= 0 && !P.car) {
+          n.state = "hunt";
+          if ((n.armed || (guns.isGun() && dp < 30)) && guns.npcShoot(n, dt, dp, G.sees(n.x, n.z, P.x, P.z))) { n.stand = true; continue; }
+          n.dir = Math.atan2(-(P.x - n.x), -(P.z - n.z));
+          [n.x, n.z] = collide(n.x + ((P.x - n.x) / dp) * 5.3 * dt, n.z + ((P.z - n.z) / dp) * 5.3 * dt, 0.4, n);
+          n.phase += dt * 12;
+          if (dp < 1.4) { goonFight(n); return; }
+          continue;
+        }
+        n.state = "walk";
+      } else if (n.gang) {
+        const st = C.gang[n.gang];
+        const wants = !P.car && shift?.kind !== "cop" && n.cool <= 0 && ((st.anger > 0.5 && dp < (st.anger > 2 ? 26 : 14)) || (dp < 7 && C.cash >= 100 && Date.now() > st.paid));
+        if (n.state === "walk" && wants) n.state = "hunt";
+        if (n.state === "hunt") {
+          if (dp > (n.armed ? 45 : 22) || (P.car && !n.armed)) { n.state = "walk"; n.armed = false; guns.armNpc(n, false); }
+          else if ((n.armed || st.anger > 2) && guns.npcShoot(n, dt, dp, G.sees(n.x, n.z, P.x, P.z))) { n.stand = true; continue; }
+          else if (n.cool <= 0) {
+            const sp = st.anger > 0.5 ? 6 : 4.6;
+            n.dir = Math.atan2(-(P.x - n.x), -(P.z - n.z));
+            [n.x, n.z] = collide(n.x + ((P.x - n.x) / dp) * sp * dt, n.z + ((P.z - n.z) / dp) * sp * dt, 0.4, n);
+            n.phase += dt * 12;
+            if (dp < 1.4) { gangStop(n); return; }
+            continue;
+          } else continue;
+        }
+        if (!P.car && dp < 1.9) near(dp, { label: "Наехать", fn: () => fight(n) });
+      } else if (n.state === "flee") {
+        n.t -= dt;
+        // бежит туда, куда смотрит
+        [n.x, n.z] = collide(n.x - Math.sin(n.dir) * 5 * dt, n.z - Math.cos(n.dir) * 5 * dt, 0.4, n);
+        n.phase += dt * 14;
+        if (n.t <= 0) { n.state = "walk"; }
+        continue;
+      }
+      // ходьба по тротуару: вдоль улицы, на перекрёстке поворот
+      if (!n.e) snapTo(n, walkRoad);
+      if (n.e) {
+        stepAgent(n, n.speed * dt, walkRoad, false);
+        const [tx, tz] = aim(n, sideOff(n.e));
+        follow(n, tx, tz, n.speed * 1.8, dt, 8);
+      }
+      n.phase += dt * n.speed * 4.5;
+      if (n.bag && !n.hasBag) { n.t += dt; if (n.t > 60) { n.hasBag = true; n.bag.visible = true; n.t = 0; } }
+
+      // карманка: со спины, близко
+      if (n.bag && n.hasBag && !P.car && dp < 1.9) {
+        const fx = -Math.sin(n.dir), fz = -Math.cos(n.dir);
+        const behind = ((P.x - n.x) * fx + (P.z - n.z) * fz) / dp < -0.2;
+        near(dp, { label: "Тянуть сумку", fn: () => pickpocket(n, behind) });
+      }
+      if (!P.car && dp < 2.2 && n.type === "walk") {
+        if (shift?.kind === "promo" && !n.flyer) near(dp - 0.1, { label: "Дать флаер", fn: () => giveFlyer(n) });
+        else if (!shift && n.role === "blogger" && !n.done) near(dp - 0.05, { label: "Снять сторис", fn: () => blogger(n) });
+        else if (n.role === "tourist" && !n.done && C.watches > 0) near(dp - 0.05, { label: `Впарить часы (${C.watches})`, fn: () => sellWatch(n) });
+      }
+    }
+    for (let k = npcs.length - 1; k >= 0; k--) if (npcs[k].dead) npcs.splice(k, 1);
+    if (!chased) heat = Math.max(0, heat - dt * (hideCrowd ? 0.16 : 0.05));
+    if (hideCrowd && heat >= 0.5 && !hideToast) { hideToast = true; api.toast("Затерялся в толпе: копы теряют тебя быстрее", 1800); }
+    if (!hideCrowd) hideToast = false;
+
+    // тачки
+    if (P.car?.taxi) near(50, { label: "Закончить смену", fn: () => endShift(`Смена такси закрыта, заработал ${fmt(shift.earned)}`) });
+    else if (P.car) {
+      const ch = markerOf("chop");
+      if (!P.car.own && Math.hypot(P.x - ch.x, P.z - ch.z) < 5) near(0, { label: "Сдать тачку", fn: chopCar });
+      else if (P.car.valet) near(50, { label: "Бросить смену", fn: () => endShift(`Смена закрыта, заработал ${fmt(shift.earned)}`) });
+      else near(50, { title: P.car.rent ? `${P.car.name}, аренда ${rentTime()}` : P.car.name || "Тачка", label: "Выйти", fn: () => exitCar(false) });
+    } else {
+      if (Math.random() < dt) for (const c of cars) if (Math.hypot(c.x - P.x, c.z - P.z) > 200) placeCar(c);
+      for (const c of cars) {
+        const d = Math.hypot(P.x - c.x, P.z - c.z);
+        trunkAct(c, near);
+        if (d < 2.8) near(d + 0.5, { title: "Чужая тачка", label: c.open ? "Сесть" : `Угнать, отмычек ${C.picks}`, fn: () => stealCar(c) });
+      }
+    }
+
+    if (ownCar && !P.car) {
+      const d = Math.hypot(P.x - ownCar.x, P.z - ownCar.z);
+      trunkAct(ownCar, near);
+      dots.add(ownCar.x, 1.05, ownCar.z, d, 24);
+      if (d < 2.8) near(d + 0.4, { title: ownCar.name, label: "Сесть", fn: () => enterCar(ownCar) });
+    }
+
+    if (rentC && !P.car) { const d = Math.hypot(P.x - rentC.x, P.z - rentC.z); dots.add(rentC.x, 1.05, rentC.z, d, 24); if (d < 2.8) near(d + 0.4, { title: `${rentC.name}, аренда ${rentTime()}`, label: "Сесть", fn: () => enterCar(rentC) }); }
+    updRent(dt);
+
+    // круги
+    for (const mk of markers) {
+      if (mk.ring) mk.ring.rotation.z += dt;
+      if (P.car) continue;
+      const d = Math.hypot(P.x - mk.x, P.z - mk.z);
+      if (d < 26) dots.add(mk.fx == null ? mk.x : mk.x * 0.35 + mk.fx * 0.65, 1.3, mk.fz == null ? mk.z : mk.z * 0.35 + mk.fz * 0.65, d, 26);
+      if (d >= 1.8) continue;
+      if (mk.kind === "home") near(d, { title: "Твой дом", label: "Зайти", fn: openHome });
+      else if (mk.kind === "biz") near(d, { title: mk.ref.name, label: "Зайти по делу", fn: () => openBiz(mk.ref) });
+      else if (mk.kind === "market") near(d, { title: "Чёрный рынок", label: "Спуститься", fn: () => market.enter(mk) });
+      else if (mk.kind === "shop") near(d, { title: mk.ref.name, label: "Осмотреться", fn: () => openShop(mk.ref) });
+      else if (mk.kind === "station") near(d, { title: "Отдел полиции", label: "Зайти", fn: () => station.enter(mk) });
+      else if (mk.kind === "depot") near(d, { title: "Доставка", label: "Взять заказ", fn: openDepot });
+      else if (mk.kind === "chop") near(d, { title: "Разборка", label: "Поговорить", fn: openChop });
+      else if (mk.kind === "taxi") near(d, { title: "Стоянка такси", label: "Поговорить", fn: openTaxi });
+      else if (mk.kind === "house") near(d, { title: mk.ref.name, label: "Подойти к двери", fn: () => openPrivate(mk.ref) });
+      else if (mk.kind === "metro") near(d, { title: mk.ref.name, label: "Спуститься", fn: () => openMetro(mk) });
+      else if (mk.kind === "watches") near(d, { title: "Лоток с часами", label: "Посмотреть", fn: openWatches });
+      else if (mk.kind === "valet") near(d, { title: "Парковщик", label: "Поговорить", fn: openValet });
+      else if (mk.kind === "promo") near(d, { title: "Промоутеры", label: "Поговорить", fn: openPromo });
+      else if (mk.kind === "guard") near(d, { title: "Пост охраны", label: "Поговорить", fn: openGuard });
+    }
+    shops.outside(dt, near); market.outside(dt, near); hub.update(dt, near); meters.update(dt, near);
+    life.update(dt, near);
+    online.update(dt, near);
+    crowd.update(dt, near, now);
+    extras.update(dt, near, now);
+    econ.update(dt, near);
+    if (paused) return;
+    if (Math.random() < dt) refreshMarkers(); // магазины открываются сами
+    updateHud();
+  }
+
+  function pickpocket(n, behind) {
+    dutyCrime();
+    if (behind && Math.random() < 0.9) {
+      const v = 15 + Math.floor(Math.random() * 45) + Math.floor(heat * 10);
+      C.cash += v; n.hasBag = false; n.bag.visible = false; n.t = 0; C.stats.pockets = (C.stats.pockets || 0) + 1;
+      const phone = Math.random() < 0.3 ? 60 + Math.floor(Math.random() * 90) : 0;
+      if (Math.random() < 0.12) { const it = Math.random() < 0.6 ? "energy" : "cap"; addItem(it); setTimeout(() => api.toast(`В сумке нашёлся: ${ITEMS[it].name}`, 1600), 1300); }
+      C.goods += phone;
+      addHeat(0.8);
+      api.sfx.big(); api.toast(`Чистая работа +${v}` + (phone ? `, телефон в хабар +${phone}` : ""));
+      api.persist();
+      event("pickpocket");
+    } else {
+      addHeat(1.4);
+      api.sfx.hit(); api.toast("Спалился, орёт на всю улицу", 1600);
+      alertCops(30);
+    }
+    n.state = "flee"; n.t = 3; n.dir = Math.atan2(-(n.x - P.x), -(n.z - P.z));
+  }
+
+  // ───────── цель: столб света и кружок на карте ─────────
+  // своя метка из поиска адреса: держится, пока не дойдёшь
+  let waypoint = null;
+  function setWaypoint(a) {
+    const ne = G.nearestEdge(a.x, a.z, walkRoad, 200);
+    const p = ne ? G.along(ne.e, ne.s) : { x: a.x, z: a.z };
+    waypoint = { x: p.x, z: p.z, name: `${a.street}, ${a.house}` };
+    api.toast(`Метка: ${waypoint.name}`, 1600);
+  }
+  function addrSpot(a) {
+    const ne = G.nearestEdge(a.x, a.z, walkRoad, 200);
+    return ne ? G.along(ne.e, ne.s) : { x: a.x, z: a.z };
+  }
+  function currentTarget() {
+    if (waypoint && Math.hypot(P.x - waypoint.x, P.z - waypoint.z) < 14) { api.toast(`Ты на месте: ${waypoint.name}`, 1600); waypoint = null; }
+    const t = missionTarget();
+    return t || online?.target() || extras?.target() || waypoint;
+  }
+  function missionTarget() {
+    if (shift?.kind === "post") return shift.stops[shift.i];
+    if (shift?.kind === "taxi") return shift.stage === "pickup" ? shift.from : shift.to;
+    if (shift?.kind === "valet") return shift.to;
+    if (shift) return null;
+    if (job) return job.to;
+    const m = mission();
+    if (!m) return null;
+    if (ms?.runner) return ms.runner;
+    if (ms?.car) return ms.car;
+    if (ms?.crate) return ms.crate;
+    if (m.type === "beat" || m.type === "escape" || m.type === "cash") return null;
+    return m.target ? markerOf(m.target) : null;
+  }
+  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 40, 16, 1, true), new THREE.MeshBasicMaterial({ color: "#ffd23f", transparent: true, opacity: 0.28, depthWrite: false }));
+  scene.add(beacon);
+
+  // ───────── карта ─────────
+  const RADAR = 150; // метров от игрока до края мини-карты
+  let radarBase = null, radarAt = { x: 1e9, z: 1e9, n: -1 }, shopDots = [], shopT = 0;
+  function drawMap(now) {
+    const css = ui.map.clientWidth; if (!css) return;
+    const want = Math.round(css * Math.min(2, Math.max(1.5, devicePixelRatio || 1))); if (ui.map.width !== want) { ui.map.width = ui.map.height = want; radarAt.x = 1e9; }
+    const c = mapCtx, S = want, q = S / css, R = P.car ? RADAR * 1.35 : css < 150 ? RADAR * 0.72 : RADAR, k = S / 2 / R;
+    const mx = (x) => S / 2 + (x - P.x) * k, mz = (z) => S / 2 + (z - P.z) * k, BS = S * 2, ic = Math.round((css < 150 ? 13 : 16) * q);
+    // подложка рисуется заново, только когда отошёл далеко или догрузились тайлы
+    if (!radarBase) radarBase = document.createElement("canvas");
+    if (radarBase.width !== BS) { radarBase.width = radarBase.height = BS; radarAt.x = 1e9; }
+    if (Math.hypot(P.x - radarAt.x, P.z - radarAt.z) > R * 0.6 || radarAt.k !== k || (chunks.size !== radarAt.n && now - (radarAt.t || 0) > 700)) {
+      radarAt = { x: P.x, z: P.z, n: chunks.size, t: now, k };
+      mapv.paintTiles(radarBase.getContext("2d"), P.x, P.z, k, BS, BS);
+    }
+    c.fillStyle = mapv.LAND; c.fillRect(0, 0, S, S);
+    c.drawImage(radarBase, S / 2 - BS / 2 + (radarAt.x - P.x) * k, S / 2 - BS / 2 + (radarAt.z - P.z) * k);
+    // настоящие магазины вокруг: значок по виду, без толкучки
+    if (now - shopT > 900) {
+      shopT = now; const cell = new Set(), step = 25 / (k / q); shopDots = [];
+      for (const m of markers) if (Math.abs(m.x - P.x) < R + 40 && Math.abs(m.z - P.z) < R + 40) cell.add(Math.round(m.x / step) + "," + Math.round(m.z / step));
+      for (const r of signs.nearby(P.x, P.z, R + 30)) { const ct = mapv.shopCat(r.kind), key = Math.round(r.x / step) + "," + Math.round(r.z / step); if (!ct || cell.has(key)) continue; cell.add(key); shopDots.push([r.x, r.z, glyph(mapv.SHOPG[ct] || "shop", Math.round(ic * 0.85), "ink")]); }
+    }
+    for (const [x, z, g] of shopDots) mapv.put(c, g, mx(x), mz(z));
+    for (const m of markers) { if (Math.abs(m.x - P.x) > R + 6 || Math.abs(m.z - P.z) > R + 6) continue; const [gk, st] = mapv.markerGlyph(m); mapv.put(c, glyph(gk, ic, st), mx(m.x), mz(m.z)); }
+    for (const e of mapExtra()) if (Math.abs(e.x - P.x) < R && Math.abs(e.z - P.z) < R) mapv.put(c, glyph(e.kind, ic, e.style || "goal"), mx(e.x), mz(e.z));
+    const dot = (x, z, r, col) => { c.fillStyle = col; c.strokeStyle = "#fff"; c.lineWidth = 1.5 * q; c.beginPath(); c.arc(mx(x), mz(z), r * q, 0, 7); c.fill(); c.stroke(); };
+    for (const n of npcs) {
+      if (!n.cop && !n.gang && !n.thief && !n.goon) continue;
+      if (n.dead || (n.goon && n.state === "down")) continue;
+      dot(n.x, n.z, 3.2, n.cop ? "#2f5fe0" : n.thief ? "#ff7a1a" : n.runner ? "#ffb800" : n.goon ? "#1b1c20" : OWNERS[n.gang].dot);
+    }
+    for (const pc of pcars) dot(pc.x, pc.z, 5, Math.floor(now / 200) % 2 && pc.state === "chase" ? "#ff2f2c" : "#2f5fe0");
+    life.drawMap(c, mx, mz, S, now); market.drawMap(c, mx, mz); crowd.drawMap(c, mx, mz, S, now); extras.drawMap(c, mx, mz, S, now); econ.drawMap(c, mx, mz); online.drawMap(c, mx, mz);
+    const t = currentTarget();
+    if (t) {
+      const tx = mx(t.x), tz = mz(t.z), pad = 13 * q;
+      if (tx > pad && tx < S - pad && tz > pad && tz < S - pad) mapv.goal(c, tx, tz, 11 * q, now);
+      else { const a = Math.atan2(tz - S / 2, tx - S / 2), f = (S / 2 - pad) / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))); c.save(); c.translate(S / 2 + Math.cos(a) * f, S / 2 + Math.sin(a) * f); c.rotate(a); c.fillStyle = "#ffd23f"; c.strokeStyle = "#17181c"; c.lineWidth = 2 * q; c.lineJoin = "round"; c.beginPath(); c.moveTo(9 * q, 0); c.lineTo(-6 * q, -8 * q); c.lineTo(-3 * q, 0); c.lineTo(-6 * q, 8 * q); c.closePath(); c.stroke(); c.fill(); c.restore(); }
+    }
+    mapv.arrow(c, S / 2, S / 2, P.car ? P.dir : look.yaw, 9 * q);
+  }
+  // свои и особые места на карте
+  const mapExtra = () => { const L = hub ? [{ kind: "bar", style: "mine", x: hub.door.x, z: hub.door.z, name: "Бар «Хапуга»", sub: "Свои люди, скупка, тачки", quick: "Бар" }] : []; if (ownCar && ownCar !== P.car) L.push({ kind: "taxi", style: "mine", x: ownCar.x, z: ownCar.z, name: ownCar.name, sub: "Твоя тачка", quick: "Тачка" }); if (C.drop) L.push({ kind: "drop", x: C.drop.x, z: C.drop.z, name: "Закладка", sub: "Забери заказ" }); return L; };
+
+  // большая карта по тапу на мини-карту: улицы вокруг тебя или вся Москва
+  const SHORT = { kremlin: "Кремль", yakimanka: "Якиманка", city: "Сити", chistye: "Чистые", meshchansky: "Мещанский", kitay: "Китай-город", zamosk: "Замоскв.", khamovniki: "Хамовники", basman: "Басманный" };
+  // границы центра (Рублёвка лежит отдельно, далеко на западе)
+  const centerSups = G.I.sups.filter(([si]) => si * G.T * G.I.sup > -12000);
+  const BOUNDS = (() => {
+    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+    for (let k = 0; k < G.nx.length; k++) { const x = G.nx[k], z = G.nz[k]; if (x < -12000) continue; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+    const pad = 150, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, h = Math.max(x1 - x0, z1 - z0) / 2 + pad;
+    return { x0: cx - h, z0: cz - h, x1: cx + h, z1: cz + h };
+  })();
+  const mapv = createMapView(X, { SHORT, BOUNDS, ringKind, currentTarget, extra: mapExtra, setWaypoint: (w) => { waypoint = w; api.toast(`Метка: ${w.name}`, 1600); }, here: () => G.addrOf(G.buildingAt(P.x, P.z, 25)) || streetHere(), openAddr: () => phone.open("addr") });
+  function openBigMap(whole = false) { mapv.open(!!whole); }
+  // название улицы, на которой стоишь
+  function streetHere() {
+    const ne = G.nearestEdge(P.x, P.z, (e) => e.name > 0, 60);
+    return ne ? G.STR[ne.e.name] : "";
+  }
+  ui.map.addEventListener("click", () => { if (active && !paused) openBigMap(); });
+
+  // кабина своей тачки для вида изнутри: торпедо, руль, стойки, зеркало
+  const cockpitM = { dash: std({ color: "#1c1d21", roughness: 0.7 }), trim: std({ color: "#2b2c31", roughness: 0.5 }), wheel: std({ color: "#121316", roughness: 0.4 }), screen: std({ color: "#0d1a26", emissive: "#2a6fd6", emissiveIntensity: 0.5 }), gauge: std({ color: "#101114", emissive: "#ffb23f", emissiveIntensity: 0.35 }) };
+  const wheelGeo = new THREE.TorusGeometry(0.19, 0.025, 8, 24);
+  function cockpitFor(car) {
+    if (car.cockpit) return car.cockpit;
+    const S = CAR_SPECS[car.g.userData.shape] || CAR_SPECS.sedan, g = new THREE.Group();
+    const H = S.gc + S.H + 0.05, w = S.Wd;
+    const b = (mat, x, y, z, sx, sy, sz, rx = 0) => { const m = new THREE.Mesh(G1, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.x = rx; g.add(m); return m; };
+    b(cockpitM.dash, 0, H - 0.02, -0.55, w * 0.92, 0.2, 0.5);           // торпедо
+    b(cockpitM.trim, 0, H + 0.07, -0.78, w * 0.92, 0.05, 0.3, -0.25);   // козырёк над приборами
+    b(cockpitM.gauge, -0.36, H + 0.06, -0.38, 0.34, 0.12, 0.02, -0.4);  // приборы
+    b(cockpitM.screen, 0.08, H + 0.04, -0.42, 0.24, 0.16, 0.02, -0.4);  // экран
+    const wh = new THREE.Mesh(wheelGeo, cockpitM.wheel); wh.position.set(-0.36, H - 0.02, -0.22); wh.rotation.x = -0.35; g.add(wh); g.userData.wheel = wh;
+    b(cockpitM.wheel, -0.36, H - 0.02, -0.22, 0.04, 0.32, 0.02, -0.35);
+    const [cl, ch, cz] = S.cab;
+    for (const s2 of [-1, 1]) { const p = b(cockpitM.trim, s2 * w * 0.43, H + ch / 2, cz - cl / 2 + 0.05, 0.07, ch + 0.05, 0.07); p.rotation.x = -0.5; } // стойки
+    b(cockpitM.trim, 0, H + ch - 0.02, cz, w * 0.86, 0.04, cl * 0.9);    // потолок
+    b(cockpitM.wheel, 0, H + ch - 0.1, cz - cl / 2 + 0.25, 0.24, 0.06, 0.02); // зеркало
+    car.cockpit = g;
+    car.g.add(g);
+    return g;
+  }
+  let bob = 0;
+  // ───────── камера от третьего лица ─────────
+  // пешком — за правым плечом, при прицеле ближе; в машине — сзади. Стена между камерой и героем подтягивает её вперёд
+  const tp = { dist: 0, side: 0.42, yaw: 0, h: 1.52, fov: 0, s: 0.42, hold: 0 };
+  // ближе — плавно, обратно — только когда за спиной полсекунды чисто: угол дома или столб не дёргают камеру туда-сюда
+  function camDist(max, blocked, dt, slow = 5) {
+    if (!tp.dist) { tp.dist = max; return; }
+    if (max < tp.dist) tp.dist -= Math.min((tp.dist - max) * Math.min(1, dt * 8), dt * 6);
+    else if (!(tp.hold > 0)) tp.dist += (max - tp.dist) * Math.min(1, dt * (blocked ? 2.5 : slow));
+    tp.hold = blocked ? 0.5 : Math.max(0, tp.hold - dt);
+  }
+  let shake = 0;
+  const v3 = new THREE.Vector3(), v3b = new THREE.Vector3(), sunV = new THREE.Vector3(), sunS = { x: 0, y: 0, k: 0 }, LK = { sunC: new THREE.Color(1, 0.55, 0.25) };
+  const streetHit = (x0, y0, z0, x1, y1, z1) => {
+    let t = G.hit(x0, z0, x1, z1, y0, y1);
+    if (y1 < 0.25 && y0 > 0.25) t = Math.min(t, (y0 - 0.25) / (y0 - y1)); // не под землю
+    return t;
+  };
+  // стены и высокая мебель комнаты: boxes [x0,z0,x1,z1,высота]
+  function roomShot(R, ...a) { return roomHit(R, ...a, true); } // для пуль и взглядов: стены настоящие, низкие прилавки тоже считаются
+  function roomHit(R, x0, y0, z0, x1, y1, z1, strict = false) {
+    let best = 2;
+    const { W, D, H } = R.size, dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
+    const slab = (o, d, lim) => { if (d > 1e-6) best = Math.min(best, (lim - o) / d); else if (d < -1e-6) best = Math.min(best, (-lim - o) / d); };
+    slab(x0, dx, W / 2 + (strict ? -0.09 : 1.9)); slab(z0, dz, D / 2 + (strict ? -0.09 : 1.9)); // чуть за стену можно: она прозрачная (R.cull)
+    if (dy > 1e-6) best = Math.min(best, (H - 0.12 - y0) / dy);
+    if (dy < -1e-6) best = Math.min(best, (0.2 - y0) / dy);
+    for (const b of R.boxes) {
+      const h = b[4] || 0;
+      if (h < (strict ? 0.3 : 1.3)) continue;
+      if (!strict && b[6] && b[6]()) continue; // перегородка, за которой стоит герой, прозрачная
+      let a = 0, z = 1;
+      for (const [o, d, lo, hi] of [[x0, dx, b[0], b[2]], [z0, dz, b[1], b[3]], [y0, dy, b[5] || 0, h]]) {
+        if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) { a = 2; break; } continue; }
+        let p = (lo - o) / d, q = (hi - o) / d; if (p > q) [p, q] = [q, p];
+        a = Math.max(a, p); z = Math.min(z, q);
+      }
+      if (a > 0.001 && a <= z && a < best) best = a;
+    }
+    return best;
+  }
+  function shoulderCam(cam, x, y, z, dt, hit) {
+    // приближает только кнопка прицела; стрельба от бедра камеру не трогает
+    const aim = aiming() && guns.scoped(), narrow = cam.aspect < 0.8;
+    const want = (photo ? 5.5 : aim ? 1.7 : inside ? 2.5 : P.running ? 3.3 : 2.75) * (narrow ? 1.22 : 1);
+    const side = aim ? 0.52 : narrow ? 0.38 : 0.6;
+    tp.side += (side - tp.side) * Math.min(1, dt * 9);
+    tp.h += ((aim ? 1.56 : 1.66) - tp.h) * Math.min(1, dt * 9);
+    // на четвереньках камера смотрит чуть сверху
+    tp.down = (tp.down || 0) + ((P.knocked ? -0.24 : 0) - (tp.down || 0)) * Math.min(1, dt * 5); const pitch = Math.max(-1.2, look.pitch + tp.down);
+    const cy = Math.cos(look.yaw), sy = Math.sin(look.yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const px = x, py = y + tp.h, pz = z;
+    // плечо: вбок от головы, тоже не сквозь стену
+    let s = tp.side; const ts = hit(px, py, pz, px + cy * (s + 0.25), py, pz - sy * (s + 0.25));
+    if (ts < 1) s = Math.max(0, ts * (s + 0.25) - 0.25);
+    tp.s += (s - tp.s) * Math.min(1, dt * 12); s = tp.s;
+    const sx = px + cy * s, sz = pz - sy * s;
+    const bx = sy * cp, by = -sp, bz = cy * cp;
+    const t = hit(sx, py, sz, sx + bx * (want + 0.3), py + by * (want + 0.3), sz + bz * (want + 0.3));
+    // вплотную к затылку не подъезжаем: стены изнутри прозрачные, героя за ними видно
+    const max = t < 1 ? Math.max(Math.min(want, inside ? 1.1 : 1.7), t * (want + 0.3) - 0.3) : want;
+    camDist(max, t < 1, dt, 6);
+    shake = Math.max(0, shake - dt * 1.6);
+    const q = shake * 0.12;
+    cam.position.set(sx + bx * tp.dist + (Math.random() - 0.5) * q, Math.max(y + 0.16, py + by * tp.dist + (Math.random() - 0.5) * q), sz + bz * tp.dist);
+    cam.rotation.set(pitch + (aim ? guns.kick * 0.006 : 0), look.yaw, 0, "YXZ");
+    const f = aim ? baseFov * 0.8 : baseFov + (P.running && !inside ? 3 : 0);
+    tp.fov = tp.fov ? tp.fov + (f - tp.fov) * Math.min(1, dt * 9) : f;
+    if (Math.abs(cam.fov - tp.fov) > 0.02) { cam.fov = tp.fov; cam.updateProjectionMatrix(); }
+  }
+  function carCam(dt) {
+    const S = CAR_SPECS[P.car.g.userData.shape] || CAR_SPECS.sedan, sp = Math.abs(P.cv || 0);
+    look.idle += dt;
+    if (look.idle > 1.6 && sp > 1) look.carYaw = turn(look.carYaw || 0, 0, Math.min(1, dt * 2.2));
+    // камера чуть отстаёт от поворота
+    tp.yaw = tp.dist ? turn(tp.yaw, P.dir, Math.min(1, dt * 4.2)) : P.dir;
+    const yaw = tp.yaw + (look.carYaw || 0), pitch = Math.min(0.1, look.pitch) - 0.1;
+    const want = (P.car.bike ? 4.4 : S.L * 0.5 + 4.3) + sp * 0.05 + (photo ? 3 : 0), py = (P.car.bike ? 1.4 : S.gc + S.H + 0.75);
+    const bx = Math.sin(yaw) * Math.cos(pitch), by = -Math.sin(pitch), bz = Math.cos(yaw) * Math.cos(pitch);
+    const t = streetHit(P.x, py, P.z, P.x + bx * (want + 0.4), py + by * (want + 0.4), P.z + bz * (want + 0.4));
+    const max = t < 1 ? Math.max(3.2, t * (want + 0.4) - 0.4) : want;
+    camDist(max, t < 1, dt, 4);
+    shake = Math.max(0, shake - dt * 1.4);
+    const q = shake * 0.4;
+    camera.position.set(P.x + bx * tp.dist + (Math.random() - 0.5) * q, Math.max(0.35, py + by * tp.dist + (Math.random() - 0.5) * q), P.z + bz * tp.dist);
+    camera.rotation.set(pitch + 0.03, yaw, 0, "YXZ");
+    const f = baseFov + Math.min(9, sp * 0.35);
+    tp.fov = tp.fov ? tp.fov + (f - tp.fov) * Math.min(1, dt * 3) : f;
+    if (Math.abs(camera.fov - tp.fov) > 0.02) { camera.fov = tp.fov; camera.updateProjectionMatrix(); }
+  }
+  const aiming = () => !!guns?.aiming();
+
+  let salonT = 0;
+  function render(now) {
+    autoGfx(now);
+    if (salon.opened) { salon.render(now, Math.min(0.05, (now - (salonT || now)) / 1000)); salonT = now; return; }
+    if (inside) { art.setTime(gameHour(), P.x, P.z); renderInside(now); return; }
+    if (fpv) {
+      if (P.car) {
+        // с водительского места: голова слева, смотрим по ходу, можно оглядеться
+        const S = CAR_SPECS[P.car.g.userData.shape] || CAR_SPECS.sedan, cp = cockpitFor(P.car);
+        cp.visible = true;
+        const sx = -0.36, sy = S.gc + S.H + 0.42, sz = 0.08, c = Math.cos(P.dir), s2 = Math.sin(P.dir);
+        camera.position.set(P.x + sx * c + sz * s2, sy, P.z - sx * s2 + sz * c);
+        if (!lookPtr.id) look.carYaw = (look.carYaw || 0) * 0.94;
+        camera.rotation.set(look.pitch * 0.6 - 0.04, P.dir + (look.carYaw || 0), 0, "YXZ");
+        cp.userData.wheel.rotation.z = (P.steer || 0) * -1.2;
+      } else {
+        // покачивание головы при ходьбе, сильнее на бегу
+        bob = P.moving ? bob + lastDt * (P.running ? 13 : 8.5) : bob * 0.9;
+        const amp = P.moving ? (P.running ? 0.055 : 0.03) : 0;
+        camera.position.set(P.x, 1.64 + Math.sin(bob * 2) * amp, P.z);
+        camera.rotation.set(look.pitch, look.yaw, Math.sin(bob) * amp * 0.25, "YXZ");
+        animArms(lastDt, P.moving, P.running);
+      }
+      cutAt.value.set(P.x, 1e6, P.z);
+    } else {
+      fpArms.visible = false;
+      if (P.car?.cockpit) P.car.cockpit.visible = false;
+      if (P.car) carCam(lastDt); else shoulderCam(camera, P.x, P.knocked ? -0.2 : 0, P.z, lastDt, streetHit);
+      cutAt.value.set(P.x, 1e6, P.z);
+    }
+    art.setTime(gameHour(), P.x, P.z);
+    extras?.applyLight(art, fogFar0);
+    nightLights();
+    neon.update(Math.min(1, art.night * 2.4), camera, renderer.domElement.height); hub.render(now, camera);
+    if (!real3d) signs.update(P.x, P.z, art.night);
+    if (real3d && g3d) {
+      g3d.update(P.x, P.z, art.night, 1 / 30);
+      if (g3dAttr && (g3dAttrT = (g3dAttrT || 0) - 1) <= 0) { g3dAttrT = 60; g3dAttr.textContent = "Google" + (g3d.attributions() ? " · " + g3d.attributions() : ""); }
+    }
+    cars3d.setEnv(1 - art.night * 0.85, art.night);
+    cars3d.tick(scene, camera);
+    TX.U.uTime.value = (now * 0.001) % 3600;
+    if (extras) art.setWeather(extras.weather, lastDt, scene.background);
+    art.leafCut.value.copy(cutAt.value);
+    under.position.set(Math.round(camera.position.x / 30) * 30, -1.36, Math.round(camera.position.z / 30) * 30);
+
+    hero.root.visible = !P.car && !fpv && (photo || tp.dist > 0.55);
+    hero.root.position.set(P.x, 0, P.z);
+    hero.root.rotation.y = P.dir;
+    pose(hero, P.phase, false, false, bag.fill(), P.moving ? (P.running ? 1 : 0.45) : 0);
+    guns.poseHero(hero, P.moving, P.running, P.phase); hud.pose(hero, now, P.moving); knock.pose(hero, P.phase, P.moving);
+    if (P.car) { P.car.x = P.x; P.car.z = P.z; P.car.dir = P.dir; P.car.g.position.set(P.x, 0, P.z); P.car.g.rotation.y = P.dir; }
+    for (const c of cars) { c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.dir; }
+    for (const c of [ownCar, rentC]) if (c && c !== P.car) { c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.dir; }
+    for (const c of traffic) { c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.dir; }
+    const blink = Math.floor(now / 160) % 2;
+    for (const pc of pcars) {
+      pc.g.position.set(pc.x, 0, pc.z);
+      pc.g.rotation.y = pc.dir;
+      const on = pc.state === "chase";
+      pc.lights[0].emissiveIntensity = on ? (blink ? 3 : 0.2) : 0.5;
+      pc.lights[1].emissiveIntensity = on ? (blink ? 0.2 : 3) : 0.5;
+    }
+    for (const n of npcs) {
+      const far = Math.abs(n.x - camera.position.x) > 200 || Math.abs(n.z - camera.position.z) > 200;
+      n.rig.root.visible = !far && (n.gang || n.cop || !camBlock(n.x, n.z));
+      if (far) continue;
+      const fall = n.state === "down" ? Math.min(1, (n.fallT = (n.fallT ?? 1) + lastDt * 3.2)) : 0, fk = fall * fall;
+      n.rig.root.position.set(n.x, fk * 0.15, n.z);
+      n.rig.root.rotation.set(fk * Math.PI / 2, n.dir, 0, "YXZ");
+      const still = n.state === "scared" || n.stand;
+      const fast = !still && n.state === "chase" || n.state === "hunt" || n.state === "run" || n.state === "flee";
+      pose(n.rig, n.phase, false, false, 0, still || n.state === "down" ? 0 : fast ? 1 : 0.4);
+      if ((n.cop && n.state === "chase") || ((n.gang || n.goon) && n.state === "hunt") || ((n.thief || n.runner) && n.state === "run")) n.rig.arms[0].rotation.x = 1.5;
+      if (n.cuffT > 0) knock.poseCop(n); else if (n.state === "down") n.rig.legs[0].rotation.set(0.25, 0, 0); else guns.poseNpc(n, fast || n.state === "walk");
+    }
+    life.render(now);
+    const tg = currentTarget();
+    beacon.visible = !!tg;
+    if (tg) beacon.position.set(tg.x, 20, tg.z);
+    guns.render(lastDt);
+    // кадр: свечение и цвет зависят от времени суток, солнце у горизонта засвечивает объектив
+    const dk = art.dusk, nt = art.night;
+    LK.exposure = renderer.toneMappingExposure * (1 + dk * 0.12); LK.dusk = dk; LK.night = nt; LK.bloom = 0.28 + Math.max(dk * 0.22, nt * 0.34); LK.thr = 1.15 - nt * 0.25; LK.sat = 1.06 - dk * 0.1 - nt * 0.06; LK.ao = 0.75;
+    sunV.copy(art.skyU.uSunV.value).multiplyScalar(100).add(camera.position).project(camera);
+    const ahead = v3.set(0, 0, -1).applyQuaternion(camera.quaternion).dot(art.skyU.uSunV.value);
+    if (dk > 0.05 && ahead > 0.1) { sunS.x = sunV.x * 0.5 + 0.5; sunS.y = sunV.y * 0.5 + 0.5; sunS.k = dk * 0.17 * (streetHit(camera.position.x, camera.position.y, camera.position.z, camera.position.x + art.skyU.uSunV.value.x * 60, camera.position.y + 9, camera.position.z + art.skyU.uSunV.value.z * 60) < 1 ? 0.35 : 1); LK.sun = sunS; } else LK.sun = null;
+    dots.flush(scene, renderer, dotsOn()); post.render(scene, camera, LK);
+    hud.update(lastDt, P.car ? (fpv ? P.dir : tp.yaw) + (look.carYaw || 0) : look.yaw, camera);
+    drawMap(now);
+  }
+
+  let baseFov = 60;
+  function resize(w, h) {
+    camera.aspect = w / h;
+    baseFov = w < h ? 66 : 52;
+    camera.fov = baseFov; tp.fov = 0;
+    camera.updateProjectionMatrix();
+  }
+
+  rebuildHome();
+  refreshMarkers();
+
+  return {
+    enter, leave, update, render, resize,
+    // улицы рядом с героем качаются заранее, пока открыто меню
+    prepare: () => (chunks.size ? Promise.resolve() : G.ensure(P.x, P.z, 700)),
+    get active() { return active; },
+    resetHero: refreshHero,
+    _dbg: { dots, hero, get ownCar() { return ownCar; }, look, tp, post, neon, hud, knock, salon, get mapv() { return mapv; }, get hub() { return hub; }, kit, setBag, items, X, get guns() { return guns; }, get bag() { return bag; }, get shops() { return shops; }, get market() { return market; }, get ownCar() { return ownCar; }, hot: (k, v) => { X[k] = v; if (k === "shops") shops = v; else if (k === "market") market = v; }, get paused() { return paused; }, camera, openWardrobe, crowdKit, cars3d, makeHuman, pose, CAR_SPECS, TX, art, scene, applyGfx, setView, signs, life, online, crowd, extras, econ, stopped, exitCar, openBiz, openShop, openPrivate, ALLBIZ, get dlg() { return ui.dlg.hidden ? null : ui.dlgTitle.textContent; }, get inside() { return inside; }, get hero() { return hero; }, enterInterior, leaveInterior, useSpot, G, traffic, get fpv() { return fpv; }, renderer, phone, get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
+  };
+}
