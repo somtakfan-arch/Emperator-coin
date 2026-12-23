@@ -1004,18 +1004,19 @@ const cityReady = booted.then(() => createCity(R.kit, {
   resetClock: () => { lastT = performance.now(); },
   openShop: () => { renderShop(); show("shop"); },
   startChase,
-})).then((c) => { city = c; city.resize(W, H); return c; }).catch((e) => { cityErr = e; console.error(e); });
+})).then((c) => { city = c; city.resize(W, H); city.prepare(); return c; }).catch((e) => { cityErr = e; console.error(e); });
 
 async function enterCity() {
   cleanNick();
   audio();
-  if (!city) {
-    const btn = $("#city-btn"), was = btn.textContent;
-    btn.disabled = true; btn.textContent = "Загружаю Москву…";
-    await cityReady;
-    btn.disabled = false; btn.textContent = was;
-    if (!city) { toast(cityErr && /DecompressionStream/.test(String(cityErr)) ? "Браузер слишком старый для карты Москвы" : "Не загрузилась карта, проверь интернет", 2600); return; }
-  }
+  const btn = $("#city-btn"), was = btn.textContent;
+  if (btn.disabled) return;
+  btn.disabled = true; btn.textContent = "Загружаю Москву…";
+  await cityReady;
+  // входим, когда улицы рядом уже скачались; при совсем плохой сети ждём не дольше 12 секунд
+  if (city) await Promise.race([city.prepare(), new Promise((r) => setTimeout(r, 12000))]);
+  btn.disabled = false; btn.textContent = was;
+  if (!city) { toast(cityErr && /DecompressionStream/.test(String(cityErr)) ? "Браузер слишком старый для карты Москвы" : "Не загрузилась карта, проверь интернет", 2600); return; }
   mode = "city";
   show(null);
   city.enter();
