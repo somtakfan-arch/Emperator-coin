@@ -421,7 +421,7 @@ export function createGuns(X) {
   return {
     update, render, poseHero, poseNpc, npcShoot, armNpc, holdPose, handsUp, setHold, enemyShot, hurtPlayer, hurtNpc, hurtTarget, select, cycle, aiming, armed, isGun, startReload, puff, flash, tracer, sound, cast,
     get cur() { return cur; }, W, slot, get aimK() { return aimK; }, get kick() { return kick; }, get held() { return held; }, get dead() { return dead; },
-    stopFire: () => { fireDown = aimHold = aimT = false; }, press: (v) => { fireDown = v; fired = false; }, setAim: (v) => { aimT = v; },
+    stopFire: () => { fireDown = aimHold = aimT = false; }, stopAim: () => { aimT = false; }, scoped: () => aimT || aimHold, press: (v) => { fireDown = v; fired = false; }, setAim: (v) => { aimT = v; },
     guardPose: (p) => { const f = foe(p); if (!f.id) setHold(f, p.gunId); holdPose(p.rig, f, { aim: 0, pitch: 0, kick: 0, mv: false, ph: performance.now() / 900, run: false }); },
     setHoldOff: (p) => { const f = foes.get(p); if (f) { setHold(f, null); foes.delete(p); } },
     reset: () => { for (const [, f] of foes) setHold(f, null); foes.clear(); },

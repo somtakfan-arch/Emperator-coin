@@ -21,7 +21,8 @@
   --fs-title: 44px;
 }
 
-* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* touch-action: двойной тап по кнопкам не приближает страницу */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 
 html, body {
   margin: 0;
@@ -35,6 +36,8 @@ html, body {
   font-size: var(--fs-body);
   touch-action: none;
   overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -623,7 +626,7 @@ h2 { font-size: 28px; }
 .ph-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; flex-shrink: 0; }
 .ph-chips .ph-btn { white-space: nowrap; }
 .ph-chips .ph-btn.on { background: var(--paper); color: #1b1b1f; }
-.ph-search { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-btn); background: #1b1d23; color: var(--paper); font: 15px var(--font-body); }
+.ph-search { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-btn); background: #1b1d23; color: var(--paper); font: 16px var(--font-body); } /* меньше 16px айфон приближает страницу при тапе по полю */
 .ph-list { display: flex; flex-direction: column; gap: 6px; }
 .ph-items { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .ph-item { display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: 12px; background: #23262f; font-size: 13px; }

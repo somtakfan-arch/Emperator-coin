@@ -210,6 +210,10 @@ function resize() {
 }
 window.addEventListener("resize", resize);
 resize();
+// страницу не приближает ничего: айфон не слушает user-scalable=no, поэтому щипок гасим сами
+for (const t of ["gesturestart", "gesturechange", "gestureend", "dblclick"]) document.addEventListener(t, (e) => e.preventDefault(), { passive: false });
+document.addEventListener("touchmove", (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+window.addEventListener("wheel", (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 
 // ───────── звук ─────────
 let actx = null;

@@ -1391,13 +1391,13 @@ export async function createCity(kit, api) {
   }
   function startInside(R, kind, level) {
     inside = { R, kind, level, x: R.spawn.x, z: R.spawn.z, dir: R.spawn.dir, phase: 0, moving: false, cx: R.spawn.x, cz: R.spawn.z };
-    look.yaw = R.spawn.dir; look.pitch = -0.12; tp.dist = 0;
+    look.yaw = R.spawn.dir; look.pitch = -0.12; tp.dist = tp.fov = tp.hold = 0; guns?.stopFire();
     ui.hud.classList.add("indoors");
     api.sfx.tone(240, 0.09, "triangle", 0.05, -60);
   }
   function leaveInterior() {
     if (!inside) return;
-    inside.shop?.leave?.();
+    inside.shop?.leave?.(); guns?.stopFire(); tp.dist = tp.fov = tp.hold = 0;
     inside.R.scene.remove(hero.root);
     // теневые карты и таблички комнаты видеокарте больше не нужны
     inside.R.scene.traverse((o) => { if (o.isLight && o.shadow?.map) { o.shadow.map.dispose(); o.shadow.map = null; } });
@@ -2423,7 +2423,7 @@ export async function createCity(kit, api) {
   }
   // бег: тап включает и выключает, удержание — бежит, пока держишь
   let runHold = 0;
-  ui.run.addEventListener("pointerdown", (e) => { e.preventDefault(); runHold = performance.now(); sprint = !sprint; ui.run.classList.toggle("on", sprint); ui.run.setAttribute("aria-pressed", sprint); });
+  ui.run.addEventListener("pointerdown", (e) => { e.preventDefault(); runHold = performance.now(); sprint = !sprint; if (sprint) guns?.stopAim(); ui.run.classList.toggle("on", sprint); ui.run.setAttribute("aria-pressed", sprint); });
   ui.run.addEventListener("pointerup", () => { if (performance.now() - runHold > 450) { sprint = false; ui.run.classList.remove("on"); ui.run.setAttribute("aria-pressed", "false"); } });
   // вид от первого лица
   // ───────── свои руки в кадре от первого лица ─────────
@@ -3545,7 +3545,14 @@ export async function createCity(kit, api) {
   let bob = 0;
   // ───────── камера от третьего лица ─────────
   // пешком — за правым плечом, при прицеле ближе; в машине — сзади. Стена между камерой и героем подтягивает её вперёд
-  const tp = { dist: 0, side: 0.42, yaw: 0, h: 1.52, fov: 0 };
+  const tp = { dist: 0, side: 0.42, yaw: 0, h: 1.52, fov: 0, s: 0.42, hold: 0 };
+  // ближе — плавно, обратно — только когда за спиной полсекунды чисто: угол дома или столб не дёргают камеру туда-сюда
+  function camDist(max, blocked, dt, slow = 5) {
+    if (!tp.dist) { tp.dist = max; return; }
+    if (max < tp.dist) tp.dist -= Math.min((tp.dist - max) * Math.min(1, dt * 8), dt * 6);
+    else if (!(tp.hold > 0)) tp.dist += (max - tp.dist) * Math.min(1, dt * (blocked ? 2.5 : slow));
+    tp.hold = blocked ? 0.5 : Math.max(0, tp.hold - dt);
+  }
   let shake = 0;
   const v3 = new THREE.Vector3(), v3b = new THREE.Vector3();
   const streetHit = (x0, y0, z0, x1, y1, z1) => {
@@ -3577,7 +3584,8 @@ export async function createCity(kit, api) {
     return best;
   }
   function shoulderCam(cam, x, y, z, dt, hit) {
-    const aim = aiming(), narrow = cam.aspect < 0.8;
+    // приближает только кнопка прицела; стрельба от бедра камеру не трогает
+    const aim = aiming() && guns.scoped(), narrow = cam.aspect < 0.8;
     const want = (photo ? 5.5 : aim ? 1.75 : inside ? 2.7 : P.running ? 4.1 : 3.6) * (narrow ? 1.12 : 1);
     const side = aim ? 0.52 : 0.4;
     tp.side += (side - tp.side) * Math.min(1, dt * 9);
@@ -3587,17 +3595,18 @@ export async function createCity(kit, api) {
     // плечо: вбок от головы, тоже не сквозь стену
     let s = tp.side; const ts = hit(px, py, pz, px + cy * (s + 0.25), py, pz - sy * (s + 0.25));
     if (ts < 1) s = Math.max(0, ts * (s + 0.25) - 0.25);
+    tp.s += (s - tp.s) * Math.min(1, dt * 12); s = tp.s;
     const sx = px + cy * s, sz = pz - sy * s;
     const bx = sy * cp, by = -sp, bz = cy * cp;
     const t = hit(sx, py, sz, sx + bx * (want + 0.3), py + by * (want + 0.3), sz + bz * (want + 0.3));
-    const max = t < 1 ? Math.max(0.2, t * (want + 0.3) - 0.3) : want;
-    if (!tp.dist) tp.dist = max;
-    tp.dist = max < tp.dist ? max : tp.dist + (max - tp.dist) * Math.min(1, dt * 6);
+    // вплотную к затылку не подъезжаем: стены изнутри прозрачные, героя за ними видно
+    const max = t < 1 ? Math.max(Math.min(want, inside ? 1.1 : 1.7), t * (want + 0.3) - 0.3) : want;
+    camDist(max, t < 1, dt, 6);
     shake = Math.max(0, shake - dt * 1.6);
     const q = shake * 0.12;
     cam.position.set(sx + bx * tp.dist + (Math.random() - 0.5) * q, Math.max(y + 0.16, py + by * tp.dist + (Math.random() - 0.5) * q), sz + bz * tp.dist);
     cam.rotation.set(look.pitch + (aim ? guns.kick * 0.006 : 0), look.yaw, 0, "YXZ");
-    const f0 = cam === camera ? baseFov : cam.fov, f = aim ? f0 * 0.76 : f0 + (P.running && !inside ? 3 : 0);
+    const f = aim ? baseFov * 0.8 : baseFov + (P.running && !inside ? 3 : 0);
     tp.fov = tp.fov ? tp.fov + (f - tp.fov) * Math.min(1, dt * 9) : f;
     if (Math.abs(cam.fov - tp.fov) > 0.02) { cam.fov = tp.fov; cam.updateProjectionMatrix(); }
   }
@@ -3611,9 +3620,8 @@ export async function createCity(kit, api) {
     const want = (P.car.bike ? 4.4 : S.L * 0.5 + 4.3) + sp * 0.05 + (photo ? 3 : 0), py = (P.car.bike ? 1.4 : S.gc + S.H + 0.75);
     const bx = Math.sin(yaw) * Math.cos(pitch), by = -Math.sin(pitch), bz = Math.cos(yaw) * Math.cos(pitch);
     const t = streetHit(P.x, py, P.z, P.x + bx * (want + 0.4), py + by * (want + 0.4), P.z + bz * (want + 0.4));
-    const max = t < 1 ? Math.max(1.2, t * (want + 0.4) - 0.4) : want;
-    if (!tp.dist) tp.dist = max;
-    tp.dist = max < tp.dist ? max : tp.dist + (max - tp.dist) * Math.min(1, dt * 4);
+    const max = t < 1 ? Math.max(3.2, t * (want + 0.4) - 0.4) : want;
+    camDist(max, t < 1, dt, 4);
     shake = Math.max(0, shake - dt * 1.4);
     const q = shake * 0.4;
     camera.position.set(P.x + bx * tp.dist + (Math.random() - 0.5) * q, Math.max(0.35, py + by * tp.dist + (Math.random() - 0.5) * q), P.z + bz * tp.dist);
