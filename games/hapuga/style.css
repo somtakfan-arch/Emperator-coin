@@ -900,3 +900,6 @@ body.salon-on #city-hud { visibility: hidden; }
 #city-hud.talk :is(.act-btn, .joy, .run-btn, .wslots, .gun, .zone, .goal, .cross) { visibility: hidden; }
 @media (max-width: 719px) { #city-hud.talk .feed { visibility: hidden; } }
 @media (max-height: 520px) and (min-width: 720px) { #city-hud.talk .hud-r { visibility: hidden; } }
+/* на телефоне инвентарь занимает весь экран: игровые кнопки под ним не просвечивают */
+@media (max-width: 899px), (max-height: 520px) { body:has(#inv:not([hidden])) #city-hud { visibility: hidden; } .inv-other .inv-acts { order: -1; } .inv-other h3 { order: -2; } }
+@media (hover: hover) and (pointer: fine) { .arrest { left: 44%; top: 62%; } }

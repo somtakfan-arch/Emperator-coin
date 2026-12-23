@@ -2922,8 +2922,10 @@ export async function createCity(kit, api) {
   // стены настоящих домов, заборы и вода; o — откуда шли (чтобы не пустить в реку)
   // кто встал между камерой и героем, того не рисуем: иначе вместо города чужая спина
   function camBlock(x, z) {
+    const c = camera.position, dx = P.x - c.x, dz = P.z - c.z, ax = x - c.x, az = z - c.z;
+    if (tp.dist > 1.2 && ax * ax + az * az < 2.9) return true; // вплотную к камере
     if (P.car || tp.dist < 0.6) return false;
-    const c = camera.position, dx = P.x - c.x, dz = P.z - c.z, ax = x - c.x, az = z - c.z, t = (ax * dx + az * dz) / (dx * dx + dz * dz || 1);
+    const t = (ax * dx + az * dz) / (dx * dx + dz * dz || 1);
     if (t < -0.3 || t > 0.85) return false;
     const ex = ax - dx * t, ez = az - dz * t; return ex * ex + ez * ez < 0.22;
   }
@@ -3169,6 +3171,7 @@ export async function createCity(kit, api) {
         continue;
       }
       n.hands = false;
+      if (n.cuffT > 0) { n.cuffT -= dt; n.stand = true; continue; } // надевает браслеты, ведёт knock.js
       if (n.cop && shift?.kind === "cop") { /* свой */ }
       else if (n.cop) {
         const sees = heat >= 1 && dp < (life?.night() ? 4 + heat * 2.4 : 6 + heat * 3) * (hideCrowd ? 0.45 : 1);
@@ -3178,7 +3181,7 @@ export async function createCity(kit, api) {
           if (dp > (heat >= 3 ? 55 : 26)) { n.state = "walk"; n.armed = false; guns.armNpc(n, false); }
           else {
             // от трёх звёзд стреляют: держат дистанцию, а не бегут под руку
-            if (heat >= 3 || n.armed) { if (guns.npcShoot(n, dt, dp, G.sees(n.x, n.z, P.x, P.z))) { n.stand = true; continue; } } else guns.armNpc(n, false);
+            if ((heat >= 3 || n.armed) && !P.knocked) { if (guns.npcShoot(n, dt, dp, G.sees(n.x, n.z, P.x, P.z))) { n.stand = true; continue; } } else guns.armNpc(n, false);
             const sp = dp < 0.95 ? 0 : 6.4 + heat * 0.25;
             n.dir = Math.atan2(-(P.x - n.x), -(P.z - n.z));
             [n.x, n.z] = collide(n.x + ((P.x - n.x) / dp) * sp * dt, n.z + ((P.z - n.z) / dp) * sp * dt, 0.4, n);
@@ -3663,7 +3666,7 @@ export async function createCity(kit, api) {
       const fast = !still && n.state === "chase" || n.state === "hunt" || n.state === "run" || n.state === "flee";
       pose(n.rig, n.phase, false, false, 0, still || n.state === "down" ? 0 : fast ? 1 : 0.4);
       if ((n.cop && n.state === "chase") || ((n.gang || n.goon) && n.state === "hunt") || ((n.thief || n.runner) && n.state === "run")) n.rig.arms[0].rotation.x = 1.5;
-      if (n.state === "down") n.rig.legs[0].rotation.set(0.25, 0, 0); else guns.poseNpc(n, fast || n.state === "walk");
+      if (n.cuffT > 0) knock.poseCop(n); else if (n.state === "down") n.rig.legs[0].rotation.set(0.25, 0, 0); else guns.poseNpc(n, fast || n.state === "walk");
     }
     life.render(now);
     const tg = currentTarget();
@@ -3696,6 +3699,6 @@ export async function createCity(kit, api) {
     enter, leave, update, render, resize,
     get active() { return active; },
     resetHero: refreshHero,
-    _dbg: { dots, hero, look, tp, post, neon, hud, knock, salon, get mapv() { return mapv; }, get hub() { return hub; }, kit, setBag, items, X, get guns() { return guns; }, get bag() { return bag; }, get shops() { return shops; }, get market() { return market; }, get ownCar() { return ownCar; }, hot: (k, v) => { X[k] = v; if (k === "shops") shops = v; else if (k === "market") market = v; }, get paused() { return paused; }, camera, openWardrobe, crowdKit, cars3d, makeHuman, pose, CAR_SPECS, TX, art, scene, applyGfx, setView, signs, life, online, crowd, extras, econ, stopped, exitCar, openBiz, openShop, openPrivate, ALLBIZ, get dlg() { return ui.dlg.hidden ? null : ui.dlgTitle.textContent; }, get inside() { return inside; }, get hero() { return hero; }, enterInterior, leaveInterior, useSpot, G, traffic, get fpv() { return fpv; }, renderer, phone, get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
+    _dbg: { dots, hero, get ownCar() { return ownCar; }, look, tp, post, neon, hud, knock, salon, get mapv() { return mapv; }, get hub() { return hub; }, kit, setBag, items, X, get guns() { return guns; }, get bag() { return bag; }, get shops() { return shops; }, get market() { return market; }, get ownCar() { return ownCar; }, hot: (k, v) => { X[k] = v; if (k === "shops") shops = v; else if (k === "market") market = v; }, get paused() { return paused; }, camera, openWardrobe, crowdKit, cars3d, makeHuman, pose, CAR_SPECS, TX, art, scene, applyGfx, setView, signs, life, online, crowd, extras, econ, stopped, exitCar, openBiz, openShop, openPrivate, ALLBIZ, get dlg() { return ui.dlg.hidden ? null : ui.dlgTitle.textContent; }, get inside() { return inside; }, get hero() { return hero; }, enterInterior, leaveInterior, useSpot, G, traffic, get fpv() { return fpv; }, renderer, phone, get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
   };
 }
