@@ -491,6 +491,8 @@ export function createShops(X) {
   function shot() { if (S.empty) { if (!S.loud) ring("Соседи услышали выстрел"); return; } start(100); S.fear = 100; if (!S.loud && !S.shots) { S.shots = 1; setTimeout(((s) => () => { if (S === s && !s.done) ring("Соседи услышали выстрел"); })(S), 9000); } }
   function shotAt(p) { for (const u of S.units) if (u.glass && !u.open && Math.hypot(u.cx - p.x, u.cz - p.z) < u.w * 0.75) { smashUnit(u); return; } }
   function smash(me, yaw, w) { const x = me.x - Math.sin(me.dir) * 0.8, z = me.z - Math.cos(me.dir) * 0.8; void yaw; for (const u of S.units) if (u.glass && !u.open && Math.hypot(u.cx - x, u.cz - z) < Math.max(0.7, u.w * 0.6)) { smashUnit(u); return; } if (w.pry && !S.door.open && !S.door.vault && Math.hypot(x - (S.door.box[0] + S.door.box[2]) / 2, z - S.back.zf) < 0.8) openDoor(); }
+  // после какого налёта какой уровень: ювелирка 4, банк 5, хранилище банка вычистил 6
+  const jobLevel = (cat, sum) => (cat === "bank" ? (sum >= 40000 ? 6 : sum >= 10000 ? 5 : sum >= 3500 ? 4 : 1) : cat === "gold" ? (sum >= 5000 ? 4 : sum >= 2000 ? 3 : 1) : sum >= 20000 ? 4 : sum >= 8000 ? 3 : 1);
   function leave(force) {
     if (!S || S.done) return; const s = S; s.done = true; hud.box.hidden = true; hk = "";
     for (const p of s.people) X.guns.setHoldOff(p);
@@ -499,7 +501,7 @@ export function createShops(X) {
       if (rob && !force) {
         C.stats.robs = (C.stats.robs || 0) + 1; X.news?.(`${X.districtAt(P.x, P.z)?.name || "Москва"}: обнесли «${s.rec.name}»${s.loud ? ", грабитель ушёл со стрельбой" : ", ушли тихо"}`);
         if (s.loud) { X.addHeat(Math.max(0, 3.2 - X.heat()), true); X.alertCops(70); X.sendCars(2); api.sfx.hit(); } else { X.addHeat(s.on ? 1.2 : 0.4); if (s.on) X.alertCops(18); api.sfx.big(); }
-        api.toast(`${s.loud ? "Вырвался" : "Чисто ушёл"}. Налик ${fmt(s.money)}, товар на ${fmt(s.took)}`, 2600); X.event("robshop:" + (s.rec.id || "sign")); if (sum > 20000) X.event("bigrob");
+        api.toast(`${s.loud ? "Вырвался" : "Чисто ушёл"}. Налик ${fmt(s.money)}, товар на ${fmt(s.took)}`, 2600); X.life?.bigJob?.(jobLevel(s.cat, sum), sum, `«${s.rec.name}»`); X.event("robshop:" + (s.rec.id || "sign")); if (sum > 20000) X.event("bigrob");
       } else if (!force && s.took) api.toast(`Вынес незаметно: товар на ${fmt(s.took)}`, 1900);
       api.persist(); X.refreshMarkers?.();
     }
