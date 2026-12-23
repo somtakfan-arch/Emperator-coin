@@ -1,12 +1,21 @@
 ; Установщик «Хапуги» для Windows. Ставит без прав администратора в папку пользователя. Собирает build.mjs: makensis -DAPP=... -DOUT=... -DVER=... -DLIST=...
 Unicode true
+!ifdef FAST ; для проверки: ставится то же самое, но собирается быстро
+SetCompressor zlib
+!else
 SetCompressor /SOLID lzma
 SetCompressorDictSize 64
+!endif
 Name "Хапуга"
 OutFile "${OUT}"
 InstallDir "$LOCALAPPDATA\Programs\Hapuga"
 RequestExecutionLevel user
 !include MUI2.nsh
+!ifdef NSIS_WIN32_MAKENSIS ; собираем и на Windows, и на Linux
+!define SL "\"
+!else
+!define SL "/"
+!endif
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Hapuga.exe"
@@ -38,7 +47,7 @@ Section
   RMDir /r "$INSTDIR\resources\app"
   fresh:
   SetOutPath "$INSTDIR"
-  File /r "${APP}/*"
+  File /r "${APP}${SL}*"
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortCut "$DESKTOP\Хапуга.lnk" "$INSTDIR\Hapuga.exe"
   CreateShortCut "$SMPROGRAMS\Хапуга.lnk" "$INSTDIR\Hapuga.exe"

@@ -35,6 +35,6 @@ let out = path.join(OUT, `Hapuga-setup-${pkg.version}.exe`); if (fs.existsSync(o
 // список файлов для удаления: убираем ровно то, что поставили
 const LIST = path.join(OUT, "files.nsh"), all = fs.readdirSync(APP, { recursive: true, withFileTypes: true }).map((e) => [path.relative(APP, path.join(e.parentPath, e.name)).split(path.sep).join("\\"), e.isDirectory()]);
 fs.writeFileSync(LIST, "\ufeff" + [...all.filter((e) => !e[1]).map((e) => `Delete "$INSTDIR\\${e[0]}"`), ...all.filter((e) => e[1]).map((e) => e[0]).sort((a, b) => b.length - a.length).map((d) => `RMDir "$INSTDIR\\${d}"`)].join("\r\n") + "\r\n");
-try { execFileSync("makensis", ["-V2", `-DAPP=${APP}`, `-DOUT=${out}`, `-DVER=${pkg.version}`, `-DLIST=${LIST}`, "installer.nsi"], { cwd: HERE, stdio: "inherit" }); }
+try { execFileSync("makensis", ["-V2", `-DAPP=${APP}`, `-DOUT=${out}`, `-DVER=${pkg.version}`, `-DLIST=${LIST}`, ...(process.env.FAST ? ["-DFAST"] : []), "installer.nsi"], { cwd: HERE, stdio: "inherit" }); }
 catch (e) { if (e.code !== "ENOENT") throw e; out = path.join(OUT, `Hapuga-${pkg.version}-win64.zip`); if (fs.existsSync(out)) fs.rmSync(out); execFileSync("zip", ["-q", "-r", "-9", out, "Hapuga"], { cwd: OUT }); }
 console.log("готово:", out, Math.round(fs.statSync(out).size / 1e6), "МБ");

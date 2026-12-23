@@ -1,0 +1,42 @@
+# Версия для компа на настоящей Windows: собрать установщик, поставить, запустить и пройти по экранам.
+# Ничего не выкладывает. Запускается, когда меняется сама проверка, или вручную.
+name: Проверка версии для компа
+
+on:
+  push:
+    branches: ["claude/inspiring-turing-4plr2a"]
+    paths: [".github/workflows/pc-check.yml", "pc/tools/wincheck.mjs"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pc-check
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      NODE_TOOLS: ${{ github.workspace }}/ct
+    steps:
+      - uses: actions/checkout@v4
+      - name: Инструменты
+        run: |
+          npm i --silent --no-audit --no-fund --prefix ct resedit@3.1.1 playwright-core@1.63.0
+          echo "C:\\Program Files (x86)\\NSIS" >> "$GITHUB_PATH"
+          powershell -c "Get-CimInstance Win32_VideoController | Format-List Name,DriverVersion"
+      - name: Сборка
+        run: FAST=1 node pc/build.mjs out
+      - name: Установка
+        run: |
+          MSYS_NO_PATHCONV=1 ./out/Hapuga-setup-*.exe /S
+          D="$LOCALAPPDATA/Programs/Hapuga"; for i in $(seq 60); do [ -f "$D/uninstall.exe" ] && break; sleep 2; done
+          ls "$D" | head -30; diff -rq out/Hapuga "$D" || true; ls "$USERPROFILE/Desktop" "$APPDATA/Microsoft/Windows/Start Menu/Programs"
+      - name: Игра
+        run: SHOW=1 node pc/tools/wincheck.mjs "$LOCALAPPDATA/Programs/Hapuga/Hapuga.exe" -
