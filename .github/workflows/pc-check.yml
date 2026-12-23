@@ -5,7 +5,7 @@ name: Проверка версии для компа
 on:
   push:
     branches: ["claude/inspiring-turing-4plr2a"]
-    paths: [".github/workflows/pc-check.yml", "pc/tools/wincheck.mjs"]
+    paths: [".github/workflows/pc-check.yml", "pc/tools/wincheck.mjs", "pc/build.mjs", "pc/installer.nsi", "pc/main.cjs"]
   workflow_dispatch:
 
 permissions:
@@ -30,6 +30,7 @@ jobs:
         run: |
           npm i --silent --no-audit --no-fund --prefix ct resedit@3.1.1 playwright-core@1.63.0
           echo "C:\\Program Files (x86)\\NSIS" >> "$GITHUB_PATH"
+          ls "/c/Program Files (x86)/NSIS/makensis.exe" || choco install nsis -y --no-progress | tail -2
           powershell -c "Get-CimInstance Win32_VideoController | Format-List Name,DriverVersion"
       - name: Сборка
         run: FAST=1 node pc/build.mjs out

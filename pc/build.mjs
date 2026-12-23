@@ -8,7 +8,7 @@ fs.mkdirSync(CACHE, { recursive: true });
 const zip = process.env.ELECTRON_WIN_ZIP || path.join(CACHE, `electron-${VER}-win32-x64.zip`);
 if (!fs.existsSync(zip)) { console.log("качаю Electron"); execFileSync("curl", ["-fL", "-o", zip, `https://github.com/electron/electron/releases/download/v${VER}/electron-v${VER}-win32-x64.zip`], { stdio: "inherit" }); }
 if (fs.existsSync(APP)) fs.rmSync(APP, { recursive: true });
-fs.mkdirSync(APP); execFileSync("unzip", ["-q", zip, "-d", APP]);
+fs.mkdirSync(APP); if (process.platform === "win32") execFileSync(path.join(process.env.SystemRoot, "System32", "tar.exe"), ["-xf", zip, "-C", APP]); else execFileSync("unzip", ["-q", zip, "-d", APP]);
 fs.rmSync(path.join(APP, "resources", "default_app.asar"));
 // лишние языки интерфейса Chromium игре не нужны
 for (const f of fs.readdirSync(path.join(APP, "locales"))) if (!/^(ru|en-US)\.pak$/.test(f)) fs.rmSync(path.join(APP, "locales", f));
