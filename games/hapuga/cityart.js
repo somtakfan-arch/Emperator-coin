@@ -603,18 +603,25 @@ vec3 wallDetail(inout vec3 col, inout float rough, inout vec3 em, float u, float
 // небо с облаками с фотографии, солнцем, луной и звёздами: одно на город и на забег
 export function createSky(THREE, TX) {
   // ───────── небо: облака с фотографии, солнце, луна и звёзды ─────────
-  const skyU = { tSky: TX.card("sky"), uCloud: { value: 0.25 }, uMoon: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color("#fff1dc") }, uDay: { value: 1 } };
+  const skyU = { tSky: TX.card("sky"), uCloud: { value: 0.25 }, uMoon: { value: new THREE.Vector3(0, 1, 0) }, uSunC: { value: new THREE.Color("#fff1dc") }, uDay: { value: 1 }, uDusk: { value: 0 }, uStar: { value: 0 }, uSunV: { value: new THREE.Vector3(0, 1, 0) } };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: true,
-    uniforms: { ...skyU, uTime: TX.U.uTime, uHor: TX.U.uHor, uZen: TX.U.uZen, uNight: TX.U.uNight, uSun: TX.U.uSun, tNoise: TX.U.tNoise },
+    uniforms: { ...skyU, uTime: TX.U.uTime, uHor: TX.U.uHor, uZen: TX.U.uZen, uNight: skyU.uStar, uSun: skyU.uSunV, tNoise: TX.U.tNoise },
     vertexShader: "varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }",
     fragmentShader: `
-varying vec3 vD; uniform sampler2D tSky; uniform sampler2D tNoise; uniform float uCloud; uniform float uTime; uniform float uNight; uniform float uDay; uniform vec3 uHor; uniform vec3 uZen; uniform vec3 uSun; uniform vec3 uSunC; uniform vec3 uMoon;
+varying vec3 vD; uniform sampler2D tSky; uniform sampler2D tNoise; uniform float uCloud; uniform float uTime; uniform float uNight; uniform float uDay; uniform float uDusk; uniform vec3 uHor; uniform vec3 uZen; uniform vec3 uSun; uniform vec3 uSunC; uniform vec3 uMoon;
 float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 void main() {
   vec3 d = normalize(vD); float h = max(d.y, 0.0);
   vec3 c = mix(uHor, uZen, 1.0 - exp(-h * 4.6));
   float sd = max(dot(d, uSun), 0.0);
+  // закат: у солнца горит полоса от жёлтого к розовому, напротив небо уходит в сирень
+  float az0 = dot(normalize(d.xz + 1e-5), normalize(uSun.xz + 1e-5)) * 0.5 + 0.5, wa = az0 * az0 * az0;
+  if (uDusk > 0.01) {
+    vec3 band = mix(vec3(2.6, 1.35, 0.42), vec3(1.05, 0.42, 0.34), smoothstep(0.0, 0.20, h));
+    c = mix(c, band, uDusk * wa * exp(-h * 5.5) * 0.92);
+    c = mix(c, c * vec3(0.86, 0.80, 1.04), uDusk * (1.0 - wa) * 0.7);
+  }
   // звёзды и луна
   if (uNight > 0.02) {
     vec3 g = floor(d * 160.0); float r = h3(g);
@@ -637,7 +644,9 @@ void main() {
   c = mix(c, cl, den * smoothstep(0.0, 0.06, h) * clamp(uCloud * 2.2, 0.25, 1.0) * (0.9 - 0.45 * uNight));
   vec3 oc = uHor * mix(0.62, 1.12, ov) * mix(1.0, 0.9, h);
   c = mix(c, oc, smoothstep(0.35, 0.8, uCloud));
-  c = mix(uHor, c, smoothstep(0.0, 0.10, h));
+  // подсвеченные снизу облака
+  c += vec3(1.3, 0.55, 0.28) * den * (1.0 - lit * 0.6) * uDusk * wa * exp(-h * 3.0) * 0.55 * (1.0 - smoothstep(0.35, 0.8, uCloud));
+  c = mix(mix(uHor, vec3(1.9, 0.95, 0.42), uDusk * pow(az0, 7.0) * 0.8), c, smoothstep(0.0, 0.10, h));
   gl_FragColor = vec4(c, 1.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -769,17 +778,20 @@ export function createArt(THREE, renderer, scene, TX) {
   const C3 = (h) => new THREE.Color(h);
   const lerpC = (a, b, t) => a.clone().lerp(b, t);
   const KEYS = [
-    // час, небо у горизонта, цвет солнца, его сила, полусвет сверху, снизу, сила, запас, небо над головой
-    [0, "#16203a", "#b4c2ff", 0.85, "#7486c0", "#3c3a44", 1.3, "#0b1018", "#070b18"],
-    [5, "#1c2540", "#b4c2ff", 0.8, "#7486c0", "#3c3a44", 1.3, "#141c28", "#0d1430"],
-    [6.5, "#f0a27a", "#ffb37a", 1.4, "#ffd2b0", "#4a4038", 0.9, "#6a5a5a", "#5f7fb8"],
-    [9, "#bcd6ee", "#fff1dc", 2.5, "#d6e6ff", "#6a6258", 1.3, "#7f9fbf", "#4a86cc"],
-    [16, "#c3d9ee", "#fff1dc", 2.5, "#d6e6ff", "#6a6258", 1.3, "#7f9fbf", "#4f8acb"],
-    [19, "#f0a27a", "#ffb07a", 1.5, "#ffd0b0", "#4a4038", 0.85, "#6a5a5a", "#5a6fae"],
-    [20.5, "#2c2c48", "#b4c2ff", 0.85, "#7480b4", "#3c3a44", 1.25, "#1a2030", "#141a38"],
-    [24, "#16203a", "#b4c2ff", 0.85, "#7486c0", "#3c3a44", 1.3, "#0b1018", "#070b18"],
+    // час, дымка у горизонта, цвет солнца, его сила, полусвет сверху, снизу, сила, запас, небо над головой
+    [0, "#1a2340", "#9fb4ff", 0.85, "#7f90cc", "#403c4c", 1.75, "#0b1018", "#070b1c"],
+    [5, "#222c4c", "#9fb4ff", 0.8, "#8494cc", "#403c4c", 1.75, "#141c28", "#0f1638"],
+    [6.4, "#cbb0b4", "#ff9c62", 1.7, "#c4c2e4", "#6e625c", 2.0, "#6a5a5a", "#5f7fc0"],
+    [8.5, "#cfe4f4", "#ffeccb", 3.3, "#d4e4fa", "#8a7c6c", 1.75, "#7f9fbf", "#2f7fd6"],
+    [16, "#cde2f2", "#ffe8bf", 3.3, "#d4e4fa", "#8a7c6c", 1.75, "#7f9fbf", "#3584d8"],
+    [18.2, "#d8c6bc", "#ffbe80", 2.6, "#ccd0ec", "#8a7768", 2.1, "#6a5a5a", "#6389c8"],
+    [19.4, "#c6a9ae", "#ff9a58", 1.9, "#bcc0ea", "#82706c", 2.45, "#6a5a5a", "#6a80bc"],
+    [20.3, "#8c7690", "#ff8450", 0.8, "#a2a8de", "#685c68", 2.35, "#1a2030", "#46539a"],
+    [21.2, "#353458", "#9fb4ff", 0.5, "#8694d4", "#4a4454", 1.95, "#1a2030", "#1a2250"],
+    [22.2, "#1c2442", "#9fb4ff", 0.85, "#7f90cc", "#403c4c", 1.75, "#0b1018", "#0a1026"],
+    [24, "#1a2340", "#9fb4ff", 0.85, "#7f90cc", "#403c4c", 1.75, "#0b1018", "#070b1c"],
   ];
-  let hour = 12, night = 0;
+  let hour = 12, night = 0, dusk = 0;
   // погода поверх времени суток: небо сереет, земля намокает или белеет (копится и сходит постепенно)
   function setWeather(W, dt, horizon) {
     cloud += (Math.max(0, W.cloud || 0) - cloud) * Math.min(1, dt * 0.5);
@@ -807,18 +819,24 @@ export function createArt(THREE, renderer, scene, TX) {
     // солнце идёт с востока на запад, ночью светит луна с другой стороны
     const day = hour >= 6 && hour < 20.5;
     const ang = day ? ((hour - 6) / 14.5) * Math.PI : ((hour < 6 ? hour + 24 : hour) - 20.5) / 9.5 * Math.PI;
-    const el = Math.max(0.35, Math.sin(ang));
-    sun.position.set(cx - Math.cos(ang) * 40, 22 + el * 38, cz + 16);
+    // видно солнце там, где оно есть; светит чуть выше, чтобы тени были длинные, но не бесконечные
+    const el = Math.sin(ang) * (day ? 0.95 : 0.8), az = Math.cos(ang), south = 0.42 + Math.sin(ang) * 0.5, hl = Math.hypot(az, south);
+    const seen = Math.max(day ? 0.045 : 0.45, el), lit = Math.max(day ? 0.24 : 0.6, el), cl = Math.sqrt(1 - Math.min(0.97, lit * lit));
+    sun.position.set(cx + (az / hl) * cl * 72, lit * 72, cz + (south / hl) * cl * 72);
     sun.target.position.set(cx, 0, cz);
-    const dayF = hour < 5 || hour > 21 ? 0 : hour < 7 ? (hour - 5) / 2 : hour > 19 ? (21 - hour) / 2 : 1;
+    const dayF = hour < 5 || hour > 20.6 ? 0 : hour < 7 ? (hour - 5) / 2 : hour > 18.6 ? (20.6 - hour) / 2 : 1;
+    skyU.uStar.value = hour < 5 || hour > 21.4 ? 1 : hour < 6 ? 6 - hour : hour > 20.2 ? (hour - 20.2) / 1.2 : 0;
+    dusk = Math.max(0, 1 - Math.abs(hour - 19.5) / 1.7, (1 - Math.abs(hour - 6.6) / 1.3) * 0.8); dusk = Math.min(1, dusk * 1.5) * (1 - cloud * 0.8);
+    skyU.uDusk.value = dusk;
     night = 1 - Math.max(0, Math.min(1, dayF));
     uNight.value = night;
     TX.U.uSun.value.copy(sun.position).sub(sun.target.position).normalize();
     TX.U.uHor.value.copy(sky);
-    skyU.uMoon.value.copy(TX.U.uSun.value);
+    const sc = Math.sqrt(1 - Math.min(0.99, seen * seen)); skyU.uSunV.value.set((az / hl) * sc, seen, (south / hl) * sc).normalize();
+    skyU.uMoon.value.copy(skyU.uSunV.value);
     skyU.uDay.value = Math.min(1, Math.max(0, day ? (hour < 7 ? hour - 6 : hour > 19.5 ? 20.5 - hour : 1) : 0));
     skyU.uSunC.value.copy(sun.color);
-    renderer.toneMappingExposure = 1 + night * 0.3;
+    renderer.toneMappingExposure = 1 + night * 0.12;
     MAT.lamp.emissiveIntensity = 0.2 + night * 5;
     MAT.pool2.opacity = night * 0.55;
   }
@@ -1083,5 +1101,5 @@ if (cutD.z > 1.5 && abs(cutD.x) < 13.0 && vCutP.y > cutD.z * uCut.y + 0.8) disca
       crown: crownGeo("poplar", [[0, 4.4, 0, 1.2, 1.9], [0, 6.6, 0, 1.15, 1.9], [0, 8.6, 0, 0.8, 1.5]], 40, 1.75, 24, -0.4) },
   ];
 
-  return { MAT, setTime, facadeMaterial, facadePolyMaterial, cutMaterial, TREES, leafCut, TX, dome, setWeather, get night() { return night; }, get hour() { return hour; }, sun, hemi, uNight };
+  return { MAT, setTime, facadeMaterial, facadePolyMaterial, cutMaterial, TREES, leafCut, TX, dome, setWeather, get night() { return night; }, get dusk() { return dusk; }, skyU, get hour() { return hour; }, sun, hemi, uNight };
 }

@@ -227,15 +227,15 @@ export function createGuns(X) {
 
   // ───────── игрок получает ─────────
   let hurtAt = 99, dead = false;
-  function hurtPlayer(dmg, fx0, fz0) {
-    if (dead || X.paused()) return;
+  function hurtPlayer(dmg, fx0, fz0, who) {
+    if (dead || P.knocked || X.paused()) return;
     if (P.car) dmg *= 0.5;
     const ar = Math.min(C.armor || 0, dmg * 0.7); C.armor = Math.max(0, (C.armor || 0) - ar); dmg -= ar;
     C.hp = Math.max(0, C.hp - dmg); hurtAt = 0; X.shake(0.25);
     ui.hurt.classList.remove("on"); void ui.hurt.offsetWidth; ui.hurt.classList.add("on");
     if (fx0 !== undefined) { const a = Math.atan2(fx0 - P.x, fz0 - P.z) - look.yaw + Math.PI; ui.hurt.style.setProperty("--a", (-a * R2D).toFixed(0) + "deg"); }
     api.sfx.tone?.(120, 0.12, "sawtooth", 0.1, -50);
-    if (C.hp <= 0) { dead = true; aimT = aimHold = fireDown = false; X.die(() => { dead = false; C.hp = 60; hurtAt = 99; }); }
+    if (C.hp <= 0) { dead = true; aimT = aimHold = fireDown = false; X.die(() => { dead = false; C.hp = 60; hurtAt = 99; }, who); }
   }
 
   // ───────── твой выстрел ─────────
@@ -313,6 +313,7 @@ export function createGuns(X) {
   }
   // стоит и стреляет: возвращает true, если занял позицию
   function npcShoot(n, dt, d, sees) {
+    if (P.knocked || (P.handsUp && n.cop)) { armNpc(n, true); return P.knocked && !n.cop; }
     const f = armNpc(n, true), w = WEAPONS[f.id], max = Math.min(w.rng * 0.75, 34);
     f.k += ((sees && d < max ? 1 : 0) - f.k) * Math.min(1, dt * 6);
     if (!sees || d > max) return false;
@@ -332,7 +333,7 @@ export function createGuns(X) {
     const hit = Math.random() < chance, to = new V3(me.x + (hit ? 0 : rnd(-1.1, 1.1)), y1 + (hit ? rnd(-0.2, 0.3) : rnd(-0.6, 0.9)), me.z + (hit ? 0 : rnd(-1.1, 1.1)));
     if (!hit) to.addScaledVector(a1.copy(to).sub(mz).normalize(), 6);
     flash(mz, 0.9); tracer(mz, to); sound(w.cls, 0.8, d);
-    if (hit) hurtPlayer(w.pel ? rnd(14, 24) : clamp(w.dmg * 0.42, 6, 14) * rnd(0.8, 1.2), n.x, n.z);
+    if (hit) hurtPlayer(w.pel ? rnd(14, 24) : clamp(w.dmg * 0.42, 6, 14) * rnd(0.8, 1.2), n.x, n.z, n.cop ? "мент" : n.gang ? "боец из банды «" + (X.OWNERS[n.gang]?.gang || "") + "»" : n.guard ? "охранник" : "стрелок");
   }
   function poseNpc(n, mv) {
     const f = foes.get(n); if (n.hands) { handsUp(n.rig); return; }

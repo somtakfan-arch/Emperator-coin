@@ -641,9 +641,8 @@ export function createPhone(x) {
       const list = tab === "garage" ? x.RIDES.filter((r) => x.C.garage.includes(r.id)) : x.RIDES;
       for (const r of list) {
         const own = x.C.garage.includes(r.id);
-        const cv = el("canvas", "ph-car");
-        cv.width = 300; cv.height = 96;
-        drawCar(cv, r, x.rideColor(r));
+        const cv = el("img", "ph-car"); cv.alt = "";
+        x.carPic(cv, r, x.rideColor(r));
         const c = card(`${r.name} · ${own ? "твоя" : fmt(r.price)}`, `скорость ${r.speed} · ${r.tag}`, cv);
         const bar = el("div", "ph-speed"); bar.style.setProperty("--v", Math.min(1, r.speed / 27)); c.append(bar);
         if (own) c.append(row(

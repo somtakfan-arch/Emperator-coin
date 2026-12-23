@@ -23,6 +23,7 @@ export function createRenderer(canvas, G) {
 
   const TX = createTextures(THREE, renderer);
   const cars3d = createCars(THREE, renderer, TX);
+  cars3d.init(Object.values(CAR_SPECS));
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xffffff, 40, VIEW - 10);
@@ -562,7 +563,7 @@ export function createRenderer(canvas, G) {
     M.walk.color.copy(tc(rgb(D.walk))).multiplyScalar(2.1);
     M.ground.color.copy(tc(rgb(D.ground))).multiplyScalar(5);
     TX.U.uTime.value = performance.now() / 1000; TX.U.uNight.value = night; TX.U.uWet.value = 0; TX.U.uSnow.value = 0;
-    TX.U.uSun.value.set(-7, 20, 12).normalize(); sky.skyU.uDay.value = 1 - night; sky.skyU.uMoon.value.set(-0.3, 0.55, -0.78).normalize(); sky.skyU.uSunC.value.copy(sun.color);
+    TX.U.uSun.value.set(-7, 20, 12).normalize(); sky.skyU.uDay.value = 1 - night; sky.skyU.uMoon.value.set(-0.3, 0.55, -0.78).normalize(); sky.skyU.uSunC.value.copy(sun.color); sky.skyU.uSunV.value.copy(TX.U.uSun.value); sky.skyU.uStar.value = night;
     cars3d.setEnv(1 - night * 0.85, night);
 
     const pz = -dist;

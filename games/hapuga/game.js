@@ -119,7 +119,7 @@ const MARK_LOOKS = [
 const HEAT_MAX = 5;
 
 const SKINS = [
-  { id: "gray", name: "Серое худи", color: "#7d8088", price: 0 },
+  { id: "gray", name: "Чёрное худи", color: "#2a2b31", price: 0 },
   { id: "red", name: "Красное худи", color: "#c8352e", price: 400 },
   { id: "yellow", name: "Жёлтое худи", color: "#e9b227", price: 800 },
   { id: "green", name: "Болотное худи", color: "#4e6b3a", price: 1500 },

@@ -305,6 +305,7 @@ export async function loadGeo(base) {
     const i0 = Math.floor(Math.min(x0, x1) / SC), i1 = Math.floor(Math.max(x0, x1) / SC), j0 = Math.floor(Math.min(z0, z1) / SC), j1 = Math.floor(Math.max(z0, z1) / SC);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i + "," + j; let l = segGrid.get(k); if (!l) segGrid.set(k, (l = [])); l.push(s); }
   };
+  G.addSeg = addSeg;
   const WM = 2, WN = Math.round(T / WM);
   G.WM = WM; G.WN = WN;
   function prepTile(t) {

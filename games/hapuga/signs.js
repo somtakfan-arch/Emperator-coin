@@ -42,7 +42,13 @@ export function look(kind, name) {
   return KIND[kind] || (kind.startsWith("shop:") ? ["#26323a", "#fff"] : ["#2a2a2e", "#fff"]);
 }
 
-export function createSigns(THREE, scene) {
+// неон по роду заведения; у остальных — не у каждого и попроще
+const NEON = { bar: "pink", pub: "orange", nightclub: "violet", cafe: "warm", restaurant: "warm", fast_food: "red", cinema: "blue", hotel: "warm", "shop:alcohol": "red", "shop:beauty": "pink", "shop:hairdresser": "pink", pharmacy: "green", fitness: "green", "shop:mobile_phone": "blue", "shop:electronics": "blue", "shop:florist": "green", "shop:jewelry": "white", theatre: "red" };
+const hash = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Math.floor(s); };
+export const neonOf = (r) => { const h = hash(r.x, r.z); if (NEON[r.kind]) return h < 0.8 ? NEON[r.kind] : "white"; return h < 0.3 ? ["cyan", "pink", "warm", "red", "blue", "violet"][Math.floor(h * 20)] : null; };
+
+export function createSigns(THREE, scene, neon) {
+  const tubeM = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   const groups = new Map(); // "i,j" → Promise | массив записей по тайлам
   const byTile = new Map(); // "ti,tj" → записи
   const built = new Map(); // "ti,tj" → { mesh, tex }
@@ -88,6 +94,15 @@ export function createSigns(THREE, scene) {
     g.textAlign = "center"; g.textBaseline = "middle";
     const pos = [], uv = [], idx = [];
     let q = 0;
+    const S = neon.strings(), tp = [], tc = [], ti = [];
+    // трубка вокруг вывески: четыре тонких бруска лицом наружу
+    const tube = (r, w, h, yc, c) => {
+      const nx = Math.sin(r.a), nz = Math.cos(r.a), ux = Math.cos(r.a), uz = -Math.sin(r.a), o = 0.07, t = 0.035;
+      const P = (u, y) => [r.x + ux * u + nx * o, y, r.z + uz * u + nz * o];
+      const bar = (u0, y0, u1, y1) => { const k = tp.length / 3; tp.push(...P(u0, y0), ...P(u1, y0), ...P(u1, y1), ...P(u0, y1)); for (let i = 0; i < 4; i++) tc.push(...c); ti.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+      const a = w / 2 + 0.06, b = h / 2 + 0.06;
+      bar(-a, yc + b - t, a, yc + b + t); bar(-a, yc - b - t, a, yc - b + t); bar(-a - t, yc - b, -a + t, yc + b); bar(a - t, yc - b, a + t, yc + b);
+    };
     recs.forEach((r, i) => {
       const [sx, sy, sw, sh] = slots[i];
       if (sy + sh > H) return;
@@ -108,6 +123,12 @@ export function createSigns(THREE, scene) {
       const w = r.s ? Math.min(r.w, ATLAS_W / PXM) : PLATE_W, h = r.s ? SIGN_H : PLATE_H, yc = r.s ? 3.45 : 2.6;
       // стена смотрит по углу a: нормаль (sin a, cos a), вдоль стены (cos a, -sin a)
       const nx = Math.sin(r.a), nz = Math.cos(r.a), ux = Math.cos(r.a), uz = -Math.sin(r.a);
+      if (r.s) {
+        const c = neonOf(r), hh = hash(r.z, r.x), ex = (u, y, o) => [r.x + ux * u + nx * o, y, r.z + uz * u + nz * o];
+        if (c && hh < 0.75) tube(r, w, h, yc, neon.COL[c]);
+        if (hh > 0.45) S.fringe(ex(-w / 2 - 0.5, 4.35, 0.16), ex(w / 2 + 0.5, 4.35, 0.16), { c: hh > 0.8 ? "cyan" : hh > 0.62 ? "warm" : "white", step: 0.26 });
+        else if (hh > 0.2) S.line(ex(-w / 2 - 0.8, 4.25, 0.2), ex(w / 2 + 0.8, 4.25, 0.2), { c: "warm", step: 0.3, sag: 0.12, s: 0.07 });
+      }
       const hx = ux * w / 2, hz = uz * w / 2, ox = r.x + nx * 0.03, oz = r.z + nz * 0.03;
       pos.push(ox - hx, yc - h / 2, oz - hz, ox + hx, yc - h / 2, oz + hz, ox + hx, yc + h / 2, oz + hz, ox - hx, yc + h / 2, oz - hz);
       const u0 = sx / ATLAS_W, u1 = (sx + sw) / ATLAS_W, v0 = 1 - (sy + sh) / H, v1 = 1 - sy / H;
@@ -127,13 +148,17 @@ export function createSigns(THREE, scene) {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.renderOrder = 1;
     scene.add(mesh);
-    return { mesh, tex, mat };
+    const extra = []; const pts = S.build(); if (pts) extra.push(pts);
+    if (ti.length) { const tg = new THREE.BufferGeometry(); tg.setAttribute("position", new THREE.Float32BufferAttribute(tp, 3)); tg.setAttribute("color", new THREE.Float32BufferAttribute(tc, 3)); tg.setIndex(ti); tg.computeBoundingSphere(); extra.push(new THREE.Mesh(tg, tubeM)); }
+    for (const e of extra) scene.add(e);
+    return { mesh, tex, mat, extra };
   }
 
   function drop(tk) {
     const b = built.get(tk);
     built.delete(tk);
     if (!b) return;
+    for (const e of b.extra) { scene.remove(e); e.geometry.dispose(); }
     scene.remove(b.mesh); b.mesh.geometry.dispose(); b.mat.dispose(); b.tex.dispose();
   }
 
@@ -141,7 +166,8 @@ export function createSigns(THREE, scene) {
   // раз в полсекунды: подгружаем данные и строим надписи в радиусе одного тайла от игрока
   function update(px, pz, nightK = 0) {
     night = nightK;
-    for (const b of built.values()) if (b) b.mat.color.setScalar(0.82 + night * 0.25);
+    for (const b of built.values()) if (b) b.mat.color.setScalar(0.5 + neon.lit * 0.95);
+    tubeM.color.setScalar(0.18 + neon.lit * 2.4);
     if (--tick > 0) return;
     tick = 15;
     const gi = Math.floor(px / GROUP), gj = Math.floor(pz / GROUP);
@@ -160,13 +186,13 @@ export function createSigns(THREE, scene) {
     let budget = 2;
     for (const tk of want) {
       if (built.has(tk) || !byTile.has(tk) || budget <= 0) continue;
-      const nb = build(tk); if (nb) nb.mesh.visible = shown;
+      const nb = build(tk); if (nb) { nb.mesh.visible = shown; for (const e of nb.extra) e.visible = shown; }
       built.set(tk, nb); budget--;
     }
   }
   function clear() { for (const tk of [...built.keys()]) drop(tk); }
   let shown = true;
-  function setOn(v) { shown = v; for (const b of built.values()) if (b) b.mesh.visible = v; }
+  function setOn(v) { shown = v; for (const b of built.values()) if (b) { b.mesh.visible = v; for (const e of b.extra) e.visible = v; } }
   // вывески магазинов рядом с точкой
   function nearby(x, z, r) {
     const out = [];
