@@ -214,6 +214,25 @@ export function createMesher(THREE, art, cutAt) {
     }
   }
   // скатная крыша: кольцо сжимается к центру; у прямоугольных домов — двускатная с фронтонами
+  // есть ли у контура входящие углы (заметнее 6 градусов)
+  function bent(R) {
+    const n = R.length / 2; let a = 0, b = 0;
+    for (let q = 0; q < n; q++) { const p = (q + n - 1) % n, d = (q + 1) % n, ax = R[q * 2] - R[p * 2], az = R[q * 2 + 1] - R[p * 2 + 1], bx = R[d * 2] - R[q * 2], bz = R[d * 2 + 1] - R[q * 2 + 1], s = (ax * bz - az * bx) / (Math.hypot(ax, az) * Math.hypot(bx, bz) || 1); if (s > 0.1) a++; else if (s < -0.1) b++; }
+    return a > 0 && b > 0;
+  }
+  // контур, отступивший внутрь на d метров; null, если где-то вывернулся
+  function inset(R, d) {
+    const n = R.length / 2, sg = ringArea(R) > 0 ? 1 : -1, out = [], N = [];
+    for (let q = 0; q < n; q++) { const e = (q + 1) % n, x = R[e * 2] - R[q * 2], z = R[e * 2 + 1] - R[q * 2 + 1], l = Math.hypot(x, z) || 1; N.push([x / l, z / l]); }
+    for (const w of [1, -1]) { // какой стороной внутрь, проверяем по площади
+      out.length = 0;
+      for (let q = 0; q < n; q++) { const a = N[(q + n - 1) % n], b = N[q], mx = -(a[1] + b[1]) * w, mz = (a[0] + b[0]) * w, l = Math.hypot(mx, mz); if (l < 0.2) return null; const ux = mx / l, uz = mz / l, c = Math.max(0.4, ux * -a[1] * w + uz * a[0] * w); out.push([R[q * 2] + (ux * d) / c, R[q * 2 + 1] + (uz * d) / c]); }
+      const F = new Float32Array(n * 2); out.forEach((p, q) => { F[q * 2] = p[0]; F[q * 2 + 1] = p[1]; }); const A = Math.abs(ringArea(R)), B = ringArea(F) * sg; if (B >= A) continue; if (B < A * 0.06) return null;
+      for (let q = 0; q < n; q++) { const e = (q + 1) % n, x = out[e][0] - out[q][0], z = out[e][1] - out[q][1]; if (x * N[q][0] + z * N[q][1] < 0) return null; }
+      return out.slice();
+    }
+    return null;
+  }
   function hipRoof(g, fac, b, R, y, c, wallC, facA) {
     const n = R.length / 2;
     let cx = 0, cz = 0;
@@ -260,10 +279,14 @@ export function createMesher(THREE, art, cutAt) {
       const t = Math.max(0, Math.min(1, ((cx - ax) * dx + (cz - az) * dz) / l2));
       rin = Math.min(rin, Math.hypot(ax + dx * t - cx, az + dz * t - cz));
     }
-    const k = b.rs === 3 ? 0 : Math.max(0, 1 - (rh * 1.3) / Math.max(0.5, rin));
-    const yt = y + rh;
+    const k0 = b.rs === 3 ? 0 : Math.max(0, 1 - (rh * 1.3) / Math.max(0.5, rin));
+    let yt = y + rh, k = k0;
     const inner = [];
-    for (let q = 0; q < n; q++) inner.push([cx + (R[q * 2] - cx) * k, cz + (R[q * 2 + 1] - cz) * k]);
+    if (bent(R)) { // дом буквой Г или П: скаты отступают от каждой стены, к общему центру тянуть нельзя, крыша повиснет над двором
+      let ins = null, d = Math.min(4.5, rh * 1.5); while (!ins && d > 0.7) { ins = inset(R, d); if (!ins) d *= 0.6; }
+      if (!ins) { flatRoof(fac, b.rings, y, c, facA); return; }
+      k = 1; yt = y + Math.min(rh, d * 0.62); inner.push(...ins);
+    } else for (let q = 0; q < n; q++) inner.push([cx + (R[q * 2] - cx) * k, cz + (R[q * 2 + 1] - cz) * k]);
     for (let q = 0; q < n; q++) {
       const d = (q + 1) % n;
       const A = [R[q * 2], y, R[q * 2 + 1]], B = [R[d * 2], y, R[d * 2 + 1]], Cc = [inner[d][0], yt, inner[d][1]], D = [inner[q][0], yt, inner[q][1]];
