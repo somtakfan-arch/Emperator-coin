@@ -5,6 +5,7 @@
 
 import { createPost, PRESETS } from "./post.js";
 import { createSun } from "./light.js";
+import { createThings } from "./things.js";
 import { createNeon } from "./neon.js";
 import { createHub } from "./hub.js";
 import { createMeters } from "./meters.js";
@@ -478,6 +479,7 @@ export async function createCity(kit, api) {
       }
     }
   }
+  const things = createThings(THREE, scene, G, cars3d.envMap), anyRoad = (e) => e.cl <= 9;
   function buildTile(t) {
     const ch = mesher.build(t, true);
     decorate(t, ch.grp, ch.own);
@@ -489,7 +491,7 @@ export async function createCity(kit, api) {
   }
   function dropChunk(key) {
     const ch = chunks.get(key);
-    chunks.delete(key);
+    chunks.delete(key); things.drop(key);
     if (!ch) return;
     scene.remove(ch.grp);
     ch.grp.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
@@ -513,7 +515,7 @@ export async function createCity(kit, api) {
       if (!G.loaded(i * T + 1, j * T + 1)) { if (d <= 2) mapWait = true; continue; }
       if (budget <= 0) break;
       const t = G.tile(i, j);
-      chunks.set(key, t ? buildTile(t) : null);
+      chunks.set(key, t ? buildTile(t) : null); if (t) things.tile(key, t, anyRoad);
       if (t) budget--;
     }
     for (const key of [...chunks.keys()]) {
@@ -2808,7 +2810,7 @@ export async function createCity(kit, api) {
     + HOME_LEVELS.slice(0, C.home + 1).reduce((a, l) => a + l.price, 0);
   const dots = createDots({ THREE }), dotsOn = () => active && !P.car && !P.knocked && !guns.aiming() && ui.dlg.hidden;
   const X = {
-    dot: dots.add,
+    things, dot: dots.add,
     THREE, scene, camera, crowdKit, G, P, C, save, api, fmt, RIDES, GANGS, OWNERS, HOUSES, ALLBIZ, markers, homeMarker, TURF_FOR,
     buildCar, people, makeHuman, pose, labelTex, stripeTex, spotNear, putOn, aim, stepAgent, follow, carRoad, laneOff, walkRoad, curbRoad, collide,
     districtAt, turfCenter, angerGang, dialog, say, closeDialog, mash, lockpick, addHeat, heat: () => heat, setHeat: (v) => { heat = v; if (v < 0.5) calmAll(); },
@@ -3057,7 +3059,7 @@ export async function createCity(kit, api) {
     if (keys.has("d") || keys.has("arrowright") || keys.has("в")) mx += 1;
     if (keys.has("w") || keys.has("arrowup") || keys.has("ц")) mz -= 1;
     if (keys.has("s") || keys.has("arrowdown") || keys.has("ы")) mz += 1;
-    lastDt = dt;
+    lastDt = dt; things.update(P, dt);
     if (loadingMap) { if (loadReady) finishLoad(); else return; }
     // джойстик вперёд-назад и вбок — относительно того, куда смотрит камера
     if (P.car) { driveUpdate(dt); mx = mz = 0; }

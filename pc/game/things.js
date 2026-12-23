@@ -1,0 +1,68 @@
+// Отсканированные предметы (Poly Haven, CC0): бочки, коробки, мешки, щитки, лавки, мелкий мусор.
+// Двор у бара расставлен руками, по городу предметы раскладываются сами вдоль стен: у каждого дома всегда одни и те же.
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+
+export function createThings(THREE, scene, G, envMap) {
+  const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder); const cache = new Map();
+  // модель → список { geo, mat, m }: положение узла внутри файла запоминаем, чтобы ставить копиями
+  function load(id) {
+    if (!cache.has(id)) cache.set(id, L.loadAsync("/assets/things/" + id + ".glb").then((g) => {
+      const out = []; g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (!o.isMesh) return; const m = o.material; m.envMap = envMap; m.envMapIntensity = 0.75; if (m.transparent && m.map) { m.transparent = false; m.alphaTest = 0.5; } for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = 8; out.push({ geo: o.geometry, mat: m, m: o.matrixWorld.clone(), name: o.name }); });
+      const b = new THREE.Box3(), q = new THREE.Box3(); for (const p of out) { p.geo.computeBoundingBox(); b.union(q.copy(p.geo.boundingBox).applyMatrix4(p.m)); } out.box = b; return out;
+    }).catch((e) => { console.warn("[hapuga] предмет", id, e.message || e); return Object.assign([], { box: new THREE.Box3() }); }));
+    return cache.get(id);
+  }
+  // одна вещь: группа, в которую модель приедет, когда загрузится. part — номер куска, если в файле набор
+  function make(id, { s = 1, part = null, ground = true, shadow = true } = {}) {
+    const g = new THREE.Group(); load(id).then((L) => { L.forEach((p, i) => { if (part !== null && part !== i) return; const m = new THREE.Mesh(p.geo, p.mat); m.matrixAutoUpdate = false; m.matrix.copy(p.m); m.castShadow = shadow; m.receiveShadow = true; g.add(m); }); if (ground && L.length) { const y = L.box.min.y; for (const c of g.children) c.matrix.elements[13] -= y; } g.scale.setScalar(s); g.userData.box = L.box; }); return g;
+  }
+  function place(to, list) { for (const [id, x, y, z, ry = 0, s = 1, rx = 0, rz = 0, part = null] of list) { const g = make(id, { s, part, ground: !rx && !rz }); g.position.set(x, y, z); g.rotation.set(rx, ry, rz, "YXZ"); to.add(g); } }
+
+  // ───────── город ─────────
+  // id: сколько копий рисуем сразу, дальность, высота над землёй
+  const KIND = {
+    trashbag: { n: 60, d: 90 }, cardboard_box_01: { n: 60, d: 80 }, metal_trash_can: { n: 40, d: 110, part: 1 }, utility_box_01: { n: 24, d: 130 }, utility_box_02: { n: 24, d: 130 }, power_box_01: { n: 40, d: 100 }, security_camera_01: { n: 40, d: 60 }, exterior_aircon_unit: { n: 150, d: 150, part: 0 },
+    plastic_crate_02: { n: 30, d: 70 }, wooden_crate_02: { n: 24, d: 90 }, old_tyre: { n: 24, d: 80 }, can_rusted: { n: 40, d: 30 }, russian_food_cans_01: { n: 20, d: 30 }, spray_paint_bottles: { n: 14, d: 26, part: 1 }, water_manhole_cover: { n: 60, d: 90 }, planter_box_01: { n: 30, d: 110 }, security_light: { n: 40, d: 90 }, street_rat: { n: 6, d: 40 },
+  };
+  const tiles = new Map(), ims = new Map(); let dirty = true, lx = 1e9, lz = 1e9, t = 0;
+  const rng = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let q = Math.imul(a ^ (a >>> 15), 1 | a); q = (q + Math.imul(q ^ (q >>> 7), 61 | q)) ^ q; return ((q ^ (q >>> 14)) >>> 0) / 4294967296; }; };
+  const m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), e0 = new THREE.Euler(), v0 = new THREE.Vector3(), v1 = new THREE.Vector3();
+  const mat = (x, y, z, ry, s = 1, rx = 0) => new THREE.Matrix4().compose(v0.set(x, y, z), q0.setFromEuler(e0.set(rx, ry, 0, "YXZ")), v1.set(s, s, s));
+  // дорога и чужие дома: туда ничего не ставим
+  const free = (x, z, r, road) => { if (G.buildingAt(x, z, 0)) return false; const h = G.nearestEdge(x, z, road, 24); return !h || h.d > (h.e.w || 6) / 2 + r; };
+  function tile(key, T, road) {
+    const out = []; let seed = 7; for (const c of key) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619); const R = rng(seed), add = (id, m) => out.push({ id, m, x: m.elements[12], z: m.elements[14] });
+    for (const b of T.b) {
+      if (b.flags & 1 || b.h < 5 || b.mh > 0.2) continue; const P = b.rings[0], n = P.length / 2; let ar = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; ar += P[i * 2] * P[j * 2 + 1] - P[j * 2] * P[i * 2 + 1]; } const sg = ar > 0 ? 1 : -1; let left = 3;
+      for (let i = 0; i < n && left > 0; i++) {
+        const j = (i + 1) % n, ax = P[i * 2], az = P[i * 2 + 1], dx = P[j * 2] - ax, dz = P[j * 2 + 1] - az, l = Math.hypot(dx, dz); if (l < 7) continue; const ux = dx / l, uz = dz / l, nx = uz * sg, nz = -ux * sg, ry = Math.atan2(nx, nz), at = (s, o) => [ax + ux * s + nx * o, az + uz * s + nz * o];
+        // кондиционеры на жилых домах, со второго этажа
+        if (b.lv > 1 && b.st !== 4 && b.st < 10 && R() < 0.55) for (let k = 0; k < 1 + R() * 3; k++) { const f = 1 + Math.floor(R() * Math.min(5, b.lv - 1)), [x, z] = at(1.5 + R() * (l - 3), 0.2); add("exterior_aircon_unit", mat(x, f * (b.fh || 3.1) + 0.35, z, ry)); }
+        if (R() < 0.3) { const [x, z] = at(1 + R() * (l - 2), 0.12); add("security_camera_01", mat(x, 3.0, z, ry)); }
+        if (R() < 0.25) { const [x, z] = at(1 + R() * (l - 2), 0.1); add("security_light", mat(x, 3.2, z, ry)); }
+        if (R() < 0.35) { const [x, z] = at(1 + R() * (l - 2), 0.14); add("power_box_01", mat(x, 1.1, z, ry)); }
+        if (R() > 0.42) continue; const s = 2 + R() * (l - 4), [x, z] = at(s, 0.75); if (!free(x, z, 0.9, road)) continue; left--; const k = R();
+        if (k < 0.34) { add("trashbag", mat(x, 0, z, ry + R() * 6, 0.9 + R() * 0.3)); if (R() < 0.7) { const [x2, z2] = at(s + 1.1, 0.6); add("cardboard_box_01", mat(x2, 0, z2, R() * 6)); } if (R() < 0.4) { const [x2, z2] = at(s - 1, 0.7); add("metal_trash_can", mat(x2, 0, z2, R() * 6)); } if (R() < 0.12) { const [x2, z2] = at(s + 2.2, 0.5); add("street_rat", mat(x2, 0, z2, ry + 1.5)); } }
+        else if (k < 0.5) { add(R() < 0.5 ? "utility_box_01" : "utility_box_02", mat(...[at(s, 0.5)[0], 0, at(s, 0.5)[1]], ry)); if (R() < 0.4) { const [x2, z2] = at(s + 1.2, 0.35); add("spray_paint_bottles", mat(x2, 0, z2, R() * 6)); } }
+        else if (k < 0.68) { add("wooden_crate_02", mat(x, 0, z, ry + (R() - 0.5) * 0.6)); if (R() < 0.6) { const [x2, z2] = at(s + 1, 0.6); add("plastic_crate_02", mat(x2, 0, z2, R() * 6)); } if (R() < 0.5) { const [x2, z2] = at(s + 1.6, 0.5); add("old_tyre", mat(x2, 0.0, z2, R() * 6)); } }
+        else if (k < 0.86) add("planter_box_01", mat(x, 0, z, ry)); else { add("can_rusted", mat(x, 0, z, R() * 6)); const [x2, z2] = at(s + 0.7, 0.9); add("russian_food_cans_01", mat(x2, 0, z2, R() * 6)); }
+      }
+    }
+    // люки на проезжей части
+    const S = G.T, [ti, tj] = key.split(",").map(Number); for (let k = 0; k < 9; k++) { const h = G.nearestEdge((ti + R()) * S, (tj + R()) * S, road, 60); if (h && h.e.w > 5) { const p = G.along(h.e, h.s); add("water_manhole_cover", mat(p.x + (R() - 0.5) * h.e.w * 0.4, 0.05, p.z + (R() - 0.5) * h.e.w * 0.4, R() * 6)); } }
+    tiles.set(key, out); dirty = true;
+  }
+  function drop(key) { if (tiles.delete(key)) dirty = true; }
+  async function mk(id) { const K = KIND[id], L = await load(id); return L.filter((_, i) => K.part == null || K.part === i).map((p) => { const im = new THREE.InstancedMesh(p.geo, p.mat, K.n); im.count = 0; im.castShadow = K.d > 60; im.receiveShadow = true; im.frustumCulled = false; scene.add(im); return { im, m: p.m.clone(), y: L.box.min.y }; }); }
+  let on = true;
+  function update(P, dt) {
+    t -= dt; if (t > 0 || !on) return; t = 0.4; if (!dirty && Math.hypot(P.x - lx, P.z - lz) < 9) return; dirty = false; lx = P.x; lz = P.z; const by = {};
+    for (const A of tiles.values()) for (const o of A) { const d = Math.hypot(o.x - P.x, o.z - P.z); if (d < KIND[o.id].d) (by[o.id] ||= []).push([d, o]); }
+    for (const id in KIND) {
+      const l = (by[id] || []).sort((a, b) => a[0] - b[0]).slice(0, KIND[id].n); if (!ims.has(id)) { if (!l.length) continue; ims.set(id, null); mk(id).then((r) => { ims.set(id, r); dirty = true; }); continue; } const R = ims.get(id); if (!R) continue;
+      const wall = /aircon|camera|light|power_box/.test(id); for (const { im, m, y } of R) { l.forEach(([, o], i) => { m4.multiplyMatrices(o.m, m); if (!wall) m4.elements[13] -= y; im.setMatrixAt(i, m4); }); im.count = l.length; im.instanceMatrix.needsUpdate = true; }
+    }
+  }
+  return { load, make, place, tile, drop, update, KIND, set on(v) { on = v; if (!v) for (const R of ims.values()) R?.forEach((q) => { q.im.count = 0; }); dirty = true; } };
+}

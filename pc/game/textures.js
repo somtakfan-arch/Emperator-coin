@@ -41,7 +41,7 @@ vec3 skyRef(vec3 R, float city) {
 
 export function createTextures(THREE, renderer) {
   const SRGB = THREE.SRGBColorSpace;
-  const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const aniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
   let Q = 2; // 2 — high, 1 — mid, 0 — low
   const mats = new Set();          // материалы, которым при смене качества надо пересобраться
   const pix = (w, h, rgba) => { const a = new Uint8Array(w * h * 4); for (let i = 0; i < w * h; i++) a.set(rgba, i * 4); return a; };
@@ -83,7 +83,7 @@ export function createTextures(THREE, renderer) {
     }
     return { data: out, w: n, h: m };
   }
-  const sizes = () => (Q === 2 ? [1024, 512, 512] : Q === 1 ? [512, 256, 256] : [512, 0, 256]); // цвет земли, рельеф, слои массивов
+  const sizes = () => (Q === 2 ? [2048, 1024, 1024] : Q === 1 ? [1024, 512, 512] : [512, 0, 256]); // цвет земли, рельеф, слои массивов
   const get = (name, size, wide) => bitmap(name, size, wide).catch((e) => { console.warn("[hapuga] текстура", name, e.message || e); return null; });
   // картинка уже в видеопамяти — копию в обычной отпускаем: на телефоне её мало.
   // Если браузер отберёт видеопамять, после возврата всё грузится заново
@@ -208,6 +208,7 @@ export function createTextures(THREE, renderer) {
     if (o.cells) D.W_CELLS = 1;
     if (o.paint) D.W_PAINT = 1;
     if (o.wet) D.W_WET = 1;
+    if (o.pud) D.PUD = o.pud.toFixed(2); // лужи, которые не сохнут
     if (o.snow) D.W_SNOW = 1;
     if (o.uv) D.W_UV = 1;
     if (o.roof) D.W_ROOF = 1;
@@ -283,7 +284,7 @@ void wTake(sampler2D c, sampler2D n, vec2 uv, float k, out vec3 col, out vec4 au
 #endif
 }`)
         // альфа плотных материалов — шероховатость: по ней экранные отражения знают, где мокро и гладко
-        .replace("#include <opaque_fragment>", "#include <opaque_fragment>\n#ifndef W_BARS\ngl_FragColor.a = roughnessFactor;\n#endif")
+        .replace("#include <opaque_fragment>", "#include <opaque_fragment>\n#if !defined(W_BARS) && defined(OPAQUE)\ngl_FragColor.a = roughnessFactor;\n#endif")
         .replace("void main() {", `void main() {
 #ifdef W_CUT
 vec3 cutD = vWP - uCut;
@@ -367,15 +368,20 @@ if (uCut.z > -9e8 && cutD.z > 1.5 && abs(cutD.x) < 13.0 && vWP.y > cutD.z * uCut
   vec2 nn = (aux.xy * 2.0 - 1.0) * uW.y;
   wEm = vec3(0.0);
 #if defined(W_WET) && TQ > 0
-  if (uWet > 0.01 && gN.y > 0.7) {
-    float pud = smoothstep(0.60 - 0.18 * uWet, 0.72 - 0.18 * uWet, nz.r * 0.75 + nf.r * 0.25 + (0.5 - aux.a) * 0.22) * uWet;
-    diffuseColor.rgb *= 1.0 - 0.42 * uWet - 0.15 * pud;
-    wRough = mix(wRough * (1.0 - 0.45 * uWet), 0.05, pud);
+#ifdef PUD
+  float wK = max(uWet, float(PUD));
+#else
+  float wK = uWet;
+#endif
+  if (wK > 0.01 && gN.y > 0.7) {
+    float pud = smoothstep(0.60 - 0.18 * wK, 0.70 - 0.18 * wK, nz.r * 0.75 + nf.r * 0.25 + (0.5 - aux.a) * 0.22) * min(1.0, wK * 1.6);
+    diffuseColor.rgb *= 1.0 - 0.42 * wK - 0.15 * pud;
+    wRough = mix(wRough * (1.0 - 0.45 * wK), 0.05, pud);
     nn *= 1.0 - 0.95 * pud;
     vec2 rip = (texture2D(tNoise, vWP.xz * 0.7 + vec2(uTime * 0.05, -uTime * 0.04)).ra - 0.5) * 0.05 * pud;
     vec3 Nn = normalize(gT * (nn.x * 0.25 + rip.x) + gN + gB * (nn.y * 0.25 + rip.y));
     float F = 0.03 + 0.97 * pow(1.0 - clamp(dot(vDir, Nn), 0.0, 1.0), 5.0);
-    wEm = skyRef(reflect(-vDir, Nn), 0.9) * F * (0.25 * uWet + 0.75 * pud) * mix(0.85, 0.6, uNight);
+    wEm = skyRef(reflect(-vDir, Nn), 0.9) * F * (0.25 * wK + 0.75 * pud) * mix(0.85, 0.6, uNight);
   }
 #endif
 #ifdef W_SNOW
