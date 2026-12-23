@@ -804,13 +804,12 @@ export function createPhone(x) {
     settings() {
       title.textContent = "Настройки";
       const S = x.C.settings;
-      body.append(el("h4", "ph-h", "Графика"));
-      body.append(chips([["auto", "Авто"], ["high", "Высокая"], ["mid", "Средняя"], ["low", "Низкая"]], S.gfxAuto ? "auto" : S.gfx, (v) => { S.gfxAuto = v === "auto"; S.gfx = v === "auto" ? "high" : v; x.api.persist(); x.applyGfx(); refresh(); }));
-      body.append(note("На «Авто» игра сама делает картинку проще, если телефон не тянет. Греется или дёргается, ставь среднюю или низкую."));
+      body.append(el("h4", "ph-h", "Картинка, мышь, громкость"));
+      const pcs = el("button", "ph-btn", "Открыть настройки игры"); pcs.addEventListener("click", () => x.api.openSettings()); body.append(pcs);
       body.append(el("h4", "ph-h", "Дома"));
       if (x.hasReal3d) {
         body.append(chips([[false, "Свои"], [true, "Настоящие (Google 3D)"]], !!S.real3d, (v) => { S.real3d = v; x.api.persist(); x.setReal3d(v); refresh(); }));
-        body.append(note("Настоящие дома — фото Москвы из Google. Нужен интернет, телефон греется сильнее, вблизи дома выглядят размыто."));
+        body.append(note("Настоящие дома — фото Москвы из Google. Нужен интернет, вблизи дома выглядят размыто."));
       } else body.append(note("Настоящие дома из Google пока не подключены."));
       body.append(el("h4", "ph-h", "Время суток"));
       body.append(chips([["auto", "Как в городе"], ["day", "День"], ["evening", "Вечер"], ["night", "Ночь"]], S.time, (v) => { S.time = v; x.api.persist(); refresh(); }));

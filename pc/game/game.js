@@ -735,8 +735,8 @@ function drawOverlays(r) {
     ctx.strokeStyle = inWin ? "#4cc178" : "#ffb23f";
     ctx.beginPath(); ctx.arc(p.x, p.y, outer, 0, Math.PI * 2); ctx.stroke();
     ctx.font = "18px Russo One, sans-serif";
-    ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillText(inWin ? "Тапни" : "Сумка", p.x + 1, p.y - outer - 13);
-    ctx.fillStyle = inWin ? "#4cc178" : "#fff"; ctx.fillText(inWin ? "Тапни" : "Сумка", p.x, p.y - outer - 14);
+    ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillText(inWin ? "Жми F" : "Сумка", p.x + 1, p.y - outer - 13);
+    ctx.fillStyle = inWin ? "#4cc178" : "#fff"; ctx.fillText(inWin ? "Жми F" : "Сумка", p.x, p.y - outer - 14);
   }
   for (const f of floaters) {
     ctx.globalAlpha = Math.min(1, f.life * 2);
@@ -815,6 +815,7 @@ async function accDo(fn, okMsg) {
 // после входа или выхода перезагружаемся: город строится уже с нужным сохранением
 const relog = () => { note2("Загружаю твой прогресс…"); setTimeout(() => location.reload(), 300); };
 const note2 = (t) => { $("#acc-note").textContent = t; };
+if (window.pc) $("#acc-google").hidden = true; // окно Google в приложении не откроется, вход по почте
 $("#acc-open-btn").addEventListener("click", () => { refreshAcc(cloudNote); show("account"); });
 $("#acc-login").addEventListener("click", async () => {
   if (await accDo(() => acc.signIn($("#acc-email").value, $("#acc-pass").value))) relog();
@@ -854,7 +855,7 @@ function startRun() {
   show(null);
   save.runs++; persist();
   if (save.runs <= 2) {
-    const tips = ["Свайпай влево и вправо", "Вверх прыжок, вниз подкат", "Неси мешок в тайник", "Двойной тап сбросит часть мешка"];
+    const tips = ["Стрелки влево и вправо меняют дорожку", "Вверх прыжок, вниз подкат", "Неси мешок в тайник", "Пробел сбрасывает половину мешка"];
     tips.forEach((t, i) => setTimeout(() => mode === "run" && toast(t, 2200), 400 + i * 2600));
   } else {
     toast(DISTRICTS[0].name, 1500);
@@ -885,7 +886,7 @@ async function endRun(title) {
 
   if (record) {
     const ok = await net.submit(WEEK, { nick: save.nick, score: r.bank, dist: Math.floor(r.dist), skin: save.skin, ghost: r.rec });
-    if (mode === "over") $("#o-note").textContent = ok ? "Новый рекорд недели, он уже в общей таблице." : "Новый рекорд недели. Общая таблица сейчас недоступна, рекорд сохранён на телефоне.";
+    if (mode === "over") $("#o-note").textContent = ok ? "Новый рекорд недели, он уже в общей таблице." : "Новый рекорд недели. Общая таблица сейчас недоступна, рекорд сохранён на компьютере.";
     loadBoard();
   }
 }
@@ -902,7 +903,7 @@ function renderBoard(list) {
   $("#b-week").textContent = WEEK;
   const note = $("#board-note");
   if (!list) {
-    note.textContent = "Общая таблица сейчас недоступна. Ниже твой рекорд с этого телефона.";
+    note.textContent = "Общая таблица сейчас недоступна. Ниже твой рекорд с этого компьютера.";
     const b = weekBest();
     if (b) list = [{ nick: save.nick || "Ты", score: b.score, dist: b.dist, me: true }];
     else list = [];
@@ -1032,6 +1033,7 @@ const cityReady = booted.then(() => createCity(R.kit, {
   skinColor: () => skinColor(save.skin),
   resetClock: () => { lastT = performance.now(); },
   openShop: () => { renderShop(); show("shop"); },
+  openSettings: () => pcm.openSet(),
   startChase,
 })).then((c) => { city = c; city.resize(W, H); pcm.apply(); if (mode === "menu") city.menuView(true); else city.prepare(); return c; }).catch((e) => { cityErr = e; console.error(e); });
 

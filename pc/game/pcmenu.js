@@ -7,13 +7,14 @@ const KEYS = [["W A S D", "ходьба и руль"], ["Мышь", "обзор"
 const PAD = [["Левый стик", "ходьба и руль"], ["Правый стик", "обзор"], ["A", "действие"], ["B", "бег"], ["X", "перезарядка"], ["Y", "сменить оружие"], ["LT и RT", "прицел и выстрел"], ["LB", "сумка"], ["RB", "телефон"], ["Back", "карта"], ["Start", "пауза"]];
 
 // первый запуск: смотрим, какая видеокарта, и ставим графику по ней. Дальше игрок решает сам
+let cardName = "";
 function guess() {
-  let n = ""; try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"); n = e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ""; g.getExtension("WEBGL_lose_context")?.loseContext(); } catch { /* оставим среднюю */ }
-  if (/SwiftShader|llvmpipe|Microsoft Basic/i.test(n)) return "low"; if (/RTX\s?(30[6-9]0|40|50)|RX\s?(6[6-9]|7[6-9]|9)\d\d|Arc.*B\d/i.test(n)) return "ultra";
-  if (/Intel|UHD|Iris|Vega \d\b|Radeon\(TM\) Graphics|Radeon Graphics|GT\s?\d{3}M?\b|MX\d{3}/i.test(n) && !/Arc/i.test(n)) return "mid"; return "high";
+  let n = ""; try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"); n = cardName = e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ""; g.getExtension("WEBGL_lose_context")?.loseContext(); } catch { /* оставим среднюю */ }
+  if (/SwiftShader|llvmpipe|Microsoft Basic/i.test(n)) return "low"; if (/RTX\s?(30[7-9]0|[45]0[6-9]0)|RX\s?(6[7-9]\d\d|7[7-9]\d\d|90\d\d)/i.test(n)) return "ultra";
+  if (/Intel|UHD|Iris|Vega \d\b|Radeon\(TM\) Graphics|Radeon Graphics|GT\s?\d{3,4}M?\b|MX\s?\d{3}|GTX\s?([678]\d\d|950|960|1050)|RX\s?[45][56]0/i.test(n) && !/Arc/i.test(n)) return "mid"; return "high";
 }
 export function createPcMenu({ save, persist, city, setVolume, toMenu, beep, toast }) {
-  if (!save.pc) save.pc = { gfx: guess() };
+  const g0 = guess(); if (!save.pc) save.pc = { gfx: g0 }; window.pc?.note(`видеокарта: ${cardName}; графика по ней: ${g0}, стоит: ${save.pc.gfx}; экран ${screen.width}×${screen.height} x${devicePixelRatio}`);
   const S = (save.pc = Object.assign({}, DEF, save.pc)); document.body.classList.add("pc");
   // ───────── главный экран ─────────
   const menu = $("#menu"), nav = el("nav", "pcm-nav"), item = (t, fn, cls = "") => { const b = el("button", "pcm-i " + cls, t); b.addEventListener("click", () => { beep(); fn(); }); b.addEventListener("pointerenter", () => mark(b)); return b; };
@@ -46,7 +47,7 @@ export function createPcMenu({ save, persist, city, setVolume, toMenu, beep, toa
     if (tab === "gfx") {
       if (window.pc) body.append(row("Экран", choice([["full", "Весь экран"], ["window", "Окно"]], () => win.mode, (v) => { win.mode = v; window.pc.set({ mode: v }); })));
       body.append(row("Графика", choice([["low", "Низкая"], ["mid", "Средняя"], ["high", "Высокая"], ["ultra", "Ультра"]], () => S.gfx, put("gfx")), "Ультра для мощных видеокарт"), row("Держать плавность", yes(() => S.auto, put("auto")), "Если кадров мало, игра сама снижает чёткость"), row("Чёткость", slide(50, 100, 5, () => S.res, put("res"), "%")), row("Угол обзора", slide(45, 80, 1, () => S.fov, put("fov"), "°")));
-      if (window.pc) body.append(row("Вертикальная синхронизация", yes(() => win.vsync, async (v) => { const r = await window.pc.set({ vsync: v }); if (r.restart) note2.textContent = "Заработает после перезапуска игры."; }))); body.append(row("Счётчик кадров", yes(() => S.fps, put("fps"))));
+      if (window.pc) body.append(row("Вертикальная синхронизация", yes(() => win.vsync, async (v) => { const r = await window.pc.set({ vsync: v }); if (r.restart) note2.textContent = "Заработает после перезапуска игры."; }))); body.append(row("Счётчик кадров", yes(() => S.fps, put("fps")))); if (window.pc) { const q = el("button", "pcs-log", "Показать"); q.addEventListener("click", () => window.pc.showLog()); body.append(row("Журнал ошибок", q, "Если игра барахлит, пришли этот файл")); }
     } else if (tab === "game") body.append(row("Чувствительность мыши", slide(20, 250, 5, () => S.sens, put("sens"), "%")), row("Перевернуть обзор", yes(() => S.invert, put("invert"))), row("Громкость", slide(0, 100, 5, () => S.vol, put("vol"), "%")));
     else { const g = el("div", "pcs-k"); for (const [n, L] of [["Клавиатура и мышь", KEYS], ["Геймпад", PAD]]) { const c = el("div"); c.append(el("h3", "", n)); for (const [k, t] of L) { const p = el("p"); p.append(el("kbd", "", k), el("span", "", t)); c.append(p); } g.append(c); } body.append(g); }
     const note2 = el("p", "pcs-n"); box.append(head, body, note2); set.append(box);
@@ -56,12 +57,12 @@ export function createPcMenu({ save, persist, city, setVolume, toMenu, beep, toa
   function apply() { persist(); setVolume(S.vol / 100); city()?.setOptions(S); fpsEl.hidden = !S.fps; }
 
   // ───────── кадры в секунду и разрешение под видеокарту ─────────
-  const fpsEl = el("div", "pcm-fps"); fpsEl.hidden = true; document.body.append(fpsEl); let n = 0, t0 = performance.now(), last = t0, slow = 0, k = 1;
+  const fpsEl = el("div", "pcm-fps"); fpsEl.hidden = true; document.body.append(fpsEl); let n = 0, t0 = performance.now(), last = t0, slow = 0, k = 1, noteN = 0;
   function frame(now) {
     n++; const dt = now - last; last = now; pad(Math.min(0.05, dt / 1000));
     if (now - t0 < 1000) return; const f = (n * 1000) / (now - t0); n = 0; t0 = now; if (S.fps) fpsEl.textContent = Math.round(f) + " к/с"; const c = city(); if (!c || document.hidden || !(c.active || c.menuOn)) return;
     if (S.auto) { if (f < 50 && f > 3) slow = Math.min(4, slow + 1); else if (f > 57) slow = Math.max(-12, slow - 1); if (slow >= 3 && k > 0.6) { k = Math.max(0.6, k - 0.1); slow = 0; } else if (slow >= 4 && S.gfx !== "low") { S.gfx = { ultra: "high", high: "mid", mid: "low" }[S.gfx]; k = 1; slow = -4; apply(); toast?.("Поставил графику попроще, чтобы не дёргалось. Вернуть можно в настройках", 3600); } else if (slow <= -12 && k < 1) { k = Math.min(1, k + 0.05); slow = -4; } } else k = 1;
-    c.setScale(k * (S.res / 100));
+    c.setScale(k * (S.res / 100)); if (window.pc && ++noteN % 30 === 5) window.pc.note(`кадров ${Math.round(f)}, графика ${S.gfx}, чёткость ${Math.round(k * S.res)}%, ${c.active ? "город" : "меню"}`);
   }
 
   // ───────── мышь: в игре курсор спрятан, обзор без зажатой кнопки ─────────

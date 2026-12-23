@@ -145,7 +145,7 @@ export function createBag(X) {
       if (W && sel.box === "hands") { row.append(btn("Достать", () => { X.guns?.select(i); close(); }, true)); row.append(btn("Убрать в сумку", () => { if (put(bagSlots(), s.id, 1, { mag: s.mag })) { C.hands[i] = null; X.guns?.select(-1); sel = null; } else api.toast("В сумке нет места", 1200); })); }
       if (Q?.use && sel.box === "bag") row.append(btn(Q.armor ? "Надеть" : "Использовать", () => { if (useGear(s.id)) sel = null; }, !other));
       if (sel.box !== "other") row.append(btn("Выбросить", () => { S[i] = null; if (sel.box === "hands") X.guns?.select(-1); sel = null; }));
-    } else p.textContent = other ? "Тапни вещь, чтобы переложить, или перетащи её пальцем." : used() ? "Тапни вещь, чтобы посмотреть цену, использовать или выбросить." : "Пока пусто. Вещи забираешь с полок в магазинах, из чужих домов и багажников.";
+    } else p.textContent = other ? "Нажми на вещь, чтобы переложить, или перетащи её мышкой." : used() ? "Нажми на вещь, чтобы посмотреть цену, использовать или выбросить." : "Пока пусто. Вещи забираешь с полок в магазинах, из чужих домов и багажников.";
     ui.info.append(p); if (row.children.length) ui.info.append(row);
   }
   // переложить слот целиком

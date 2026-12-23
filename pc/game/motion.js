@@ -18,8 +18,8 @@ function add(c, t, w, lift, amp = 1) {
 }
 
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const WALK_M = ["walkFast", "walkFast", "walk", "walkPocket", "walkHeavy", "walkSwing", "walkProud", "walkFast", "walkPhone", "walkLook"], WALK_F = ["walkLady", "walkFast", "walkLady", "walkHips", "walk", "walkPhone", "walkStrut"];
-const IDLE_M = ["idle", "idlePocket", "idleFold", "idlePhone", "idleHeavy", "idleProud", "smoke", "idleLook"], IDLE_F = ["idle", "idleHips", "idleFold", "idlePhone", "idleLady", "idleLook"];
+const WALK_M = ["walkFast", "walkFast", "walk", "walkPocket", "walkHeavy", "walkSwing", "walkProud", "walkFast", "walkPhone", "walkLook"], WALK_F = ["walkHips", "walkFast", "walk", "walkHips", "walk", "walkPhone", "walkStrut", "walkPocket"];
+const IDLE_M = ["idle", "idlePocket", "idleFold", "idlePhone", "idleHeavy", "idleProud", "smoke", "idleLook"], IDLE_F = ["idle", "idleHips", "idleFold", "idlePhone", "idlePocket", "idleLook"];
 
 export function createMotion(THREE, SKEL, NAMES) {
   const BI = Object.fromEntries(NAMES.map((n, i) => [n, i])), qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), v = new THREE.Vector3(), IDX = JOINTS.map((n) => BI[n]), id = new THREE.Quaternion();

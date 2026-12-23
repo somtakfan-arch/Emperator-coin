@@ -39,14 +39,14 @@ Section
   fresh:
   SetOutPath "$INSTDIR"
   File /r "${APP}/*"
-  WriteUninstaller "$INSTDIR\Удалить.exe"
+  WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateShortCut "$DESKTOP\Хапуга.lnk" "$INSTDIR\Hapuga.exe"
   CreateShortCut "$SMPROGRAMS\Хапуга.lnk" "$INSTDIR\Hapuga.exe"
   WriteRegStr HKCU "${UN}" "DisplayName" "Хапуга"
   WriteRegStr HKCU "${UN}" "DisplayVersion" "${VER}"
   WriteRegStr HKCU "${UN}" "DisplayIcon" "$INSTDIR\Hapuga.exe"
   WriteRegStr HKCU "${UN}" "Publisher" "Emperator"
-  WriteRegStr HKCU "${UN}" "UninstallString" '"$INSTDIR\Удалить.exe"'
+  WriteRegStr HKCU "${UN}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegDWORD HKCU "${UN}" "NoModify" 1
   WriteRegDWORD HKCU "${UN}" "NoRepair" 1
 SectionEnd
@@ -56,7 +56,7 @@ Section "Uninstall"
   Delete "$DESKTOP\Хапуга.lnk"
   Delete "$SMPROGRAMS\Хапуга.lnk"
   !include "${LIST}" ; каждый файл по имени: чужое в этой папке не трогаем
-  Delete "$INSTDIR\Удалить.exe"
+  Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
   DeleteRegKey HKCU "${UN}"
 SectionEnd

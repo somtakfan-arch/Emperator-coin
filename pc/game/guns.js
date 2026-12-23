@@ -1,6 +1,7 @@
 // Оружие от третьего лица: ствол в руках, прицел из-за плеча, отдача, перезарядка, здоровье и броня.
 // Стреляют все: ты, менты при высоком розыске и злые банды. Работает и на улице, и внутри магазинов.
 import { WEAPONS, AMMO } from "./items.js";
+const grab = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch { /* мышь уже захвачена игрой */ } };
 
 const FISTS = { n: "Кулаки", cls: "melee", dmg: 15, rpm: 135, rng: 1.6 };
 
@@ -406,7 +407,7 @@ export function createGuns(X) {
   ui.aim.addEventListener("click", () => { if (!X.paused() && isGun()) { aimT = !aimT; hudKey = ""; } });
   ui.rel.addEventListener("click", () => { if (!X.paused()) startReload(); });
   let fp = null;
-  ui.fire.addEventListener("pointerdown", (e) => { e.preventDefault(); if (X.paused()) return; fireDown = true; fired = false; fp = { id: e.pointerId, x: e.clientX, y: e.clientY }; ui.fire.setPointerCapture(e.pointerId); });
+  ui.fire.addEventListener("pointerdown", (e) => { e.preventDefault(); if (X.paused()) return; fireDown = true; fired = false; fp = { id: e.pointerId, x: e.clientX, y: e.clientY }; grab(ui.fire, e); });
   ui.fire.addEventListener("pointermove", (e) => { if (!fp || e.pointerId !== fp.id) return; X.turnLook(e.clientX - fp.x, e.clientY - fp.y, 0.0052); fp.x = e.clientX; fp.y = e.clientY; });
   const upF = (e) => { if (fp && e.pointerId === fp.id) { fp = null; fireDown = false; } };
   ui.fire.addEventListener("pointerup", upF); ui.fire.addEventListener("pointercancel", upF);

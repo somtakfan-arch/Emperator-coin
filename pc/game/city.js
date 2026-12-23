@@ -29,6 +29,7 @@ import { createMesher } from "./citymesh.js";
 import { patchGeo, createPirogovka, addRealPlaces } from "./pirogovka.js";
 import { createInteriors } from "./interior.js";
 import { openFitting } from "./fitting.js";
+import { modelOf } from "./fashion.js";
 import { neonOf, createSigns } from "./signs.js";
 import { GOOGLE_KEY } from "./google-key.js";
 import { createLife, TURF_FOR, RANKS, SKILLS, SKILL_XP, CREW } from "./life.js";
@@ -39,6 +40,7 @@ import { createStation, stationFacade } from "./station.js";
 import { createDots } from "./dots.js";
 import { canvasTex } from "./props.js";
 import { createOnline } from "./online.js";
+const grab = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch { /* мышь уже захвачена игрой */ } };
 
 const $ = (s) => document.querySelector(s);
 
@@ -141,6 +143,7 @@ const FIXED = [
 
 export async function createCity(kit, api) {
   const { THREE, renderer, makeHuman, pose, setBag, facadeMat, colorMat, M, boxUV, CELLS, TX, crowdKit, cars3d, makeArm } = kit;
+  kit.HUM.setEnv?.(cars3d.envMap); cars3d.onEnv?.((e) => kit.HUM.setEnv?.(e)); // очки и цепи блестят тем же небом, что и машины
   const save = api.save;
   save.city = Object.assign({ cash: 0, goods: 0, home: 0, biz: {}, npc: {}, shops: {}, gang: {}, quest: 0, intro: false, lastSeen: Date.now() }, save.city || {});
   const C = save.city;
@@ -2457,7 +2460,7 @@ export async function createCity(kit, api) {
   // ───────── управление ─────────
   const joy = { id: null, x: 0, y: 0, dx: 0, dy: 0 };
   ui.joy.addEventListener("pointerdown", (e) => {
-    joy.id = e.pointerId; ui.joy.setPointerCapture(e.pointerId);
+    joy.id = e.pointerId; grab(ui.joy, e);
     const r = ui.joy.getBoundingClientRect();
     joy.x = r.left + r.width / 2; joy.y = r.top + r.height / 2;
     moveJoy(e);
@@ -2485,7 +2488,7 @@ export async function createCity(kit, api) {
   let actHold = 0, lastTouch = matchMedia("(pointer: coarse)").matches;
   const hold = { on: false, t: 0, a: null };
   ui.act.addEventListener("click", () => { if (action && !paused && !action.hold) action.fn(); });
-  ui.act.addEventListener("pointerdown", (e) => { if (action?.hold && !paused) { hold.on = true; ui.act.setPointerCapture(e.pointerId); } });
+  ui.act.addEventListener("pointerdown", (e) => { if (action?.hold && !paused) { hold.on = true; grab(ui.act, e); } });
   for (const t of ["pointerup", "pointercancel"]) ui.act.addEventListener(t, () => { hold.on = false; });
   window.addEventListener("pointerdown", (e) => { lastTouch = e.pointerType !== "mouse"; }, true);
   window.addEventListener("keyup", (e) => { if (e.key === "e" || e.key === "у") hold.on = false; });
@@ -2599,23 +2602,6 @@ export async function createCity(kit, api) {
     fogFar0 = scene.fog.far;
     TX.setQuality(q === "ultra" ? "high" : q); post.setMode(q);
     scene.traverse((m) => { if (m.material) m.material.needsUpdate = true; });
-  }
-
-  // если телефон не тянет, картинка сама становится проще: меряем кадры отрезками по 5 секунд
-  const fpsM = { last: 0, t: 0, n: 0, bad: 0 };
-  function autoGfx(now) {
-    const dt = now - fpsM.last; fpsM.last = now;
-    if (!C.settings.gfxAuto || C.settings.gfx === "low" || !TX.ready || paused || document.hidden || dt > 400 || dt <= 0) { fpsM.t = fpsM.n = 0; return; }
-    fpsM.t += dt; fpsM.n++;
-    if (fpsM.t < 5000) return;
-    const fps = (fpsM.n * 1000) / fpsM.t;
-    fpsM.t = fpsM.n = 0;
-    fpsM.bad = fps < 27 ? fpsM.bad + 1 : 0;
-    if (fpsM.bad < 2) return;
-    fpsM.bad = 0;
-    C.settings.gfx = C.settings.gfx === "high" ? "mid" : "low";
-    api.persist(); applyGfx();
-    api.toast("Сделал графику попроще, чтобы не лагало. Вернуть можно в настройках телефона", 3600);
   }
 
   // ───────── телефон ─────────
@@ -2743,12 +2729,13 @@ export async function createCity(kit, api) {
     if (heat >= 0.5 && Date.now() - lastChange > 180000 && (it.slot === "top" || it.slot === "hat")) { lastChange = Date.now(); heat = Math.max(0, heat - 1); api.toast("Переоделся, копы потеряли приметы", 1600); }
     api.persist(); refreshHero();
   }
-  // примерочная: образ целиком, предпросмотр на своём персонаже
+  // примерочная: образ целиком, предпросмотр на своём персонаже. fitR рисует её вместо города
+  let fitR = null;
   function openWardrobe(mode = "closet") {
     paused = true;
     openFitting({
-      THREE, makeHuman, pose, C, mode, fmt, money,
-      onClose: () => { paused = false; },
+      THREE, makeHuman, pose, C, mode, fmt, money, look: (w, b) => ({ ...outfit(w, b), bag: null }), kit: { renderer, post, TX, cars3d }, setRender: (f) => { fitR = f; },
+      onClose: () => { paused = false; api.resetClock?.(); },
       onDone: (draft, body, need) => {
         const cost = need.reduce((a, it) => a + it.price, 0);
         if (cost && !pay(cost)) { api.toast("Не хватает денег", 1200); return false; }
@@ -2772,17 +2759,18 @@ export async function createCity(kit, api) {
     api.sfx.coin();
     return true;
   }
-  function outfit() {
-    const W = C.wardrobe.wear, g = (s) => ITEM_BY_ID.get(W[s]);
+  // что надето: своё или то, что примеряют
+  function outfit(W = C.wardrobe.wear, body = C.wardrobe.body) {
+    const g = (s) => ITEM_BY_ID.get(W[s]);
     const top = g("top"), pants = g("pants"), shoes = g("shoes"), hat = g("hat"), gl = g("glasses"), ch = g("chain");
     return {
-      hero: 1, uid: "hero", face: C.wardrobe.body.face || 0, ...C.wardrobe.body,
+      hero: 1, uid: "hero", face: body.face || 0, ...body, ids: { top: modelOf(top, body.female), legs: modelOf(pants, body.female), feet: modelOf(shoes, body.female) },
       shoeLook: shoes?.look === "shoes" ? "shoes" : shoes?.look === "boots" ? "boots" : "sneakers",
       top: top ? top.color : api.skinColor(), look: top ? top.look : "hoodie",
       pants: pants ? pants.color : "#212228", stripes: pants ? null : "#dedbd2", pantsFab: pants ? undefined : "jersey", shorts: pants?.look === "shorts",
       shoes: shoes ? shoes.color : "#17181b", boots: shoes?.look === "boots",
       trim: top ? null : "#5c5e67", hat: hat ? hat.look : "none", hatColor: hat ? hat.color : "#1c1d21",
-      glasses: gl ? gl.look : null, chain: !!ch,
+      glasses: gl ? gl.look : null, glassesColor: gl?.look === "specs" ? null : gl?.color, chain: ch ? ch.color : null, chainK: !ch ? 1 : /толстая/.test(ch.name) ? 1.75 : /Цепочка/.test(ch.name) ? 0.66 : 1,
     };
   }
   // фото: интерфейс прячется, камера отъезжает, тап возвращает
@@ -3607,8 +3595,9 @@ export async function createCity(kit, api) {
   let salonT = 0;
   let hearAt = 0;
   function render(now) {
-    autoGfx(now); hear(Math.min(0.05, (now - (hearAt || now)) / 1000)); hearAt = now;
-    if (salon.opened || inside || !q3() || real3d) probe.use(false);
+    hear(Math.min(0.05, (now - (hearAt || now)) / 1000)); hearAt = now;
+    if (fitR || salon.opened || inside || !q3() || real3d) probe.use(false);
+    if (fitR) { fitR(now, Math.min(0.05, (now - (salonT || now)) / 1000)); salonT = now; return; }
     if (salon.opened) { salon.render(now, Math.min(0.05, (now - (salonT || now)) / 1000)); salonT = now; return; }
     if (inside) { art.setTime(gameHour(), P.x, P.z); renderInside(now); return; }
     if (fpv) {
@@ -3746,6 +3735,6 @@ export async function createCity(kit, api) {
     prepare: () => (chunks.size ? Promise.resolve() : G.ensure(P.x, P.z, 700)),
     get active() { return active; }, get paused() { return paused; }, setPause: (v) => { paused = v; if (!v) api.resetClock(); }, menuView, menuTick, get menuOn() { return menu.on; }, setOptions, setScale: (k) => { if (Math.abs(post.scaleK - k) > 0.02) post.scaleK = k; }, padMove, padLook, padRun, padGun,
     resetHero: refreshHero,
-    _dbg: { dots, hero, get ownCar() { return ownCar; }, look, tp, post, neon, hud, knock, salon, get mapv() { return mapv; }, get hub() { return hub; }, kit, setBag, items, X, get guns() { return guns; }, get bag() { return bag; }, get shops() { return shops; }, get market() { return market; }, get ownCar() { return ownCar; }, hot: (k, v) => { X[k] = v; if (k === "shops") shops = v; else if (k === "market") market = v; }, get paused() { return paused; }, camera, openWardrobe, crowdKit, cars3d, makeHuman, pose, CAR_SPECS, TX, art, scene, applyGfx, setView, signs, life, online, crowd, extras, econ, stopped, exitCar, openBiz, openShop, openPrivate, ALLBIZ, get dlg() { return ui.dlg.hidden ? null : ui.dlgTitle.textContent; }, get inside() { return inside; }, get hero() { return hero; }, enterInterior, leaveInterior, useSpot, G, traffic, get fpv() { return fpv; }, renderer, phone, get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
+    _dbg: { items2: () => ITEM_BY_ID.values(), dots, hero, get ownCar() { return ownCar; }, look, tp, post, neon, hud, knock, salon, get mapv() { return mapv; }, get hub() { return hub; }, kit, setBag, items, X, get guns() { return guns; }, get bag() { return bag; }, get shops() { return shops; }, get market() { return market; }, get ownCar() { return ownCar; }, hot: (k, v) => { X[k] = v; if (k === "shops") shops = v; else if (k === "market") market = v; }, get paused() { return paused; }, camera, openWardrobe, crowdKit, cars3d, makeHuman, pose, CAR_SPECS, TX, art, scene, applyGfx, setView, signs, life, online, crowd, extras, econ, stopped, exitCar, openBiz, openShop, openPrivate, ALLBIZ, get dlg() { return ui.dlg.hidden ? null : ui.dlgTitle.textContent; }, get inside() { return inside; }, get hero() { return hero; }, enterInterior, leaveInterior, useSpot, G, traffic, get fpv() { return fpv; }, renderer, phone, get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
   };
 }

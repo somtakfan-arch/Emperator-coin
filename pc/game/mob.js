@@ -7,8 +7,8 @@ export const PUPS = [
   { look: "coat", female: true, ids: { hair: "long01", legs: "tight" }, face: 0, boots: true }, { look: "hoodie", female: true, ids: { hair: "ponytail01", legs: "tight" }, face: 1 }, { look: "tee", female: true, ids: { hair: "bob01", legs: "ripped" }, face: 4 }, { look: "puffer", female: true, ids: { hair: "elvs_hazel_hair", legs: "tight" }, face: 0, boots: true }, { look: "knit", female: true, ids: { top: "knit", hair: "braid01", legs: "jeans1" }, face: 2 },
   { look: "coat", female: true, hat: "beanie", ids: { hair: "long01", legs: "skirt" }, face: 2, boots: true }, { look: "puffer", female: true, hat: "beanie", ids: { legs: "tight" }, face: 3, old: 1, boots: true }, { look: "suit", female: true, ids: { hair: "bob02" }, face: 1, shoeLook: "shoes" }, { look: "tee", female: true, ids: { hair: "elvs_adrienne_hair", legs: "skirt" }, face: 0 }, { look: "hoodie", female: true, ids: { hair: "afro01", legs: "jeans1" }, face: 5 },
 ];
-const WALK = [["walkFast", "walkFast", "walk", "walkPocket", "walkHeavy", "walkSwing", "walkProud", "walkPhone"], ["walkLady", "walkFast", "walkLady", "walkHips", "walkPhone", "walk"]];
-const IDLE = [["idle", "idlePocket", "idleFold", "smoke", "idleProud", "idleHeavy"], ["idle", "idleHips", "idleFold", "idleLady", "idleLook"]];
+const WALK = [["walkFast", "walkFast", "walk", "walkPocket", "walkHeavy", "walkSwing", "walkProud", "walkPhone"], ["walkHips", "walkFast", "walkHips", "walkHips", "walkPhone", "walk"]];
+const IDLE = [["idle", "idlePocket", "idleFold", "smoke", "idleProud", "idleHeavy"], ["idle", "idleHips", "idleFold", "idlePocket", "idleLook"]];
 const USED = [...new Set([...WALK.flat(), ...IDLE.flat(), "walkSad", "idleOld", "jog", "sprint", "idlePhone", "argue", "laugh", "cheer", "idleWave", "dance", "dance2", "box", "traffic", "cold", "walkDrunk", "film", "walkHappy", "eat", "drink"])];
 
 export function createMob(THREE, K) {

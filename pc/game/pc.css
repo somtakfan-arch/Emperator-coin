@@ -26,6 +26,7 @@ body.pc { cursor: default; }
 .pcs-r small { font-size: 12.5px; color: #a4a6ac; }
 .pcs-c { display: flex; gap: 4px; }
 .pcs-c button { min-width: 84px; padding: 10px 14px; border: 0; border-radius: 5px; background: #2b2e37; color: #e8e9eb; font: 800 18px/1 var(--font-cond); cursor: pointer; }
+.pcs-log { justify-self: end; padding: 10px 16px; border: 0; border-radius: 5px; background: #2b2e37; color: #e8e9eb; font: 800 18px/1 var(--font-cond); cursor: pointer; }
 .pcs-c button.on { background: var(--sodium); color: #17181c; }
 .pcs-s { display: flex; align-items: center; gap: 14px; }
 .pcs-s input { width: 280px; accent-color: var(--sodium); }
@@ -40,3 +41,32 @@ body.pc { cursor: default; }
 .pc .icon-btn { cursor: pointer; }
 /* на компе стреляют мышью: сенсорные кнопки не нужны */
 .pc .gun-btn, .pc .joy, .pc #run-btn { display: none !important; }
+
+/* примерочная: та же студия, что у тачек, у каждой вещи картинка */
+.fitr .salon-head { gap: 10px; }
+.fitr-f { display: flex; gap: 5px; padding: 0 8px; overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
+.fitr-f button { flex: none; min-height: 30px; padding: 0 12px; border: 0; border-radius: 3px; background: rgba(23, 24, 28, 0.16); color: #17181c; font: 700 16px/1 var(--font-cond); cursor: pointer; }
+.fitr-f button:hover { background: rgba(23, 24, 28, 0.28); }
+.fitr-f button.on { background: #17181c; color: #f4f4f4; }
+.fitr .salon-list { top: 174px; width: min(580px, 42vw); }
+.fitr .s-grid { grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); }
+.fitr .s-card { align-content: start; gap: 2px; padding: 6px 9px 9px; font-size: 17px; }
+.fitr .s-card canvas { width: 100%; aspect-ratio: 1; border-radius: 4px; background: linear-gradient(#3a3d44, #24262b); margin-bottom: 5px; }
+.fitr .s-card span { font: 500 13px/1.25 var(--font-body); }
+.fitr .s-card:hover { border-color: rgba(255, 255, 255, 0.35); }
+.fitr .s-card.on { border-color: var(--sodium); }
+.fitr-sws { display: flex; flex-wrap: wrap; gap: 7px; }
+.fitr-sw { width: 44px; height: 44px; border: 3px solid rgba(23, 24, 28, 0.5); border-radius: 6px; cursor: pointer; }
+.fitr-sw.on { border-color: var(--sodium); box-shadow: 0 0 0 2px #17181c; }
+.fitr .salon-card { width: 340px; }
+.fitr-buy { display: grid; gap: 5px; max-height: 30vh; overflow-y: auto; }
+.fitr-buy p { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: baseline; font-size: 14px; color: #f4f4f4; }
+.fitr-buy b { font: 800 17px/1 var(--font-cond); color: var(--sodium); }
+.fitr-buy button { padding: 0; border: 0; background: none; color: #a9abb2; font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+.fitr .salon-foot { align-items: center; justify-content: space-between; }
+.fitr-hint { color: #a9abb2; font-size: 13px; }
+@media (max-height: 640px) {
+  .fitr .salon-list { top: 118px; width: 340px; }
+  .fitr .s-grid { grid-template-columns: 1fr 1fr; }
+  .fitr .salon-card { width: 280px; }
+}

@@ -38,17 +38,17 @@ HEADS = {
 G = lambda src, slot, fab, **k: dict(src=src, slot=slot, fab=fab, **k)
 WEAR = {
     'm': {
-        'hoodie': G('elvs_hooded_sweat_jacket1', 'top', 'fleece'), 'tee': G('male_casualsuit06', 'top', 'jersey', pick='up', bare=1, flat=1), 'shirt': G('elvs_male_shirt_untucked_bd1', 'top', 'cotton'), 'stripe': G('male_casualsuit03', 'top', 'cotton', pick='up', keep=1),
+        'hoodie': G('elvs_hooded_sweat_jacket1', 'top', 'fleece'), 'tee': G('male_casualsuit06', 'top', 'jersey', pick='up', bare=1, flat=1), 'shirt': G('elvs_male_shirt_untucked_bd1', 'top', 'cotton'), 'stripe': G('male_casualsuit03', 'top', 'cotton', pick='up', keep=1, lines=1),
         'jacket': G('male_casualsuit05', 'top', 'canvas', pick='up'), 'denim': G('male_casualsuit01', 'top', 'denim', pick='up'), 'sweater': G('toigo_fisherman_sweater', 'top', 'knit'), 'knit': G('mindfront_knitted_sweater_02', 'top', 'knit'), 'polo': G('namuhekam_male_polo_shirt', 'top', 'jersey', bare=1),
-        'suit': G('toigo_male_suit_3', 'full', 'wool'), 'suit2': G('male_elegantsuit01', 'full', 'wool'), 'work': G('male_worksuit01', 'full', 'canvas', keep=1, bare=1), 'coat': G('mindfront_cardigan_long_open_front', 'over', 'wool'), 'copshirt': G('elvs_male_shirt_tie_tucked1', 'top', 'cotton', paint='cop', notie=1), 'under': G('toigo_fisherman_sweater', 'top', 'knit', core=1),
+        'suit': G('toigo_male_suit_3', 'full', 'wool', accent=1), 'suit2': G('male_elegantsuit01', 'full', 'wool', accent=1), 'work': G('male_worksuit01', 'full', 'canvas', keep=1, bare=1), 'coat': G('mindfront_cardigan_long_open_front', 'over', 'wool'), 'copshirt': G('elvs_male_shirt_tie_tucked1', 'top', 'cotton', paint='cop', notie=1), 'under': G('toigo_fisherman_sweater', 'top', 'knit', core=1),
         'jeans': G('punkduck_male_classic_jeans', 'legs', 'denim'), 'track': G('mindfront_male_trousers_1', 'legs', 'nylon', flat=0.75), 'trousers': G('elvs_male_trouser', 'legs', 'wool'), 'cargo': G('mindfront_male_trousers_2', 'legs', 'canvas'), 'jeans5': G('male_casualsuit05', 'legs', 'denim', pick='down', keep=1),
-        'run': G('punkduck_running_shoes_01', 'feet', 'leather', keep=1), 'tennis': G('punkduck_tennis_shoes', 'feet', 'leather', keep=1), 'boots': G('shoes03', 'feet', 'leather', keep=1), 'oxford': G('shoes04', 'feet', 'leather', keep=1),
+        'run': G('punkduck_running_shoes_01', 'feet', 'leather', shoe='run'), 'tennis': G('punkduck_tennis_shoes', 'feet', 'leather', shoe='tennis'), 'boots': G('shoes03', 'feet', 'leather', shoe='leather'), 'oxford': G('shoes04', 'feet', 'leather', shoe='leather'),
     },
     'f': {
         'hoodie': G('elvs_hooded_sweat_jacket1', 'top', 'fleece'), 'tee': G('female_casualsuit01', 'top', 'jersey', pick='up', bare=1, flat=1), 'blouse': G('female_elegantsuit01', 'top', 'cotton', pick='up'), 'skirt': G('female_elegantsuit01', 'legs', 'wool', pick='down', bareleg=1), 'sweater': G('janexx_old_female_sweater', 'top', 'knit'),
-        'knit': G('mindfront_knitted_sweater_01', 'top', 'knit'), 'under': G('mindfront_knitted_sweater_01', 'top', 'knit', core=1), 'coat': G('mindfront_cardigan_long_open_front', 'over', 'wool'), 'suit': G('toigo_female_double-breasted_suit', 'full', 'wool'), 'lace': G('punkduck_lace_up_blouse', 'top', 'cotton'),
+        'knit': G('mindfront_knitted_sweater_01', 'top', 'knit'), 'under': G('mindfront_knitted_sweater_01', 'top', 'knit', core=1), 'coat': G('mindfront_cardigan_long_open_front', 'over', 'wool'), 'suit': G('toigo_female_double-breasted_suit', 'full', 'wool', accent=1), 'lace': G('punkduck_lace_up_blouse', 'top', 'cotton'),
         'tight': G('punkduck_female_tight_jeans', 'legs', 'denim'), 'ripped': G('mindfront_female_trousers_1', 'legs', 'denim', keep=1), 'jeans1': G('female_casualsuit01', 'legs', 'denim', pick='down', keep=1),
-        'tennis': G('punkduck_tennis_shoes', 'feet', 'leather', keep=1), 'flat': G('dressupdoc_balletflat1', 'feet', 'leather'), 'boots': G('shoes03', 'feet', 'leather', keep=1), 'comfy': G('punkduck_comfortable_sneakers', 'feet', 'leather', keep=1),
+        'tennis': G('punkduck_tennis_shoes', 'feet', 'leather', shoe='tennis'), 'flat': G('dressupdoc_balletflat1', 'feet', 'leather'), 'boots': G('shoes03', 'feet', 'leather', shoe='leather'), 'comfy': G('punkduck_comfortable_sneakers', 'feet', 'leather', shoe='comfy'),
     },
 }
 HAIR = {'m': ['short01', 'short02', 'short03', 'short04', 'afro01'], 'f': ['long01', 'ponytail01', 'bob01', 'bob02', 'braid01', 'elvs_adrienne_hair', 'elvs_ashley_may_hair', 'elvs_hazel_hair', 'elvs_short_daisy_hair', 'afro01']}
@@ -76,8 +76,18 @@ def cloth_tex(name, g, F, U, spec, paint=None, size=1024):
     if name in LAY['cloth']: return layer('cloth', name)
     M = uvmask(F, U, size); D = fill(load(g['tex']['diffuse'], size), M) if 'diffuse' in g['tex'] else np.full((size, size, 4), 0.5, np.float32); rgb = D[..., :3] ** 2.2; lum = rgb @ np.array([0.3, 0.6, 0.1]); med = max(0.004, float(np.median(lum[M])))
     if spec.get('keep'): out = np.concatenate([D[..., :3], np.zeros((size, size, 1))], 2)
-    else:
+    if spec.get('lines'):  # полоски рубашки берут цвет вещи, тёмная ткань остаётся
+        t = np.clip((D[..., :3].max(2) - 0.3) / 0.22, 0, 1)[..., None]; k = np.clip(lum / max(0.004, float(np.median(lum[M & (t[..., 0] > 0.9)]))), 0.3, 2); d = np.clip(k * 0.214, 0, 1) ** (1 / 2.2); out = np.concatenate([np.stack([d] * 3, 2) * t + D[..., :3] * (1 - t), t], 2)
+    if spec.get('shoe'):  # у обуви красится верх, подошва, шнурки и рисунок остаются своими
+        y, x = np.mgrid[0:size, 0:size] / size; sat = D[..., :3].max(2) - D[..., :3].min(2); kind = spec['shoe']
+        if kind in ('tennis', 'run'): t = ~(((y < 0.14) & (x > 0.24)) | ((np.abs(x - 0.485) < 0.27) & (y > 0.12) & (y < 0.73)) | ((x < 0.25) & (y < 0.16))) & ((sat < 0.2) if kind == 'tennis' else (lum < 0.16) & (sat < 0.25))
+        elif kind == 'comfy': t = (lum < 0.12) & ~((x > 0.43) & (y > 0.41))
+        else: t = np.ones((size, size), bool)
+        md = max(0.004, float(np.median(lum[t & M]))); k = 1 + (np.clip(lum / md, 0.2, 2.6) - 1) * (0.4 if md < 0.03 else 0.9); d = np.clip(k * 0.214, 0, 1) ** (1 / 2.2); a1 = ndimage.gaussian_filter(t.astype(np.float32), 0.7)[..., None]; out = np.concatenate([np.stack([d] * 3, 2) * a1 + D[..., :3] * (1 - a1), a1], 2)
+    elif not spec.get('keep'):
         k = np.clip(lum / med, 0.15, 3.2); k = 1 + (k - 1) * (1 - spec.get('flat', 0)) * (0.35 if med < 0.012 else 1); d = np.clip(k * 0.214, 0, 1) ** (1 / 2.2); out = np.stack([d, d, d, np.ones_like(d)], 2)
+        if spec.get('accent'):  # рубашка и галстук костюма остаются своего цвета, красится только сам костюм
+            far = np.abs(D[..., :3] - np.median(D[..., :3][M], 0)).max(2) > 0.2; far = ndimage.gaussian_filter(ndimage.binary_closing(far, iterations=5).astype(np.float32), 0.8)[..., None]; out = np.concatenate([out[..., :3] * (1 - far) + D[..., :3] * far, 1 - far], 2)
     N = np.zeros((size, size, 4), np.float32); N[..., :2] = 0.5; N[..., 2] = ROUGH[spec['fab']]; N[..., 3] = 1
     if 'normal' in g['tex']: n = fill(load(g['tex']['normal'], size), M); N[..., :2] = n[..., :2]
     elif 'bump' in g['tex'] or True:

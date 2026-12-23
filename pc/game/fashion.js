@@ -43,8 +43,10 @@ const COLORS = [
   ["оливков", "#55603a"], ["зелён", "#2f8f4a"], ["мятн", "#9fe0c8"], ["бирюзов", "#2a9d9a"], ["голуб", "#7fb0d0"], ["син", "#2a5fb0"],
   ["тёмно-син", "#1d2a4a"], ["фиолетов", "#6a3aa0"], ["лавандов", "#b9a6e0"], ["розов", "#e8609a"], ["пудров", "#e8c8c0"], ["лимонн", "#e8e04a"],
 ];
+const METALS = [["золотая", "#e2ad3e"], ["серебряная", "#cfd3d8"], ["розовое золото", "#d98f73"], ["чёрная сталь", "#16171a"], ["белое золото", "#e6e4de"]];
+const SHAPE = { "Шляпа": "fedora", "Очки-авиаторы": "aviator", "Очки спортивные": "sport", "Очки горные": "sport" };
 // окончание прилагательного по роду вещи
-const GENDER = { Худи: "n", Пальто: "n", Шорты: "p", Карго: "p", Брюки: "p", Джинсы: "p", Спортивки: "p", Чиносы: "p", Кроссовки: "p", Кеды: "p", Очки: "p", Лоферы: "p", Оксфорды: "p", Ботинки: "p", Казаки: "p",
+const GENDER = { Худи: "n", Пальто: "n", Шорты: "p", Карго: "p", Брюки: "p", Джинсы: "p", Спортивки: "p", Чиносы: "p", Кроссовки: "p", Кеды: "p", Очки: "p", "Очки-авиаторы": "p", Лоферы: "p", Оксфорды: "p", Ботинки: "p", Казаки: "p",
   Футболка: "f", Олимпийка: "f", Рубашка: "f", Кепка: "f", Шапка: "f", Панама: "f", Бейсболка: "f", Флиска: "f", Парка: "f", Кожанка: "f", Цепь: "f", Цепочка: "f", Шляпа: "f" };
 const END = { m: "ый", f: "ая", n: "ое", p: "ые" };
 const SOFT = { син: { m: "ий", f: "яя", n: "ее", p: "ие" }, "тёмно-син": { m: "ий", f: "яя", n: "ее", p: "ие" }, голуб: { m: "ой", f: "ая", n: "ое", p: "ые" }, сер: { m: "ый", f: "ая", n: "ое", p: "ые" } };
@@ -73,10 +75,19 @@ export const BRANDS = BRAND_LIST.map(([name, tier, style], b) => {
     if (used.has(key)) continue;
     used.add(key);
     const price = Math.max(10, Math.round((t[3] * TIER_MUL[tier] * (0.8 + hash(b, k + 99) * 0.6)) / 10) * 10);
-    items.push({ id: `${b}-${items.length}`, brand: b, name: `${t[0]}, ${colorWord(c[0], t[0])}`, slot: t[1], look: t[2], color: c[1], price, style: 1 + tier * 2 + (t[1] === "top" ? 2 : 0) });
+    // у цепей не краска, а металл; номера вещей те же, что на телефоне, поэтому гардероб общий
+    const mt = t[1] === "chain" ? METALS[Math.floor(hash(b, k * 11 + 3) * METALS.length)] : null;
+    items.push({ id: `${b}-${items.length}`, brand: b, name: `${t[0]}, ${mt ? mt[0] : colorWord(c[0], t[0])}`, slot: t[1], look: SHAPE[t[0]] || t[2], color: mt ? mt[1] : c[1], price, style: 1 + tier * 2 + (t[1] === "top" ? 2 : 0) });
   }
   return { id: b, name, tier, style, items };
 });
+// какой моделью одежды показать вещь: по названию типа. Второй вариант для женской фигуры
+const MODEL = {
+  "Рубашка": ["shirt", "blouse"], "Рубашка с принтом": ["stripe", "lace"], "Свитер": ["sweater", "sweater"], "Флиска": ["knit", "knit"], "Футболка": ["tee", "tee"], "Футболка оверсайз": ["tee", "tee"], "Бомбер": ["jacket", "knit"], "Олимпийка": ["jacket", "sweater"], "Кожанка": ["jacket", "knit"], "Пиджак": ["suit2", "suit"], "Пиджак бархатный": ["suit", "suit"],
+  "Карго": ["cargo", "tight"], "Карго утеплённые": ["cargo", "tight"], "Джинсы широкие": ["jeans", "jeans1"], "Джинсы рваные": ["jeans5", "ripped"], "Спортивки": ["track", "tight"], "Брюки": ["trousers", "tight"], "Чиносы": ["trousers", "tight"], "Брюки клёш": ["trousers", "jeans1"],
+  "Кроссовки беговые": ["run", "comfy"], "Кроссовки": ["run", "tennis"], "Кеды": ["tennis", "tennis"], "Кроссовки на платформе": ["tennis", "comfy"], "Лоферы": ["oxford", "flat"], "Оксфорды": ["oxford", "flat"], "Ботинки": ["boots", "boots"], "Казаки": ["boots", "boots"],
+};
+export const modelOf = (it, female) => (it ? MODEL[it.name.split(",")[0]]?.[female ? 1 : 0] : undefined);
 export const ITEM_BY_ID = new Map(BRANDS.flatMap((b) => b.items.map((it) => [it.id, it])));
 export const SLOTS = [["top", "Верх"], ["pants", "Низ"], ["shoes", "Обувь"], ["hat", "Голова"], ["glasses", "Очки"], ["chain", "Цепь"]];
 export const STYLE_WORDS = { street: "улица", sport: "спорт", classic: "классика", outdoor: "на мороз", party: "тусовка" };
