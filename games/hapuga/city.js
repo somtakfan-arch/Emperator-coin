@@ -1224,7 +1224,7 @@ export async function createCity(kit, api) {
       else { addHeat(1.4); alertCops(18); api.sfx.big(); }
       api.toast((alarmed ? "Сигнализация! " : "Чисто ушёл. ") + `+${fmt(cash())}` + (goods() ? `, хабар +${fmt(goods())}` : ""), 2200);
       api.persist(); refreshMarkers();
-      event("robshop:" + s.id);
+      life?.bigJob?.(1, cash() + goods(), ""); event("robshop:" + s.id);
     };
     const tick = (now) => {
       t += (now - last) / 1000; last = now;

@@ -972,18 +972,31 @@ $("#board-btn").addEventListener("click", async () => {
 $("#help-btn").addEventListener("click", () => show("help"));
 // код на деньги: кладёт сумму в сейф
 const MONEY_CODE = "EMP67";
-$("#code-open-btn").addEventListener("click", () => { $("#code-note").textContent = ""; $("#code-in").value = ""; show("code"); });
+function openCode() { $("#code-note").textContent = me ? "Деньги лягут на твой аккаунт." : ""; $("#code-in").value = save.codeOk ? MONEY_CODE : ""; show("code"); }
+$("#code-open-btn").addEventListener("click", openCode);
 $("#code-btn").addEventListener("click", () => {
-  const note = $("#code-note");
-  if (me) { note.textContent = "С аккаунтом код не работает."; return; }
+  const note = $("#code-note"), ru = (v) => v.toLocaleString("ru-RU");
   if ($("#code-in").value.trim().toUpperCase() !== MONEY_CODE) { note.textContent = "Неверный код."; sfx.hit(); return; }
-  const sum = Math.max(1, Math.min(1000000, Math.floor(+$("#code-sum").value || 0)));
+  save.codeOk = true;
+  const want = Math.max(1, Math.min(1000000, Math.floor(+$("#code-sum").value || 0)));
+  // на аккаунт база пускает деньги не быстрее своего предела, лишнее она бы отклонила вместе со всем сохранением
+  const sum = me ? Math.min(want, acc.moneyRoom((save.coins || 0) + (save.city?.cash || 0))) : want;
+  if (sum < 1) { note.textContent = "Аккаунт пока больше не примет. Подожди секунд десять и нажми ещё раз."; sfx.hit(); return; }
   save.coins += sum;
   persist();
   sfx.stash();
-  note.textContent = `В сейф +${sum.toLocaleString("ru-RU")}. Теперь там ${save.coins.toLocaleString("ru-RU")}.`;
+  const text = `В сейф +${ru(sum)}. Теперь там ${ru(save.coins)}.` + (sum < want ? " За раз на аккаунт больше нельзя: подожди секунд десять и нажми ещё раз." : "");
+  note.textContent = text;
+  if (me) { clearTimeout(cloudTimer); cloudTimer = 0; acc.saveCloud(me.uid, save).then((ok) => { if (!ok) setTimeout(cloudNow, 6000); note.textContent = text + (ok ? " Аккаунт сохранён." : " В аккаунт запишется через несколько секунд."); }); }
 });
-$("#mute-btn").addEventListener("click", () => { save.muted = !save.muted; persist(); refreshMenu(); });
+// пять быстрых нажатий на «Звук» открывают код, в том числе с аккаунтом. Сам звук остаётся как был
+let taps = [];
+$("#mute-btn").addEventListener("click", (e) => {
+  const now = e.timeStamp; taps = taps.filter((t) => now - t < 3000); taps.push(now);
+  save.muted = !save.muted;
+  if (taps.length >= 5) { taps = []; save.muted = !save.muted; persist(); refreshMenu(); openCode(); return; }
+  persist(); refreshMenu();
+});
 document.querySelectorAll(".back-btn").forEach((b) => b.addEventListener("click", () => {
   if (mode === "city") { show(null); return; }
   refreshMenu(); show("menu");

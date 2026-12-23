@@ -96,20 +96,25 @@ export function createLife(X) {
     if (l >= RANKS.length) return 1;
     return (C.xp - RANKS[l - 1][0]) / (RANKS[l][0] - RANKS[l - 1][0]);
   };
-  function gainXp(v, why) {
+  function gainXp(v, why, season = v) {
     if (!v) return;
     const before = level();
     C.xp += Math.round(v);
-    X.onXp?.(v);
+    X.onXp?.(season);
     const after = level();
     if (after > before) {
       api.sfx.big();
-      const opens = UNLOCKS.filter((u) => u.lvl === after).map((u) => u.text);
+      const opens = UNLOCKS.filter((u) => u.lvl > before && u.lvl <= after).map((u) => u.text);
       setTimeout(() => X.say(`Уровень ${after}: ${rank(after)}`, `Тебя в Москве знают лучше.${opens.length ? " Открылось: " + opens.join(", ") + "." : ""}`), 600);
       X.news(`На районе говорят: появился новый ${rank(after).toLowerCase()}`);
     }
     if (why) api.toast(`+${Math.round(v)} опыта: ${why}`, 1300);
     api.persist();
+  }
+  // крупный налёт сразу поднимает до уровня floor, дальше опыт по добыче: чем больше вынес, тем больше дали
+  function bigJob(floor, loot, name) {
+    const up = Math.max(0, RANKS[Math.min(floor, RANKS.length) - 1][0] - C.xp), v = Math.round(Math.min(2500, loot / 40));
+    gainXp(up + v, name, v);
   }
   const UNLOCKS = [
     { lvl: 2, text: "грабить кассы и дома других игроков" },
@@ -679,7 +684,7 @@ export function createLife(X) {
     C.lifeStats.heists++;
     run = null;
     X.event?.("heist");
-    gainXp(h.lvl * 180);
+    bigJob({ jewel: 5, bank: 6, mall: 7, vault: 9 }[h.id] || 1, h.lvl * 7200, h.name);
     X.online?.turf("heist");
     api.persist(); api.sfx.big();
     X.say("Дело сделано", `${h.name}: добыча ${fmt(loot)}${cut ? `, команде ${Math.round(cut * 100)}%` : ""}. Тебе ${fmt(mine)} в сейф. Следующее дело можно готовить через 40 минут.`);
@@ -1001,7 +1006,7 @@ export function createLife(X) {
 
   return {
     update, render, drawMap, hud, onEvent, onJail, onEnter,
-    level, rank, levelProgress, gainXp, carLevel, houseLevel, carMul, lockTol, fightPow, heatMul, skillLvl, skillXp,
+    level, rank, levelProgress, gainXp, bigJob, carLevel, houseLevel, carMul, lockTol, fightPow, heatMul, skillLvl, skillXp,
     night, heliOn, issueOptions, resolveIssue, ISSUES,
     dailyList, get daily() { return C.daily; }, ensureDaily, STREAK,
     heists: heistSpots, HS, selectHeist, heistSel, crewCut, get run() { return run; },
