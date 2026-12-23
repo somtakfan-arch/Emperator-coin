@@ -37,7 +37,7 @@ export function createKnock(X, o) {
   // ───────── провал ─────────
   function lose() {
     if (!on) return; const cash = C.cash, loot = X.bag.lootValue(); clear(); X.pause(true); document.exitPointerLock?.(); document.body.classList.add("failed"); el.fail.hidden = false; failT = 10; api.sfx.tone?.(60, 1.4, "sine", 0.16, -20);
-    el.why.textContent = `${by ? "Тебя уложил " + by + ". " : "Ты не встал. "}` + (cash > 0 || loot > 0 ? `Налик ${fmt(cash)}${loot ? ` и товар на ${fmt(loot)}` : ""} пропали. ` : "Терять при себе было нечего. ") + "Стволы, багажник, схрон и сейф целы.";
+    el.why.textContent = `${by ? "Тебя уложил " + by + ". " : "Ты не встал. "}` + (cash > 0 || loot > 0 ? `Пропало ${[cash > 0 ? fmt(cash) + " налом" : "", loot ? "товара на " + fmt(loot) : ""].filter(Boolean).join(" и ")}. ` : "Терять при себе было нечего. ") + "Стволы, багажник, схрон и сейф целы.";
     const L = o.places(); place = L[0];
     el.list.replaceChildren(...L.map((p) => { const b = document.createElement("button"); b.className = "fail-p" + (p === place ? " on" : ""); b.append(p.name); const s = document.createElement("small"); s.textContent = p.sub; b.append(s); b.addEventListener("click", () => { place = p; failT = 99; el.auto.textContent = "Время не ограничено"; [...el.list.children].forEach((q) => q.classList.toggle("on", q === b)); }); return b; }));
     tick();

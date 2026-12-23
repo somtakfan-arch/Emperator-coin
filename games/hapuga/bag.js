@@ -108,7 +108,7 @@ export function createBag(X) {
     ui.wear.replaceChildren(
       wr("w-arm", C.armor > 50 ? "vest2" : "vest1", "Броня", C.armor > 0 ? Math.round(C.armor) : undefined, C.armor > 0, C.armor > 0 ? `Осталось ${Math.round(C.armor)}. Пули сначала снимают её.` : "Брони нет. Жилеты лежат на чёрном рынке."),
       wr("w-bag", "bagIcon", BAGS[C.bag.kind].n, undefined, C.bag.kind !== "pockets", `${BAGS[C.bag.kind].slots} слотов. Сумку побольше продаёт барыга.`),
-      wr("w-mask", "mask", "Балаклава", undefined, !!C.maskOn, C.maskOn ? "Лицо закрыто, свидетели тебя не опознают." : "Надеваешь перед делом. Копы запоминают лицо хуже.", () => { if (!X.wearMask(!C.maskOn)) api.toast("Балаклавы нет, она лежит на чёрном рынке", 1500); }, C.maskOn ? "Снять" : "Надеть"));
+      wr("w-mask", "mask", "Бандана", undefined, !!C.maskOn, C.maskOn ? "Лицо закрыто, свидетели тебя не опознают." : "Надеваешь перед делом. Копы запоминают лицо хуже.", () => { if (!X.wearMask(!C.maskOn)) api.toast("Банданы нет, она лежит на чёрном рынке", 1500); }, C.maskOn ? "Снять" : "Надеть"));
     ui.otherBox.hidden = !other; ui.wrap.classList.toggle("two", !!other);
     if (other) {
       const O = other.slots();

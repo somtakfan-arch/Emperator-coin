@@ -46,7 +46,7 @@ export const AMMO = {
 export const GEAR = {
   medkit: { n: "Аптечка", v: 350, st: 3, use: true, desc: "возвращает здоровье полностью" },
   bandage: { n: "Бинт", v: 90, st: 6, use: true, desc: "плюс 40 здоровья" },
-  mask: { n: "Балаклава", v: 300, st: 2, desc: "в маске лицо не запомнят: розыск растёт на треть меньше" },
+  mask: { n: "Бандана", v: 300, st: 2, desc: "с ней на лице тебя не запомнят: розыск растёт на треть меньше" },
   vest1: { n: "Лёгкий бронежилет", v: 2400, st: 1, use: true, armor: 50, desc: "броня 50" },
   vest2: { n: "Бронежилет с плитами", v: 7800, st: 1, use: true, armor: 100, desc: "броня 100" },
   jammer: { n: "Глушилка", v: 1900, st: 2, desc: "сигнализация в магазине молчит на 40 секунд дольше" },
@@ -299,7 +299,7 @@ export function createItems(THREE, { TX, envMap, renderer }) {
     tyres: () => { const K = Kit(); K.ring(mat("plastic", "#17181b"), 0, 30, 0, 24, 6.5); K.ring(mat("steel", "#c9ccd2"), 0, 30, 3, 17.5, 1.4); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; K.box(mat("steel", "#b9bcc2"), Math.sin(a) * 9, 30 + Math.cos(a) * 9, 3, 3.4, 17, 2, 0, 0, -a); } K.cyl(mat("steel", "#8a8d93"), 0, 30, 4, 3, 3, 2, "z"); return K; },
     medkit: () => { const K = Kit(); K.rbox(mat("cloth", "#c8202a"), 0, 8, 0, 24, 15, 10, 2); K.box(mat("paper", "#ffffff"), 0, 8, 5.1, 9, 2.8, 0.2); K.box(mat("paper", "#ffffff"), 0, 8, 5.1, 2.8, 9, 0.2); return K; },
     bandage: () => { const K = Kit(); K.cyl(mat("cloth", "#f0ece2"), 0, 3.6, 0, 3.6, 3.6, 8, "x"); K.cyl(mat("paper", "#c8202a"), 0, 3.6, 0, 3.7, 3.7, 1.2, "x"); return K; },
-    mask: () => { const K = Kit(); K.sph(mat("cloth", "#17181b"), 0, 11, 0, 9.6, 0.88, 1.16, 1); for (const x of [-3.3, 3.3]) K.sph(mat("plastic", "#d9a882"), x, 12.6, 7.6, 1.9, 1.3, 0.7, 0.5); return K; },
+    mask: () => { const K = Kit(), m = mat("cloth", "#1d2027"), w = mat("cloth", "#e9e6dd"); K.side(m, [[-11, 14], [11, 14], [0, 1]], 0.9, 0, 0.3); K.side(m, [[-10.4, 13.2], [10.4, 13.2], [0.6, 2.6]], 0.7, 0.9, 0.2); for (const s of [-0.62, 1.36]) { K.box(w, s, 13, 0, 0.12, 0.5, 19); for (let r = 0; r < 4; r++) for (let k = -r; k <= r; k++) K.sph(w, s, 4.6 + r * 2.2, k * 2.6, 0.62, 0.3, 1.25, 0.8); } return K; },
     vest1: () => vest("#2b2f38"), vest2: () => vest("#3a4030", true),
     jammer: () => { const K = Kit(); K.rbox(mat("plastic", "#1b1c20"), 0, 7, 0, 9, 13, 3.6, 0.8); for (let i = 0; i < 4; i++) K.cyl(mat("plastic", "#0d0e10"), -3.2 + i * 2.1, 18, 0, 0.6, 0.4, 9); K.sph(mat("screen", "#ff3a2a"), 2.6, 10.6, 1.9, 0.6); return K; },
     charge: () => { const K = Kit(); K.rbox(mat("paper", "#c9a46a"), 0, 4, 0, 16, 8, 10, 0.8); for (const x of [-4, 4]) K.box(mat("plastic", "#17181b"), x, 4, 0, 1.6, 8.3, 10.3); K.rbox(mat("plastic", "#1b1c20"), 0, 9, 0, 7, 3, 5, 0.6); K.sph(mat("screen", "#ff3a2a"), 2, 10.4, 1, 0.6); return K; },

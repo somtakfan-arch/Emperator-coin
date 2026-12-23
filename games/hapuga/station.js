@@ -208,7 +208,7 @@ export function createStation(X) {
   const turn = (a, b, k) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
   function update(dt, near) {
     S.t += dt; if (S.out) { X.leaveInterior(); X.addHeat(3); X.alertCops(60); api.toast("Стрельба в отделе. Беги", 1800); return; }
-    const me = X.me(), W = 13, at = (x, z, r, a) => { const d = Math.hypot(me.x - x, me.z - z); if (d < r) near(d * 0.5, a); };
+    const me = X.me(), W = 13, at = (x, z, r, a) => { const d = Math.hypot(me.x - x, me.z - z); X.dot(x, 1.35, z, d, 9); if (d < r) near(d * 0.5, a); };
     at(-0.72, -0.2, 1.35, { title: "Дежурный Рамиль", label: onDuty() ? "Доложить" : "Обратиться", fn: desk });
     at(4.75, -0.45, 1.0, { title: "Задержанный", label: "Спросить", fn: cell });
     if (S.mine?.visible) at(-W / 2 + 0.9, -0.85, 1.0, { title: "Твоя листовка", label: "Сорвать", hold: 1.4, fn: tear }); else at(-W / 2 + 0.95, 0.3, 1.1, { title: "Доска розыска", label: "Почитать", fn: board });

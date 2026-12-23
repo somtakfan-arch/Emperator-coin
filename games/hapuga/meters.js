@@ -53,7 +53,7 @@ export function createMeters(X) {
       for (const s of want) if (!pool.some((o) => o.s === s)) { const o = pool.find((k) => !k.s); if (o) { o.s = s; o.q.position.set(s.p.x, 0, s.p.z); o.q.rotation.y = s.p.ry; o.q.visible = true; } }
     }
     if (P.car) return;
-    for (const o of pool) if (o.s) { const p = o.s.p, d = Math.hypot(P.x - p.x - Math.sin(p.ry) * 0.7, P.z - p.z - Math.cos(p.ry) * 0.7); if (d < 1.35) near(d, { title: "Паркомат", label: "Вызвать или арендовать", fn: open }); }
+    for (const o of pool) if (o.s) { const p = o.s.p, d = Math.hypot(P.x - p.x - Math.sin(p.ry) * 0.7, P.z - p.z - Math.cos(p.ry) * 0.7); X.dot(p.x, 1.62, p.z, d, 22); if (d < 1.35) near(d, { title: "Паркомат", label: "Вызвать или арендовать", fn: open }); }
   }
   function open() {
     const mine = C.garage.map((id) => X.RIDES.find((r) => r.id === id)).filter(Boolean), stop = X.shift() && X.shiftKind() !== "post";

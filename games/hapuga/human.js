@@ -42,7 +42,7 @@ vec3 fold(vec2 x) { vec2 i = floor(x), w = fract(x), u = w * w * (3.0 - 2.0 * w)
   if (L == -1) { bR = 0.22; bM = 0.65; }
   else if (L == -2) {
     // глаз: белок, радужка с тёмным ободком, зрачок, тень от века
-    vec2 q = vec2(abs(vRP.x) - 0.0305, vRP.y - 1.672); float d = length(q);
+    vec2 q = vec2(abs(vRP.x) - 0.0305, vRP.y - 1.644); float d = length(q);
     vec3 ir = diffuseColor.rgb * (0.7 + 1.5 * smoothstep(0.0022, 0.0050, d)) * (1.0 - 0.7 * smoothstep(0.0044, 0.0056, d));
     diffuseColor.rgb = mix(ir, vec3(0.74, 0.70, 0.66), smoothstep(0.0052, 0.0060, d));
     diffuseColor.rgb *= smoothstep(0.0018, 0.0025, d) * 0.985 + 0.015;
@@ -64,7 +64,7 @@ vec3 fold(vec2 x) { vec2 i = floor(x), w = fract(x), u = w * w * (3.0 - 2.0 * w)
     if (L == ${LAY.skin}) {
       bR = min(bR, 0.62);
       if (vRP.y > 1.50) {
-        vec2 f = vec2(abs(vRP.x), vRP.y - 1.665); float fz = vRP.z;
+        vec2 f = vec2(abs(vRP.x), vRP.y - 1.637); float fz = vRP.z;
         float code = floor(fract(vLay + 1e-5) * 256.0 + 0.5), fem = mod(code, 2.0), brd = mod(floor(code / 2.0), 2.0), lum = floor(code / 4.0) / 31.0;
         vec3 hc = mix(vec3(0.010, 0.007, 0.005), vec3(0.13, 0.07, 0.035), min(lum * 2.4, 1.0)); hc = mix(hc, vec3(0.42, 0.30, 0.17), clamp(lum * 2.2 - 0.8, 0.0, 1.0));
         float n1 = texture2D(tNoise, vRP.xy * vec2(9.0, 5.0)).r, n2 = texture2D(tNoise, vRP.xy * 23.0 + vRP.z * 7.0).a;
@@ -367,13 +367,24 @@ vec3 pose1(vec3 p, float j) {
   // полоса вдоль штанины
   const trimGeo = (s, k, a0, w) => cached("trim" + s + k.toFixed(2) + a0 + LO, () => grid([0, 0.5, 1], LO ? [0.125, 0.3, 0.5, 0.7, 0.93] : Array.from({ length: 30 }, (_, i) => 0.125 + (i / 29) * 0.8), (u, y) => legPt(s * (Math.PI / 2 - a0) + s * ((u - 0.5) * w) / along(LEG, y), y, s, k, LO ? 0.005 : 0.0016), [s * 0.095, 0.5, 0]));
   const ARM = [[0, 0.060], [0.08, 0.058], [0.2, 0.050], [0.29, 0.049], [0.38, 0.047], [0.46, 0.041], [0.5, 0.043], [0.518, 0.041], [0.532, 0.032]];
+  // форма голой руки: дельта, бицепс, локоть, мышцы предплечья, запястье
+  const BARE = [[0, 1], [0.1, 0.98], [0.17, 0.94], [0.255, 0.80], [0.29, 0.79], [0.33, 0.86], [0.38, 0.82], [0.48, 0.70], [0.532, 0.86]];
+  const bareGeo = (s, sh, k) => cached("bare" + s + sh + k.toFixed(2) + LO, () => {
+    const na = LO === 2 ? 5 : LO ? 8 : 18, D = LO === 2 ? [0.05, 0.29, 0.53] : LO ? [0.05, 0.17, 0.29, 0.38, 0.53] : Array.from({ length: 20 }, (_, i) => 0.05 + (i / 19) * 0.482);
+    return grid(Array.from({ length: na + 1 }, (_, i) => (i / na) * Math.PI * 2), D, (a, d) => { const q = armPt(a, 0, d, s, sh, k * along(BARE, d), 0, true); q[2] += 0.004 * gs(d - 0.34, 0.06) - 0.003 * gs(d - 0.29, 0.02); return q; }, [s * sh, 1.15, 0]);
+  });
+  const teeGeo = (s, sh, k) => cached("tee" + s + sh + k.toFixed(2) + LO, () => {
+    const na = LO === 2 ? 5 : LO ? 8 : 20, L = 0.185, D = LO ? [0.02, L] : [0.02, 0.05, 0.08, 0.11, 0.14, 0.165, L - 0.004, L], N = LO === 2 ? 1 : LO ? 2 : 6, vs = [];
+    for (let i = 0; i <= N; i++) vs.push([Math.PI / 2 - (i / N) * Math.PI / 2, 0]); for (const d of D) vs.push([0, d]); if (!LO) vs.push([0, L - 0.012, 1]);
+    return grid(Array.from({ length: na + 1 }, (_, i) => (i / na) * Math.PI * 2), vs, (a, v) => { const w = LO ? 0 : 0.0022 * Math.sin(a * 3 + v[1] * 40) * sm(0.05, 0.12, v[1]); return armPt(a, v[0], v[1] + (v[1] > 0.1 ? 0.012 * Math.sin(a) * s * sm(0.1, L, v[1]) : 0), s, sh, k, v[2] ? -0.012 : 0.009 * sm(0.04, L, v[1]) + w, true); }, [s * sh, 1.3, 0]);
+  });
   const armGeo = (s, sh, k) => cached("arm" + s + sh + k.toFixed(2) + LO, () => {
     const na = LO === 2 ? 5 : LO ? 8 : 20, D = LO === 2 ? [0.02, 0.29, 0.53] : LO ? [0.02, 0.12, 0.24, 0.33, 0.45, 0.53] : Array.from({ length: 24 }, (_, i) => 0.02 + (i / 23) * 0.512), N = LO === 2 ? 1 : LO ? 2 : 6, vs = [];
     for (let i = 0; i <= N; i++) vs.push([Math.PI / 2 - (i / N) * Math.PI / 2, 0]); for (const d of D) vs.push([0, d]);
     return grid(Array.from({ length: na + 1 }, (_, i) => (i / na) * Math.PI * 2), vs, (a, v) => armPt(a, v[0], v[1], s, sh, k), [s * sh, 1.15, 0]);
   });
-  function armPt(a, ph, d, s, sh, k, off = 0) {
-    const fold = LO ? 0 : 0.003 * Math.sin(d * 70 + a * 2) * gs(d - 0.29, 0.06) + 0.0035 * Math.sin(d * 95 - a) * gs(d - 0.45, 0.05), r = Math.max(0.0001, (along(ARM, d) * k + fold + off) * Math.cos(ph)), cx = s * sh * (0.955 + 0.05 * sm(0, 0.25, d));
+  function armPt(a, ph, d, s, sh, k, off = 0, bare = false) {
+    const fold = LO || bare ? 0 : 0.003 * Math.sin(d * 70 + a * 2) * gs(d - 0.29, 0.06) + 0.0035 * Math.sin(d * 95 - a) * gs(d - 0.45, 0.05), r = Math.max(0.0001, (along(ARM, d) * k + fold + off) * Math.cos(ph)), cx = s * sh * (0.955 + 0.05 * sm(0, 0.25, d));
     return [cx + Math.sin(a) * r, 1.38 + Math.sin(ph) * 0.0516 * k - d, Math.cos(a) * r * 1.06];
   }
 
@@ -421,7 +432,7 @@ vec3 pose1(vec3 p, float j) {
   // ───────── сборщик ─────────
   // кости по порядку: имя, родитель, где сустав в позе покоя (sh — ширина плеч)
   const BONES = (sh) => [
-    ["hips", -1, [0, 0.95, 0]], ["spine", 0, [0, 1.07, 0]], ["chest", 1, [0, 1.27, 0]], ["neck", 2, [0, 1.49, 0]], ["head", 3, [0, 1.58, 0]],
+    ["hips", -1, [0, 0.95, 0]], ["spine", 0, [0, 1.07, 0]], ["chest", 1, [0, 1.27, 0]], ["neck", 2, [0, 1.49, 0]], ["head", 3, [0, 1.552, 0]],
     ["armL", 2, [-sh, 1.42, 0]], ["foreL", 5, [-sh, 1.13, 0]], ["handL", 6, [-sh, 0.87, 0]],
     ["armR", 2, [sh, 1.42, 0]], ["foreR", 8, [sh, 1.13, 0]], ["handR", 9, [sh, 0.87, 0]],
     ["legL", 0, [-0.095, 0.91, 0]], ["shinL", 11, [-0.095, 0.5, 0]], ["footL", 12, [-0.095, 0.11, 0]],
@@ -555,8 +566,10 @@ vec3 pose1(vec3 p, float j) {
       }
     }
     // ─ шея и голова
-    p(limb(f ? 0.043 : 0.051, f ? 0.045 : 0.054), T(0, 1.605, 0.012, 1, 0.12, 1), skin, "skin", (vv) => (vv.y > 1.56 ? [BI.head, BI.neck, 0.4] : [BI.neck, BI.neck, 0]));
-    const hy = 1.665;
+    p(limb(f ? 0.045 : 0.054, f ? 0.048 : 0.058), T(0, 1.578, 0.012, 1, 0.11, 1), skin, "skin", (vv) => (vv.y > 1.533 ? [BI.head, BI.neck, 0.4] : [BI.neck, BI.neck, 0]));
+    // скат от шеи к плечам
+    if (look === "tee") p(cached("trap" + f + LO, () => grid(Array.from({ length: (LO ? 8 : 20) + 1 }, (_, i) => -Math.PI + (i / (LO ? 8 : 20)) * Math.PI * 2), LO ? [0, 1] : [0, 0.25, 0.5, 0.75, 1], (a, t) => { const e = t * t, r = 0.05 + 0.034 * e; return [Math.sin(a) * r * (f ? 0.86 : 1) * (1 + 0.28 * e), 1.532 - 0.066 * t, 0.014 - Math.cos(a) * r * (0.98 - 0.22 * e) * (f ? 0.9 : 1)]; }, [0, 1.4, 0])), new M4(), skin, "skin", BI.neck);
+    const hy = 1.637;
     p(headGeo(f), T(0, hy, 0, 1, 1, 1), skin, "skin", BI.head);
     // уши: раковина и углубление
     for (const s of [-1, 1]) {
@@ -578,7 +591,7 @@ vec3 pose1(vec3 p, float j) {
     const hat = o.cop ? "cop" : o.hat || "none";
     if (style !== "bald") {
       const H0 = T(0, hy, 0, 1, 1, 1), hs = shade(hair, 1);
-      if (style === "knot" && hat === "none") p(hairGeo("buzz", f, false), H0, mix(hair, skin, 0.3), "cloth", BI.head);
+      if (style === "knot" && hat === "none") p(hairGeo("buzz", f, false), H0, mix(shade(hair, 0.62), skin, 0.2), "cloth", BI.head);
       p(hairGeo(style, f, hat !== "none"), H0, hs, "cloth", BI.head);
       if (style === "long" || style === "bob") {
         const hb = (vv) => { const w = style === "long" ? sm(1.53, 1.43, vv.y) : 0; return [BI.head, BI.chest, w]; };
@@ -701,12 +714,10 @@ vec3 pose1(vec3 p, float j) {
         }
       }
       else {
-        SM(f ? 0.048 : 0.057, f ? 0.047 : 0.055, 0.115, top, "cloth");
-        p(limb(f ? 0.039 : 0.045, f ? 0.034 : 0.040), T(ax * 0.985, ay - 0.13, 0, 1, 0.16, 1, 0, 0, s * 0.015), skin, "skin", A);
+        p(teeGeo(s, sh, f ? 0.84 : 0.98), new M4(), top, "cloth", AB);
+        p(bareGeo(s, sh, f ? 0.76 : 0.92), new M4(), skin, "skin", AB);
       }
-      if (!longSleeve) p(U.sphereLo, T(ax, ay - 0.29, 0, 0.042, 0.042, 0.042), skin, "skin", F);
       if (longSleeve) p(U.cylLo, T(ax * 1.004, ay - 0.557, 0, (f ? 0.029 : 0.0335) * (puff === 1 ? 1.15 : 1), 0.032, (f ? 0.031 : 0.0355) * (puff === 1 ? 1.15 : 1)), shade(top, 0.8), "cloth", F); // манжет
-      else p(limb(0.038, 0.03), T(ax, ay - 0.29, 0, 1, 0.24, 1), skin, "skin", F);
       // кисть: ладонь, пальцы, большой палец
       const wy = ay - 0.55;
       p(U.sphere, T(ax, wy - 0.042, -0.002, 0.0185, 0.050, 0.037, 0, 0, s * 0.06), skin, "skin", H);

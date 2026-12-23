@@ -226,7 +226,7 @@ void main() { vec2 u = vU; float t = uTime + vS; float w = n(vec2(u.x * 5.0, u.y
   const [dx, dz] = W(0, 2.2), [hx, hz] = W(-6.4, 16.6), fires = [[-5.2, 6.6], [6.6, 7.6]].map((p) => W(...p));
   function update(dt, near) {
     const d = Math.hypot(P.x - HUB.x, P.z - HUB.z); near70 = d < 90; if (d > 48) here = false; else if (d < 24 && !here) { here = true; if (now0++) X.hud?.zone("Бар «Хапуга»", "Тут свои"); } if (d > 40 || P.car) return;
-    const at = (x, z, r, a) => { const q = Math.hypot(P.x - x, P.z - z); if (q < r) near(q, a); };
+    const at = (x, z, r, a) => { const q = Math.hypot(P.x - x, P.z - z); X.dot(x, 1.2, z, q, 24); if (q < r) near(q, a); };
     at(dx, dz, 2.6, { title: "Бар «Хапуга»", label: "Зайти", fn: bar });
     at(hx, hz, 3.0, { title: "Вертолёт", label: "Полететь", fn: fly });
     { const ex = P.x - HUB.x, ez = P.z - HUB.z, [u, v] = motors.back(ex * ca - ez * sa, ex * sa + ez * ca); if (Math.abs(u) < 7 && v > motors.RZ - 0.4 && v < motors.RZ + 2.4) near(1.1, { title: "Левые моторы", label: "Открыть", fn: () => X.salon.open("cars") }); }
