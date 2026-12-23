@@ -1,5 +1,5 @@
 // Сборка приложения для Windows. Запуск: node pc/build.mjs [папка для результата]
-// Берёт готовый Electron, кладёт внутрь игру, ставит иконку и имя, складывает zip.
+// Берёт готовый Electron, кладёт внутрь игру, ставит иконку и имя, собирает установщик.
 import fs from "node:fs"; import path from "node:path"; import { execFileSync } from "node:child_process"; import { createRequire } from "node:module";
 const VER = "45.8.2", HERE = import.meta.dirname, ROOT = path.join(HERE, ".."), OUT = path.resolve(process.argv[2] || path.join(HERE, "dist")), CACHE = path.join(OUT, "cache"), APP = path.join(OUT, "Hapuga");
 const pkg = JSON.parse(fs.readFileSync(path.join(HERE, "package.json"), "utf8"));
@@ -30,6 +30,11 @@ const vi = R.Resource.VersionInfo.fromEntries(res.entries)[0], v = pkg.version.s
 vi.setStringValues({ lang: 1033, codepage: 1200 }, { ProductName: "Хапуга", FileDescription: "Хапуга", CompanyName: "Emperator", InternalName: "Hapuga", OriginalFilename: "Hapuga.exe", LegalCopyright: "" }); vi.outputToResourceEntries(res.entries);
 res.outputResource(pe); fs.writeFileSync(exe, Buffer.from(pe.generate()));
 
-const out = path.join(OUT, `Hapuga-${pkg.version}-win64.zip`); if (fs.existsSync(out)) fs.rmSync(out);
-execFileSync("zip", ["-q", "-r", "-9", out, "Hapuga"], { cwd: OUT });
+// установщик одним файлом (makensis из пакета nsis), без него обычный zip
+let out = path.join(OUT, `Hapuga-setup-${pkg.version}.exe`); if (fs.existsSync(out)) fs.rmSync(out);
+// список файлов для удаления: убираем ровно то, что поставили
+const LIST = path.join(OUT, "files.nsh"), all = fs.readdirSync(APP, { recursive: true, withFileTypes: true }).map((e) => [path.relative(APP, path.join(e.parentPath, e.name)).split(path.sep).join("\\"), e.isDirectory()]);
+fs.writeFileSync(LIST, "\ufeff" + [...all.filter((e) => !e[1]).map((e) => `Delete "$INSTDIR\\${e[0]}"`), ...all.filter((e) => e[1]).map((e) => e[0]).sort((a, b) => b.length - a.length).map((d) => `RMDir "$INSTDIR\\${d}"`)].join("\r\n") + "\r\n");
+try { execFileSync("makensis", ["-V2", `-DAPP=${APP}`, `-DOUT=${out}`, `-DVER=${pkg.version}`, `-DLIST=${LIST}`, "installer.nsi"], { cwd: HERE, stdio: "inherit" }); }
+catch (e) { if (e.code !== "ENOENT") throw e; out = path.join(OUT, `Hapuga-${pkg.version}-win64.zip`); if (fs.existsSync(out)) fs.rmSync(out); execFileSync("zip", ["-q", "-r", "-9", out, "Hapuga"], { cwd: OUT }); }
 console.log("готово:", out, Math.round(fs.statSync(out).size / 1e6), "МБ");

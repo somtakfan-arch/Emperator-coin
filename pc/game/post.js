@@ -38,7 +38,7 @@ void main() {
     vec2 u2 = c0 + vec2(cos(a + 1.1), sin(a + 1.1)) * R * 4.5 * f * f; if (u2.x > 0.0 && u2.x < 1.0 && u2.y > 0.0 && u2.y < 1.0) { vec3 w = V(snap(u2, px)) - p; float d2 = dot(w, w), l = sqrt(d2) + 1e-3, nd = max(0.0, dot(w / l, n)); vec3 c = min(textureLod(t, u2, 0.0).rgb, vec3(9.0)); g += c * nd * smoothstep(5.5, 0.3, l); }
 #endif
   }
-  gl_FragColor = vec4(g / float(TAPS) * 1.35, clamp(1.0 - s * rad * 3.6 / float(TAPS), 0.0, 1.0));
+  gl_FragColor = vec4(g / float(TAPS) * 1.35, clamp(1.0 - s * rad * 2.3 / float(TAPS), 0.22, 1.0));
 }`, { d: T(), t: T(), cam: { value: new THREE.Vector4() }, px: V2(), uF: F(), uNear: F() });
   const mBlur = pass(`${DEP} uniform sampler2D t; uniform vec2 px; uniform vec2 dir;
 void main() { float z = Z(vUv); vec4 s = texture2D(t, vUv); float w = 1.0; for (int i = -3; i <= 3; i++) { if (i == 0) continue; vec2 u = vUv + dir * px * float(i); float k = exp(-abs(Z(u) - z) * 9.0 / (0.25 + z * 0.12)) * (1.0 - abs(float(i)) * 0.2); s += texture2D(t, u) * k; w += k; } gl_FragColor = s / w; }`, { d: T(), t: T(), cam: { value: new THREE.Vector4() }, px: V2(), dir: V2() });

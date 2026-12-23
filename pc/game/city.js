@@ -354,9 +354,17 @@ export async function createCity(kit, api) {
   }
   const viewTiles = 3; // радиус в тайлах
   let doorSet = null, stationFront = null;
+  // стекло дверей и павильонов: отражает живую улицу, под прямым углом темнеет и виден зал
+  function glassM() {
+    const m = new THREE.MeshPhysicalMaterial({ color: "#0d1316", roughness: 0.04, metalness: 0, specularIntensity: 1, ior: 1.9, envMap: cars3d.envMap, envMapIntensity: 1.5 });
+    m.customProgramCacheKey = () => "pglass1"; m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, TX.U); sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vGP;").replace("#include <project_vertex>", "#include <project_vertex>\nvGP = (modelMatrix * vec4(transformed, 1.0)).xyz;"); sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vGP; uniform float uNight;").replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+{ vec3 e = normalize(vGP - cameraPosition), q = vGP + e * 1.6; float lamp = smoothstep(0.42, 0.5, abs(fract(q.x * 0.42 + q.z * 0.42) - 0.5) * 2.0 * 0.5 + 0.25) * smoothstep(2.0, 2.35, q.y) * smoothstep(2.75, 2.5, q.y); float fl = smoothstep(0.75, 0.0, q.y);
+  totalEmissiveRadiance += (vec3(0.055, 0.052, 0.046) * (0.35 + 0.65 * smoothstep(0.0, 2.6, q.y)) + vec3(0.05, 0.045, 0.04) * fl + vec3(1.0, 0.93, 0.8) * lamp * 0.9) * (0.55 + uNight * 0.5); }`); };
+    cars3d.onEnv((e) => { m.envMap = e; m.needsUpdate = true; }); return m;
+  }
   const doorMats = () => doorSet || (doorSet = {
     alu: new THREE.MeshStandardMaterial({ color: "#8d9298", roughness: 0.45, metalness: 0.5, envMap: cars3d.envMap, envMapIntensity: 0.7 }), frame: std({ color: "#7a736b", roughness: 0.7 }),
-    steel: new THREE.MeshStandardMaterial({ color: "#c9ccd0", roughness: 0.25, metalness: 0.9, envMap: cars3d.envMap }), glass: new THREE.MeshStandardMaterial({ color: "#5d7482", roughness: 0.08, metalness: 0.35, envMap: cars3d.envMap, envMapIntensity: 1.1 }),
+    steel: new THREE.MeshStandardMaterial({ color: "#c9ccd0", roughness: 0.25, metalness: 0.9, envMap: cars3d.envMap }), glass: glassM(),
     step: TX.mat("granite", { color: "#a9a49c", macro: 0.1 }), leafs: ["#9a6a48", "#7b8f80", "#8d7468", "#b07a50", "#8494a4"].map((c) => TX.mat("plaster", { uv: false, color: c, size: 1.2, nk: 0.4, rough: 0.6, macro: 0.1 })),
   });
   const awnings = new Map();

@@ -1091,7 +1091,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-const pcm = createPcMenu({ save, persist, city: () => city, toMenu, beep: () => (snd.ready ? snd.play("ui", { v: 0.5 }) : beep(520, 0.03, "triangle", 0.03)), setVolume: (v) => { volume = v; if (master) master.gain.value = v; } });
+const pcm = createPcMenu({ toast, save, persist, city: () => city, toMenu, beep: () => (snd.ready ? snd.play("ui", { v: 0.5 }) : beep(520, 0.03, "triangle", 0.03)), setVolume: (v) => { volume = v; if (master) master.gain.value = v; } });
 refreshMenu();
 show("menu");
 booted.then(() => { refreshMenu(); if (cloudNote) toast(cloudNote); });

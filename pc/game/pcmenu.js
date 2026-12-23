@@ -6,8 +6,15 @@ export const DEF = { gfx: "high", res: 100, auto: true, fov: 52, sens: 100, inve
 const KEYS = [["W A S D", "ходьба и руль"], ["Мышь", "обзор"], ["Shift", "бег"], ["E", "действие"], ["ЛКМ", "выстрел, удар"], ["ПКМ", "прицел"], ["R", "перезарядка"], ["1 2 3 4", "оружие"], ["Q", "сменить оружие"], ["Tab", "сумка"], ["T", "телефон"], ["M", "карта"], ["G", "жесты"], ["V", "вид от первого лица"], ["H", "аптечка в нокауте"], ["Esc", "пауза"], ["F11", "полный экран"]];
 const PAD = [["Левый стик", "ходьба и руль"], ["Правый стик", "обзор"], ["A", "действие"], ["B", "бег"], ["X", "перезарядка"], ["Y", "сменить оружие"], ["LT и RT", "прицел и выстрел"], ["LB", "сумка"], ["RB", "телефон"], ["Back", "карта"], ["Start", "пауза"]];
 
-export function createPcMenu({ save, persist, city, setVolume, toMenu, beep }) {
-  const S = (save.pc = Object.assign({}, DEF, save.pc || {})); document.body.classList.add("pc");
+// первый запуск: смотрим, какая видеокарта, и ставим графику по ней. Дальше игрок решает сам
+function guess() {
+  let n = ""; try { const g = document.createElement("canvas").getContext("webgl2"), e = g.getExtension("WEBGL_debug_renderer_info"); n = e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : ""; g.getExtension("WEBGL_lose_context")?.loseContext(); } catch { /* оставим среднюю */ }
+  if (/SwiftShader|llvmpipe|Microsoft Basic/i.test(n)) return "low"; if (/RTX\s?(30[6-9]0|40|50)|RX\s?(6[6-9]|7[6-9]|9)\d\d|Arc.*B\d/i.test(n)) return "ultra";
+  if (/Intel|UHD|Iris|Vega \d\b|Radeon\(TM\) Graphics|Radeon Graphics|GT\s?\d{3}M?\b|MX\d{3}/i.test(n) && !/Arc/i.test(n)) return "mid"; return "high";
+}
+export function createPcMenu({ save, persist, city, setVolume, toMenu, beep, toast }) {
+  if (!save.pc) save.pc = { gfx: guess() };
+  const S = (save.pc = Object.assign({}, DEF, save.pc)); document.body.classList.add("pc");
   // ───────── главный экран ─────────
   const menu = $("#menu"), nav = el("nav", "pcm-nav"), item = (t, fn, cls = "") => { const b = el("button", "pcm-i " + cls, t); b.addEventListener("click", () => { beep(); fn(); }); b.addEventListener("pointerenter", () => mark(b)); return b; };
   const mark = (b) => { for (const x of b.parentElement.querySelectorAll(".pcm-i")) x.classList.toggle("sel", x === b); };
@@ -53,7 +60,7 @@ export function createPcMenu({ save, persist, city, setVolume, toMenu, beep }) {
   function frame(now) {
     n++; const dt = now - last; last = now; pad(Math.min(0.05, dt / 1000));
     if (now - t0 < 1000) return; const f = (n * 1000) / (now - t0); n = 0; t0 = now; if (S.fps) fpsEl.textContent = Math.round(f) + " к/с"; const c = city(); if (!c || document.hidden || !(c.active || c.menuOn)) return;
-    if (S.auto) { if (f < 50 && f > 3) slow = Math.min(4, slow + 1); else if (f > 57) slow = Math.max(-12, slow - 1); if (slow >= 3 && k > 0.55) { k = Math.max(0.55, k - 0.1); slow = 0; } else if (slow <= -12 && k < 1) { k = Math.min(1, k + 0.05); slow = -4; } } else k = 1;
+    if (S.auto) { if (f < 50 && f > 3) slow = Math.min(4, slow + 1); else if (f > 57) slow = Math.max(-12, slow - 1); if (slow >= 3 && k > 0.6) { k = Math.max(0.6, k - 0.1); slow = 0; } else if (slow >= 4 && S.gfx !== "low") { S.gfx = { ultra: "high", high: "mid", mid: "low" }[S.gfx]; k = 1; slow = -4; apply(); toast?.("Поставил графику попроще, чтобы не дёргалось. Вернуть можно в настройках", 3600); } else if (slow <= -12 && k < 1) { k = Math.min(1, k + 0.05); slow = -4; } } else k = 1;
     c.setScale(k * (S.res / 100));
   }
 
