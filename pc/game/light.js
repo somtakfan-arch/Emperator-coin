@@ -1,0 +1,53 @@
+// Солнце ПК-версии: три слоя теней (вблизи резко, вдали крупно), край тени размывается с расстоянием, как в жизни.
+// Работает через общие куски шейдеров three.js, поэтому действует сразу на все материалы игры.
+export const EXT = [13, 44, 150], RANGE = 260; // полуширина слоёв и глубина, метры
+
+let done = false;
+export function installShadows(THREE) {
+  if (done) return; done = true; const S = THREE.ShaderChunk;
+  S.shadowmap_pars_fragment = S.shadowmap_pars_fragment.replace(/#endif\s*$/, `
+	#if NUM_DIR_LIGHT_SHADOWS == 3
+	float csN( float k ) { return fract( 52.9829189 * fract( dot( gl_FragCoord.xy + k * 5.588238, vec2( 0.06711056, 0.00583715 ) ) ) ); }
+	vec2 csV( float i, float n, float a ) { float r = sqrt( ( i + 0.5 ) / n ), t = i * 2.3999632 + a; return r * vec2( cos( t ), sin( t ) ); }
+	float csOne( sampler2D m, vec3 c, float ext, float texel, float a, float taps ) {
+		float R = 0.55 / ( ext * 2.0 ), s = 0.0, n = 0.0;
+		for ( float i = 0.0; i < 6.0; i ++ ) { float d = unpackRGBAToDepth( texture2D( m, c.xy + csV( i, 6.0, a ) * R ) ); if ( d < c.z ) { s += d; n ++; } }
+		if ( n < 0.5 ) return 1.0;
+		float w = ( c.z - s / n ) * ${RANGE.toFixed(1)} * 0.028 / ( ext * 2.0 ), r = clamp( w, texel * 1.1, R ), q = 0.0;
+		for ( float i = 0.0; i < taps; i ++ ) q += step( c.z, unpackRGBAToDepth( texture2D( m, c.xy + csV( i, taps, a + 1.7 ) * r ) ) );
+		return q / taps;
+	}
+	float cascadeShadow() {
+		float k = directionalLightShadows[ 0 ].shadowRadius, nz = csN( k ), a = nz * 6.2831853; vec3 c0 = vDirectionalShadowCoord[ 0 ].xyz, c1 = vDirectionalShadowCoord[ 1 ].xyz, c2 = vDirectionalShadowCoord[ 2 ].xyz;
+		vec2 e0 = abs( c0.xy - 0.5 ), e1 = abs( c1.xy - 0.5 ), e2 = abs( c2.xy - 0.5 ); float f = 0.485 - nz * 0.05;
+		if ( max( e0.x, e0.y ) < f ) return csOne( directionalShadowMap[ 0 ], vec3( c0.xy, c0.z + directionalLightShadows[ 0 ].shadowBias ), ${EXT[0].toFixed(1)}, 1.0 / directionalLightShadows[ 0 ].shadowMapSize.x, a, 14.0 );
+		if ( max( e1.x, e1.y ) < f ) return csOne( directionalShadowMap[ 1 ], vec3( c1.xy, c1.z + directionalLightShadows[ 1 ].shadowBias ), ${EXT[1].toFixed(1)}, 1.0 / directionalLightShadows[ 1 ].shadowMapSize.x, a, 9.0 );
+		if ( max( e2.x, e2.y ) < 0.495 && c2.z < 1.0 ) { float s = 0.0; for ( float i = 0.0; i < 5.0; i ++ ) s += step( c2.z + directionalLightShadows[ 2 ].shadowBias, unpackRGBAToDepth( texture2D( directionalShadowMap[ 2 ], c2.xy + csV( i, 5.0, a ) * 1.3 / directionalLightShadows[ 2 ].shadowMapSize.x ) ) ); return mix( s / 5.0, 1.0, smoothstep( 0.42, 0.495, max( e2.x, e2.y ) ) ); }
+		return 1.0;
+	}
+	#endif
+#endif`);
+  S.lights_fragment_begin = S.lights_fragment_begin.replace("#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )", `#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 3 && defined( RE_Direct )
+	DirectionalLight directionalLight = directionalLights[ 0 ]; getDirectionalLightInfo( directionalLight, directLight );
+	if ( receiveShadow ) directLight.color *= cascadeShadow();
+	RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+#elif ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )`);
+}
+
+// три источника с одним направлением; в шейдере светит только первый, остальные дают карты теней
+export function createSun(THREE, scene, sun) {
+  const L = [sun, new THREE.DirectionalLight(0xffffff, 0), new THREE.DirectionalLight(0xffffff, 0)], dir = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), c = new THREE.Vector3(), f = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0); let n = 0, size = 0, on = true;
+  L.forEach((l, k) => { l.castShadow = true; Object.assign(l.shadow.camera, { left: -EXT[k], right: EXT[k], top: EXT[k], bottom: -EXT[k], near: 1, far: 1 + RANGE }); l.shadow.camera.updateProjectionMatrix(); l.shadow.bias = [-0.00022, -0.0004, -0.0009][k]; l.shadow.normalBias = [0.018, 0.045, 0.16][k]; l.shadow.autoUpdate = false; if (k) scene.add(l, l.target); });
+  function setSize(s) { if (s === size) return; size = s; L.forEach((l, k) => { const q = k === 0 ? s : Math.min(s, k === 1 ? 4096 : 2048); l.shadow.mapSize.set(q, q); l.shadow.map?.dispose(); l.shadow.map = null; }); n = 0; }
+  // d — направление на солнце; слой едет за камерой ровными шагами, чтобы края теней не дрожали
+  function update(cam, d) {
+    if (!on) return; dir.copy(d).normalize(); right.crossVectors(Y, dir).normalize(); up.crossVectors(dir, right); cam.getWorldDirection(f); f.y *= 0.3; f.normalize();
+    L.forEach((l, k) => {
+      l.shadow.radius = n % 64; if (k && n % (k === 1 ? 2 : 4) !== k - 1 && n > 4) { l.shadow.needsUpdate = false; return; }
+      const e = EXT[k], t = (e * 2) / l.shadow.mapSize.x; c.copy(cam.position).addScaledVector(f, e * [0.62, 0.7, 0.72][k]); const a = Math.round(c.dot(right) / t) * t, b = Math.round(c.dot(up) / t) * t, z = c.dot(dir); c.copy(right).multiplyScalar(a).addScaledVector(up, b).addScaledVector(dir, z);
+      l.target.position.copy(c); l.position.copy(c).addScaledVector(dir, RANGE * 0.62); l.target.updateMatrixWorld(); l.updateMatrixWorld(); l.shadow.needsUpdate = true;
+    }); n++;
+  }
+  function enable(v) { on = v; L.forEach((l, k) => { l.castShadow = v; if (k) l.visible = v; }); }
+  return { L, update, setSize, enable, get on() { return on; } };
+}

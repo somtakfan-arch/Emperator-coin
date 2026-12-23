@@ -76,7 +76,7 @@ export function createCrowd(X) {
   const clothMat = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide });
   const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
-  const Q = { high: [620, 420], mid: [380, 300], low: [200, 170] };
+  const Q = { ultra: [760, 420], high: [620, 420], mid: [380, 300], low: [200, 170] };
   const MAX = 1040;
   function inst(geo, material, count, shadow = false) {
     const m = new THREE.InstancedMesh(geo, material, count);
@@ -95,11 +95,8 @@ export function createCrowd(X) {
   // модели толпы: [вблизи, средне, вдали] на каждый вид, создаются по мере надобности
   const KIT = X.crowdKit, NV = KIT.PUPS.length, MALE = [], FEM = [];
   KIT.PUPS.forEach((v, i) => (v.female ? FEM : MALE).push(i));
-  const CAP = [36, 150, MAX], packs = [[], [], []];
-  // вдали хватает четырёх силуэтов: куртка, пальто, девушка с хвостом, девушка в пальто
-  const FAR = KIT.PUPS.map((v) => (v.look === "coat" || v.look === "puffer" ? (v.female ? 7 : 3) : v.female ? 8 : 1));
+  const CAP = [24, 90, 400], packs = [[], [], []];
   function pack(lod, i) {
-    if (lod === 2) i = FAR[i];
     let k = packs[lod][i];
     if (!k) { k = packs[lod][i] = KIT.mesh(i, lod, CAP[lod]); k.m.castShadow = lod < 2; k.m.receiveShadow = lod < 2; scene.add(k.m); k.begin(); }
     return k;
@@ -124,7 +121,7 @@ export function createCrowd(X) {
       bald: !female && Math.random() < 0.08, big: false, prop: null, propCol: 0xffffff, energy: rnd(0.4, 1),
       kind: "amb", sold: false, picked: 0, va: pickR(female ? FEM : MALE), fb: Math.floor(Math.random() * 3), ...o,
     };
-    if (o?.mode === "march" || o?.mode === "drum") p.va = female ? 11 : 4;
+    if (o?.mode === "march" || o?.mode === "drum") p.va = KIT.MARCH[female ? 1 : 0];
     if (o?.look) Object.assign(p, o.look);
     else if (brand && p.kind === "amb" && Math.random() < brand.share) p.top = brand.color;
     if (p.kind === "amb" && umbrella && Math.random() < umbrella) { p.prop = "umbrella"; p.propCol = pickR([0x16171b, 0x2a5fb0, 0xc8352e, 0x55603a, 0xe8609a, 0xf2c230]); }
@@ -159,46 +156,7 @@ export function createCrowd(X) {
   let propN = { pole: 0, balloon: 0, light: 0, umb: 0 }, viewCos = 0, near1 = 10, near2 = 40;
   function draw(p, now) {
     const i = p.slot, h = p.h, w = 1 + (p.w - 1) * 0.55;
-    // руки: плечо вперёд — плюс, локоть сгибается вперёд
-    let legL = 0, legR = 0, kneeL = -0.04, kneeR = -0.04, armL = 0.02, armR = 0.02, elbL = 0.14, elbR = 0.14, bob = 0, lean = 0, sideL = 0.08, sideR = 0.08, nod = 0;
-    const ph = p.ph, sp = Math.sin(ph), cp = Math.cos(ph);
-    const step = (sw, kn, ar, el) => {
-      legL = sp * sw; legR = -legL; armL = -sp * ar; armR = sp * ar;
-      kneeL = -(Math.max(0, -cp) * kn + Math.max(0, -sp) * 0.2 + 0.05); kneeR = -(Math.max(0, cp) * kn + Math.max(0, sp) * 0.2 + 0.05);
-      elbL = el + Math.max(0, sp) * 0.2; elbR = el + Math.max(0, -sp) * 0.2;
-    };
-    switch (p.mode) {
-      case "walk": step(0.44, 0.34, 0.34, 0.2); bob = Math.abs(cp) * 0.03; lean = 0.03; break;
-      case "run": case "flee": step(0.82, 1.15, 0.85, 1.3); bob = Math.abs(cp) * 0.07; lean = 0.18; break;
-      case "march": step(0.6, 0.5, 0.6, 0.1); bob = Math.abs(cp) * 0.035; break;
-      case "drum": { step(0.42, 0.4, 0, 0); const a = Math.sin(now * 0.016) * 0.3; armL = 0.35 + a * 0.4; armR = 0.35 - a * 0.4; elbL = 1.1 + a; elbR = 1.1 - a; bob = Math.abs(cp) * 0.03; break; }
-      case "stand": armL = Math.sin(now * 0.001 + ph) * 0.03; armR = -armL; nod = Math.sin(now * 0.0004 + ph) * 0.06; if (ph > 4.2) { armL = armR = 0.3; elbL = elbR = 0.75; sideL = sideR = -0.12; } break;
-      case "talk": { const a = Math.sin(now * 0.004 + ph); armL = 0.35 + a * 0.12; elbL = 1.15 + a * 0.35; armR = 0.05; elbR = 0.3; nod = a * 0.05; break; }
-      case "phone": armR = 0.5; elbR = 1.5; sideR = -0.12; armL = 0.05; nod = -0.34; break;
-      case "clap": { const a = Math.sin(now * 0.02 + ph) * 0.14; armL = armR = 0.62; elbL = elbR = 1.15; sideL = sideR = -0.42 - a; break; }
-      case "cheer": { const a = Math.sin(now * 0.012 + ph); armL = 2.65 + a * 0.25; armR = 2.65 - a * 0.25; elbL = elbR = 0.3; sideL = sideR = 0.22; bob = Math.max(0, a) * 0.12 * p.energy; break; }
-      case "dance": {
-        const beat = (now / 1000) * (124 / 60) * TAU + ph * 0.3, j = Math.max(0, Math.sin(beat)), up = p.energy > 0.7;
-        bob = j * (0.06 + 0.2 * p.energy);
-        armL = up ? 2.6 + Math.sin(beat) * 0.25 : 0.5 + Math.sin(beat) * 0.4; armR = p.prop === "light" ? 2.5 : up ? 2.6 - Math.sin(beat) * 0.25 : 0.5 - Math.sin(beat) * 0.4;
-        elbL = elbR = up ? 0.4 : 1.1; sideL = sideR = 0.2; legL = 0.14 + Math.sin(beat) * 0.1; legR = 0.14 - Math.sin(beat) * 0.1; kneeL = -0.3 + j * 0.25; kneeR = kneeL; nod = Math.sin(beat) * 0.12;
-        break;
-      }
-      case "perform": {
-        const t = now * 0.006 + ph;
-        armL = 1.3 + Math.sin(t) * 0.8; armR = 0.8 + Math.cos(t * 1.3) * 0.8; elbL = 0.6 + Math.cos(t) * 0.4; elbR = 0.9; sideL = sideR = 0.3;
-        legL = Math.sin(t * 2) * 0.3; legR = -legL; kneeL = -0.2 - Math.max(0, legL); kneeR = -0.2 - Math.max(0, legR); bob = Math.abs(Math.sin(t * 2)) * 0.1;
-        break;
-      }
-      case "strum": armL = 0.55; elbL = 1.25; sideL = 0.15; armR = 0.25; elbR = 1.35 + Math.sin(now * 0.03) * 0.2; sideR = -0.25; nod = -0.15 + Math.sin(now * 0.006) * 0.08; break;
-      case "fight": {
-        const t = now * 0.012 + ph;
-        armL = 0.75 + Math.max(0, Math.sin(t)) * 0.7; armR = 0.75 + Math.max(0, Math.sin(t + 2)) * 0.7; elbL = 1.75 - Math.max(0, Math.sin(t)) * 1.5; elbR = 1.75 - Math.max(0, Math.sin(t + 2)) * 1.5;
-        sideL = sideR = -0.18; legL = 0.3 + Math.sin(t * 0.5) * 0.12; legR = -0.25; kneeL = -0.35; kneeR = -0.3; bob = Math.abs(Math.sin(t)) * 0.03 - 0.03; lean = 0.12;
-        break;
-      }
-    }
-    if (p.prop === "umbrella") { armR = 0.45; elbR = 1.6; sideR = 0; } else if (p.prop === "flag") { armR = 0.5; elbR = 1.5; } else if (p.prop === "balloon" && p.mode !== "cheer") { armR = 0.4; elbR = 1.3; }
+    KIT.act(p, now); // какое движение и где в нём
     const by = p.y; // высота опоры (сцена, платформа)
     // в кадр попадает? вблизи рисуем всегда: видны тень и плечо
     const dx = p.x - cam.x, dz = p.z - cam.z, dist = Math.hypot(dx, by + 1 - cam.y, dz);
@@ -206,23 +164,19 @@ export function createCrowd(X) {
       let lod = dist < near1 ? 0 : dist < near2 ? 1 : 2, k = pack(lod, p.va);
       while (k.n >= k.cap && lod < 2) k = pack(++lod, p.va);
       if (k.n < k.cap) {
-        const a = k.a, o = k.n++ * 28, fab = KIT.FAB[p.va];
-        a[o] = p.x; a[o + 1] = by + bob; a[o + 2] = p.z; a[o + 3] = p.dir;
+        const a = k.a, o = k.n++ * 28;
+        a[o] = p.x; a[o + 1] = by; a[o + 2] = p.z; a[o + 3] = p.dir;
         a[o + 4] = w; a[o + 5] = h; a[o + 6] = p.big ? 2.2 : 1; a[o + 7] = p.hair;
-        a[o + 8] = legL; a[o + 9] = legR; a[o + 10] = kneeL; a[o + 11] = kneeR;
-        a[o + 12] = armL; a[o + 13] = armR; a[o + 14] = elbL; a[o + 15] = elbR;
-        a[o + 16] = -sideL; a[o + 17] = sideR; a[o + 18] = -lean; a[o + 19] = nod;
-        a[o + 20] = p.top; a[o + 21] = p.pants; a[o + 22] = p.skin; a[o + 23] = fab[p.fb % fab.length];
+        KIT.write(a, o + 8, p, now);
+        a[o + 20] = p.top; a[o + 21] = p.pants; a[o + 22] = p.skin; a[o + 23] = 0;
         a[o + 24] = p.shoes;
       }
     }
     put(M.shadow, i, p.x, by + 0.02, p.z, 0, 0, 0, w, 1, w);
     // предмет в правой руке: считаем кисть
     if (p.prop) {
-      // кисть: плечо, потом локоть
-      hv.set(0, -0.33, 0).applyAxisAngle(AX, elbR).add(v.set(0, -0.29, 0)).applyAxisAngle(AZ, sideR).applyAxisAngle(AX, armR);
-      const lx = (0.2 + hv.x) * w, lz = hv.z * w, c = Math.cos(p.dir), sn = Math.sin(p.dir);
-      const hxw = p.x + lx * c + lz * sn, hyw = by + bob + (1.42 + hv.y) * h, hzw = p.z - lx * sn + lz * c;
+      const hd = KIT.hand(p), lx = hd[0] * w, lz = hd[2] * w, c = Math.cos(p.dir), sn = Math.sin(p.dir);
+      const hxw = p.x + lx * c + lz * sn, hyw = by + hd[1] * h, hzw = p.z - lx * sn + lz * c;
       if (p.prop === "flag" && propN.pole < 160) {
         const j = propN.pole++;
         put(M.pole, j, hxw, hyw, hzw, p.dir + Math.PI / 2, 0, Math.sin(now * 0.003 + p.ph) * 0.08, 1, 1, 1);

@@ -282,6 +282,8 @@ void wTake(sampler2D c, sampler2D n, vec2 uv, float k, out vec3 col, out vec4 au
 #endif
 #endif
 }`)
+        // альфа плотных материалов — шероховатость: по ней экранные отражения знают, где мокро и гладко
+        .replace("#include <opaque_fragment>", "#include <opaque_fragment>\n#ifndef W_BARS\ngl_FragColor.a = roughnessFactor;\n#endif")
         .replace("void main() {", `void main() {
 #ifdef W_CUT
 vec3 cutD = vWP - uCut;

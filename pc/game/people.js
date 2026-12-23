@@ -3,6 +3,7 @@
 // поэтому всё, что двигает руки и ноги, работает без переделок.
 import { createHumans } from "./human.js";
 import { createMotion } from "./motion.js";
+import { createMob } from "./mob.js";
 
 const BASE = "/assets/people/";
 const [META, BIN] = await Promise.all([fetch(BASE + "people.json").then((r) => r.json()), fetch(BASE + "people.bin").then((r) => r.arrayBuffer())]);
@@ -61,7 +62,7 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
 { float ao = pAO * pNT.a; reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao * ao; reflectedLight.directDiffuse *= mix(1.0, ao, 0.4); reflectedLight.directSpecular *= ao;
  float fr = pow(1.0 - saturate(dot(normal, geometryViewDir)), 4.0); reflectedLight.indirectDiffuse *= 1.0 + fr * (1.0 - pSkin) * 1.1; }`);
       // кожа: свет заходит за границу тени красноватым
-      sh.fragmentShader = sh.fragmentShader.replace("#include <lights_physical_pars_fragment>", THREE.ShaderChunk.lights_physical_pars_fragment.replace("vec3 irradiance = dotNL * directLight.color;", "vec3 irradiance = mix(vec3(dotNL), skinNL(dot(geometryNormal, directLight.direction)), pSkin) * directLight.color;"));
+      sh.fragmentShader = sh.fragmentShader.replace("#include <lights_physical_pars_fragment>", THREE.ShaderChunk.lights_physical_pars_fragment.replace("reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );", "reflectedLight.directDiffuse += mix(vec3(dotNL), skinNL(dot(geometryNormal, directLight.direction)), pSkin) * directLight.color * BRDF_Lambert( material.diffuseColor );"));
     };
     return m;
   }
@@ -71,18 +72,18 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
   const col = new THREE.Color(), WHITE = [1, 1, 1], lin = (h, k = 1) => { col.set(h); return [col.r * k, col.g * k, col.b * k]; }, enc = (x) => Math.max(0, Math.min(255, Math.round(Math.sqrt(x) * 255)));
   const cache = new Map();
   // list: [{ id, tint, uv, rough, xf }], lod 0..2 → геометрия из двух групп: плотное и волосы
-  function weld(list, lod) {
+  function weld(list, lod, slots = false) {
     const parts = list.map((q) => ({ ...q, m: PART[q.id] })).filter((q) => q.m), ord = [...parts.filter((q) => q.m.mat !== "hair"), ...parts.filter((q) => q.m.mat === "hair")];
     let nv = 0, ni = 0; for (const q of ord) { q.l = q.m.lods[lod]; nv += q.l[1]; ni += q.l[2]; }
     const P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), T = new Uint16Array(nv * 2), SI = new Uint8Array(nv * 4), SW = new Uint8Array(nv * 4), C = new Uint8Array(nv * 4), A = new Uint8Array(nv * 4), IX = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let v = 0, i = 0, solid = 0;
     for (const q of ord) {
       const [o, n, k, big] = q.l, p = new Int16Array(BIN, o, n * 4), nr = new Int8Array(BIN, o + n * 8, n * 4), uv = new Uint16Array(BIN, o + n * 12, n * 2), si = new Uint8Array(BIN, o + n * 16, n * 4), sw = new Uint8Array(BIN, o + n * 20, n * 4), ix = big ? new Uint32Array(BIN, o + n * 24, k) : new Uint16Array(BIN, o + n * 24, k);
-      const t = q.tint || WHITE, r = enc(t[0]), g = enc(t[1]), b = enc(t[2]), ty = TYPE[q.m.mat], ly = q.layer ?? q.m.layer, x = q.xf, uo = q.uv ? [q.uv[0] * 65535, q.uv[1] * 65535] : [0, 0], gr = q.grow || 0;
+      const t = q.tint || WHITE, r = enc(t[0]), g = enc(t[1]), b = enc(t[2]), ty = TYPE[q.m.mat], ly = q.layer ?? q.m.layer, x = q.xf, uo = q.uv ? [q.uv[0] * 65535, q.uv[1] * 65535] : [0, 0], gr = q.grow || 0, sl = slots && !q.fix ? { top: 1, over: 1, full: 1, legs: 2, hair: 4, brows: 4, feet: 5 }[q.m.slot] || 0 : 0;
       for (let j = 0; j < n; j++) {
         let X = p[j * 4] / 16000, Y = p[j * 4 + 1] / 16000, Z = p[j * 4 + 2] / 16000; if (x) { X = x.c[0] + (X - x.c0[0]) * x.s[0]; Y = x.c[1] + (Y - x.c0[1]) * x.s[1]; Z = x.c[2] + (Z - x.c0[2]) * x.s[2]; }
         if (gr) { X += nr[j * 4] / 127 * gr; Y += nr[j * 4 + 1] / 127 * gr; Z += nr[j * 4 + 2] / 127 * gr; }
         const a = v + j; P[a * 3] = X; P[a * 3 + 1] = Y; P[a * 3 + 2] = Z; N[a * 4] = nr[j * 4]; N[a * 4 + 1] = nr[j * 4 + 1]; N[a * 4 + 2] = nr[j * 4 + 2];
-        T[a * 2] = uv[j * 2] + uo[0]; T[a * 2 + 1] = uv[j * 2 + 1] + uo[1]; C[a * 4] = r; C[a * 4 + 1] = g; C[a * 4 + 2] = b; C[a * 4 + 3] = nr[j * 4 + 3] * 2 + 1; A[a * 4] = ty; A[a * 4 + 1] = ly; A[a * 4 + 3] = q.rough ? q.rough * 255 : 0;
+        T[a * 2] = uv[j * 2] + uo[0]; T[a * 2 + 1] = uv[j * 2 + 1] + uo[1]; C[a * 4] = r; C[a * 4 + 1] = g; C[a * 4 + 2] = b; C[a * 4 + 3] = nr[j * 4 + 3] * 2 + 1; A[a * 4] = ty; A[a * 4 + 1] = ly; A[a * 4 + 2] = sl; A[a * 4 + 3] = q.rough ? q.rough * 255 : 0;
       }
       SI.set(si, v * 4); SW.set(sw, v * 4); for (let j = 0; j < k; j++) IX[i + j] = ix[j] + v; v += n; i += k; if (q.m.mat !== "hair") solid = i;
     }
@@ -97,7 +98,7 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
   const HERO = { m: { short: "short04", side: "short03", curly: "short01", buzz: null, bald: null, knot: ["bun", "knot"], long: "short02", bob: "short03", pony: ["bun", "knot"], bun: ["bun", "knot"] }, f: { long: "long01", bob: "bob01", pony: "ponytail01", bun: "braid01", short: "elvs_short_daisy_hair", side: "bob02", curly: "elvs_ashley_may_hair", buzz: null, bald: null, knot: "ponytail01" } };
   const LONGS = ["long01", "elvs_adrienne_hair", "elvs_hazel_hair", "elvs_ashley_may_hair"], BOBS = ["bob01", "elvs_short_daisy_hair", "bob02"], SHORTS = ["short04", "short02", "short03"];
   function dress(o) {
-    const s = o.female ? "f" : "m", rnd = hash(o.uid || [o.top, o.pants, o.skin, o.hair, o.hairStyle, o.look, o.seed].join()), pick = (a, k = 0) => a[(rnd >>> (k * 4)) % a.length], L = [], add = (id, q = {}) => { if (PART[`${s}_${id}`]) L.push({ id: `${s}_${id}`, ...q }); };
+    const s = o.female ? "f" : "m", rnd = hash(o.uid || [o.top, o.pants, o.skin, o.hair, o.hairStyle, o.look, o.seed].join()), pick = (a, k = 0) => a[(rnd >>> (k * 4)) % a.length], L = [], I = o.ids || {}, add = (id, q = {}) => { if (PART[`${s}_${id}`]) L.push({ id: `${s}_${id}`, ...q }); };
     // лицо: по тону кожи, бороде, седине
     const sk = lum(o.skin || "#d9a882"), hl = lum(o.hair || "#2a1a10"), grey = o.old || (hl > 0.28 && Math.abs(new THREE.Color(o.hair).r - new THREE.Color(o.hair).b) < 0.12); let f = o.face;
     if (f == null) f = s === "m" ? (sk < 0.13 ? 7 : grey ? 4 : o.beard ? (sk < 0.36 ? 6 : 3) : sk < 0.34 ? pick([5, 6, 6]) : pick([1, 2, 8, 1, 5, 8])) : sk < 0.13 ? 5 : grey ? 3 : sk < 0.36 ? pick([4, 0]) : pick([0, 1, 2, 0, 1]);
@@ -108,23 +109,23 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     const look = o.look || (o.cop ? "uniform" : "hoodie"), top = lin(o.top || "#5a5f6a"), pants = lin(o.pants || "#2b2e36"), white = [0.72, 0.72, 0.7]; let full = false, bare = false, leg = false;
     const T = (id, tint, q) => { add(id, { tint, ...q }); if (PART[`${s}_${id}`]?.bare) bare = true; if (PART[`${s}_${id}`]?.bareleg) leg = true; };
     if (look === "hoodie") T("hoodie", top, { rough: 0.94, ...(o.stripes ? { layer: PART.m_hoodie.alt } : {}) });
-    else if (look === "tee") T(s === "m" ? pick(["tee", "tee", "polo"]) : "tee", top);
-    else if (look === "jacket") T(s === "m" ? pick(["jacket", "denim", "jacket"]) : pick(["knit", "sweater"]), top);
-    else if (look === "coat") { T("under", lin(pick(["#d8d2c6", "#2b2d33", "#6a2f2f", "#8a8d92"], 2))); T("coat", top, { grow: s === "m" ? 0.012 : 0.004 }); }
+    else if (look === "tee") T(I.top || (s === "m" ? pick(["tee", "tee", "polo"]) : "tee"), top);
+    else if (look === "jacket") T(I.top || (s === "m" ? pick(["jacket", "denim", "jacket"]) : pick(["knit", "sweater"])), top);
+    else if (look === "coat") { T("under", lin(pick(["#d8d2c6", "#2b2d33", "#6a2f2f", "#8a8d92"], 2)), { fix: 1 }); T("coat", top, { grow: s === "m" ? 0.012 : 0.004 }); }
     else if (look === "puffer") T("puffer", top, { rough: 0.42 });
-    else if (look === "suit") { full = true; T(s === "m" ? pick(["suit", "suit2"]) : "suit", top); }
+    else if (look === "suit") { full = true; T(I.top || (s === "m" ? pick(["suit", "suit2"]) : "suit"), top); }
     else if (look === "uniform") { T(s === "m" ? "copshirt" : "blouse", top); if (o.vest !== false && s === "m") T("vest", [0.018, 0.022, 0.032], {}); }
     else if (look === "work") { full = true; T("work", WHITE); }
-    else T(s === "m" ? pick(["sweater", "knit", "shirt"]) : pick(["sweater", "knit", "lace"]), top);
+    else T(I.top || (s === "m" ? pick(["sweater", "knit", "shirt"]) : pick(["sweater", "knit", "lace"])), top);
     if (!full) {
-      if (o.shorts) T(s === "m" ? "shorts" : "skirt", pants); else if (o.stripes) T("track", pants, { layer: PART.m_track.alt, rough: 0.6 }); else if (look === "uniform" || look === "coat") T(s === "m" ? (look === "coat" ? "trousers" : "cargo") : pick(["tight", "skirt"], 3), pants);
+      if (I.legs) T(I.legs, pants); else if (o.shorts) T(s === "m" ? "shorts" : "skirt", pants); else if (o.stripes) T("track", pants, { layer: PART.m_track.alt, rough: 0.6 }); else if (look === "uniform" || look === "coat") T(s === "m" ? (look === "coat" ? "trousers" : "cargo") : pick(["tight", "skirt"], 3), pants);
       else { const den = o.pantsFab === "denim" || pants[2] > pants[0] * 1.15; T(s === "m" ? (den ? pick(["jeans", "jeans", "jeans5"], 2) : pick(["cargo", "trousers", "track"], 2)) : pick(["tight", "ripped", "jeans1", "tight", "skirt"], 2), pants); }
     }
     if (bare) add("arms", { layer: H.layer }); if (leg) add("legs", { layer: H.layer });
     const st = o.boots ? "boots" : o.shoeLook || "sneakers"; add(s === "m" ? (st === "boots" || o.cop ? "boots" : st === "shoes" ? "oxford" : lum(o.shoes || "#17181b") > 0.3 ? "tennis" : "run") : st === "boots" ? "boots" : pick(["tennis", "flat", "comfy"], 3), { tint: lin(o.shoes || "#17181b") });
     // волосы и шапки
     const hat = o.cop ? "cop" : o.hat || "none", style = o.hairStyle || (s === "f" ? "long" : "short"); let hn = HERO[s][style]; if (!o.hero) { if (s === "m" && style === "short") hn = f === 7 ? "short01" : pick(SHORTS, 1); if (s === "f" && style === "long") hn = pick(LONGS, 1); if (s === "f" && style === "bob") hn = pick(BOBS, 1); if (f === 7 && hn) hn = "short01"; }
-    if (s === "f" && hat === "cap") hn = "ponytail01"; const capped = hat !== "none" || o.mask === "balaclava";
+    if (I.hair) hn = I.hair; if (s === "f" && hat === "cap") hn = "ponytail01"; const capped = hat !== "none" || o.mask === "balaclava";
     if (hn && !(capped && s === "m") && !(capped && hat === "beanie" && s === "f" && !LONGS.includes(hn))) for (const q of [].concat(hn)) add("h_" + q, { tint: hc, xf });
     const hcol = lin(o.hatColor || "#23262c"); if (hat === "cop") L.push({ id: "m_copcap", tint: lin("#101c38"), xf: { ...xf, c0: PART.m_head0.c } }); else if (hat === "beanie") add(`beanie${f}`, { tint: hcol }); else if (hat === "cap" || hat === "bucket") L.push({ id: "m_cap", tint: hcol, xf: { ...xf, c0: PART.m_head0.c } });
     if (o.mask && s === "m") add(`${o.mask === "balaclava" ? "balaclava" : "bandana"}${f}`, { tint: [0.012, 0.012, 0.014] });
@@ -153,5 +154,6 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     };
     if (o.bag) old.setBag(h, o.bag === true ? "pack" : o.bag); return h;
   }
-  return { ...old, make, pose, motion, dress, MATS: { ...old.MATS, people: MATS }, ready, old };
+  const crowdKit = createMob(THREE, { META, NAMES, SK, motion, weld, dress, bodyMat });
+  return { ...old, make, pose, motion, dress, crowdKit, MATS: { ...old.MATS, people: MATS }, ready, old };
 }

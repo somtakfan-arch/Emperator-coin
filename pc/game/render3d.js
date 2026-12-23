@@ -1,6 +1,8 @@
 // 3D-рендер Хапуги на Three.js. Логика игры живёт в game.js, сюда приходит только состояние кадра.
 import * as THREE from "three";
 import { createPeople } from "./people.js";
+import { installShadows } from "./light.js";
+installShadows(THREE);
 import { createTextures } from "./textures.js";
 import { createSky } from "./cityart.js";
 import { createCars } from "./carmesh.js";

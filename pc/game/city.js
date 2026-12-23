@@ -3,7 +3,8 @@
 // 3D берётся из render3d.js (kit), погоня — это забег из game.js (api.startChase).
 // Мир грузится тайлами 200 м вокруг игрока, дальние выгружаются. Люди ходят по тротуарам, машины ездят по полосам.
 
-import { createPost } from "./post.js";
+import { createPost, PRESETS } from "./post.js";
+import { createSun } from "./light.js";
 import { createNeon } from "./neon.js";
 import { createHub } from "./hub.js";
 import { createMeters } from "./meters.js";
@@ -151,7 +152,7 @@ export async function createCity(kit, api) {
   C.inv = C.inv || {};
   C.flags = C.flags || {};
   // слабый телефон начинает со средней графики, дальше игра сама следит за кадрами (autoGfx)
-  C.settings = Object.assign({ time: "auto", gfx: (navigator.deviceMemory || 8) <= 4 ? "mid" : "high" }, C.settings || {});
+  C.settings = Object.assign({ time: "auto", gfx: "high" }, C.settings || {});
   C.settings.gfxAuto ??= C.settings.gfx !== "low";
   C.wardrobe = Object.assign({ owned: [], wear: {} }, C.wardrobe || {});
   C.wardrobe.body = Object.assign({ skin: "#e2b48f", hair: "#3a2516", hairStyle: "short", beard: false }, C.wardrobe.body || {});
@@ -238,7 +239,7 @@ export async function createCity(kit, api) {
       headL.intensity = n * 60;
     } else headL.intensity = 0;
   }
-  const MAT = art.MAT, sun = art.sun, post = createPost(THREE, renderer);
+  const MAT = art.MAT, sun = art.sun, post = createPost(THREE, renderer), csm = createSun(THREE, scene, sun), sunDir = new THREE.Vector3(), sunCol = new THREE.Color();
   post.setMode(C.settings.gfx);
 
   const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...o });
@@ -1624,7 +1625,7 @@ export async function createCity(kit, api) {
     }
     inCam.updateProjectionMatrix();
     guns.render(lastDt);
-    LK.exposure = 1.02; LK.dusk = 0.25; LK.night = 0; LK.bloom = 0.42; LK.thr = 1.0; LK.sat = 0.94; LK.sun = null; LK.ao = 0.9;
+    LK.exposure = 1.02; LK.dusk = 0.25; LK.night = 0; LK.bloom = 0.42; LK.thr = 1.0; LK.sat = 0.94; LK.sun = null; LK.ao = 0.95; LK.csm = null; LK.dens = 0; LK.lock = tp.dist + 0.9;
     dots.flush(R.scene, renderer, dotsOn()); post.render(R.scene, inCam, LK);
     hud.update(lastDt, look.yaw, inCam);
   }
@@ -2576,15 +2577,12 @@ export async function createCity(kit, api) {
   let g3dAttrT = 0;
   function applyGfx() {
     const q = C.settings.gfx;
-    renderer.shadowMap.enabled = q !== "low";
-    sun.castShadow = q !== "low";
-    const size = q === "high" ? 2048 : 1024;
-    if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === "high" ? 1.75 : q === "mid" ? 1.3 : 1));
+    const pq = PRESETS[q] || PRESETS.high; renderer.shadowMap.enabled = true; csm.setSize(pq.shadow);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     scene.fog.near = 50;
-    scene.fog.far = q === "low" ? 300 : 520;
+    scene.fog.far = q === "low" ? 420 : q === "mid" ? 700 : 1100;
     fogFar0 = scene.fog.far;
-    TX.setQuality(q); post.setMode(q);
+    TX.setQuality(q === "ultra" ? "high" : q); post.setMode(q);
     scene.traverse((m) => { if (m.material) m.material.needsUpdate = true; });
   }
 
@@ -2763,7 +2761,7 @@ export async function createCity(kit, api) {
     const W = C.wardrobe.wear, g = (s) => ITEM_BY_ID.get(W[s]);
     const top = g("top"), pants = g("pants"), shoes = g("shoes"), hat = g("hat"), gl = g("glasses"), ch = g("chain");
     return {
-      ...C.wardrobe.body,
+      hero: 1, uid: "hero", face: C.wardrobe.body.face || 0, ...C.wardrobe.body,
       shoeLook: shoes?.look === "shoes" ? "shoes" : shoes?.look === "boots" ? "boots" : "sneakers",
       top: top ? top.color : api.skinColor(), look: top ? top.look : "hoodie",
       pants: pants ? pants.color : "#212228", stripes: pants ? null : "#dedbd2", pantsFab: pants ? undefined : "jersey", shorts: pants?.look === "shorts",
@@ -3678,7 +3676,9 @@ export async function createCity(kit, api) {
     sunV.copy(art.skyU.uSunV.value).multiplyScalar(100).add(camera.position).project(camera);
     const ahead = v3.set(0, 0, -1).applyQuaternion(camera.quaternion).dot(art.skyU.uSunV.value);
     if (dk > 0.05 && ahead > 0.1) { sunS.x = sunV.x * 0.5 + 0.5; sunS.y = sunV.y * 0.5 + 0.5; sunS.k = dk * 0.17 * (streetHit(camera.position.x, camera.position.y, camera.position.z, camera.position.x + art.skyU.uSunV.value.x * 60, camera.position.y + 9, camera.position.z + art.skyU.uSunV.value.z * 60) < 1 ? 0.35 : 1); LK.sun = sunS; } else LK.sun = null;
-    dots.flush(scene, renderer, dotsOn()); post.render(scene, camera, LK);
+    dots.flush(scene, renderer, dotsOn());
+    sunDir.copy(TX.U.uSun.value); csm.update(camera, sunDir); LK.csm = csm; LK.sunV = sunDir; LK.sunCol = sunCol.copy(sun.color).multiplyScalar(sun.intensity); LK.dens = 0.0016 + dk * 0.0065 + nt * 0.0012 + TX.U.uWet.value * 0.004; LK.lock = P.car ? 7.5 : tp.dist + 0.9;
+    post.render(scene, camera, LK);
     hud.update(lastDt, P.car ? (fpv ? P.dir : tp.yaw) + (look.carYaw || 0) : look.yaw, camera);
     drawMap(now);
   }

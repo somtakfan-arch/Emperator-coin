@@ -1,0 +1,87 @@
+// Толпа ПК-версии: те же модели, что у героев. Все движения заранее посчитаны в одну текстуру с матрицами костей,
+// поэтому сотни прохожих идут по записи с живых людей, а видеокарта рисует каждый вид одним вызовом.
+export const PUPS = [
+  { look: "hoodie", ids: { hair: "short04", legs: "jeans" }, face: 1 }, { look: "jacket", ids: { top: "jacket", hair: "short02", legs: "jeans5" }, face: 5 }, { look: "tee", ids: { top: "tee", hair: "short03", legs: "cargo" }, face: 8 }, { look: "coat", ids: { hair: "short02" }, face: 2 }, { look: "suit", ids: { top: "suit", hair: "short03" }, face: 2, shoeLook: "shoes" },
+  { look: "puffer", hat: "beanie", ids: { legs: "jeans" }, face: 1 }, { look: "jacket", ids: { top: "denim", hair: "short04", legs: "cargo" }, face: 6 }, { look: "puffer", hat: "cap", ids: { legs: "track" }, face: 3 }, { look: "knit", ids: { top: "knit", hair: "short02", legs: "trousers" }, face: 4, old: 1 }, { look: "hoodie", hat: "cap", ids: { legs: "cargo" }, face: 5 },
+  { look: "tee", ids: { top: "polo", hair: "short01", legs: "jeans" }, face: 7 }, { look: "knit", ids: { top: "shirt", hair: "short03", legs: "jeans5" }, face: 8 },
+  { look: "coat", female: true, ids: { hair: "long01", legs: "tight" }, face: 0, boots: true }, { look: "hoodie", female: true, ids: { hair: "ponytail01", legs: "tight" }, face: 1 }, { look: "tee", female: true, ids: { hair: "bob01", legs: "ripped" }, face: 4 }, { look: "puffer", female: true, ids: { hair: "elvs_hazel_hair", legs: "tight" }, face: 0, boots: true }, { look: "knit", female: true, ids: { top: "knit", hair: "braid01", legs: "jeans1" }, face: 2 },
+  { look: "coat", female: true, hat: "beanie", ids: { hair: "long01", legs: "skirt" }, face: 2, boots: true }, { look: "puffer", female: true, hat: "beanie", ids: { legs: "tight" }, face: 3, old: 1, boots: true }, { look: "suit", female: true, ids: { hair: "bob02" }, face: 1, shoeLook: "shoes" }, { look: "tee", female: true, ids: { hair: "elvs_adrienne_hair", legs: "skirt" }, face: 0 }, { look: "hoodie", female: true, ids: { hair: "afro01", legs: "jeans1" }, face: 5 },
+];
+const WALK = [["walkFast", "walkFast", "walk", "walkPocket", "walkHeavy", "walkSwing", "walkProud", "walkPhone"], ["walkLady", "walkFast", "walkLady", "walkHips", "walkPhone", "walk"]];
+const IDLE = [["idle", "idlePocket", "idleFold", "smoke", "idleProud", "idleHeavy"], ["idle", "idleHips", "idleFold", "idleLady", "idleLook"]];
+const USED = [...new Set([...WALK.flat(), ...IDLE.flat(), "walkSad", "idleOld", "jog", "sprint", "idlePhone", "argue", "laugh", "cheer", "idleWave", "dance", "dance2", "box", "traffic", "cold", "walkDrunk", "film", "walkHappy", "eat", "drink"])];
+
+export function createMob(THREE, K) {
+  const { META, NAMES, SK, motion, weld, dress, bodyMat } = K, NB = NAMES.length, W = 2046, { CLIPS, JOINTS } = motion, ROWS = {}, JI = NAMES.map((n) => JOINTS.indexOf(n)); let tex = null, hands = null, total = 0;
+  for (const s of "mf") for (const n of USED) { ROWS[s + n] = total; total += CLIPS[n].n; }
+  function bake() {
+    const D = new Float32Array(W * Math.ceil((total * NB * 3) / W) * 4), q = new THREE.Quaternion(), G = NAMES.map(() => new THREE.Matrix4()), m = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(); hands = new Float32Array(total * 3);
+    for (const s of "mf") {
+      const { J, inv } = SK[s], leg = J[0][1], L = motion.liftOf(s), loc = J.map((a, i) => (META.par[i] < 0 ? a : a.map((x, k) => x - J[META.par[i]][k])));
+      for (const n of USED) {
+        const c = CLIPS[n]; let r = ROWS[s + n];
+        for (let f = 0; f < c.n; f++, r++) for (let b = 0; b < NB; b++) {
+          const j = JI[b], p = META.par[b]; if (j >= 0) { const k = (f * JOINTS.length + j) * 4; q.set(c.q[k], c.q[k + 1], c.q[k + 2], c.q[k + 3]).normalize(); } else if (/^fing|^tip/.test(NAMES[b])) q.setFromAxisAngle(v.set(0, 0, 1), NAMES[b].endsWith("L") ? 0.26 : -0.26); else q.identity();
+          v.set(...loc[b]); if (p < 0) v.set(loc[b][0] + c.p[f * 3] / 32000 * leg, loc[b][1] + (c.p[f * 3 + 1] / 32000 + L[n][f]) * leg, loc[b][2] + c.p[f * 3 + 2] / 32000 * leg);
+          G[b].compose(v, q, one); if (p >= 0) G[b].premultiply(G[p]); if (NAMES[b] === "handR") { hands[r * 3] = G[b].elements[12]; hands[r * 3 + 1] = G[b].elements[13]; hands[r * 3 + 2] = G[b].elements[14]; }
+          const e = m.multiplyMatrices(G[b], inv[b]).elements, o = (r * NB + b) * 12; for (let k = 0; k < 3; k++) { D[o + k * 4] = e[k]; D[o + k * 4 + 1] = e[4 + k]; D[o + k * 4 + 2] = e[8 + k]; D[o + k * 4 + 3] = e[12 + k]; }
+        }
+      }
+    }
+    tex = new THREE.DataTexture(D, W, D.length / 4 / W, THREE.RGBAFormat, THREE.FloatType); tex.needsUpdate = true; U.tBone.value = tex;
+  }
+  const U = { tBone: { value: null } };
+  const ATT = `
+attribute vec4 iP; attribute vec4 iS; attribute vec4 iA; attribute vec4 iB; attribute vec4 iD; attribute vec4 iC; attribute float iE; attribute vec4 skinIndex; attribute vec4 skinWeight; uniform highp sampler2D tBone;
+vec4 bR(int i) { return texelFetch(tBone, ivec2(i % ${W}, i / ${W}), 0); }
+mat4 bM(float b, int row) { int i = (row * ${NB} + int(b + 0.5)) * 3; vec4 x = bR(i), y = bR(i + 1), z = bR(i + 2); return mat4(x.x, y.x, z.x, 0.0, x.y, y.y, z.y, 0.0, x.z, y.z, z.z, 0.0, x.w, y.w, z.w, 1.0); }
+mat4 bS(int row) { mat4 m = bM(skinIndex.x, row) * skinWeight.x + bM(skinIndex.y, row) * skinWeight.y;
+#ifndef FAR
+ m += bM(skinIndex.z, row) * skinWeight.z + bM(skinIndex.w, row) * skinWeight.w;
+#else
+ m /= max(0.01, skinWeight.x + skinWeight.y);
+#endif
+ return m; }
+mat4 bC(vec4 a) { float f = floor(a.z); int r = int(a.x + 0.5) + int(mod(f, a.y));
+#ifdef FAR
+ return bS(r);
+#else
+ int r1 = int(a.x + 0.5) + int(mod(f + 1.0, a.y)); float k = a.z - f; return bS(r) * (1.0 - k) + bS(r1) * k;
+#endif
+}
+mat4 PM; vec3 hexC(float h) { vec3 c = vec3(floor(h / 65536.0), floor(mod(h, 65536.0) / 256.0), mod(h, 256.0)) / 255.0; return c * (0.35 + 0.65 * c); }
+void crowdM() { PM = bC(iA); if (iB.w > 0.02) PM = PM * (1.0 - iB.w) + bC(iB) * iB.w; }
+vec3 crowdV(vec3 p, float j) { vec3 q = (PM * vec4(p, j)).xyz; q *= mix(vec3(1.0), vec3(iS.x, iS.y, iS.x), j); float c = cos(iP.w), s = sin(iP.w); return vec3(q.x * c + q.z * s, q.y, -q.x * s + q.z * c) + iP.xyz * j; }`;
+  const wire = (sh) => { Object.assign(sh.uniforms, U); sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>" + ATT); };
+  const mats = {}, matOf = (lod) => (mats[lod] ||= [false, true].map((hair) => {
+    const m = bodyMat({}, hair), f = m.onBeforeCompile; m.defines = { ...(m.defines || {}), ...(lod === 2 ? { FAR: 1 } : {}) }; m.customProgramCacheKey = () => "mob1" + hair + (lod === 2);
+    m.onBeforeCompile = (sh) => { f(sh); wire(sh); sh.vertexShader = sh.vertexShader.replace("#include <beginnormal_vertex>", "crowdM(); vec3 objectNormal = normalize(crowdV(normal, 0.0));").replace("#include <begin_vertex>\n", "vec3 transformed = crowdV(position, 1.0);\n").replace("vPT = aTint;", "vPT = aTint; { float sl = aMat.z; if (sl > 0.5) vPT.rgb *= hexC(sl < 1.5 ? iC.x : sl < 2.5 ? iC.y : sl < 4.5 ? iS.w : iE); }"); }; return m;
+  }));
+  const depth = {}; const depthOf = (lod) => (depth[lod] ||= (() => { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.defines = lod === 2 ? { FAR: 1 } : {}; m.customProgramCacheKey = () => "mobd" + (lod === 2); m.onBeforeCompile = (sh) => { wire(sh); sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", "crowdM(); vec3 transformed = crowdV(position, 1.0);"); }; return m; })());
+
+  function mesh(i, lod, cap) {
+    if (!tex) bake(); const o = PUPS[i], g0 = weld(dress({ ...o, uid: "pup" + i, top: "#ffffff", pants: "#ffffff", hair: "#ffffff", shoes: "#ffffff", hatColor: ["#23262c", "#3a4a5a", "#5a2a2a", "#2f3a2c"][i % 4], pup: 1 }), lod, true), g = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const [k, a] of Object.entries(g0.attributes)) g.setAttribute(k, a); g.groups = g0.groups;
+    const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * 28), 28, 1); buf.setUsage(THREE.DynamicDrawUsage); ["iP", "iS", "iA", "iB", "iD", "iC"].forEach((n, k) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(buf, 4, k * 4))); g.setAttribute("iE", new THREE.InterleavedBufferAttribute(buf, 1, 24)); g.instanceCount = 0;
+    const m = new THREE.Mesh(g, matOf(lod)); m.customDepthMaterial = depthOf(lod); m.frustumCulled = false; m.visible = false;
+    return { m, a: buf.array, n: 0, cap, begin() { this.n = 0; }, end() { g.instanceCount = this.n; m.visible = this.n > 0; if (this.n) { buf.clearUpdateRanges(); buf.addUpdateRange(0, this.n * 28); buf.needsUpdate = true; } } };
+  }
+  const pick = (a, r) => a[r % a.length], LEG = { m: META.skel.m.J[0][1], f: META.skel.f.J[0][1] };
+  // какое движение у прохожего сейчас: имя клипа и доля; фаза ходьбы — по пройденному пути
+  function act(p, now) {
+    const s = p.female ? "f" : "m", k = p.female ? 1 : 0, r = (p.seed ??= Math.floor(Math.random() * 1e6)), old = PUPS[p.va].old; let n; const hold = p.prop && p.prop !== "light";
+    switch (p.mode) {
+      case "walk": n = hold ? "walkPhone" : old ? "walkSad" : pick(WALK[k], r); break;
+      case "run": case "flee": n = r % 3 ? "jog" : "sprint"; break; case "march": case "drum": n = "walkProud"; break;
+      case "talk": n = r % 3 ? "argue" : "laugh"; break; case "phone": n = "idlePhone"; break; case "clap": n = "cheer"; break; case "cheer": n = r % 2 ? "cheer" : "idleWave"; break;
+      case "dance": n = p.prop === "light" ? "idleWave" : r % 2 ? "dance" : "dance2"; break; case "perform": n = r % 2 ? "dance2" : "dance"; break; case "strum": n = "idleFold"; break; case "fight": n = "box"; break;
+      default: n = hold ? "idlePhone" : old ? "idleOld" : pick(IDLE[k], r >> 4);
+    }
+    const c = CLIPS[n], d = Math.min(1.2, Math.hypot(p.x - (p.lx ?? p.x), p.z - (p.lz ?? p.z))); p.lx = p.x; p.lz = p.z; p.cy = (p.cy ?? (r % 100) / 100) + (c.stride ? d / (c.stride * LEG[s] * p.h) : 0);
+    const t = c.stride ? (p.cy / c.cyc) % 1 : ((now / 1000 + (r % 997) / 37) / c.sec) % 1;
+    if (p.clip !== n) { p.was = p.clip; p.wasT = p.ct || 0; p.fade = p.clip ? now : -1e9; p.clip = n; } p.ct = t; return n;
+  }
+  const row = (p, n) => ROWS[(p.female ? "f" : "m") + n], H = [0, 0, 0];
+  function hand(p) { const c = CLIPS[p.clip], o = (row(p, p.clip) + Math.floor(p.ct * c.n) % c.n) * 3; H[0] = hands ? hands[o] : 0.2; H[1] = hands ? hands[o + 1] : 0.9; H[2] = hands ? hands[o + 2] : 0; return H; }
+  function write(a, o, p, now) { const c = CLIPS[p.clip], w = Math.max(0, 1 - (now - p.fade) / 260); a[o] = row(p, p.clip); a[o + 1] = c.n; a[o + 2] = p.ct * c.n; a[o + 3] = 0; if (w > 0.02 && p.was) { const q = CLIPS[p.was]; a[o + 4] = row(p, p.was); a[o + 5] = q.n; a[o + 6] = p.wasT * q.n; a[o + 7] = w; } else a[o + 7] = 0; }
+  return { PUPS, FAB: PUPS.map(() => [0]), MARCH: [4, 19], mesh, act, hand, write, pc: true };
+}
