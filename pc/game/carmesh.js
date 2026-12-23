@@ -61,9 +61,10 @@ export function createCars(THREE, renderer, TX) {
   let cur = envMap;
   const users = [];
   Promise.all([TX.envMap("env_day"), TX.envMap("env_night")]).then(([d, n]) => { envs.day = d; envs.night = n; }).catch(() => {});
-  function setEnv(k, night = 0) {
-    const e = envs.day ? (night > 0.55 ? envs.night : envs.day) : envMap;
-    const mul = envs.day ? (night > 0.55 ? 0.72 : 0.95 * (1 - night)) : k;
+  // probe — живое отражение улицы вокруг героя (probe.js), если оно есть
+  function setEnv(k, night = 0, probe = null) {
+    const e = probe || (envs.day ? (night > 0.55 ? envs.night : envs.day) : envMap);
+    const mul = probe ? 1.35 : envs.day ? (night > 0.55 ? 0.72 : 0.95 * (1 - night)) : k;
     if (e !== cur) { cur = e; for (const m of allEnv) { m.envMap = e; m.needsUpdate = true; } for (const f of users) f(e); }
     for (const m of allEnv) m.envMapIntensity = (K.get(m) || 0.74) * mul;
     return mul;
@@ -137,19 +138,39 @@ export function createCars(THREE, renderer, TX) {
   }
   const STYLE = { kopeyka: 0, diga: 0, niva: 0, pickup: 1, solaris: 1, sedan: 1, mini: 1, camry: 2, bmw: 2, merin: 2, kruzak: 2, tesla: 5, gelik: 3, urus: 3, porsche: 3, lambo: 3, ferrari: 3, bugatti: 3, rolls: 4, maybach: 4 };
   const styleOf = (S) => STYLE[S.id === "police" ? "sedan" : S.id === "taxi" ? "solaris" : S.id] ?? 1;
+  // гладкая поверхность по сетке точек: спицы с округлым сечением
+  function surf(B, rows, col) {
+    const n = rows[0].length, P = [], I = []; for (const r of rows) for (const v of r) P.push(v.x, v.y, v.z); for (let a = 0; a < rows.length - 1; a++) for (let b = 0; b < n - 1; b++) { const q = a * n + b; I.push(q, q + 1, q + n, q + 1, q + n + 1, q + n); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); let s = 0; const N = g.attributes.normal; for (let k = 0; k < N.count; k++) s += N.getX(k); if (s < 0) { for (let k = 0; k < I.length; k += 3) [I[k], I[k + 1]] = [I[k + 1], I[k]]; g.setIndex(I); g.computeVertexNormals(); } put(B, g, new M4(), col); g.dispose();
+  }
+  let WQ = 1; // детальность колеса: у припаркованных попроще
+  const turn = (B, pts, col, seg = 56) => { const g = new THREE.LatheGeometry(pts.map(([r, x]) => new THREE.Vector2(Math.max(1e-4, r), x)), Math.round(seg * WQ)).rotateZ(-Math.PI / 2); const N = g.attributes.normal, P = g.attributes.position; let s = 0; for (let k = 0; k < P.count; k++) s += N.getX(k) + (N.getY(k) * P.getY(k) + N.getZ(k) * P.getZ(k)) * 0.5; if (s < 0) { const I = [...g.index.array]; for (let k = 0; k < I.length; k += 3) [I[k], I[k + 1]] = [I[k + 1], I[k]]; g.setIndex(I); for (let k = 0; k < N.count; k++) N.setXYZ(k, -N.getX(k), -N.getY(k), -N.getZ(k)); } put(B, g, new M4(), col); g.dispose(); };
+  // спица: от ступицы к ободу, вогнутая (dish), сечение овальное, бока уходят вглубь
+  function arm(B, ang, o, col) {
+    const rows = [], N = WQ < 1 ? 3 : 9, C = WQ < 1 ? [[-1, -1], [-0.86, 0.25], [0, 1], [0.86, 0.25], [1, -1]] : [[-1, -1], [-1, -0.25], [-0.86, 0.25], [-0.55, 0.72], [-0.2, 0.96], [0, 1], [0.2, 0.96], [0.55, 0.72], [0.86, 0.25], [1, -0.25], [1, -1]];
+    for (let k = 0; k <= N; k++) { const t = k / N, r = o.r0 + (o.r1 - o.r0) * t, w = o.w0 + (o.w1 - o.w0) * (o.fl ? Math.pow(t, o.fl) : t), a = ang + (o.skew || 0) * t * t, x = o.x0 + (o.x1 - o.x0) * t - (o.dish || 0.05) * Math.sin(t * Math.PI), c = Math.cos(a), s = Math.sin(a), h = o.h || 0.028; rows.push(C.map(([u, v]) => { const d = v < 0 ? v * (o.dep || 0.12) : v * h; return new V3(x + d - h, c * r - s * w * u, s * r + c * w * u); })); }
+    surf(B, rows, col);
+  }
   function wheelInto(B, style, lo) {
-    const seg = lo ? 12 : 30, SV = "#c4c9cf", DK = "#26282c", rimC = style === 3 ? DK : SV;
-    lathe(B, lo ? [[0.7, 0.3], [0.93, 0.335], [1, 0.24], [1, -0.26], [0.7, -0.33]] : [[0.72, 0.3], [0.78, 0.335], [0.9, 0.34], [0.965, 0.305], [1, 0.235], [1, 0.05], [0.985, 0.045], [0.985, 0.025], [1, 0.02], [1, -0.24], [0.96, -0.31], [0.72, -0.33]], seg, RUB);
-    if (lo) { lathe(B, [[0, 0.24], [0.2, 0.26], [0.72, 0.3]], 12, ["#9a9fa6", "#6d7177"]); return; }
-    lathe(B, [[0.735, 0.305], [0.7, 0.32], [0.665, 0.3], [0.64, 0.2], [0.62, -0.08]], seg, [rimC, rimC, style === 3 ? "#1b1d20" : "#8d9299", "#3a3d42"]);
-    lathe(B, [[0.63, -0.08], [0.0, -0.08]], 16, "#0c0d0f");
-    if (style === 0) { lathe(B, [[0.67, 0.27], [0.52, 0.2], [0.34, 0.25], [0.22, 0.24]], seg, ["#aeb3b9", "#9ea3aa", "#b8bdc3"]); lathe(B, [[0.24, 0.24], [0.2, 0.31], [0, 0.33]], 16, ["#dfe3e8", "#eef1f4"]); for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; put(B, PR.cyl8, T(0.222, Math.cos(a) * 0.52, Math.sin(a) * 0.52, 0.045, 0.02, 0.045, 0, 0, Math.PI / 2), "#101114"); } return; }
-    if (style === 1) for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; spoke(B, a, 0.14, 0.68, 0.1, 0.13, 0.26, 0.3, SV, 0.14); }
-    if (style === 2) for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2 + (k % 2 ? -0.1 : 0.1); spoke(B, a, 0.15, 0.68, 0.045, 0.05, 0.25, 0.305, SV, 0.12); }
-    if (style === 3) for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; spoke(B, a, 0.14, 0.42, 0.075, 0.07, 0.24, 0.27, "#34373c", 0.13); spoke(B, a + 0.02, 0.4, 0.69, 0.045, 0.04, 0.27, 0.31, "#34373c", 0.12, 0.24); spoke(B, a - 0.02, 0.4, 0.69, 0.045, 0.04, 0.27, 0.31, "#34373c", 0.12, -0.24); }
-    if (style === 4) { for (let k = 0; k < 18; k++) spoke(B, (k / 18) * Math.PI * 2, 0.26, 0.68, 0.035, 0.07, 0.27, 0.3, "#d5dade", 0.08, 0.1); lathe(B, [[0.28, 0.27], [0.25, 0.31], [0, 0.33]], 20, ["#eef1f4", "#dfe3e8"]); return; }
-    if (style === 5) for (let k = 0; k < 7; k++) spoke(B, (k / 7) * Math.PI * 2, 0.12, 0.69, 0.07, 0.2, 0.27, 0.3, k % 2 ? "#5d6268" : "#6a6f76", 0.1, 0.3);
-    lathe(B, [[0.17, 0.2], [0.15, 0.285], [0, 0.295]], 16, [SV, style === 3 ? "#8d9299" : "#e2e6ea"]);
+    const SV = "#c4c9cf", DK = "#26282c", G = "#34373c", rimC = style === 3 || style === 7 ? DK : SV;
+    if (lo) { lathe(B, [[0.7, 0.3], [0.93, 0.335], [1, 0.24], [1, -0.26], [0.7, -0.33]], 14, RUB); lathe(B, [[0, 0.24], [0.2, 0.26], [0.72, 0.3]], 12, ["#9a9fa6", "#6d7177"]); return; }
+    // шина: бортик, боковина с поясками, плечо, протектор с канавками
+    turn(B, [[0.72, 0.292], [0.745, 0.325], [0.79, 0.342], [0.835, 0.35], [0.842, 0.345], [0.85, 0.351], [0.9, 0.345], [0.935, 0.33], [0.962, 0.305], [0.982, 0.272], [0.994, 0.235], [1.0, 0.19]], RUB);
+    for (const [a, b] of [[0.19, 0.115], [0.1, 0.012], [-0.012, -0.1], [-0.115, -0.19]]) { turn(B, [[1, a], [1.002, (a + b) / 2], [1, b]], "#18191b"); turn(B, [[1, b], [0.972, b - 0.002], [0.972, b - 0.011], [1, b - 0.013]], "#08090a"); }
+    turn(B, [[1.0, -0.19], [0.982, -0.272], [0.935, -0.33], [0.84, -0.35], [0.72, -0.31]], RUB);
+    // обод: полка, фаска, глубокий барабан
+    turn(B, [[0.742, 0.3], [0.738, 0.316], [0.722, 0.322], [0.706, 0.314], [0.698, 0.296]], rimC); turn(B, [[0.698, 0.296], [0.684, 0.262], [0.668, 0.2], [0.652, 0.08], [0.646, -0.1], [0.66, -0.3]], style === 3 || style === 7 ? "#17191c" : "#7d8289"); lathe(B, [[0.646, -0.16], [0.0, -0.16]], 24, "#0a0b0c");
+    const nuts = (n, r, x, c = "#5b6067") => { for (let k = 0; k < n; k++) { const a = ((k + 0.5) / n) * Math.PI * 2; put(B, PR.cyl8, T(x, Math.cos(a) * r, Math.sin(a) * r, 0.017, 0.03, 0.017, 0, 0, Math.PI / 2), c); } };
+    const hub = (r, x, c, c2) => { turn(B, [[r * 1.75, x - 0.06], [r * 1.6, x - 0.028], [r * 1.25, x - 0.016], [r * 1.02, x - 0.014]], c, 40); turn(B, [[r, x - 0.014], [r * 0.96, x + 0.004], [r * 0.7, x + 0.012], [0, x + 0.014]], c2, 32); };
+    if (style === 0) { // штампованный диск с прорезями и колпачком
+      turn(B, [[0.69, 0.27], [0.655, 0.225], [0.6, 0.2], [0.52, 0.205], [0.43, 0.236], [0.36, 0.25], [0.29, 0.244], [0.24, 0.236]], "#a9aeb4"); turn(B, [[0.25, 0.236], [0.236, 0.29], [0.19, 0.318], [0.1, 0.33], [0, 0.333]], "#e6eaee", 40);
+      for (let k = 0; k < 14; k++) { const a = (k / 14) * Math.PI * 2; put(B, PR.rbox, T(0.205, Math.cos(a) * 0.575, Math.sin(a) * 0.575, 0.05, 0.05, 0.1, a, 0, 0), "#0d0e10"); } return;
+    }
+    if (style === 1) { for (let k = 0; k < 5; k++) for (const s of [-1, 1]) arm(B, (k / 5) * Math.PI * 2 + s * 0.13, { r0: 0.13, r1: 0.705, w0: 0.052, w1: 0.05, x0: 0.255, x1: 0.306, dish: 0.045, skew: s * 0.05 }, SV); nuts(5, 0.185, 0.225); hub(0.088, 0.262, SV, "#d9dde1"); }
+    if (style === 2) { for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; arm(B, a, { r0: 0.13, r1: 0.44, w0: 0.036, w1: 0.03, x0: 0.25, x1: 0.268, dish: 0.03 }, SV); for (const s of [-1, 1]) arm(B, a + s * 0.018, { r0: 0.41, r1: 0.71, w0: 0.02, w1: 0.021, x0: 0.266, x1: 0.31, dish: 0.012, skew: s * 0.15, h: 0.02 }, SV); } nuts(5, 0.18, 0.225); hub(0.085, 0.262, SV, "#3a78c8"); }
+    if (style === 3) { for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; arm(B, a, { r0: 0.13, r1: 0.5, w0: 0.075, w1: 0.055, x0: 0.24, x1: 0.268, dish: 0.045 }, G); for (const s of [-1, 1]) arm(B, a + s * 0.03, { r0: 0.45, r1: 0.71, w0: 0.032, w1: 0.03, x0: 0.265, x1: 0.312, dish: 0.012, skew: s * 0.24, h: 0.022 }, G); } nuts(5, 0.18, 0.222, "#b8bdc3"); hub(0.085, 0.254, G, "#c8a03a"); turn(B, [[0.7, 0.312], [0.69, 0.318], [0.68, 0.312]], "#c23a2a"); }
+    if (style === 4) { for (let k = 0; k < 24; k++) arm(B, (k / 24) * Math.PI * 2, { r0: 0.27, r1: 0.71, w0: 0.024, w1: 0.05, x0: 0.274, x1: 0.306, dish: 0.012, h: 0.02, dep: 0.07, skew: 0.06 }, "#d5dade"); turn(B, [[0.3, 0.262], [0.288, 0.292], [0.25, 0.312], [0.16, 0.322], [0, 0.325]], "#e8ecef", 44); return; }
+    if (style === 5) { for (let k = 0; k < 9; k++) arm(B, (k / 9) * Math.PI * 2, { r0: 0.12, r1: 0.71, w0: 0.045, w1: 0.15, x0: 0.262, x1: 0.304, dish: 0.02, skew: 0.34, h: 0.03, dep: 0.08, fl: 1.6 }, k % 3 ? "#5f646b" : "#7d838a"); hub(0.085, 0.262, "#6a6f76", "#e2e6ea"); }
   }
   // колпак зеркала: полусфера с плоской стороной назад
   const cap = new THREE.SphereGeometry(1, 16, 10, 0, Math.PI, 0, Math.PI).rotateY(Math.PI);
@@ -174,7 +195,7 @@ export function createCars(THREE, renderer, TX) {
     const wb = Bucket(); wheelInto(wb, styleOf(S), !!lo); const wg = toGeo(wb);
     for (const [x, y, zz, sx] of W4) put(whl, wg, T(x, y, zz, wheelW(S), wr, wr, 0, sx < 0 ? Math.PI : 0, 0), "own");
     // диск и суппорт за спицами
-    if (!lo) for (const [x, y, zz, sx] of W4) { put(h, PR.cyl, T(x + sx * 0.015, y, zz, wr * 0.56, 0.02, wr * 0.56, 0, 0, Math.PI / 2), "#8f949a"); put(h, PR.box, T(x + sx * 0.03, y + wr * 0.32, zz + wr * 0.22, 0.05, wr * 0.26, wr * 0.34, 0.6, 0, 0), S.price > 60000 ? "#8f1414" : "#1d1e21"); }
+    if (!lo) for (const [x, y, zz, sx] of W4) { const dk = Bucket(); turn(dk, [[0.6, 0.012], [0.598, 0.02], [0.42, 0.021], [0.4, 0.02]], "#a4a9af", 40); turn(dk, [[0.4, 0.02], [0.36, 0.06], [0.22, 0.066], [0, 0.066]], "#4a4d52", 28); for (let k = 0; k < 20; k++) { const a = (k / 20) * 6.2832; put(dk, PR.cyl8, T(0.021, Math.cos(a) * (0.47 + (k % 3) * 0.035), Math.sin(a) * (0.47 + (k % 3) * 0.035), 0.012, 0.004, 0.012, 0, 0, Math.PI / 2), "#26282b"); } put(h, toGeo(dk), T(x + sx * 0.01, y, zz, 1, wr, wr, 0, sx < 0 ? Math.PI : 0, 0), "own"); put(h, PR.rbox, T(x + sx * 0.03, y + wr * 0.3, zz + wr * 0.26, 0.075, wr * 0.2, wr * 0.44, 0.72, 0, 0), S.price > 60000 ? "#a01616" : "#2a2c30"); }
     // зеркала
     const dm = w0 + (F.sq > 0.4 ? 0.34 : 0.5) + (q.sl > 1 ? 0.12 : 0), my = F.belt(dm) + 0.085, mx = F.plan(dm) * kb;
     for (const sx of [-1, 1]) {
@@ -207,7 +228,9 @@ export function createCars(THREE, renderer, TX) {
     if (q.bed) { const zz = z(w3) + 0.1; for (const s of [-1, 1]) { put(h, PR.cyl8, T(s * hw * 0.74, q.h - 0.42, zz, 0.032, 0.66, 0.032), "#1d1e21"); put(h, PR.cyl8, T(s * hw * 0.74, q.h - 0.44, zz + 0.28, 0.028, 0.8, 0.028, 0.75, 0, 0), "#1d1e21"); } put(h, PR.cyl8, T(0, q.h - 0.1, zz, 0.032, hw * 1.5, 0.032, 0, 0, Math.PI / 2), "#1d1e21"); if (!lo) for (const x of [-0.45, -0.15, 0.15, 0.45]) put(h, PR.cyl8, T(x, q.h - 0.02, zz - 0.02, 0.075, 0.05, 0.075, Math.PI / 2, 0, 0), "#e8e4d8"); }
     if (S.id === "gelik" && !lo) for (const s of [-1, 1]) { put(h, PR.rbox, T(s * (hw - 0.17), q.n + 0.035, z(0.32), 0.1, 0.045, 0.15), "#c8711a"); put(h, PR.cyl8, T(s * (hw - 0.02), gc + 0.08, z((q.a[0] + q.a[1]) / 2), 0.045, 1.9, 0.045, Math.PI / 2, 0, 0), "#2b2d31"); }
     const D = { L, W: S.Wd, belt: F.belt((w0 + w3) / 2), roofY: q.h, zb0: z(w0), zb1: z(w3), cz: z((w1 + w2) / 2), wheels: W4, wb: q.a[1] - q.a[0], pf: [pf, faceZ(pf) - 0.034], pr: [pr, backZ(pr) + 0.034] };
-    return { body: bodies.join(b, pnt), hard: toGeo(h), wheels: toGeo(whl), dims: D };
+    const body = bodies.join(b, pnt), withDriver = new THREE.BufferGeometry(); // тот же кузов, но за рулём кто-то сидит
+    for (const k of ["position", "normal", "aQ"]) withDriver.setAttribute(k, body.attributes[k]); const at = body.attributes.aT.array.slice(); for (let i = 1; i < at.length; i += 3) at[i] += 0.3; withDriver.setAttribute("aT", new THREE.BufferAttribute(at, 3)); withDriver.setIndex(body.index); body.computeBoundingSphere(); withDriver.boundingSphere = body.boundingSphere;
+    return { body, withDriver, hard: toGeo(h), wheels: toGeo(whl), dims: D };
   }
 
   // ───────── номера: белые гражданские, синие у полиции ─────────
@@ -238,10 +261,11 @@ export function createCars(THREE, renderer, TX) {
     g.userData.shape = S.id;
     const liv = opts.cop ? 1 : opts.taxi || S.taxi ? 2 : 0, pm = paint(opts.cop ? "#f2f4f7" : color || S.color, liv);
     // близко подробная, дальше простая: окна, фары и щели у обеих рисует шейдер
-    const lod = new THREE.LOD(); g.add(lod); const dist = opts.lodDist || 40;
+    const lod = new THREE.LOD(); g.add(lod); const dist = opts.lodDist || 60, seats = []; let who = false;
+    g.userData.driver = (v) => { if (v === who) return; who = v; for (const [b, m] of seats) b.geometry = v ? m.withDriver : m.body; };
     const level = (m, d, wheels) => {
       const grp = new THREE.Group(), add = (geo, mat, shadow = true) => { const x = new THREE.Mesh(geo, mat); x.castShadow = shadow; grp.add(x); };
-      add(m.body, pm); add(m.hard, MAT.hard); if (wheels) add(m.wheels, MAT.hard);
+      add(m.body, pm); const b = grp.children[0]; seats.push([b, m]); add(m.hard, MAT.hard); if (wheels) add(m.wheels, MAT.hard);
       if (m === md) add(plateGeo(S, D), opts.num ? plateMat(opts.num, "777", false) : anyPlate(!!opts.cop), false);
       lod.addLevel(grp, d);
     };
@@ -284,8 +308,9 @@ export function createCars(THREE, renderer, TX) {
 
   // машина у тротуара для инстансинга: кузов отдельно (цвет у каждой свой), остальное одним куском
   function parked(S) {
-    const m = model(S, true), W = Bucket(), P = [], N = [], C2 = [], take = (g) => { P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); C2.push(...g.attributes.color.array); };
-    take(m.hard); take(model(S).wheels); const rest = new THREE.BufferGeometry();
+    const m = model(S, true), P = [], N = [], C2 = [], add = (to, a) => { for (let i = 0; i < a.length; i++) to.push(a[i]); }, take = (g) => { add(P, g.attributes.position.array); add(N, g.attributes.normal.array); add(C2, g.attributes.color.array); };
+    WQ = 0.45; const wb = Bucket(), whl = Bucket(); wheelInto(wb, styleOf(S)); WQ = 1; const wg = toGeo(wb); for (const [x, y, zz, sx] of m.dims.wheels) put(whl, wg, T(x, y, zz, wheelW(S), S.wr, S.wr, 0, sx < 0 ? Math.PI : 0, 0), "own");
+    take(m.hard); take(toGeo(whl)); const rest = new THREE.BufferGeometry();
     rest.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); rest.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); rest.setAttribute("color", new THREE.Float32BufferAttribute(C2, 3)); rest.computeBoundingSphere();
     return { body: m.body, rest };
   }

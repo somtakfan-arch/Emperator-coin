@@ -63,15 +63,15 @@ export function createBodies(THREE, TX) {
     return { q, L, hw, gc, wr, R, plan, face, belt, top, edge, side, kb, floor, rake, eA, eB, sq, z: (d) => d - L / 2 };
   }
 
-  const FULL = { b: [0, 0.6, 0.93], s: [0, 0.05, 0.15, 0.29, 0.44, 0.57, 0.66, 0.76, 0.87, 0.95, 1], g: [0.34, 0.68, 1], t: [0.97, 0.89, 0.7, 0.4, 0] };
+  const FULL = { b: [0, 0.6, 0.93], s: [0, 0.03, 0.07, 0.13, 0.2, 0.28, 0.36, 0.44, 0.51, 0.57, 0.615, 0.66, 0.71, 0.76, 0.82, 0.87, 0.915, 0.95, 0.98, 1], g: [0.18, 0.36, 0.54, 0.72, 0.88, 1], t: [0.985, 0.96, 0.92, 0.86, 0.78, 0.68, 0.55, 0.4, 0.2, 0] };
   const LITE = { b: [0, 0.93], s: [0, 0.22, 0.6, 0.88, 1], g: [1], t: [0.86, 0] };
   function body(S, lite) {
     const F = shape(S), { q, L, gc, wr, R, plan, belt, top, edge, side, kb, floor, rake, face, z } = F, [w0, w1, w2, w3] = q.w, K = lite ? LITE : FULL, set = new Set(), add = (d) => { if (d >= 0 && d <= L) set.add(+d.toFixed(4)); };
     for (const d of lite ? [0, 0.03, 0.12, 0.35] : [0, 0.006, 0.018, 0.04, 0.07, 0.11, 0.16, 0.22, 0.3, 0.4, 0.52]) { add(d); add(L - d); }
-    for (const a of q.a) { const N = lite ? 2 : 7; for (let k = -N; k <= N; k++) add(a + Math.sin((k / N) * Math.PI * 0.5) * (R - 0.001)); add(a - R - 0.002); add(a + R + 0.002); if (!lite) { add(a - R - 0.06); add(a + R + 0.06); } }
+    for (const a of q.a) { const N = lite ? 2 : 16; for (let k = -N; k <= N; k++) add(a + Math.sin((k / N) * Math.PI * 0.5) * (R - 0.001)); add(a - R - 0.002); add(a + R + 0.002); if (!lite) { add(a - R - 0.06); add(a + R + 0.06); } }
     for (const d of [w0, w1, w2, w3, F.eA[0], F.eB[1], (w0 + w1) / 2, (w2 + w3) / 2]) add(d); if (!lite) for (const d of [w0 - 0.03, w0 + 0.03, w1 - 0.08, w1 + 0.08, w2 - 0.08, w2 + 0.08, w3 - 0.03, w3 + 0.03]) add(d);
     if (q.bed) for (const d of [w3 + 0.03, L - 0.1, L - 0.08]) add(d);
-    const gap = lite ? 0.6 : 0.15; let D = [...set].sort((a, b) => a - b).filter((d, i, A) => !i || d - A[i - 1] > 0.0015); for (let i = 0; i < D.length - 1; i++) { const n = Math.ceil((D[i + 1] - D[i]) / gap); if (n > 1) { const a = D[i], b = D[i + 1], add2 = []; for (let k = 1; k < n; k++) add2.push(a + ((b - a) * k) / n); D.splice(i + 1, 0, ...add2); i += n - 1; } }
+    const gap = lite ? 0.6 : 0.085; let D = [...set].sort((a, b) => a - b).filter((d, i, A) => !i || d - A[i - 1] > 0.0015); for (let i = 0; i < D.length - 1; i++) { const n = Math.ceil((D[i + 1] - D[i]) / gap); if (n > 1) { const a = D[i], b = D[i + 1], add2 = []; for (let k = 1; k < n; k++) add2.push(a + ((b - a) * k) / n); D.splice(i + 1, 0, ...add2); i += n - 1; } }
     // длина дуги носа и кормы: по ней ложатся фары и решётка
     const arc = (from) => { const A = [0]; let px = 0, s = 0; for (let k = 1; k <= 300; k++) { const u = (k / 300) * 1.6, x = plan(from ? L - u : u); s += Math.hypot(x - px, 1.6 / 300); px = x; A.push(s); } return (u) => { const v = clamp(u / 1.6) * 300, i = Math.min(299, v | 0); return mix(A[i], A[i + 1], v - i) + Math.max(0, u - 1.6); }; }, aF = arc(false), aR = arc(true);
     const P = [], Q = [], T = [], cell = cellOf(S), half = K.b.length + K.s.length + K.g.length + K.t.length, RL = half * 2 - 2, tuck = q.tum / Math.max(0.2, q.h - 0.09 - (q.b[0] + q.b[1]) / 2);
@@ -190,19 +190,49 @@ export function createBodies(THREE, TX) {
   // ───────── лак с окнами, щелями, фарами и бампером ─────────
   const U = { tFas: { value: null }, tFasM: { value: null }, tLiv: { value: null }, tDim: { value: null } };
   function dress(m, liv = 0) {
-    m.customProgramCacheKey = () => "body1-" + liv;
+    m.customProgramCacheKey = () => "body2-" + liv;
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, TX.U, U);
       sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>
 attribute vec4 aQ; attribute vec3 aT; uniform highp sampler2D tDim;
-varying vec3 vCP; varying vec3 vCN; varying vec4 vQ; varying vec3 vT; flat varying vec4 vD1; flat varying vec4 vD2; flat varying vec4 vD3; flat varying vec4 vD4; flat varying vec4 vD5;`)
+varying vec3 vCP; varying vec3 vCN; varying vec4 vQ; varying vec3 vT; flat varying vec4 vD1; flat varying vec4 vD2; flat varying vec4 vD3; flat varying vec4 vD4; flat varying vec4 vD5; flat varying vec4 vCL;`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>
-vCP = position; vCN = normal; vQ = aQ; vT = aT; int ci = int(aT.y + 0.5);
+vCP = position; vCN = normal; vQ = aQ; vT = aT; int ci = int(aT.y + 0.4);
+#ifdef USE_INSTANCING
+vCL = inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.0);
+#else
+vCL = inverse(modelMatrix) * vec4(cameraPosition, 1.0);
+#endif
+vCL.w = step(0.2, fract(aT.y + 0.05)); // есть ли водитель
 vD1 = texelFetch(tDim, ivec2(0, ci), 0); vD2 = texelFetch(tDim, ivec2(1, ci), 0); vD3 = texelFetch(tDim, ivec2(2, ci), 0); vD4 = texelFetch(tDim, ivec2(3, ci), 0); vD5 = texelFetch(tDim, ivec2(4, ci), 0);`);
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
 varying vec3 vCP; varying vec3 vCN; varying vec4 vQ; varying vec3 vT; flat varying vec4 vD1; flat varying vec4 vD2; flat varying vec4 vD3; flat varying vec4 vD4; flat varying vec4 vD5;
 uniform sampler2D tNoise; uniform sampler2D tFas; uniform sampler2D tFasM; uniform sampler2D tLiv; uniform float uWet; uniform float uSnow; uniform float uNight;
+flat varying vec4 vCL; uniform vec3 uHor; uniform vec3 uZen;
 float cR; float cM; float cK; vec3 cE; float cPx;
+// салон за стеклом: торпедо, руль, сиденья, водитель. Луч от глаза идёт внутрь машины и ищет, во что упёрся
+float bx(vec3 o, vec3 i, vec3 a, vec3 b, float t, inout vec3 n) { vec3 t0 = (a - o) * i, t1 = (b - o) * i, mn = min(t0, t1), mx = max(t0, t1); float q = max(mn.x, max(mn.y, mn.z)), f = min(mx.x, min(mx.y, mx.z)); if (q > f || f < 0.0 || q > t) return t; n = -sign(1.0 / i) * step(mn.yzx, mn.xyz) * step(mn.zxy, mn.xyz); return max(q, 0.0); }
+float el(vec3 o, vec3 d, vec3 c, vec3 r, float t, inout vec3 n) { vec3 p = (o - c) / r, v = d / r; float a = dot(v, v), b = dot(p, v), h = b * b - a * (dot(p, p) - 1.0); if (h < 0.0) return t; float q = (-b - sqrt(h)) / a; if (q < 0.0 || q > t) return t; n = normalize((p + v * q) / r); return q; }
+vec3 cabin(vec3 p, vec3 d, float yB, float E, bool two, bool drv) {
+  vec3 i = 1.0 / (d + vec3(1e-5)), n = vec3(0.0, 1.0, 0.0), amb = uHor * 0.42 + uZen * 0.2 + 0.004; float hw = vD2.y, gc = vD2.z, zs = vD4.y - 0.34, t = 1e3, t0;
+  vec3 lo = vec3(-hw * 0.82, gc + 0.16, vD1.x + 0.03), hi = vec3(hw * 0.82, E + 0.06, vD1.w - 0.03), tx = max((lo - p) * i, (hi - p) * i); float te = min(tx.x, min(tx.y, tx.z)); vec3 q = p + d * te, c;
+  // насквозь: через дальнее стекло видно улицу
+  bool win = q.y > yB + 0.035 && q.y < E - 0.01 && te < tx.y && !(te == tx.x && abs(q.z - vD4.y) < 0.05);
+  c = win ? mix(uHor * 0.5, uZen * 0.9, smoothstep(0.02, 0.4, d.y)) * (d.y < 0.02 ? 0.55 : 1.0) : te == tx.y && d.y > 0.0 ? vec3(0.30, 0.29, 0.27) * amb : vec3(0.030, 0.031, 0.034) * amb;
+  vec3 fab = fract(vT.y * 0.37) > 0.55 ? vec3(0.16, 0.13, 0.10) : vec3(0.045, 0.046, 0.05), m = vec3(0.0); float hit = 0.0;
+  t0 = bx(p, i, vec3(lo.x, lo.y, lo.z), vec3(hi.x, yB - 0.015, lo.z + 0.52), t, n); if (t0 < t) { t = t0; m = vec3(0.035, 0.036, 0.04); hit = 1.0; }
+  for (int k = 0; k < 2; k++) { float x = k == 0 ? -0.36 : 0.36;
+    t0 = bx(p, i, vec3(x - 0.235, gc + 0.25, zs), vec3(x + 0.235, yB + 0.13, zs + 0.13), t, n); if (t0 < t) { t = t0; vec3 h = p + d * t; m = fab * (abs(abs(h.x - x) - 0.15) < 0.008 ? 0.5 : 1.0); hit = 1.0; }
+    t0 = el(p, d, vec3(x, yB + 0.245, zs + 0.075), vec3(0.135, 0.085, 0.055), t, n); if (t0 < t) { t = t0; m = fab; hit = 1.0; } }
+  if (!two) { t0 = bx(p, i, vec3(-hw * 0.72, gc + 0.25, vD1.w - 0.62), vec3(hw * 0.72, yB + 0.07, vD1.w - 0.46), t, n); if (t0 < t) { t = t0; m = fab; hit = 1.0; } }
+  t0 = bx(p, i, vec3(lo.x, lo.y, vD1.w - 0.47), vec3(hi.x, yB - 0.01, hi.z), t, n); if (t0 < t) { t = t0; m = vec3(0.03); hit = 1.0; }
+  { vec3 C = vec3(-0.36, yB - 0.015, vD1.x + 0.64), N = vec3(0.0, 0.42, 0.907); t0 = dot(C - p, N) / dot(d, N); if (t0 > 0.0 && t0 < t) { vec3 h = p + d * t0 - C; float r = length(h); if (abs(r - 0.178) < 0.015 || (r < 0.178 && (abs(h.x) < 0.016 && h.y < 0.0 || abs(h.y) < 0.014)) || r < 0.052) { t = t0; m = vec3(0.022); n = N; hit = 1.0; } } }
+  if (drv) { t0 = el(p, d, vec3(-0.36, yB - 0.10, zs - 0.09), vec3(0.225, 0.30, 0.14), t, n); if (t0 < t) { t = t0; m = fract(vT.y * 0.71) > 0.5 ? vec3(0.05, 0.07, 0.11) : vec3(0.13, 0.05, 0.045); hit = 1.0; }
+    t0 = el(p, d, vec3(-0.36, yB + 0.275, zs - 0.10), vec3(0.078, 0.108, 0.092), t, n); if (t0 < t) { t = t0; vec3 h = p + d * t; m = h.y > yB + 0.315 || h.z > zs - 0.075 ? vec3(0.035, 0.024, 0.018) : vec3(0.44, 0.28, 0.2); hit = 1.0; }
+    for (int k = 0; k < 2; k++) { t0 = el(p, d, vec3(-0.36 + (k == 0 ? -0.175 : 0.175), yB - 0.03, vD1.x + 0.70), vec3(0.045), t, n); if (t0 < t) { t = t0; m = vec3(0.44, 0.28, 0.2); hit = 1.0; } } }
+  if (hit > 0.5) { vec3 h = p + d * t; float ao = smoothstep(gc + 0.2, yB + 0.1, h.y) * 0.75 + 0.25; c = m * amb * (1.5 + 1.6 * max(0.0, n.y) + 0.8 * abs(n.x)) * ao; }
+  return c;
+}
 float inn(float d) { return clamp(d / cPx + 0.5, 0.0, 1.0); }                       // внутри на d метров
 float gap(float d, float w) { return clamp((w - abs(d)) / cPx + 0.5, 0.0, 1.0) * min(1.0, 2.6 * w / cPx + 0.15); }
 float rc(float a, float b, float r) { return a < r && b < r ? r - length(vec2(r - a, r - b)) : min(a, b); }`)
@@ -212,7 +242,7 @@ float rc(float a, float b, float r) { return a < r && b < r ? r - length(vec2(r 
   cPx = max(max(length(dFdx(p)), length(dFdy(p))), 1e-5); cR = roughness; cM = metalness; cK = 1.0; cE = vec3(0.0);
   float L2 = vD2.x, hw = vD2.y, gc = vD2.z, wr = vD2.w, Ra = wr * 1.1 + 0.025, lag = vD5.w; int fl = int(vD3.z + 0.5);
   vec3 col = diffuseColor.rgb; float black = 0.0, gloss = 0.0, chr = 0.0, glass = 0.0, line = 0.0, s = xE > 0.01 ? ax / xE : 1.0;
-  bool two = (fl & 16) != 0, bed = (fl & 32) != 0;
+  bool two = (fl & 16) != 0, bed = (fl & 32) != 0; vec3 inC = vec3(0.0);
   if (q > -0.5) {
     // крыша другого цвета и полосы
     if ((fl & 64) != 0 && q > 2.0 && p.z > vD1.x - 0.02 && p.z < vD1.w + 0.02) col = vD5.rgb;
@@ -271,6 +301,7 @@ float rc(float a, float b, float r) { return a < r && b < r ? r - length(vec2(r 
     col = mix(col, vec3(0.012), black); cR = mix(cR, gloss > 0.5 ? 0.12 : 0.7, black); cM *= 1.0 - black; cK = mix(cK, gloss, black);
     col = mix(col, vec3(0.8), chr); cM = mix(cM, 1.0, chr); cR = mix(cR, 0.14, chr);
     col = mix(col, vec3(0.010, 0.014, 0.018), glass); cR = mix(cR, 0.03, glass); cK = mix(cK, 1.0, glass);
+    if (glass > 0.02 && dist < 45.0) { vec3 e = normalize(p - vCL.xyz); float fr = 0.05 + 0.95 * pow(1.0 - max(0.0, dot(-e, n)), 5.0), tint = q < 3.02 && p.z > vD4.y && (fl & 4) != 0 ? 0.22 : p.z > vD4.y ? 0.5 : 0.72; inC = cabin(p, e, yB, max(E, yB + 0.2), two, vCL.w > 0.5) * vec3(0.92, 1.0, 0.97) * tint * (1.0 - fr) * smoothstep(45.0, 30.0, dist) * glass; col *= 1.0 - 0.9 * glass; }
     col *= 1.0 - 0.88 * line; cR = mix(cR, 0.7, line); cK *= 1.0 - line;
     if (fc.a > 0.003) {
       vec3 f = fc.rgb; col = mix(col, f, fc.a); cM = mix(cM, fm.g, fc.a); cR = mix(cR, mix(0.62, 0.07, fm.b), fc.a); cK = mix(cK, fm.b, fc.a);
@@ -286,7 +317,7 @@ float rc(float a, float b, float r) { return a < r && b < r ? r - length(vec2(r 
   col = mix(col, vec3(0.17, 0.15, 0.13), dirt * 0.8); cR = max(cR, dirt * 0.8); cM *= 1.0 - dirt; cK *= 1.0 - dirt * 0.8;
   float sn = uSnow * smoothstep(0.55, 0.85, n.y) * smoothstep(0.25, 0.5, nz.r + 0.3 * uSnow) * (1.0 - glass * 0.7);
   col = mix(col, vec3(0.88, 0.90, 0.94), sn); cR = max(cR, sn * 0.8); cM *= 1.0 - sn; cK *= 1.0 - sn;
-  diffuseColor.rgb = col;
+  cE += inC * (1.0 - sn) * (1.0 - dirt); diffuseColor.rgb = col;
 }`)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = cR;").replace("#include <metalnessmap_fragment>", "float metalnessFactor = cM;")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += cE;")

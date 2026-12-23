@@ -58,9 +58,12 @@ export function createPcMenu({ save, persist, city, setVolume, toMenu, beep }) {
   }
 
   // ───────── мышь: в игре курсор спрятан, обзор без зажатой кнопки ─────────
-  function lock() { const c = city(); if (!c?.active || c.paused || document.pointerLockElement || !document.hasFocus() || !matchMedia("(pointer: fine)").matches) return; try { const p = $("#game").requestPointerLock({ unadjustedMovement: true }); p?.catch?.(() => { try { $("#game").requestPointerLock()?.catch?.(() => {}); } catch { /* нужен клик */ } }); } catch { /* нужен клик */ } }
-  setInterval(() => { if (navigator.userActivation?.isActive) lock(); }, 250);
-  document.addEventListener("pointerlockchange", () => { if (!document.pointerLockElement) setTimeout(() => { const c = city(); if (c?.active && !c.paused && !document.pointerLockElement) openPause(); }, 60); });
+  let esc = false; // игрок сам вышел из захвата: браузер отдаст мышь только после клика или клавиши
+  const cursor = () => { const c = city(); return !c?.active || c.paused || !pause.hidden || !set.hidden || !!document.querySelector(".screen:not([hidden])"); };
+  function lock() { if (cursor() || document.pointerLockElement || !document.hasFocus() || !matchMedia("(pointer: fine)").matches) return; try { const p = $("#game").requestPointerLock({ unadjustedMovement: true }); p?.catch?.(() => { try { $("#game").requestPointerLock()?.catch?.(() => {}); } catch { /* нужен клик */ } }); } catch { /* нужен клик */ } }
+  setInterval(() => { if (document.pointerLockElement) { if (cursor()) document.exitPointerLock(); } else if (!esc || navigator.userActivation?.isActive) lock(); }, 120);
+  let had = false;
+  document.addEventListener("pointerlockchange", () => { if (document.pointerLockElement) { had = true; esc = false; return; } if (!had) return; had = false; if (!cursor()) { esc = true; setTimeout(() => { if (!cursor() && !document.pointerLockElement) openPause(); }, 60); } });
   addEventListener("keydown", (e) => {
     if (e.target instanceof HTMLInputElement && e.target.type !== "range") return; const k2 = e.key, stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (!set.hidden) { if (k2 === "Escape") { stop(); closeSet(); } return; }

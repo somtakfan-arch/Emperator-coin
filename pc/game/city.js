@@ -6,6 +6,7 @@
 import { createPost, PRESETS } from "./post.js";
 import { createSun } from "./light.js";
 import { createThings } from "./things.js";
+import { createProbe } from "./probe.js";
 import { createNeon } from "./neon.js";
 import { createHub } from "./hub.js";
 import { createMeters } from "./meters.js";
@@ -479,6 +480,8 @@ export async function createCity(kit, api) {
       }
     }
   }
+  const probe = createProbe(THREE, renderer, scene), probeAt = new THREE.Vector3(1e9, 0, 0); let probeN = 0;
+  const q3 = () => post.mode === "high" || post.mode === "ultra";
   const things = createThings(THREE, scene, G, cars3d.envMap), anyRoad = (e) => e.cl <= 9;
   function buildTile(t) {
     const ch = mesher.build(t, true);
@@ -486,7 +489,7 @@ export async function createCity(kit, api) {
     piro.decorate(t, ch.grp, ch.own);
     const str = neon.street(ch.grp.userData.lamps || []); if (str) { ch.grp.add(str); ch.own.push(str.geometry); }
     ch.grp.visible = !real3d;
-    scene.add(ch.grp);
+    probe.mark(ch.grp); scene.add(ch.grp);
     return ch;
   }
   function dropChunk(key) {
@@ -3631,7 +3634,9 @@ export async function createCity(kit, api) {
       g3d.update(P.x, P.z, art.night, 1 / 30);
       if (g3dAttr && (g3dAttrT = (g3dAttrT || 0) - 1) <= 0) { g3dAttrT = 60; g3dAttr.textContent = "Google" + (g3d.attributions() ? " · " + g3d.attributions() : ""); }
     }
-    cars3d.setEnv(1 - art.night * 0.85, art.night);
+    // что вокруг, то и отражается: каждую третью картинку переснимаем одну сторону
+    if (q3() && !real3d) { if (!probeN) { scene.traverse((o) => { if (o.isLight) o.layers.enable(probe.LAYER); }); probe.mark(art.dome); probe.mark(hub.root); probe.mark(under); } const px = P.x, pz = P.z, jump = Math.hypot(px - probeAt.x, pz - probeAt.z) > 40; probeAt.set(px, 1.5, pz); if (probeN > 2 || jump) probe.update(probeAt, jump && probeN > 1); probeN++; }
+    cars3d.setEnv(1 - art.night * 0.85, art.night, q3() && !real3d ? probe.tex : null);
     cars3d.tick(scene, camera);
     TX.U.uTime.value = (now * 0.001) % 3600;
     if (extras) art.setWeather(extras.weather, lastDt, scene.background);
@@ -3646,11 +3651,12 @@ export async function createCity(kit, api) {
     if (P.car) { P.car.x = P.x; P.car.z = P.z; P.car.dir = P.dir; P.car.g.position.set(P.x, 0, P.z); P.car.g.rotation.y = P.dir; }
     for (const c of cars) { c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.dir; }
     for (const c of [ownCar, rentC]) if (c && c !== P.car) { c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.dir; }
-    for (const c of traffic) { c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.dir; }
+    for (const c of traffic) { c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.dir; c.g.userData.driver?.(true); }
+    for (const c of cars) c.g.userData.driver?.(c === P.car); for (const c of [ownCar, rentC]) c?.g.userData.driver?.(c === P.car); P.car?.g.userData.driver?.(!fpv);
     const blink = Math.floor(now / 160) % 2;
     for (const pc of pcars) {
       pc.g.position.set(pc.x, 0, pc.z);
-      pc.g.rotation.y = pc.dir;
+      pc.g.rotation.y = pc.dir; pc.g.userData.driver?.(true);
       const on = pc.state === "chase";
       pc.lights[0].emissiveIntensity = on ? (blink ? 3 : 0.2) : 0.5;
       pc.lights[1].emissiveIntensity = on ? (blink ? 0.2 : 3) : 0.5;
