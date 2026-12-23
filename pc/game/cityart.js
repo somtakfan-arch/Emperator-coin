@@ -88,7 +88,7 @@ void glassX(inout vec3 col, inout vec3 em, inout float gl, float bi, float fi, f
   vec3 cc = mix(mix(vec3(0.80, 0.77, 0.71), vec3(0.62, 0.55, 0.45), fract(h * 17.0)), 0.5 + 0.4 * cos(6.283 * (vec3(0.02, 0.36, 0.64) + h * 3.0)), fract(h * 23.0) < 0.16 ? 0.5 : 0.06);
   float cur = fract(h2 * 3.7) < 0.42 ? 1.0 - smoothstep(cw * 0.5 - 0.02, cw * 0.5 + 0.02, ex) : 0.0;
   float tul = fract(h2 * 11.0) < 0.40 ? 0.6 : 0.0;
-  vec3 dayC = inside * 0.10 * (1.0 - uNight * 0.9);
+  vec3 dayC = inside * 0.17 * (1.0 - uNight * 0.9);
   dayC = mix(dayC, vec3(0.62, 0.62, 0.6) * fold * 0.24, tul * (1.0 - uNight * 0.92));
   dayC = mix(dayC, cc * fold * 0.24, cur * (1.0 - uNight * 0.94));
   vec3 e = inside * warm * glow;
@@ -846,7 +846,7 @@ export function createArt(THREE, renderer, scene, TX) {
   const facMat = (o) => { const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0, ...o }); m.defines = { TQ: TX.q }; TX.mats.add(m); return m; };
   function facadeMaterial(cutU) {
     const m = facMat({});
-    m.customProgramCacheKey = () => "facade-v7";
+    m.customProgramCacheKey = () => "facade-v8";
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uCut: cutU, aC: walls.c, aN: walls.n, uRdy: walls.ready }, TX.U);
       sh.vertexShader = sh.vertexShader
@@ -905,7 +905,7 @@ totalEmissiveRadiance += facEm;`);
   // фасады настоящих зданий: стены из многоугольников, у каждой вершины метры вдоль стены и высота
   function facadePolyMaterial(cutU) {
     const m = facMat({ vertexColors: true });
-    m.customProgramCacheKey = () => "facade-poly-v6";
+    m.customProgramCacheKey = () => "facade-poly-v7";
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uCut: cutU, aC: walls.c, aN: walls.n, uRdy: walls.ready }, TX.U);
       sh.vertexShader = sh.vertexShader

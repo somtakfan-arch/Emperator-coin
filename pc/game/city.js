@@ -488,7 +488,7 @@ export async function createCity(kit, api) {
       }
     }
   }
-  const probe = createProbe(THREE, renderer, scene), probeAt = new THREE.Vector3(1e9, 0, 0); let probeN = 0;
+  const probe = createProbe(THREE, renderer, scene, TX.U), probeAt = new THREE.Vector3(1e9, 0, 0); let probeN = 0;
   const q3 = () => post.mode === "high" || post.mode === "ultra";
   const things = createThings(THREE, scene, G, cars3d.envMap), anyRoad = (e) => e.cl <= 9;
   function buildTile(t) {
@@ -3608,6 +3608,7 @@ export async function createCity(kit, api) {
   let hearAt = 0;
   function render(now) {
     autoGfx(now); hear(Math.min(0.05, (now - (hearAt || now)) / 1000)); hearAt = now;
+    if (salon.opened || inside || !q3() || real3d) probe.use(false);
     if (salon.opened) { salon.render(now, Math.min(0.05, (now - (salonT || now)) / 1000)); salonT = now; return; }
     if (inside) { art.setTime(gameHour(), P.x, P.z); renderInside(now); return; }
     if (fpv) {
@@ -3646,7 +3647,7 @@ export async function createCity(kit, api) {
       if (g3dAttr && (g3dAttrT = (g3dAttrT || 0) - 1) <= 0) { g3dAttrT = 60; g3dAttr.textContent = "Google" + (g3d.attributions() ? " · " + g3d.attributions() : ""); }
     }
     // что вокруг, то и отражается: каждую третью картинку переснимаем одну сторону
-    if (q3() && !real3d) { if (!probeN) { scene.traverse((o) => { if (o.isLight) o.layers.enable(probe.LAYER); }); probe.mark(art.dome); probe.mark(hub.root); probe.mark(under); } const px = P.x, pz = P.z, jump = Math.hypot(px - probeAt.x, pz - probeAt.z) > 40; probeAt.set(px, 1.5, pz); if (probeN > 2 || jump) probe.update(probeAt, jump && probeN > 1); probeN++; }
+    if (q3() && !real3d) { if (!probeN) { scene.traverse((o) => { if (o.isLight) o.layers.enable(probe.LAYER); }); probe.mark(art.dome); probe.mark(hub.root); probe.mark(under); } const px = P.x, pz = P.z, jump = Math.hypot(px - probeAt.x, pz - probeAt.z) > 40; probeAt.set(px, 1.5, pz); if (probeN > 2 || jump) probe.update(probeAt, jump && probeN > 1); else probe.use(true); probeN++; }
     cars3d.setEnv(1 - art.night * 0.85, art.night, q3() && !real3d ? probe.tex : null);
     cars3d.tick(scene, camera);
     TX.U.uTime.value = (now * 0.001) % 3600;

@@ -23,8 +23,10 @@ export const CLOTH_LAYERS = ["jersey", "denim", "leather", "knit", "nylon", "woo
 
 // отражение: небо над крышами и дома напротив. Одно на окна, лужи и реку
 export const REFLECT_GLSL = /* glsl */ `
-uniform vec3 uHor; uniform vec3 uZen; uniform float uNight; uniform sampler2D tNoise;
+uniform vec3 uHor; uniform vec3 uZen; uniform float uNight; uniform sampler2D tNoise; uniform samplerCube tPr; uniform float uPr;
 vec3 skyRef(vec3 R, float city) {
+  // настоящая улица вокруг героя, снятая в кубик (probe.js); без неё небо и дома нарисованные
+  if (uPr > 0.5) return textureLod(tPr, R, 0.7).rgb;
   float h = R.y, az = atan(R.z, R.x);
   vec3 sky = mix(uHor, uZen, smoothstep(0.0, 0.5, h));
   float cl = texture2D(tNoise, vec2(az * 0.32, h * 0.9)).r;
@@ -178,7 +180,7 @@ export function createTextures(THREE, renderer) {
   const noise = set("noise");
   noise.c = noise.n; // у шума цвета нет, только лист
   const U = {
-    uTime: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uNight: { value: 0 },
+    tPr: { value: null }, uPr: { value: 0 }, uTime: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uNight: { value: 0 },
     uHor: { value: new THREE.Color("#bcd6ee") }, uZen: { value: new THREE.Color("#4f86c6") },
     uSun: { value: new THREE.Vector3(0.3, 0.8, 0.3) }, tNoise: noise.n, tSnow: set("snow").c,
   };
@@ -222,7 +224,7 @@ export function createTextures(THREE, renderer) {
       uCells: { value: new THREE.Vector2(...(o.cells || [1, 1])) },
       uPaint: { value: new THREE.Color(o.paint || "#fff") },
     };
-    const key = "w5-" + Object.keys(D).filter((k) => k !== "TQ").join("");
+    const key = "w6-" + Object.keys(D).filter((k) => k !== "TQ").join("");
     m.customProgramCacheKey = () => key;
     m.userData.own = own;
     m.onBeforeCompile = (sh) => {
