@@ -5,6 +5,7 @@ import { ITEMS } from "./story.js";
 // сколько влезает в багажник по кузову
 const TRUNK = { kopeyka: 10, diga: 10, niva: 14, solaris: 12, sedan: 12, mini: 8, camry: 14, bmw: 12, pickup: 26, tesla: 14, gelik: 22, kruzak: 26, merin: 14, porsche: 6, lambo: 4, urus: 20, ferrari: 4, rolls: 16, maybach: 16, bugatti: 3, moto: 2, scooter: 1 };
 const HANDS = 3;
+const STORY_ICON = { smoke: "smoke", energy: "energy", cap: "cap", envelope: "envelope", parcel: "envelope", disk: "disk", video: "envelope", folder: "book", laptop: "laptop", book: "book" };
 
 export function createBag(X) {
   const { C, api, fmt } = X;
@@ -75,27 +76,39 @@ export function createBag(X) {
 
   // ───────── окно ─────────
   const $ = (s) => document.querySelector(s);
-  const ui = { wrap: $("#inv"), title: $("#inv-title"), sub: $("#inv-sub"), hands: $("#inv-hands"), bag: $("#inv-bag"), other: $("#inv-other"), otherBox: $("#inv-other-box"), otherTitle: $("#inv-other-title"), pocket: $("#inv-pocket"), info: $("#inv-info"), all: $("#inv-all"), back: $("#inv-back") };
+  const ui = { wrap: $("#inv"), title: $("#inv-title"), sub: $("#inv-sub"), hands: $("#inv-hands"), bag: $("#inv-bag"), other: $("#inv-other"), otherBox: $("#inv-other-box"), otherTitle: $("#inv-other-title"), pocket: $("#inv-pocket"), info: $("#inv-info"), wear: $("#inv-wear"), pocketT: $("#inv-pocket-t"), all: $("#inv-all"), back: $("#inv-back") };
   let opened = false, other = null, sel = null; // sel: {box:"bag"|"hands"|"other"|"pocket", i}
   const boxOf = (b) => (b === "bag" ? bagSlots() : b === "hands" ? C.hands : b === "other" ? other?.slots() : null);
+  // цвет ячейки по цене: сразу видно, что тащить первым
+  const rar = (id) => { const v = LOOT[id]?.v ?? GEAR[id]?.v ?? (WEAPONS[id] ? WEAPONS[id].price / 6 : 0); return v < 100 ? 0 : v < 320 ? 1 : v < 800 ? 2 : v < 2000 ? 3 : 4; };
+  const FULL = 30, XS = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  const tile = (id, icon, label, count) => { const b = document.createElement("button"); b.className = "slot" + (sel?.box === "pocket" && sel.i === id ? " on" : ""); b.setAttribute("aria-label", label); b.title = label; const im = document.createElement("img"); im.src = X.items.icon(icon); im.alt = ""; im.draggable = false; b.append(im); if (count !== undefined) { const n = document.createElement("i"); n.textContent = count; b.append(n); } return b; };
   function cell(box, i, s) {
     const b = document.createElement("button");
-    b.className = "slot" + (sel && sel.box === box && sel.i === i ? " on" : "") + (box === "hands" ? " slot-gun" : "") + (s ? "" : " empty");
+    b.className = "slot" + (sel && sel.box === box && sel.i === i ? " on" : "") + (box === "hands" ? " slot-gun" : "") + (s ? " r" + rar(s.id) : " empty");
     b.dataset.box = box; b.dataset.i = i;
     if (s) {
-      b.setAttribute("aria-label", nameOf(s.id) + (s.n > 1 ? ", " + s.n : ""));
+      b.setAttribute("aria-label", nameOf(s.id) + (s.n > 1 ? ", " + s.n : "")); b.title = nameOf(s.id);
       const im = document.createElement("img"); im.src = X.items.icon(s.id); im.alt = ""; im.draggable = false; b.append(im);
       const W = WEAPONS[s.id];
       if (s.n > 1 || (W && W.mag)) { const n = document.createElement("i"); n.textContent = W ? `${s.mag ?? 0}/${C.ammo[W.ammo] || 0}` : s.n; b.append(n); }
     } else b.setAttribute("aria-label", "Пустой слот");
+    if (box === "hands") { const k = document.createElement("small"); k.textContent = i + 1; b.append(k); }
     return b;
   }
   function draw() {
     const S = bagSlots(), v = lootValue();
     ui.title.textContent = BAGS[C.bag.kind].n;
-    ui.sub.textContent = `Занято ${used()} из ${size()}` + (v ? `. Товара на ${fmt(v)}` : "") + `. Здоровье ${Math.round(C.hp)}` + (C.armor > 0 ? `, броня ${Math.round(C.armor)}` : "");
+    ui.sub.textContent = `Занято ${used()} из ${size()}. ${v ? `Товара на ${fmt(v)}` : "Товара пока нет"}`;
     ui.hands.replaceChildren(...C.hands.map((h, i) => cell("hands", i, h)));
-    ui.bag.replaceChildren(...S.map((s, i) => cell("bag", i, s)));
+    const closed = []; for (let i = S.length; i < FULL; i++) { const x = document.createElement("div"); x.className = "slot-x"; x.innerHTML = XS; x.title = "Откроется с сумкой побольше"; closed.push(x); }
+    ui.bag.replaceChildren(...S.map((s, i) => cell("bag", i, s)), ...closed);
+    // броня, сумка на спине и маска
+    const wr = (id, icon, label, count, on, desc, use, act) => { const b = tile(id, icon, label, count); if (!on) b.classList.add("ghost"); b.addEventListener("click", () => { sel = { box: "pocket", i: id, name: label, desc, use, act }; draw(); }); return b; };
+    ui.wear.replaceChildren(
+      wr("w-arm", C.armor > 50 ? "vest2" : "vest1", "Броня", C.armor > 0 ? Math.round(C.armor) : undefined, C.armor > 0, C.armor > 0 ? `Осталось ${Math.round(C.armor)}. Пули сначала снимают её.` : "Брони нет. Жилеты лежат на чёрном рынке."),
+      wr("w-bag", "bagIcon", BAGS[C.bag.kind].n, undefined, C.bag.kind !== "pockets", `${BAGS[C.bag.kind].slots} слотов. Сумку побольше продаёт барыга.`),
+      wr("w-mask", "mask", "Бандана", undefined, !!C.maskOn, C.maskOn ? "Лицо закрыто, свидетели тебя не опознают." : "Надеваешь перед делом. Копы запоминают лицо хуже.", () => { if (!X.wearMask(!C.maskOn)) api.toast("Банданы нет, она лежит на чёрном рынке", 1500); }, C.maskOn ? "Снять" : "Надеть"));
     ui.otherBox.hidden = !other; ui.wrap.classList.toggle("two", !!other);
     if (other) {
       const O = other.slots();
@@ -105,13 +118,13 @@ export function createBag(X) {
     }
     // мелочь: отмычки, снаряжение, сюжетные вещи
     const P = [];
-    const pk = (id, name, n, desc, use) => { const b = document.createElement("button"); b.className = "chip" + (sel?.box === "pocket" && sel.i === id ? " on" : ""); b.textContent = n > 1 ? `${name} ×${n}` : name; b.addEventListener("click", () => { sel = { box: "pocket", i: id, name, desc, use }; draw(); }); P.push(b); };
-    if (C.picks) pk("picks", "Отмычки", C.picks, "Вскрывают двери, витрины, багажники и сейфы. Ломаются.");
-    if (C.watches) pk("watches", "Поддельные часы", C.watches, "Впарить туристу с фотоаппаратом.");
-    if (C.goods) pk("goods", "Хабар", 1, `Мелочь с карманки на ${fmt(C.goods)}. Сдаёшь в ломбард или на чёрный рынок.`);
-    for (const [t, n] of Object.entries(C.ammo)) if (n > 0 && AMMO[t]) pk("am-" + t, AMMO[t].n, n, "Патроны на поясе, слоты не занимают.");
-    for (const [id, n] of Object.entries(C.inv)) { const it = ITEMS[id]; if (it && n > 0) pk("it-" + id, it.name, n, it.desc + ".", it.use ? () => { X.useItem(id); sel = null; } : null); }
-    ui.pocket.replaceChildren(...P); ui.pocket.hidden = !P.length;
+    const pk = (id, name, n, desc, use, icon) => { const b = tile(id, icon, name, n > 1 ? n : undefined); b.addEventListener("click", () => { sel = { box: "pocket", i: id, name, desc, use }; draw(); }); P.push(b); };
+    if (C.picks) pk("picks", "Отмычки", C.picks, "Вскрывают двери, витрины, багажники и сейфы. Ломаются.", null, "picks");
+    if (C.watches) pk("watches", "Поддельные часы", C.watches, "Впарить туристу с фотоаппаратом.", null, "swiss");
+    if (C.goods) pk("goods", "Хабар", 1, `Мелочь с карманки на ${fmt(C.goods)}. Сдаёшь в ломбард или на чёрный рынок.`, null, "chain");
+    for (const [t, n] of Object.entries(C.ammo)) if (n > 0 && AMMO[t]) pk("am-" + t, AMMO[t].n, n, "Патроны на поясе, слоты не занимают.", null, "am_" + t);
+    for (const [id, n] of Object.entries(C.inv)) { const it = ITEMS[id]; if (it && n > 0) pk("it-" + id, it.name, n, it.desc + ".", it.use ? () => { X.useItem(id); sel = null; } : null, STORY_ICON[id] || "envelope"); }
+    ui.pocket.replaceChildren(...P); ui.pocket.hidden = ui.pocketT.hidden = !P.length;
     drawInfo();
   }
   function drawInfo() {
@@ -120,7 +133,7 @@ export function createBag(X) {
     const p = document.createElement("p"), row = document.createElement("div"); row.className = "inv-acts";
     const name = document.createElement("b");
     const s = sel && sel.box !== "pocket" ? boxOf(sel.box)?.[sel.i] : null;
-    if (sel?.box === "pocket") { name.textContent = sel.name; p.append(name, " " + sel.desc); if (sel.use) row.append(btn("Использовать", sel.use, true)); }
+    if (sel?.box === "pocket") { name.textContent = sel.name; p.append(name, " " + sel.desc); if (sel.use) row.append(btn(sel.act || "Использовать", sel.use, true)); }
     else if (s) {
       const L = LOOT[s.id], W = WEAPONS[s.id], Q = GEAR[s.id], S = boxOf(sel.box), i = sel.i;
       name.textContent = nameOf(s.id); p.append(name, " ");
@@ -156,6 +169,13 @@ export function createBag(X) {
     sel = { box: b, i: j };
     api.sfx.tone?.(520, 0.05, "sine", 0.05); api.persist(); look(); draw();
   }
+  ui.wrap.addEventListener("contextmenu", (e) => {
+    const b = e.target.closest?.(".slot"); if (!b) return; e.preventDefault(); const box = b.dataset.box, i = +b.dataset.i, s = boxOf(box)?.[i]; if (!s) return;
+    if (other && box !== "hands") { if (!(other.takeOnly && box === "bag")) shift(boxOf(box), i, box === "bag" ? other.slots() : bagSlots()); }
+    else if (box === "bag" && WEAPONS[s.id]) { const k = Math.max(0, C.hands.findIndex((h) => !h)); swap("bag", i, "hands", k); return; }
+    else if (box === "bag" && GEAR[s.id]?.use) useGear(s.id);
+    api.persist(); look(); draw();
+  });
   let drag = null;
   ui.wrap.addEventListener("pointerdown", (e) => {
     const b = e.target.closest?.(".slot"); if (!b) return;

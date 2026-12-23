@@ -83,12 +83,12 @@ export function createBags(THREE, TX, torsoPt) {
 
   const LOOKS = {
     sling: { main: "#2b2e36", dark: "#16181d", acc: "#8a8f9a" }, pack: { main: "#39434f", dark: "#1a1e25", acc: "#d8772a" },
-    sport: { main: "#20304f", dark: "#121722", acc: "#e9e6de" }, heist: { main: "#1f2126", dark: "#0d0e11", acc: "#5d626c" },
+    sport: { main: "#1a1b1f", dark: "#0d0e11", acc: "#d9d6cc" }, heist: { main: "#1f2126", dark: "#0d0e11", acc: "#5d626c" },
   };
   function make(kind, o = {}) {
     const g = new THREE.Group(), L = LOOKS[kind];
     if (!L) { g.userData.set = () => {}; return g; }
-    const f = !!o.female, puff = !!o.puff, gh = o.ghost;
+    const f = !!o.female, puff = +o.puff || 0, gh = o.ghost;
     const main = gh ? flat("#c9ccd2") : cloth(L.main), dark = gh ? flat("#8a8d93") : cloth(L.dark, "nylon", 2), web = gh ? flat("#8a8d93") : cloth(L.dark, "denim", 1.6), acc = gh ? flat("#ffffff") : cloth(L.acc, "nylon", 1), pl = gh ? flat("#8a8d93") : hard("#0f1013", 0.45), st = gh ? flat("#ffffff") : hard("#9a9ea6", 0.32, 0.9);
     const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, P = g) => { const q = new THREE.Mesh(geo, m); q.position.set(x, y, z); q.rotation.set(rx, ry, rz); q.castShadow = !gh; q.receiveShadow = !gh; P.add(q); return q; };
     const back = Math.abs(torsoPt(Math.PI, 1.25, f, puff)[2]);
@@ -132,9 +132,9 @@ export function createBags(THREE, TX, torsoPt) {
       const p = skin(-0.25, 1.33, f, puff, 0.024); buckle(p[0], p[1], p[2], g, 0, 0.2, 0.75);
     } else {
       // цилиндрическая сумка поперёк спины: спортивная — через плечо, налётчика — на двух лямках
-      const heist = kind === "heist", W = heist ? 0.6 : 0.52, H = heist ? 0.31 : 0.26;
-      depth = heist ? 0.27 : 0.23; zc = back + depth / 2 - 0.016;
-      body.rotation.z = heist ? -0.2 : -0.42;
+      const heist = kind === "heist", W = heist ? 0.62 : 0.58, H = heist ? 0.33 : 0.29;
+      depth = heist ? 0.28 : 0.25; zc = back + depth / 2 - 0.016;
+      body.rotation.z = heist ? -0.2 : -0.36;
       add(pillow(W, H, depth, { sag: 0.07, e: 3.3, seg: 18, wr: 0.016 }), main, 0, 0, 0, 0, 0, 0, body);
       // торцы: тёмные вставки с кантом
       for (const s of [-1, 1]) { add(pillow(0.1, H * 0.93, depth * 0.94, { sag: 0.07, e: 3 }), dark, s * (W / 2 - 0.042), 0, 0, 0, 0, 0, body); const t = add(new THREE.TorusGeometry(1, 0.03, 8, 36), web, s * (W / 2 - 0.082), -0.002, 0, 0, Math.PI / 2, 0, body); t.scale.set(depth * 0.49, H * 0.49, 0.12); }
@@ -154,7 +154,7 @@ export function createBags(THREE, TX, torsoPt) {
       if (heist) for (const s of [-1, 1]) { strap(() => shoulderPath(s, f, puff, 0.093, 0.016), 0.055, "sh" + s); const p = skin(s * 0.62, 1.2, f, puff, 0.026); buckle(p[0], p[1], p[2], g, 0, -s * 0.6, 0); }
       else { strap(() => crossPath(-1, f, puff, 0.016), 0.05, "x"); const p = skin(-0.25, 1.33, f, puff, 0.024); buckle(p[0], p[1], p[2], g, 0, 0.2, 0.75, 0.055); add(once(geos, "pad" + f + puff, () => ribbon(crossPath(-1, f, puff, 0.019).slice(0, 4), 0.066, 0.014, radial, 24)), dark); }
     }
-    const y0 = { pack: -0.02, sling: 0.0, sport: -0.03, heist: -0.03 }[kind], z0 = zc, rz = body.rotation.z;
+    const y0 = { pack: -0.02, sling: 0.0, sport: -0.13, heist: -0.05 }[kind], z0 = zc, rz = body.rotation.z;
     // пустая сумка плоская и обвисшая, полная — тугая
     g.userData.set = (fill, phase = 0, gait = 0) => {
       const k = Math.max(0, Math.min(1.25, fill)), th = 0.62 + 0.46 * Math.pow(k, 0.7);

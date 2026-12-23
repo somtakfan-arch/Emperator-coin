@@ -18,7 +18,7 @@ export function createHumans(THREE, TX) {
   function bodyMat(o = {}, crowd = false) {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, ...o });
     m.defines = { TQ: TX.q };
-    m.customProgramCacheKey = () => "body6" + (crowd ? "c" : "");
+    m.customProgramCacheKey = () => "body8" + (crowd ? "c" : "");
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, TX.U, { aC: cloth.c, aN: cloth.n, uRdy: cloth.ready });
       sh.vertexShader = sh.vertexShader
@@ -29,7 +29,10 @@ export function createHumans(THREE, TX) {
 varying vec3 vRP; varying vec3 vRN; varying float vLay;
 uniform highp sampler2DArray aC; uniform highp sampler2DArray aN; uniform float uRdy; uniform sampler2D tNoise; uniform vec3 uHor; uniform float uNight; uniform float uWet; uniform float uSnow;
 const float CS[${CLOTH_LAYERS.length}] = float[${CLOTH_LAYERS.length}](${CLOTH_LAYERS.map((n) => (1 / CM[n]).toFixed(4)).join(", ")});
-vec2 bUv; vec2 bN; float bR; float bM; vec3 bEm;`)
+vec2 bUv; vec2 bN; float bR; float bM; vec3 bEm;
+float fh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+// плавный шум и его наклон
+vec3 fold(vec2 x) { vec2 i = floor(x), w = fract(x), u = w * w * (3.0 - 2.0 * w), du = 6.0 * w * (1.0 - w); float a = fh(i), b = fh(i + vec2(1.0, 0.0)), c = fh(i + vec2(0.0, 1.0)), d = fh(i + vec2(1.0)); return vec3(a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y, du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx)); }`)
         .replace("#include <color_fragment>", `#include <color_fragment>
 {
   int L = int(floor(vLay + 0.5)); bN = vec2(0.0); bR = 0.9; bM = 0.0; bEm = vec3(0.0);
@@ -39,7 +42,7 @@ vec2 bUv; vec2 bN; float bR; float bM; vec3 bEm;`)
   if (L == -1) { bR = 0.22; bM = 0.65; }
   else if (L == -2) {
     // глаз: белок, радужка с тёмным ободком, зрачок, тень от века
-    vec2 q = vec2(abs(vRP.x) - 0.0305, vRP.y - 1.672); float d = length(q);
+    vec2 q = vec2(abs(vRP.x) - 0.0305, vRP.y - 1.644); float d = length(q);
     vec3 ir = diffuseColor.rgb * (0.7 + 1.5 * smoothstep(0.0022, 0.0050, d)) * (1.0 - 0.7 * smoothstep(0.0044, 0.0056, d));
     diffuseColor.rgb = mix(ir, vec3(0.74, 0.70, 0.66), smoothstep(0.0052, 0.0060, d));
     diffuseColor.rgb *= smoothstep(0.0018, 0.0025, d) * 0.985 + 0.015;
@@ -54,14 +57,14 @@ vec2 bUv; vec2 bN; float bR; float bM; vec3 bEm;`)
       vec2 dx = dFdx(q.xy), dy = dFdy(q.xy);
       vec3 t = textureGrad(aC, q, dx, dy).rgb * 2.0; vec4 a = textureGrad(aN, q, dx, dy);
       diffuseColor.rgb *= mix(vec3(1.0), t, L == ${LAY.skin} ? 0.25 : 1.0);
-      bN = (a.xy * 2.0 - 1.0) * (L == ${LAY.skin} ? 0.16 : L == ${LAY.teddy} ? 0.3 : L == ${LAY.fleece} ? 0.5 : 0.8) * (1.0 - smoothstep(6.0, 22.0, dist));
+      bN = (a.xy * 2.0 - 1.0) * (L == ${LAY.skin} ? 0.16 : L == ${LAY.teddy} ? 0.3 : L == ${LAY.fleece} ? 0.5 : 0.6) * (1.0 - smoothstep(3.0, 14.0, dist));
       bR = clamp(a.b, 0.3, 1.0);
     }
 #endif
     if (L == ${LAY.skin}) {
       bR = min(bR, 0.62);
       if (vRP.y > 1.50) {
-        vec2 f = vec2(abs(vRP.x), vRP.y - 1.665); float fz = vRP.z;
+        vec2 f = vec2(abs(vRP.x), vRP.y - 1.637); float fz = vRP.z;
         float code = floor(fract(vLay + 1e-5) * 256.0 + 0.5), fem = mod(code, 2.0), brd = mod(floor(code / 2.0), 2.0), lum = floor(code / 4.0) / 31.0;
         vec3 hc = mix(vec3(0.010, 0.007, 0.005), vec3(0.13, 0.07, 0.035), min(lum * 2.4, 1.0)); hc = mix(hc, vec3(0.42, 0.30, 0.17), clamp(lum * 2.2 - 0.8, 0.0, 1.0));
         float n1 = texture2D(tNoise, vRP.xy * vec2(9.0, 5.0)).r, n2 = texture2D(tNoise, vRP.xy * 23.0 + vRP.z * 7.0).a;
@@ -98,10 +101,16 @@ vec2 bUv; vec2 bN; float bR; float bM; vec3 bEm;`)
       if (L == ${LAY.leather} || L == ${LAY.wool}) k *= 0.5;
       k = min(k, 1.3) * smoothstep(16.0, 6.0, dist);
       if (k > 0.02) {
-        // складки рельефом: наклон шума вдоль ткани
-        vec2 fg = vec2(texture2D(tNoise, fu + vec2(0.012, 0.0)).r, texture2D(tNoise, fu + vec2(0.0, 0.012)).r) - 0.5 - f;
-        bN -= clamp(fg * 6.5 * k, -0.45, 0.45);
+        // заломы гладким шумом с точным наклоном: острый гребень, мягкая впадина, без зерна вдалеке
+        float arm = step(0.15, abs(vRP.x)) * step(0.86, vRP.y), leg = step(vRP.y, 0.9), kk = min(0.55 + 0.75 * k, 1.35) * (L == ${LAY.leather} ? 1.2 : 1.0);
+        vec2 sc = vec2(leg > 0.5 ? 9.0 : 6.0, leg > 0.5 ? 7.0 : 10.0); float sk = arm > 0.5 ? 5.5 : 2.6;
+        vec2 cp = vec2(bUv.x * sc.x + bUv.y * sk, bUv.y * sc.y) + floor(vRP.x * 1.9 + 0.5) * 7.3; vec3 n1 = fold(cp), n2 = fold(cp * 2.3 + 11.7);
+        float r1 = 1.0 - abs(n1.x * 2.0 - 1.0) * 1.25, r2 = 1.0 - abs(n2.x * 2.0 - 1.0) * 1.25; r1 = max(r1, 0.0); r2 = max(r2, 0.0);
+        vec2 g1 = -5.0 * r1 * sign(n1.x - 0.5) * smoothstep(0.0, 0.06, abs(n1.x - 0.5)) * n1.yz, g2 = -5.0 * r2 * sign(n2.x - 0.5) * smoothstep(0.0, 0.08, abs(n2.x - 0.5)) * n2.yz * 2.3;
+        vec2 gr = g1 * 0.0125 + g2 * 0.0035; bN -= clamp(vec2(gr.x * sc.x, gr.x * sk + gr.y * sc.y) * kk, -0.6, 0.6);
+        diffuseColor.rgb *= 1.0 + (r1 * r1 * 0.7 + r2 * r2 * 0.3 - 0.42) * 0.34 * kk;
       }
+      if (L != ${LAY.leather}) bR = max(bR, 0.66);
       diffuseColor.rgb *= 1.0 + f * 0.22;
       // под дождём ткань темнее, под снегом белеют плечи
       diffuseColor.rgb *= 1.0 - 0.22 * uWet; bR = mix(bR, bR * 0.7, uWet);
@@ -310,6 +319,7 @@ vec3 pose1(vec3 p, float j) {
         else if (style === "side") th = 0.009 + 0.022 * top * (0.55 + 0.45 * Math.sin(a + 0.7)) + 0.008 * front * sm(0.05, 0.085, y) + 0.0018 * nz;
         else if (style === "curly") th = 0.021 + 0.013 * top + 0.007 * (Math.sin(a * 9 + e * 3) * Math.sin(e * 13) + 0.6 * Math.sin(a * 15 - e * 7));
         else if (style === "long" || style === "bob") th = 0.011 + 0.007 * top - 0.007 * gs(p[0] - 0.006, 0.006) * sm(0.03, -0.02, p[2]) * top + 0.0016 * nz;
+        else if (style === "knot") th = top < 0 ? 0 : -0.006 + (0.019 + 0.0016 * Math.sin(a * 46) + 0.0012 * nz) * sm(0.035, 0.062, y) + 0.004 * front * sm(0.05, 0.085, y);
         else th = 0.0065 + 0.0014 * nz;
         th *= 0.12 + 0.88 * sm(0, 0.13, t);
         const l = Math.hypot(...p) || 1;
@@ -330,6 +340,54 @@ vec3 pose1(vec3 p, float j) {
     });
   }
 
+  // капюшон на спине: валик вокруг шеи, сзади раскрывается мешком и обвисает складками
+  const hoodGeo = (f) => cached("hood" + f + LO, () => {
+    const na = LO === 2 ? 8 : LO ? 14 : 48, nt = LO === 2 ? 5 : LO ? 7 : 18;
+    return grid(Array.from({ length: na + 1 }, (_, i) => -Math.PI + (i / na) * Math.PI * 2), Array.from({ length: nt + 1 }, (_, i) => (i / nt) * Math.PI * 2), (a, t) => {
+      const b = sm(-0.25, 0.95, -Math.cos(a)), sx = Math.sin(a), c = Math.cos(t), s = Math.sin(t);
+      const nz = LO ? 0 : (Math.sin(a * 7 + s * 2) * 0.5 + Math.sin(a * 13 - t) * 0.35) * 0.006 * b;
+      const rw = 0.017 + 0.036 * b + nz, rh = (0.02 + (s < 0 ? 0.078 : 0.03) * b) * (1 + nz * 6), R = 0.072 + 0.028 * b + (f ? -0.006 : 0);
+      const y = 1.462 + 0.012 * b + s * rh - 0.016 * c * b, r = R + c * rw + (s < 0 ? 0.018 * b * s : -0.012 * b * s);
+      return [sx * r * (1.02 + 0.16 * b * Math.abs(sx)), y, 0.012 - Math.cos(a) * r * (0.92 + 0.12 * b)];
+    }, [0, 1.46, 0.09]);
+  });
+
+  // рукав и штанина одним куском: радиус по высоте, у локтя и колена кости плавно сменяют друг друга
+  const along = (K, y) => { for (let i = 1; i < K.length; i++) if (y <= K[i][0]) { const t = (y - K[i - 1][0]) / (K[i][0] - K[i - 1][0]); return K[i - 1][1] + (K[i][1] - K[i - 1][1]) * t * t * (3 - 2 * t); } return K[K.length - 1][1]; };
+  const LEG = [[0.105, 0.047], [0.125, 0.056], [0.2, 0.059], [0.34, 0.066], [0.46, 0.066], [0.52, 0.068], [0.66, 0.077], [0.8, 0.086], [0.93, 0.088]];
+  function legPt(a, y, s, k, off = 0) {
+    const r = along(LEG, y) * k, up = sm(0.62, 0.86, y), fold = LO ? 0 : 0.0045 * Math.sin(y * 62 + a * 2) * gs(y - 0.19, 0.06) + 0.003 * Math.sin(a * 3 * s + y * 44) * gs(y - 0.5, 0.07) + 0.002 * Math.sin(a * 4 + y * 23);
+    const cx = s * (0.095 - 0.007 * up), rr = r + fold + off;
+    return [cx + Math.sin(a) * rr * (1 - 0.1 * up), y, Math.cos(a) * rr * (1 + 0.02 * up) + 0.012 * gs(y - 0.33, 0.12) * (Math.cos(a) > 0 ? 1 : 0) - 0.004];
+  }
+  const legGeo = (s, k) => cached("leg" + s + k.toFixed(2) + LO, () => {
+    const na = LO === 2 ? 5 : LO ? 8 : 24, ys = LO === 2 ? [0.105, 0.34, 0.5, 0.93] : LO ? [0.105, 0.2, 0.34, 0.46, 0.54, 0.7, 0.93] : Array.from({ length: 34 }, (_, i) => 0.105 + (i / 33) * 0.825);
+    return grid(Array.from({ length: na + 1 }, (_, i) => (i / na) * Math.PI * 2), ys, (a, y) => legPt(a, y, s, k), [s * 0.095, 0.5, 0]);
+  });
+  // полоса вдоль штанины
+  const trimGeo = (s, k, a0, w) => cached("trim" + s + k.toFixed(2) + a0 + LO, () => grid([0, 0.5, 1], LO ? [0.125, 0.3, 0.5, 0.7, 0.93] : Array.from({ length: 30 }, (_, i) => 0.125 + (i / 29) * 0.8), (u, y) => legPt(s * (Math.PI / 2 - a0) + s * ((u - 0.5) * w) / along(LEG, y), y, s, k, LO ? 0.005 : 0.0016), [s * 0.095, 0.5, 0]));
+  const ARM = [[0, 0.060], [0.08, 0.058], [0.2, 0.050], [0.29, 0.049], [0.38, 0.047], [0.46, 0.041], [0.5, 0.043], [0.518, 0.041], [0.532, 0.032]];
+  // форма голой руки: дельта, бицепс, локоть, мышцы предплечья, запястье
+  const BARE = [[0, 1], [0.1, 0.98], [0.17, 0.94], [0.255, 0.80], [0.29, 0.79], [0.33, 0.86], [0.38, 0.82], [0.48, 0.70], [0.532, 0.86]];
+  const bareGeo = (s, sh, k) => cached("bare" + s + sh + k.toFixed(2) + LO, () => {
+    const na = LO === 2 ? 5 : LO ? 8 : 18, D = LO === 2 ? [0.05, 0.29, 0.53] : LO ? [0.05, 0.17, 0.29, 0.38, 0.53] : Array.from({ length: 20 }, (_, i) => 0.05 + (i / 19) * 0.482);
+    return grid(Array.from({ length: na + 1 }, (_, i) => (i / na) * Math.PI * 2), D, (a, d) => { const q = armPt(a, 0, d, s, sh, k * along(BARE, d), 0, true); q[2] += 0.004 * gs(d - 0.34, 0.06) - 0.003 * gs(d - 0.29, 0.02); return q; }, [s * sh, 1.15, 0]);
+  });
+  const teeGeo = (s, sh, k) => cached("tee" + s + sh + k.toFixed(2) + LO, () => {
+    const na = LO === 2 ? 5 : LO ? 8 : 20, L = 0.185, D = LO ? [0.02, L] : [0.02, 0.05, 0.08, 0.11, 0.14, 0.165, L - 0.004, L], N = LO === 2 ? 1 : LO ? 2 : 6, vs = [];
+    for (let i = 0; i <= N; i++) vs.push([Math.PI / 2 - (i / N) * Math.PI / 2, 0]); for (const d of D) vs.push([0, d]); if (!LO) vs.push([0, L - 0.012, 1]);
+    return grid(Array.from({ length: na + 1 }, (_, i) => (i / na) * Math.PI * 2), vs, (a, v) => { const w = LO ? 0 : 0.0022 * Math.sin(a * 3 + v[1] * 40) * sm(0.05, 0.12, v[1]); return armPt(a, v[0], v[1] + (v[1] > 0.1 ? 0.012 * Math.sin(a) * s * sm(0.1, L, v[1]) : 0), s, sh, k, v[2] ? -0.012 : 0.009 * sm(0.04, L, v[1]) + w, true); }, [s * sh, 1.3, 0]);
+  });
+  const armGeo = (s, sh, k) => cached("arm" + s + sh + k.toFixed(2) + LO, () => {
+    const na = LO === 2 ? 5 : LO ? 8 : 20, D = LO === 2 ? [0.02, 0.29, 0.53] : LO ? [0.02, 0.12, 0.24, 0.33, 0.45, 0.53] : Array.from({ length: 24 }, (_, i) => 0.02 + (i / 23) * 0.512), N = LO === 2 ? 1 : LO ? 2 : 6, vs = [];
+    for (let i = 0; i <= N; i++) vs.push([Math.PI / 2 - (i / N) * Math.PI / 2, 0]); for (const d of D) vs.push([0, d]);
+    return grid(Array.from({ length: na + 1 }, (_, i) => (i / na) * Math.PI * 2), vs, (a, v) => armPt(a, v[0], v[1], s, sh, k), [s * sh, 1.15, 0]);
+  });
+  function armPt(a, ph, d, s, sh, k, off = 0, bare = false) {
+    const fold = LO || bare ? 0 : 0.003 * Math.sin(d * 70 + a * 2) * gs(d - 0.29, 0.06) + 0.0035 * Math.sin(d * 95 - a) * gs(d - 0.45, 0.05), r = Math.max(0.0001, (along(ARM, d) * k + fold + off) * Math.cos(ph)), cx = s * sh * (0.955 + 0.05 * sm(0, 0.25, d));
+    return [cx + Math.sin(a) * r, 1.38 + Math.sin(ph) * 0.0516 * k - d, Math.cos(a) * r * 1.06];
+  }
+
   // рукав с круглым плечом: ось вниз, ноль в центре плеча
   const sleeve = (r0, r1, len) => cached("slv" + r0.toFixed(3) + r1.toFixed(3) + len + LO, () => {
     const N = LO === 2 ? 2 : LO ? 3 : 7, M = LO === 2 ? 1 : LO ? 3 : 7, pts = [new THREE.Vector2(r1 * 0.55, -len - 0.004), new THREE.Vector2(r1, -len)];
@@ -342,8 +400,9 @@ vec3 pose1(vec3 p, float j) {
   const TM = [[0.862, 0.02, 0.02, 0.02], [0.875, 0.140, 0.084, 0.094], [0.895, 0.158, 0.098, 0.110], [0.92, 0.162, 0.102, 0.115], [0.97, 0.156, 0.100, 0.108], [0.99, 0.152, 0.098, 0.102], [1.03, 0.145, 0.097, 0.096], [1.1, 0.147, 0.099, 0.09], [1.18, 0.159, 0.106, 0.098], [1.26, 0.172, 0.114, 0.107], [1.33, 0.178, 0.116, 0.111], [1.385, 0.181, 0.107, 0.107], [1.42, 0.172, 0.092, 0.099], [1.445, 0.146, 0.078, 0.09], [1.465, 0.113, 0.067, 0.079], [1.476, 0.088, 0.06, 0.07], [1.5, 0.061, 0.053, 0.058], [1.53, 0.054, 0.05, 0.053]];
   const TF = [[0.862, 0.02, 0.02, 0.02], [0.875, 0.144, 0.08, 0.096], [0.895, 0.163, 0.094, 0.114], [0.92, 0.167, 0.097, 0.120], [0.97, 0.160, 0.095, 0.113], [0.99, 0.152, 0.093, 0.106], [1.03, 0.138, 0.089, 0.093], [1.1, 0.125, 0.085, 0.083], [1.18, 0.133, 0.095, 0.086], [1.26, 0.146, 0.112, 0.093], [1.33, 0.150, 0.108, 0.096], [1.385, 0.153, 0.092, 0.094], [1.42, 0.146, 0.08, 0.088], [1.445, 0.125, 0.068, 0.08], [1.465, 0.104, 0.06, 0.07], [1.476, 0.076, 0.054, 0.062], [1.5, 0.053, 0.048, 0.052], [1.53, 0.046, 0.045, 0.047]];
   const profile = (f, y) => { const P = f ? TF : TM; for (let i = 1; i < P.length; i++) if (y <= P[i][0]) { const t = (y - P[i - 1][0]) / (P[i][0] - P[i - 1][0]); return P[i].map((v, k) => P[i - 1][k] + (v - P[i - 1][k]) * t); } return P[P.length - 1]; };
+  // крой: 1 — пуховик, 2 — худи (свободнее, напуск над резинкой)
   function torsoPt(a, y, f, puff) {
-    const [, w, df, db] = profile(f, y), k = puff && y > 0.98 && y < 1.46 ? 1.14 + 0.035 * Math.abs(Math.sin((y - 0.98) * Math.PI / 0.095)) : 1, sx = Math.sin(a), cz = Math.cos(a);
+    const [, w, df, db] = profile(f, y), k = puff === 2 ? (y > 0.985 && y < 1.47 ? 1 + 0.075 * sm(0.985, 1.02, y) * sm(1.47, 1.41, y) + 0.075 * gs(y - 1.035, 0.035) + (LO ? 0 : 0.016 * Math.sin(a * 5 + y * 46) * gs(y - 1.07, 0.09)) : 1) : puff && y > 0.98 && y < 1.46 ? 1.14 + 0.035 * Math.abs(Math.sin((y - 0.98) * Math.PI / 0.095)) : 1, sx = Math.sin(a), cz = Math.cos(a);
     const x = w * k * spow(sx, 0.86);
     let z = cz > 0 ? -df * k * Math.pow(cz, 0.8) : db * k * Math.pow(-cz, 0.84);
     if (cz > 0) z -= (f ? 0.016 * gs(Math.abs(x) - 0.066, 0.045) * gs(y - 1.275, 0.05) : 0.006 * gs(Math.abs(x) - 0.075, 0.06) * gs(y - 1.32, 0.06)) * cz;
@@ -352,10 +411,10 @@ vec3 pose1(vec3 p, float j) {
   }
   function torsoGeo(f, puff) {
     return cached("torso" + f + puff + LO, () => {
-      const na = LO === 2 ? 8 : LO ? 12 : 30, P = f ? TF : TM;
+      const na = LO === 2 ? 8 : LO ? 12 : puff === 2 ? 40 : 30, P = f ? TF : TM;
       let ys = P.map((r) => r[0]);
       if (LO === 2) ys = [0.862, 0.895, 0.99, 1.1, 1.33, 1.42, 1.476, 1.53];
-      else if (!LO) { const q = []; ys.forEach((y, i) => { if (i && y - ys[i - 1] > 0.03) { const n = puff ? 3 : 2; for (let k = 1; k < n; k++) q.push(ys[i - 1] + ((y - ys[i - 1]) * k) / n); } q.push(y); }); ys = q; }
+      else if (!LO) { const q = []; ys.forEach((y, i) => { if (i && y - ys[i - 1] > 0.03) { const n = puff === 1 ? 3 : 2; for (let k = 1; k < n; k++) q.push(ys[i - 1] + ((y - ys[i - 1]) * k) / n); } q.push(y); }); ys = q; }
       return grid(Array.from({ length: na + 1 }, (_, i) => -Math.PI + (i / na) * Math.PI * 2), ys, (a, y) => torsoPt(a, y, f, puff), [0, 1.2, 0]);
     });
   }
@@ -373,7 +432,7 @@ vec3 pose1(vec3 p, float j) {
   // ───────── сборщик ─────────
   // кости по порядку: имя, родитель, где сустав в позе покоя (sh — ширина плеч)
   const BONES = (sh) => [
-    ["hips", -1, [0, 0.95, 0]], ["spine", 0, [0, 1.07, 0]], ["chest", 1, [0, 1.27, 0]], ["neck", 2, [0, 1.49, 0]], ["head", 3, [0, 1.58, 0]],
+    ["hips", -1, [0, 0.95, 0]], ["spine", 0, [0, 1.07, 0]], ["chest", 1, [0, 1.27, 0]], ["neck", 2, [0, 1.49, 0]], ["head", 3, [0, 1.552, 0]],
     ["armL", 2, [-sh, 1.42, 0]], ["foreL", 5, [-sh, 1.13, 0]], ["handL", 6, [-sh, 0.87, 0]],
     ["armR", 2, [sh, 1.42, 0]], ["foreR", 8, [sh, 1.13, 0]], ["handR", 9, [sh, 0.87, 0]],
     ["legL", 0, [-0.095, 0.91, 0]], ["shinL", 11, [-0.095, 0.5, 0]], ["footL", 12, [-0.095, 0.11, 0]],
@@ -478,7 +537,7 @@ vec3 pose1(vec3 p, float j) {
       if (y < 1.47) return [BI.chest, BI.neck, Math.max(0, (y - 1.44) / 0.03)];
       return [BI.neck, BI.neck, 0];
     };
-    const puff = look === "puffer";
+    const puff = look === "puffer" ? 1 : look === "hoodie" ? 2 : 0;
     const tg = torsoGeo(f, puff);
     // верх тела цвета кофты, низ — брюк, у шеи кожа
     {
@@ -507,8 +566,10 @@ vec3 pose1(vec3 p, float j) {
       }
     }
     // ─ шея и голова
-    p(limb(f ? 0.043 : 0.051, f ? 0.045 : 0.054), T(0, 1.605, 0.012, 1, 0.12, 1), skin, "skin", (vv) => (vv.y > 1.56 ? [BI.head, BI.neck, 0.4] : [BI.neck, BI.neck, 0]));
-    const hy = 1.665;
+    p(limb(f ? 0.045 : 0.054, f ? 0.048 : 0.058), T(0, 1.578, 0.012, 1, 0.11, 1), skin, "skin", (vv) => (vv.y > 1.533 ? [BI.head, BI.neck, 0.4] : [BI.neck, BI.neck, 0]));
+    // скат от шеи к плечам
+    if (look === "tee") p(cached("trap" + f + LO, () => grid(Array.from({ length: (LO ? 8 : 20) + 1 }, (_, i) => -Math.PI + (i / (LO ? 8 : 20)) * Math.PI * 2), LO ? [0, 1] : [0, 0.25, 0.5, 0.75, 1], (a, t) => { const e = t * t, r = 0.05 + 0.034 * e; return [Math.sin(a) * r * (f ? 0.86 : 1) * (1 + 0.28 * e), 1.532 - 0.066 * t, 0.014 - Math.cos(a) * r * (0.98 - 0.22 * e) * (f ? 0.9 : 1)]; }, [0, 1.4, 0])), new M4(), skin, "skin", BI.neck);
+    const hy = 1.637;
     p(headGeo(f), T(0, hy, 0, 1, 1, 1), skin, "skin", BI.head);
     // уши: раковина и углубление
     for (const s of [-1, 1]) {
@@ -530,12 +591,14 @@ vec3 pose1(vec3 p, float j) {
     const hat = o.cop ? "cop" : o.hat || "none";
     if (style !== "bald") {
       const H0 = T(0, hy, 0, 1, 1, 1), hs = shade(hair, 1);
+      if (style === "knot" && hat === "none") p(hairGeo("buzz", f, false), H0, mix(shade(hair, 0.62), skin, 0.2), "cloth", BI.head);
       p(hairGeo(style, f, hat !== "none"), H0, hs, "cloth", BI.head);
       if (style === "long" || style === "bob") {
         const hb = (vv) => { const w = style === "long" ? sm(1.53, 1.43, vv.y) : 0; return [BI.head, BI.chest, w]; };
         p(hairFall(style, f, false), H0, hs, "cloth", hb);
         if (LO < 2) p(hairFall(style, f, true), H0, shade(hair, 0.6), "cloth", hb);
       }
+      if (style === "knot" && hat === "none") { p(U.sphere, T(0, hy + 0.118, 0.066, 0.03, 0.027, 0.03, -0.5), hs, "cloth", BI.head); if (!LO) { p(U.torus, T(0, hy + 0.121, 0.069, 0.024, 0.02, 0.35, -0.9, 0.3), shade(hair, 0.8), "cloth", BI.head); p(U.torus, T(0, hy + 0.107, 0.055, 0.017, 0.017, 0.12, -0.75), "#0c0c0e", "cloth", BI.head); p(U.sphere, T(0.012, hy + 0.135, 0.082, 0.012, 0.014, 0.012, 0.4, 0, 0.6), hs, "cloth", BI.head); } }
       if (style === "bun") { p(U.sphere, T(0, hy + 0.075, 0.098, 0.042, 0.038, 0.036), hs, "cloth", BI.head); p(U.torus, T(0, hy + 0.062, 0.082, 0.03, 0.03, 0.06, -0.7), shade(hair, 0.7), "cloth", BI.head); }
       if (style === "pony") { p(U.torus, T(0, hy + 0.045, 0.108, 0.018, 0.018, 0.09, -0.5), "#1b1b1f", "cloth", BI.head); p(limb(0.026, 0.012), T(0, hy + 0.05, 0.118, 1, 0.24, 0.85, -0.28), hs, "cloth", BI.head); }
     }
@@ -574,9 +637,14 @@ vec3 pose1(vec3 p, float j) {
     const chestZ = zAt(1.27);
     if (look === "hoodie") {
       // капюшон на спине, карман-кенгуру, шнурки
-      p(U.torus, T(0, 1.478, 0.026, 0.082, 0.082, 0.30, Math.PI / 2 - 0.42), shade(top, 0.92), "cloth", BI.chest);
-      p(U.sphere, T(0, 1.435, 0.088, 0.105, 0.068, 0.045, 0.25), shade(top, 0.88), "cloth", BI.chest);
-      p(U.sphere, T(0, 1.055, zAt(1.055) + 0.004, 0.098, 0.056, 0.013), shade(top, 0.93), "cloth", BI.spine);
+      p(hoodGeo(f), new M4(), top, "cloth", BI.chest);
+      p(U.sphere, T(0, 1.468, 0.05, 0.07, 0.03, 0.055, 0.2), shade(top, 0.45), "cloth", BI.chest);
+      if (o.stripes) {
+        const zb = (vv) => (vv.y < 1.1 ? [BI.spine, BI.spine, 0] : [BI.chest, BI.chest, 0]);
+        if (LO < 2) for (let k = 0; k < 9; k++) { const y = 1.0 + k * 0.05, z0 = zAt(y - 0.025), z1 = zAt(y + 0.025); p(U.box, T(0, y, (z0 + z1) / 2 - 0.0015, 0.008, 0.052, 0.006, Math.atan2(z1 - z0, 0.05)), "#8d8f94", "shiny", zb); for (const q of [-1, 1]) p(U.box, T(q * 0.009, y, (z0 + z1) / 2 - 0.0006, 0.01, 0.052, 0.006, Math.atan2(z1 - z0, 0.05)), shade(top, 0.7), "cloth", zb); }
+        for (const q of [-1, 1]) p(U.box, T(q * 0.09, 1.07, zAt(1.07, 0.09) - 0.001, 0.006, 0.1, 0.006, 0, q * 0.5, q * 0.45), shade(top, 0.45), "cloth", BI.spine);
+        p(U.torus, T(0, 0.962, -0.002, 0.151, 0.104, 0.1, Math.PI / 2), "#cfccc4", "cloth", BI.hips);
+      } else p(U.sphere, T(0, 1.055, zAt(1.055) + 0.004, 0.098, 0.056, 0.013), shade(top, 0.93), "cloth", BI.spine);
       for (const s of [-1, 1]) p(U.cylLo, T(s * 0.026, 1.385, zAt(1.38, 0.026) - 0.004, 0.0028, 0.1, 0.0028, 0.12), "#e8e4dc", "cloth", BI.chest);
       p(U.torus, T(0, 0.985, -0.002, 0.143, 0.098, 0.2, Math.PI / 2), shade(top, 0.88), "cloth", BI.hips);
     } else if (look === "tee") {
@@ -621,7 +689,7 @@ vec3 pose1(vec3 p, float j) {
     if (o.chain) p(U.thin, T(0, 1.435, -0.028, 0.078, 0.096, 0.5, Math.PI / 2 - 0.72), "#e8c25a", "shiny", BI.chest);
     // ремень с пряжкой (если не пальто)
     F("leather");
-    if (look !== "coat") {
+    if (look !== "coat" && !o.stripes) {
       p(U.torus, T(0, 0.972, -0.002, 0.147, 0.1, 0.13, Math.PI / 2), "#1b1b1f", "cloth", BI.hips);
       p(U.box, T(0, 0.972, zAt(0.972) - 0.006, 0.036, 0.026, 0.008), "#b8b8bd", "shiny", BI.hips);
     }
@@ -632,26 +700,31 @@ vec3 pose1(vec3 p, float j) {
       const A = s < 0 ? BI.armL : BI.armR, F = s < 0 ? BI.foreL : BI.foreR, H = s < 0 ? BI.handL : BI.handR;
       const FG = o.pup ? H : s < 0 ? BI.fingL : BI.fingR, FT = o.pup ? H : s < 0 ? BI.tipL : BI.tipR;
       const ax = s * sh, ay = 1.42;
-      const thick = puff ? 1.35 : look === "coat" ? 1.12 : 1;
+      const thick = puff === 1 ? 1.35 : puff === 2 ? 1.17 : look === "coat" ? 1.12 : 1;
       // рукав и плечо — одна поверхность: сверху круглый купол, он же дельтовидная мышца, внутренний край держится за грудь
       const SM = (r0, r1, len, c, L) => p(sleeve(r0, r1, len), T(ax * 0.955, ay - 0.040, 0, 1, 1, 1.06, 0, 0, s * 0.03), c, L, (vv) => [A, BI.chest, 0.55 * sm(sh * 1.02, sh * 0.72, vv.x * s) * sm(ay - 0.09, ay - 0.03, vv.y)]);
-      if (longSleeve) SM((f ? 0.046 : 0.054) * thick, (f ? 0.039 : 0.045) * thick, 0.25, top, "cloth");
-      else {
-        SM(f ? 0.048 : 0.057, f ? 0.047 : 0.055, 0.115, top, "cloth");
-        p(limb(f ? 0.039 : 0.045, f ? 0.034 : 0.040), T(ax * 0.985, ay - 0.13, 0, 1, 0.16, 1, 0, 0, s * 0.015), skin, "skin", A);
-      }
-      p(U.sphereLo, T(ax, ay - 0.29, 0, 0.042 * thick, 0.042 * thick, 0.042 * thick), longSleeve ? top : skin, longSleeve ? "cloth" : "skin", F);
+      const AB = (vv) => { const w = 0.55 * sm(sh * 1.02, sh * 0.72, vv.x * s) * sm(ay - 0.09, ay - 0.03, vv.y); return w > 0 ? [A, BI.chest, w] : [A, F, sm(ay - 0.25, ay - 0.33, vv.y)]; };
       if (longSleeve) {
-        p(limb((f ? 0.038 : 0.044) * thick, (f ? 0.031 : 0.036) * thick), T(ax, ay - 0.29, 0, 1, 0.23, 1), top, "cloth", F);
-        p(U.cylLo, T(ax, ay - 0.53, 0, 0.034 * thick, 0.025, 0.034 * thick), shade(top, 0.85), "cloth", F); // манжет
-      } else p(limb(0.038, 0.03), T(ax, ay - 0.29, 0, 1, 0.24, 1), skin, "skin", F);
+        const ak = (f ? 0.87 : 1) * (puff === 1 ? 1.26 : puff === 2 ? 1.06 : look === "coat" ? 1.05 : 0.97);
+        p(armGeo(s, sh, ak), new M4(), top, "cloth", AB);
+        // вставка на рукаве: светлее, с двумя тонкими кантами
+        if (o.stripes && LO < 2) {
+          const band = (d0, d1, off) => cached("band" + s + sh + ak.toFixed(2) + d0 + LO, () => grid(Array.from({ length: LO ? 9 : 21 }, (_, i) => (i / (LO ? 8 : 20)) * Math.PI * 2), LO ? [d0, d1] : [d0, d0 + (d1 - d0) * 0.33, d0 + (d1 - d0) * 0.67, d1], (a, d) => armPt(a, 0, d + 0.012 * Math.sin(a), s, sh, ak, off), [s * sh, 1.15, 0]));
+          p(band(0.115, 0.215, 0.0016), new M4(), o.trim || "#55575f", "cloth", AB); for (const d of [0.226, 0.243]) p(band(d, d + 0.007, 0.0018), new M4(), o.trim || "#55575f", "cloth", AB);
+        }
+      }
+      else {
+        p(teeGeo(s, sh, f ? 0.84 : 0.98), new M4(), top, "cloth", AB);
+        p(bareGeo(s, sh, f ? 0.76 : 0.92), new M4(), skin, "skin", AB);
+      }
+      if (longSleeve) p(U.cylLo, T(ax * 1.004, ay - 0.557, 0, (f ? 0.029 : 0.0335) * (puff === 1 ? 1.15 : 1), 0.032, (f ? 0.031 : 0.0355) * (puff === 1 ? 1.15 : 1)), shade(top, 0.8), "cloth", F); // манжет
       // кисть: ладонь, пальцы, большой палец
       const wy = ay - 0.55;
-      p(U.sphere, T(ax, wy - 0.042, -0.002, 0.0155, 0.046, 0.033, 0, 0, s * 0.06), skin, "skin", H);
+      p(U.sphere, T(ax, wy - 0.042, -0.002, 0.0185, 0.050, 0.037, 0, 0, s * 0.06), skin, "skin", H);
       if (LO) p(U.sphereLo, T(ax - s * 0.004, wy - 0.1, -0.002, 0.012, 0.035, 0.03), skin, "skin", FG);
       else {
-        for (let k = 0; k < 4; k++) { const fz = -0.0265 + k * 0.0165, fl = [0.066, 0.074, 0.07, 0.056][k]; p(limb(0.0078, 0.0062), T(ax - s * 0.002, wy - 0.076, fz, 1, fl * 0.55, 1, 0, 0, s * -0.10), skin, "skin", FG); p(limb(0.0068, 0.0052), T(ax - s * (0.002 + fl * 0.055), wy - 0.076 - fl * 0.55, fz, 1, fl * 0.5, 1, 0, 0, s * -0.34), skin, "skin", FT); }
-        p(limb(0.0095, 0.0066), T(ax - s * 0.004, wy - 0.03, -0.027, 1, 0.052, 1, 0.55, 0, s * -0.3), skin, "skin", H);
+        for (let k = 0; k < 4; k++) { const fz = -0.0265 + k * 0.0165, fl = [0.066, 0.074, 0.07, 0.056][k]; p(limb(0.0100, 0.0084), T(ax - s * 0.002, wy - 0.076, fz, 1, fl * 0.55, 1, 0, 0, s * -0.10), skin, "skin", FG); p(limb(0.0086, 0.0070), T(ax - s * (0.002 + fl * 0.055), wy - 0.076 - fl * 0.55, fz, 1, fl * 0.5, 1, 0, 0, s * -0.34), skin, "skin", FT); }
+        p(limb(0.0120, 0.0088), T(ax - s * 0.004, wy - 0.03, -0.027, 1, 0.052, 1, 0.55, 0, s * -0.3), skin, "skin", H);
       }
       if (o.watch && s < 0) p(U.cylLo, T(ax, wy + 0.012, 0, 0.032, 0.014, 0.032), "#c9a227", "shiny", F);
     }
@@ -660,13 +733,18 @@ vec3 pose1(vec3 p, float j) {
     for (const s of [-1, 1]) {
       const Lg = s < 0 ? BI.legL : BI.legR, S = s < 0 ? BI.shinL : BI.shinR, Fo = s < 0 ? BI.footL : BI.footR;
       const lx = s * 0.095, ly = 0.91;
-      const wide = 1;
+      const wide = 1, lk = (f ? 0.93 : 1) * (look === "suit" || o.cop ? 0.93 : 1);
       F(pantsF);
-      p(limb(f ? 0.081 : 0.079, f ? 0.056 : 0.059), T(lx * 0.93, ly, 0, 1, shorts ? 0.24 : 0.41, 1), pants, "cloth", Lg);
+      const LB = (vv) => [Lg, S, sm(0.56, 0.45, vv.y)];
+      if (!shorts) {
+        p(legGeo(s, lk), new M4(), pants, "cloth", LB);
+        if (o.stripes && look !== "coat" && LO < 2) for (const a0 of [0.05, 0.42]) p(trimGeo(s, lk, -a0, 0.0135), new M4(), o.stripes, "cloth", LB);
+      }
+      if (shorts) p(limb((f ? 0.081 : 0.079) * (1 + (wide - 1) * 0.6), (f ? 0.056 : 0.059) * wide), T(lx * 0.93, ly, 0, 1, shorts ? 0.24 : 0.41, 1), pants, "cloth", Lg);
       if (shorts) p(limb(0.058, 0.054), T(lx, ly - 0.24, 0, 1, 0.17, 1), skin, "skin", Lg);
-      p(U.sphereLo, T(lx, ly - 0.41, -0.005, 0.058, 0.06, 0.06), shorts ? skin : pants, shorts ? "skin" : "cloth", S);
-      p(limb(f ? 0.053 : 0.056, f ? 0.038 : 0.042), T(lx, ly - 0.41, 0, 1, 0.38, 1), shorts ? skin : pants, shorts ? "skin" : "cloth", S);
-      if (!shorts && look !== "coat") p(U.cylLo, T(lx, ly - 0.77, 0, 0.05, 0.03, 0.052), shade(pants, 0.85), "cloth", S); // отворот
+      if (shorts) p(U.sphereLo, T(lx, ly - 0.41, -0.005, 0.058 * wide, 0.06, 0.06 * wide), shorts ? skin : pants, shorts ? "skin" : "cloth", S);
+      if (shorts) p(limb((f ? 0.053 : 0.056) * wide, (f ? 0.038 : 0.042) * (1 + (wide - 1) * 2)), T(lx, ly - 0.41, 0, 1, 0.38, 1), shorts ? skin : pants, shorts ? "skin" : "cloth", S);
+      if (!shorts && look !== "coat") p(U.cylLo, T(lx, ly - 0.8, 0.002, 0.0465 * lk, 0.034, 0.05 * lk), shade(pants, 0.8), "cloth", S); // манжет
       // обувь
       const fy = 0.0, fz = -0.045;
       const st = o.boots ? "boots" : o.shoeLook || "sneakers";
@@ -691,7 +769,7 @@ vec3 pose1(vec3 p, float j) {
     return o.pup ? bld.buildPup(f) : { ...bld.build(!!o.ghost), sh };
   }
   const bags = createBags(THREE, TX, torsoPt);
-  const bagOf = (o) => bags.make(o.bag === true ? "pack" : o.bag, { female: !!o.female, puff: o.look === "puffer", ghost: !!o.ghost });
+  const bagOf = (o) => bags.make(o.bag === true ? "pack" : o.bag, { female: !!o.female, puff: o.look === "puffer" ? 1 : o.look === "hoodie" ? 2 : 0, ghost: !!o.ghost });
   // сменить сумку на живой модели
   function setBag(h, kind) {
     if ((h.bag?.userData.kind || "") === (kind || "")) return;

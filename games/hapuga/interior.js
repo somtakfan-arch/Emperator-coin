@@ -777,7 +777,7 @@ export function createInteriors(THREE, deps) {
       const plate = canvasTex("gp" + r.name, 256, 64, (q, w, h) => { q.fillStyle = "#1b1b1f"; q.fillRect(0, 0, w, h); q.fillStyle = "#fff"; q.font = "bold 34px sans-serif"; q.textAlign = "center"; q.textBaseline = "middle"; q.fillText(r.name, w / 2, h / 2); });
       R.mesh(G.box, M("gpm" + r.name, () => new THREE.MeshBasicMaterial({ map: plate, toneMapped: false })), x, 2.2, -D / 2 + 0.09, 1.6, 0.4, 0.02).castShadow = false;
       if (row > 0) R.mesh(G.box, M("gpm" + r.name, () => new THREE.MeshBasicMaterial({ map: plate, toneMapped: false })), x, 0.02, z - 3.0, 1.4, 0.02, 0.35).castShadow = false;
-      const built = deps.buildCar(r.color, false, r.id, R.root, true);
+      const built = deps.buildCar(r.color, false, r.id, R.root, true, r.num);
       built.g.position.set(x, 0, z);
       built.g.rotation.y = Math.PI; // мордой к камере
       built.g.traverse((o) => { if (o.isMesh) { o.castShadow = true; } });

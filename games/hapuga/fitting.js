@@ -6,8 +6,8 @@
 import { BRANDS, ITEM_BY_ID, SLOTS, TIERS, styleScore } from "./fashion.js";
 
 const SKINS = ["#f0d2b8", "#e2b48f", "#d9a882", "#c08a64", "#8a5a3c", "#5a3a28"];
-const HAIRS = ["#1b1410", "#3a2516", "#6b4426", "#b98a4a", "#d9c08a", "#8a8a8a", "#c8352e", "#2a5fb0", "#e8609a"];
-const STYLES = [["short", "Коротко"], ["buzz", "Ёжик"], ["side", "Набок"], ["curly", "Кудри"], ["bald", "Лысый"], ["long", "Длинные"], ["bun", "Пучок"], ["bob", "Каре"], ["pony", "Хвост"]];
+const HAIRS = ["#1b1410", "#3a2516", "#5f3420", "#6b4426", "#b98a4a", "#d9c08a", "#8a8a8a", "#c8352e", "#2a5fb0", "#e8609a"];
+const STYLES = [["knot", "Пучок, бритые виски"], ["short", "Коротко"], ["buzz", "Ёжик"], ["side", "Набок"], ["curly", "Кудри"], ["bald", "Лысый"], ["long", "Длинные"], ["bun", "Пучок"], ["bob", "Каре"], ["pony", "Хвост"]];
 
 let R3 = null; // свой маленький рендер для превью, создаётся один раз
 
@@ -73,8 +73,8 @@ export function openFitting(o) {
     const top = g("top"), pants = g("pants"), shoes = g("shoes"), hat = g("hat"), gl = g("glasses"), ch = g("chain");
     return {
       ...body,
-      top: top ? top.color : "#5a5f6a", look: top ? top.look : "hoodie",
-      pants: pants ? pants.color : "#2b2e36", shorts: pants?.look === "shorts",
+      top: top ? top.color : o.baseTop || "#2a2b31", look: top ? top.look : "hoodie",
+      pants: pants ? pants.color : "#212228", stripes: pants ? null : "#dedbd2", pantsFab: pants ? undefined : "jersey", shorts: pants?.look === "shorts",
       shoes: shoes ? shoes.color : "#17181b", boots: shoes?.look === "boots", shoeLook: shoes?.look === "shoes" ? "shoes" : shoes?.look === "boots" ? "boots" : "sneakers",
       hat: hat ? hat.look : "none", hatColor: hat ? hat.color : "#1c1d21",
       glasses: gl ? gl.look : null, chain: !!ch, lodDist: 1000,

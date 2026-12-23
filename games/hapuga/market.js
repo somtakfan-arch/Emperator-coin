@@ -122,7 +122,7 @@ export function createMarket(X) {
   let S = null;
   function update(dt, near) {
     S.t += dt; const me = X.me(), fx = me.x - Math.sin(me.dir) * 0.3, fz = me.z - Math.cos(me.dir) * 0.3; let b = null, bd = 1e9;
-    for (const a of S.acts) { let d = Math.hypot(a.x - fx, a.z - fz); if (d > a.r) continue; if (a.y) d += Math.abs(X.look.pitch - (a.y > 1.8 ? 0.02 : -0.22)) * 1.6; if (d < bd) { bd = d; b = a; } }
+    for (const a of S.acts) { let d = Math.hypot(a.x - fx, a.z - fz); X.dot(a.x, a.y || 1.2, a.z, d, 7); if (d > a.r) continue; if (a.y) d += Math.abs(X.look.pitch - (a.y > 1.8 ? 0.02 : -0.22)) * 1.6; if (d < bd) { bd = d; b = a; } }
     if (b) near(Math.min(0.6, bd), { label: b.label, fn: b.fn });
     for (const p of S.people) { const d = Math.hypot(p.x - me.x, p.z - me.z), a = d < 4 ? Math.atan2(-(me.x - p.x), -(me.z - p.z)) : p.hdir, lim = Math.atan2(Math.sin(a - p.hdir), Math.cos(a - p.hdir)), t = p.hdir + Math.max(-1.3, Math.min(1.3, lim)); p.dir += Math.atan2(Math.sin(t - p.dir), Math.cos(t - p.dir)) * Math.min(1, dt * 3); }
   }

@@ -35,6 +35,8 @@ function readTile(dv, o, i, j, T) {
     for (let q = 0; q < nr; q++) rings.push(pts());
     const b = { rings, h: u16() / 10, mh: u16() / 10, st: u8(), flags: u8(), rs: u8(), rh: u16() / 10 };
     b.wall = [u8(), u8(), u8()]; b.roof = [u8(), u8(), u8()]; b.fh = u8() / 10; b.lv = u8();
+    // высота по этажам, крыша скатная: этажи считаются до карниза, а крыша стоит сверху, а не вместо них
+    if (b.rs && b.rh && b.lv && Math.abs(b.h - (b.lv * 3.1 + (b.lv > 1 ? 0.6 : 0.2))) < 0.07) { const w = b.h - b.mh; b.rh = Math.min(b.rh, 3.4, w * 0.45); b.fh = Math.max(2.6, w / b.lv); b.h += b.rh; }
     b.street = u32(); b.house = u32(); b.name = u32();
     const R = rings[0];
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, sx = 0, sz = 0;
@@ -305,6 +307,7 @@ export async function loadGeo(base) {
     const i0 = Math.floor(Math.min(x0, x1) / SC), i1 = Math.floor(Math.max(x0, x1) / SC), j0 = Math.floor(Math.min(z0, z1) / SC), j1 = Math.floor(Math.max(z0, z1) / SC);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i + "," + j; let l = segGrid.get(k); if (!l) segGrid.set(k, (l = [])); l.push(s); }
   };
+  G.addSeg = addSeg;
   const WM = 2, WN = Math.round(T / WM);
   G.WM = WM; G.WN = WN;
   function prepTile(t) {

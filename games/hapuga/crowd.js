@@ -18,9 +18,9 @@ const NIGHTLIFE = { patriki: 0.75, kitay: 0.8, chistye: 0.6, arbat: 0.55, tversk
 
 const SKINS = [0xe8c4a8, 0xd9a882, 0xc08a64, 0x8a5a3c, 0xf0d2b8, 0x5a3a28, 0xe3b896];
 const HAIRS = [0x1b1410, 0x3a2516, 0x6b4426, 0xb98a4a, 0xd9c08a, 0x8a8a8a, 0x2a1a10, 0x0f0d0c];
-const TOPS = [0x1c1d21, 0xf2efe8, 0x2a5fb0, 0xc8352e, 0x55603a, 0x8a8f9a, 0xe8609a, 0xf2c230, 0x3d4a6b, 0x6b4a32, 0x2f8f4a, 0xd9d3c4, 0x7b4dff, 0xff7a2f, 0x16171b, 0x9fb7d6];
-const PANTS = [0x1a2444, 0x17181b, 0x3d4a6b, 0x55603a, 0x8a8f9a, 0x2a2d3a, 0xd9d3c4, 0x6b4a32, 0x101010, 0x4a5a7a];
-const SHOES = [0xf2efe8, 0x17181b, 0x8a8f9a, 0x3a2516, 0xc8352e, 0x2a5fb0, 0x111111];
+const TOPS = [0x1c1d21, 0x16171b, 0x2b2d33, 0xb9b3a4, 0x27405f, 0x5a2320, 0x3f4630, 0x5e626b, 0x6b3a4a, 0x8a7440, 0x2c354c, 0x4f3a2a, 0x2a4a38, 0x8f8878, 0x3a2c55, 0x7a4a2a, 0x1f2633, 0x64707e];
+const PANTS = [0x1a2236, 0x17181b, 0x2c354c, 0x3f4630, 0x55585f, 0x22242c, 0x8f8878, 0x4f3a2a, 0x101010, 0x38445c];
+const SHOES = [0xd9d6cf, 0x17181b, 0x5e626b, 0x3a2516, 0x6a2622, 0x26395a, 0x111111];
 
 // парад: секции колонны
 const PARADE_SECTIONS = [
@@ -202,7 +202,7 @@ export function createCrowd(X) {
     const by = p.y; // высота опоры (сцена, платформа)
     // в кадр попадает? вблизи рисуем всегда: видны тень и плечо
     const dx = p.x - cam.x, dz = p.z - cam.z, dist = Math.hypot(dx, by + 1 - cam.y, dz);
-    if (dist < 9 || (dx * fwd.x + (by + 1 - cam.y) * fwd.y + dz * fwd.z) / dist > viewCos) {
+    if ((dist < 9 || (dx * fwd.x + (by + 1 - cam.y) * fwd.y + dz * fwd.z) / dist > viewCos) && !(dist < 6 && X.camBlock(p.x, p.z))) {
       let lod = dist < near1 ? 0 : dist < near2 ? 1 : 2, k = pack(lod, p.va);
       while (k.n >= k.cap && lod < 2) k = pack(++lod, p.va);
       if (k.n < k.cap) {
