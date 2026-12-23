@@ -685,6 +685,8 @@ kbd { display: none; font: 800 14px/1 var(--font-cond); }
 .hud.photo, #city-hud.photo { opacity: 0; pointer-events: none; }
 .fade { position: fixed; inset: 0; z-index: 40; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.6s; }
 .fade.on { opacity: 1; }
+/* заставка под экраном, пока грузятся улицы */
+.map-wait { position: fixed; inset: 0; z-index: 2; display: grid; place-items: center; background: #1b1d23; color: #c9c9cd; font: 800 24px/1 var(--font-cond); }
 .phone-wrap { position: fixed; inset: 0; z-index: 28; display: flex; align-items: center; justify-content: center; padding: 10px; background: rgba(10, 11, 14, 0.55); }
 .phone {
   position: relative; display: flex; flex-direction: column;

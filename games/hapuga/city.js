@@ -816,15 +816,13 @@ export async function createCity(kit, api) {
   let loadingMap = false, loadReady = false;
   function loadAround(x, z) {
     loadingMap = true; loadReady = false;
-    const t0 = performance.now();
-    const p = G.ensure(x, z, 700).then(() => { loadReady = true; });
-    // если сеть тормозит — показать, что грузим
-    setTimeout(() => { if (loadingMap && !loadReady && performance.now() - t0 > 400) api.toast("Загружаю район…", 1500); }, 450);
-    return p;
+    // пока района нет, под ногами пустая вода: закрываем её заставкой, экран и карточки остаются видны
+    ui.wait.hidden = chunks.has(Math.floor(x / G.T) + "," + Math.floor(z / G.T));
+    return G.ensure(x, z, 700).then(() => { loadReady = true; });
   }
   function finishLoad() {
     loadingMap = false;
-    updateChunks(true);
+    updateChunks(true); ui.wait.hidden = true;
     api.resetClock();
   }
   let action = null; // { label, fn }
@@ -842,7 +840,7 @@ export async function createCity(kit, api) {
     carBtn: $("#c-car-btn"), district: $("#c-district"), invBtn: $("#c-inv-btn"),
     run: $("#run-btn"), view: $("#c-view-btn"), stamina: $("#c-stamina"), staminaFill: $("#c-stamina-fill"), cross: $("#c-cross"),
     lvl: $("#c-lvl"), rank: $("#c-rank"), lvlFill: $("#c-lvl-fill"),
-    dlg: $("#dlg"), dlgTitle: $("#dlg-title"), dlgText: $("#dlg-text"), dlgBody: $("#dlg-body"), dlgOpts: $("#dlg-opts"), fade: $("#fade"),
+    dlg: $("#dlg"), dlgTitle: $("#dlg-title"), dlgText: $("#dlg-text"), dlgBody: $("#dlg-body"), dlgOpts: $("#dlg-opts"), fade: $("#fade"), wait: $("#map-wait"),
   };
   const mapCtx = ui.map.getContext("2d");
   const actK = { l: "", t: "" };
@@ -3051,7 +3049,8 @@ export async function createCity(kit, api) {
 
   let hideCrowd = false, hideToast = false;
   function update(dt) {
-    if (paused) return;
+    // район достраивается и при открытой карточке, иначе за ней голая вода
+    if (paused) { if (loadingMap && loadReady) finishLoad(); return; }
     const now = performance.now();
     hideCrowd = heat > 0 && !!crowd?.hidden();
     // ход: пешком или на угнанной тачке
@@ -3697,6 +3696,8 @@ export async function createCity(kit, api) {
 
   return {
     enter, leave, update, render, resize,
+    // улицы рядом с героем качаются заранее, пока открыто меню
+    prepare: () => (chunks.size ? Promise.resolve() : G.ensure(P.x, P.z, 700)),
     get active() { return active; },
     resetHero: refreshHero,
     _dbg: { dots, hero, get ownCar() { return ownCar; }, look, tp, post, neon, hud, knock, salon, get mapv() { return mapv; }, get hub() { return hub; }, kit, setBag, items, X, get guns() { return guns; }, get bag() { return bag; }, get shops() { return shops; }, get market() { return market; }, get ownCar() { return ownCar; }, hot: (k, v) => { X[k] = v; if (k === "shops") shops = v; else if (k === "market") market = v; }, get paused() { return paused; }, camera, openWardrobe, crowdKit, cars3d, makeHuman, pose, CAR_SPECS, TX, art, scene, applyGfx, setView, signs, life, online, crowd, extras, econ, stopped, exitCar, openBiz, openShop, openPrivate, ALLBIZ, get dlg() { return ui.dlg.hidden ? null : ui.dlgTitle.textContent; }, get inside() { return inside; }, get hero() { return hero; }, enterInterior, leaveInterior, useSpot, G, traffic, get fpv() { return fpv; }, renderer, phone, get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
