@@ -228,14 +228,16 @@ export async function createCity(kit, api) {
       // половина источников — ближние вывески, бочки и неон у бара: они красят стены и асфальт
       const col = [...(hub?.lights || [])].map((l) => [(l[0] - P.x) ** 2 + (l[1] - P.z) ** 2, l]).filter((q) => q[0] < 1400);
       for (const s of signs.nearby(P.x, P.z, 26)) { const c = neonOf(s); if (c) col.push([(s.x - P.x) ** 2 + (s.z - P.z) ** 2 + 30, [s.x + Math.sin(s.a) * 1.3, s.z + Math.cos(s.a) * 1.3, 2.9, neon.COL[c], 9, 11]]); }
+      for (const m of X.moreLights) { const q = (m.x - P.x) ** 2 + (m.z - P.z) ** 2; if (q < 4900) col.push([q * 0.2 - 400, [m.x, m.z, m.y, [m.color.r, m.color.g, m.color.b], m.intensity, m.dist, 0, m]]); }
       col.sort((a, b) => a[0] - b[0]); const nc = Math.min(4, col.length, Math.max(3, LAMP_N - best.length));
       lampLights.forEach((L, i) => {
         const b = i < nc ? null : best[i - nc];
-        if (i < nc) { const l = col[i][1]; L.position.set(l[0], l[2], l[1]); L.color.setRGB(...l[3]); L.userData.k = l[4]; L.distance = l[5]; L.decay = 1.3; L.userData.fire = l[6]; }
-        else if (b) { L.position.set(b[1][0], 6.4, b[1][1]); L.color.set(0xffc27a); L.userData.k = 14; L.distance = 26; L.decay = 1.1; L.userData.fire = 0; }
+        if (i < nc) { const l = col[i][1]; L.position.set(l[0], l[2], l[1]); L.color.setRGB(...l[3]); L.userData.k = l[4]; L.distance = l[5]; L.decay = l[7] ? 1.6 : 1.3; L.userData.fire = l[6]; L.userData.src = l[7]; }
+        else if (b) { L.position.set(b[1][0], 6.4, b[1][1]); L.color.set(0xffc27a); L.userData.k = 14; L.distance = 26; L.decay = 1.1; L.userData.fire = 0; L.userData.src = null; }
         else L.position.set(0, -50, 0);
       });
     }
+    for (const L of lampLights) { const s = L.userData.src; if (s) { L.color.copy(s.color); L.userData.k = s.intensity; } }
     for (const L of lampLights) L.intensity = L.position.y > 0 ? n * L.userData.k * (L.userData.fire ? 0.8 + 0.2 * Math.sin(performance.now() / 70 + L.position.x) * Math.sin(performance.now() / 113) : 1) : 0;
     if (P.car && !inside) {
       const fx = -Math.sin(P.dir), fz = -Math.cos(P.dir);
@@ -2818,7 +2820,7 @@ export async function createCity(kit, api) {
     + C.garage.reduce((a, id) => a + (RIDES.find((r) => r.id === id)?.price || 0), 0)
     + HOME_LEVELS.slice(0, C.home + 1).reduce((a, l) => a + l.price, 0);
   const dots = createDots({ THREE }), dotsOn = () => active && !P.car && !P.knocked && !guns.aiming() && ui.dlg.hidden;
-  const X = {
+  const X = { moreLights: new Set(),
     things, dot: dots.add,
     THREE, scene, camera, crowdKit, G, P, C, save, api, fmt, RIDES, GANGS, OWNERS, HOUSES, ALLBIZ, markers, homeMarker, TURF_FOR,
     buildCar, people, makeHuman, pose, labelTex, stripeTex, spotNear, putOn, aim, stepAgent, follow, carRoad, laneOff, walkRoad, curbRoad, collide,

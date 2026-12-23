@@ -152,8 +152,9 @@ void main() {
   function ready(scene, cam) {
     const now = performance.now();
     if (dirty || asked !== scene) { asked = scene; dirty = false; compileAll(scene, cam); const L = renderer.info.programs.filter((p) => !p.isReady()); wait = L.length ? { L, n: L.length, t: now, slow: [] } : null; }
-    if (!wait) return true; const ms = Math.round(now - wait.t); wait.L = wait.L.filter((p) => { if (!p.isReady()) return true; wait.slow.push([ms, String(p.cacheKey).slice(-46).replace(/\s+/g, " ")]); return false; });
-    if (wait.L.length && ms < 180000) { api.onWait?.(wait.n - wait.L.length, wait.n, ms); return false; }
+    if (!wait) return true; const ms = Math.round(now - wait.t); const live = new Set(renderer.info.programs); // удалённый за это время шейдер готовым не станет никогда
+    wait.L = wait.L.filter((p) => { if (!live.has(p)) return false; if (!p.isReady()) return true; wait.slow.push([ms, String(p.cacheKey).slice(-46).replace(/\s+/g, " ")]); return false; });
+    if (wait.L.length && ms < 90000) { api.onWait?.(wait.n - wait.L.length, wait.n, ms); return false; }
     stat.push({ n: wait.n, ms, slow: wait.slow.sort((a, b) => b[0] - a[0]).slice(0, 6) }); if (stat.length > 40) stat.shift(); wait = null; api.onWait?.(0, 0, ms, stat[stat.length - 1]); return true;
   }
   const run = (m, to) => { quad.material = m; renderer.setRenderTarget(to); renderer.render(qs, qc); };

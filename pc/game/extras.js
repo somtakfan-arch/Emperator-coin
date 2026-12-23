@@ -189,7 +189,7 @@ export function createExtras(X) {
     g.add(balls);
     const star = new THREE.Mesh(new THREE.OctahedronGeometry(1.1), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
     star.position.y = 24.4; g.add(star);
-    const light = new THREE.PointLight(0xffc870, 30, 50, 1.6); light.position.y = 12; g.add(light);
+    const light = { color: new THREE.Color(0xffc870), intensity: 30, x, y: 12, z, dist: 50 }; X.moreLights.add(light); // светит общая лампа города
     g.position.set(x, 0, z);
     scene.add(g);
     return { g, balls, star, light, cols };

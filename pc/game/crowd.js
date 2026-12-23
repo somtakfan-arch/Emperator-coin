@@ -41,7 +41,7 @@ const VENUES = [
   { id: "manezh", name: "Манежная площадь", at: [55.7558, 37.6145] },
 ];
 const PARADE_ROUTE = { name: "Тверская", from: [55.7656, 37.6047], to: [55.7577, 37.6137] };
-const ARTISTS = ["МС Хапуга", "Сестра Сирена", "Бульвар Депо", "Кравец и Ко", "DJ Таганка", "Ночные Волки", "Лиса и Сити"];
+const ARTISTS = ["МС Хапуга", "Сестра Сирена", "Бульвар Депо", "Кравец и Ко", "DJ Таганка", "Ночные Совы", "Лиса и Сити"];
 
 const GATHER = {
   musician: { name: "Уличный музыкант", perf: 1, ring: [10, 18], night: false },
@@ -679,7 +679,8 @@ export function createCrowd(X) {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.2), new THREE.MeshBasicMaterial({ map: X.labelTex(artist, "#17181b"), toneMapped: false }));
     sign.position.set(0, 10.9, -5.05); sign.rotation.y = Math.PI; g.add(sign);
     // свет на толпу
-    const lamp = new THREE.PointLight(0xff6ad5, 40, 60, 1.6); lamp.position.set(0, 9, -10); g.add(lamp);
+    // не своя лампа, а заявка в общие: число ламп в городе постоянное, иначе пересобирались бы все шейдеры
+    const lamp = { color: new THREE.Color(0xff6ad5), intensity: 40, x: x + Math.sin(face) * 10, y: 9, z: z + Math.cos(face) * 10, dist: 60 }; X.moreLights.add(lamp);
     g.position.set(x, 0, z); g.rotation.y = face + Math.PI;
     scene.add(g);
     return { g, S, beams, lamp };
@@ -834,7 +835,7 @@ export function createCrowd(X) {
       if (sp && p.kind === "fan" && Math.random() < 0.6) { p.e = sp.e; p.s = sp.s; p.fwd = Math.random() < 0.5; p.rs = 1; p.off = rnd(-0.9, 1.1); p.kind = "amb"; p.mode = "walk"; p.prop = null; p.y = 0; }
       else release(p);
     }
-    scene.remove(c.st.g);
+    scene.remove(c.st.g); X.moreLights.delete(c.st.lamp);
     for (const s0 of c.stalls) scene.remove(s0.g);
     concert = null;
     X.news?.("Концерт закончился, народ расходится");
