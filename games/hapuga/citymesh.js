@@ -7,49 +7,56 @@ export function createMesher(THREE, art, cutAt) {
   const MAT = art.MAT;
   const SRGB = THREE.SRGBColorSpace;
   const tmpC = new THREE.Color();
+  // цвет из карты бывает просто словом: «blue», «gray». Настоящая фасадная краска бледнее, а бетон теплее и светлее
+  const paintOf = (rgb) => {
+    const mx = Math.max(...rgb), mn = Math.min(...rgb), s = mx ? (mx - mn) / mx : 0;
+    if (s < 0.08) { const v = mx / 255; if (v > 0.3 && v < 0.76) { const k = 255 * (v + (0.76 - v) * 0.6) / mx; return [rgb[0] * k, rgb[1] * k * 0.985, rgb[2] * k * 0.95]; } return rgb; }
+    const warm = rgb[0] === mx && rgb[2] <= rgb[1] * 1.1, lim = warm ? 0.62 : 0.42;
+    if (s <= lim) return rgb;
+    const S = lim + (s - lim) * 0.15, up = warm ? 1 : Math.max(1, 168 / mx), k = S / s;
+    return rgb.map((c) => (mx - (mx - c) * k) * up);
+  };
   const lin = (rgb) => { tmpC.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, SRGB); return [tmpC.r, tmpC.g, tmpC.b]; };
 
-  // материалы земли: текстура в мировых метрах
-  const world = (base, size, o = {}) => {
-    const m = base.clone();
-    if (m.map) { m.map = m.map.clone(); m.map.needsUpdate = true; m.map.repeat.set(1 / size, 1 / size); }
-    Object.assign(m, o);
-    if (o.offset) { m.polygonOffset = true; m.polygonOffsetFactor = -o.offset; m.polygonOffsetUnits = -o.offset * 2; }
-    return m;
-  };
+  // материалы земли: фототекстуры в мировых метрах. offset разводит слои, лежащие почти на одной высоте
+  const TX = art.TX;
+  const ROAD = { color: "#dde3ea", gain: 1.45, stoch: true, two: "asphalt2", wet: true, snow: 0.55 };
+  const metal = (color, o = {}) => TX.mat("plaster", { color, size: 0.9, rough: 0.6, nk: 0.35, macro: 0.45, ...o, base: { metalness: 0.5, ...(o.base || {}) } });
   const GM = {
-    ground: world(MAT.walk, 3.2, { color: new THREE.Color("#c4c3c0") }),
-    road: world(MAT.asphalt, 7, { offset: 3 }),
-    road2: world(MAT.asphalt, 7, { offset: 4, color: new THREE.Color("#d6d6d8") }),
-    ped: world(MAT.plaza, 5, { offset: 3 }),
-    foot: world(MAT.walk, 3.2, { offset: 2, color: new THREE.Color("#d2d0cb") }),
-    path: world(MAT.path, 4, { offset: 2 }),
-    steps: world(MAT.walk, 1.2, { offset: 2, color: new THREE.Color("#b9b2a8") }),
-    park: world(MAT.grass, 9, { offset: 1 }),
-    grass: world(MAT.grass, 8, { offset: 1.5, color: new THREE.Color("#e4f0d8") }),
-    wood: world(MAT.grass, 9, { offset: 1.5, color: new THREE.Color("#a8c49a") }),
-    play: world(MAT.rubber, 1, { offset: 2 }),
-    pitch: world(MAT.court, 1, { offset: 2, color: new THREE.Color("#4f8f5a") }),
-    parking: world(MAT.asphalt, 7, { offset: 2, color: new THREE.Color("#c8c8cc") }),
-    flower: world(MAT.grass, 3, { offset: 2, color: new THREE.Color("#d8b8a0") }),
-    dirt: world(MAT.path, 6, { offset: 1.5, color: new THREE.Color("#b8a890") }),
-    square: world(MAT.plaza, 4, { offset: 1.5 }),
-    shrub: world(MAT.grass, 4, { offset: 1.5, color: new THREE.Color("#8fb07f") }),
-    water: world(MAT.water, 30, {}),
-    mark: new THREE.MeshStandardMaterial({ color: "#f1ede2", roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 }),
-    markY: new THREE.MeshStandardMaterial({ color: "#f2c230", roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 }),
-    rail: new THREE.MeshStandardMaterial({ color: "#8a8d93", metalness: 0.8, roughness: 0.35, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -10 }),
-    ballast: world(MAT.path, 3, { offset: 2, color: new THREE.Color("#8f8a80") }),
-    granite: new THREE.MeshStandardMaterial({ color: "#8a8580", roughness: 0.7 }),
-    railing: new THREE.MeshStandardMaterial({ color: "#2a2c31", metalness: 0.6, roughness: 0.45 }),
-    wall: new THREE.MeshStandardMaterial({ color: "#a2715a", roughness: 0.9 }),
-    fence: new THREE.MeshStandardMaterial({ color: "#2e3136", metalness: 0.5, roughness: 0.5 }),
-    retain: new THREE.MeshStandardMaterial({ color: "#9a958d", roughness: 0.9 }),
+    ground: TX.mat("slab", { cells: [5, 5], wet: true, snow: 0.8, macro: 0.5 }),
+    curb: TX.mat("granite", { color: "#7f7c78", offset: 2, size: 1.2, wet: true, snow: 0.6 }),
+    road: TX.mat("asphalt", { ...ROAD, offset: 3 }),
+    road2: TX.mat("asphalt", { ...ROAD, offset: 4, color: "#d2d6da", macro: 0.6 }),
+    ped: TX.mat("ped", { offset: 3, wet: true, snow: 0.7 }),
+    foot: TX.mat("foot", { offset: 2, wet: true, snow: 0.8 }),
+    path: TX.mat("gravel", { offset: 2, stoch: true, wet: true, snow: 0.9 }),
+    steps: TX.mat("step", { offset: 2, wet: true, snow: 0.8 }),
+    park: TX.mat("lawn", { offset: 1, color: "#e8ffd2", gain: 1.25, stoch: true, two: "meadow", snow: 1 }),
+    grass: TX.mat("lawn", { offset: 1.5, stoch: true, two: "meadow", color: "#e8fad6", gain: 1.2, snow: 1 }),
+    wood: TX.mat("forest", { offset: 1.5, stoch: true, two: "meadow", snow: 0.95 }),
+    play: TX.mat("rubber", { offset: 2, color: "#a8433e", stoch: true, wet: true, snow: 0.8 }),
+    pitch: TX.mat("rubber", { offset: 2, color: "#3f7a4a", stoch: true, wet: true, snow: 0.8 }),
+    parking: TX.mat("asphalt", { ...ROAD, offset: 2, color: "#dcdfe2" }),
+    flower: TX.mat("soil", { offset: 2, stoch: true, snow: 0.9 }),
+    dirt: TX.mat("soil", { offset: 1.5, stoch: true, two: "meadow", snow: 0.9, wet: true }),
+    square: TX.mat("cobble", { offset: 1.5, color: "#dbe2ee", wet: true, snow: 0.7, plax: 0.03 }),
+    shrub: TX.mat("lawn", { offset: 1.5, stoch: true, two: "forest", color: "#c2d2b0", snow: 1 }),
+    water: MAT.water,
+    mark: TX.mat("asphalt", { ...ROAD, offset: 6, paint: "#e9e6dc" }),
+    markY: TX.mat("asphalt", { ...ROAD, offset: 6, paint: "#f2c230" }),
+    rail: metal("#9a9da3", { offset: 5, rough: 0.4 }),
+    ballast: TX.mat("ballast", { offset: 2, stoch: true, snow: 0.8 }),
+    granite: TX.mat("granite", { color: "#9c918a", size: 1.6, snow: 0.8, macro: 0.6 }),
+    railing: metal("#2a2c31", { bars: true }),
+    wall: TX.mat("brick", { color: "#a2604a", snow: 0.8, macro: 0.8 }),
+    fence: metal("#2e3136", { bars: true }),
+    retain: TX.mat("concrete", { color: "#a39d94", snow: 0.8, macro: 0.8 }),
   };
   const AREA = { 1: "water", 2: "park", 3: "grass", 4: "wood", 5: "play", 6: "pitch", 7: "parking", 8: "flower", 9: "dirt", 10: "park", 11: "square", 12: "shrub" };
   const AY = { water: -1.35, park: 0.01, grass: 0.022, wood: 0.024, play: 0.03, pitch: 0.03, parking: 0.026, flower: 0.034, dirt: 0.018, square: 0.014, shrub: 0.028 };
   const facadeM = art.facadePolyMaterial(cutAt);
-  const roofM = art.cutMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.05 }), cutAt);
+  // красные крыши — черепица, остальные — фальцевое железо, как в старой Москве
+  const roofM = TX.mat("seam", { two: "claytile", twoBy: "red", roof: true, cut: cutAt, snow: 1, macro: 0.7, rough: 0.9, base: { vertexColors: true, metalness: 0.08 } });
   const domeM = art.cutMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.75 }), cutAt);
 
   // ───────── построитель геометрии ─────────
@@ -143,14 +150,16 @@ export function createMesher(THREE, art, cutAt) {
       if (b.flags & 1) continue; // контур, у которого есть части: рисуем части
       const R0 = b.rings[0];
       if (R0.length < 6) continue;
-      const wallC = lin(b.wall), roofC = lin(b.roof);
+      const wallC = lin(b.st === 4 || b.st >= 10 ? b.wall : paintOf(b.wall)), roofC = lin(paintOf(b.roof));
       const pitched = b.rs && b.rs !== 4 && b.rs !== 5 && b.rings.length === 1;
       const round = b.rs === 4 || b.rs === 5;
       const top = b.h - (b.rs && b.rh ? b.rh : 0);
       const y0 = b.mh;
       if (top - y0 < 0.3 && !round) continue;
       const sd = ((b.cx * 13.7 + b.cz * 7.3) % 97 + 97) % 97;
-      const facA = [b.st, b.mh > 0.1 ? 0 : (b.flags & 4 ? 0 : (b.st === 0 && sd % 2 ? 2 : (b.st === 2 || b.st === 3 || b.st === 5 || b.st === 7) && sd % 3 === 0 ? 1 : 0)), sd, b.fh || 3.2];
+      // у домов, сделанных вручную (стиль 10 и выше), в сиде ещё и число этажей: окна только на них
+      const gfl = b.gfl ?? (b.mh > 0.1 ? 0 : (b.flags & 4 ? 0 : (b.st === 0 && sd % 2 ? 2 : (b.st === 2 || b.st === 3 || b.st === 5 || b.st === 7) && sd % 3 === 0 ? 1 : 0)));
+      const facA = [b.st, gfl, b.st >= 10 ? Math.floor(sd) + (b.lv || 0) * 100 : sd, b.fh || 3.2];
       // стены: соседние почти прямые рёбра — одна стена, окна по всей её длине
       for (let ri = 0; ri < b.rings.length; ri++) {
         const R = b.rings[ri];
@@ -321,6 +330,8 @@ export function createMesher(THREE, art, cutAt) {
       const P = r.pts, hw = r.w / 2;
       if (r.flags & 4) { zebra(out.mark, P, Math.max(2.5, r.w)); continue; }
       let g, y = ROADY(r.cl);
+      // бортовой камень: полоса гранита чуть шире дороги, лежит под всеми дорогами, поэтому на перекрёстках её нет
+      if (r.cl <= 8 && !(r.flags & 2)) { ribbon(out.curb, P, hw + 0.17, 0.044); const n = P.length; disc(out.curb, P[0], P[1], hw + 0.17, 0.044, 12); disc(out.curb, P[n - 2], P[n - 1], hw + 0.17, 0.044, 12); }
       if (r.cl <= 9) g = r.cl <= 7 ? out.road : out.road2;
       else if (r.cl === 10) g = out.ped;
       else if (r.cl === 12 || r.cl === 15) g = out.path;
@@ -464,6 +475,9 @@ export function createMesher(THREE, art, cutAt) {
   const G1 = new THREE.BoxGeometry(1, 1, 1);
   const discGeo = new THREE.CircleGeometry(1, 12).rotateX(-Math.PI / 2);
   const signalGeo = new THREE.BoxGeometry(0.34, 1, 0.3);
+  // столб фонаря: чугунное основание, сужается кверху; плафон снизу шире
+  const poleGeo = new THREE.LatheGeometry([[0.95, -0.5], [0.95, -0.44], [0.62, -0.42], [0.6, -0.34], [0.5, -0.33], [0.28, 0.5], [0, 0.5]].map(([x, y]) => new THREE.Vector2(x, y)), 8);
+  const headGeo = new THREE.CylinderGeometry(0.36, 0.5, 1, 4, 1).rotateY(Math.PI / 4);
   const redM = new THREE.MeshStandardMaterial({ color: "#300", emissive: "#ff2a1a", emissiveIntensity: 1.6 });
   const greenM = new THREE.MeshStandardMaterial({ color: "#030", emissive: "#2aff5a", emissiveIntensity: 1.2 });
   const o3 = new THREE.Object3D();
@@ -472,7 +486,7 @@ export function createMesher(THREE, art, cutAt) {
     const own = [];
     const fac = Geo([["aW", 4], ["aFac", 4]]);
     const out = {
-      fac, ground: Geo(), roof: Geo(), dome: Geo(), road: Geo(), road2: Geo(), ped: Geo(), foot: Geo(), path: Geo(), steps: Geo(), mark: Geo(), rail: Geo(), ballast: Geo(),
+      fac, ground: Geo(), curb: Geo(), roof: Geo(), dome: Geo(), road: Geo(), road2: Geo(), ped: Geo(), foot: Geo(), path: Geo(), steps: Geo(), mark: Geo(), rail: Geo(), ballast: Geo(),
       gran: Geo(), rails: Geo(), water: Geo(), park: Geo(), grass: Geo(), wood: Geo(), play: Geo(), pitch: Geo(), parking: Geo(), flower: Geo(), dirt: Geo(), square: Geo(), shrub: Geo(),
     };
     groundGeo(t, out.ground);
@@ -489,7 +503,7 @@ export function createMesher(THREE, art, cutAt) {
     add(fac.build(), facadeM, true);
     add(out.roof.build(), roofM, true);
     add(out.dome.build(), domeM, true);
-    for (const k of ["ground", "road", "road2", "ped", "foot", "path", "steps", "park", "grass", "wood", "play", "pitch", "parking", "flower", "dirt", "square", "shrub", "water", "ballast"]) add(out[k].build(), GM[k]);
+    for (const k of ["ground", "curb", "road", "road2", "ped", "foot", "path", "steps", "park", "grass", "wood", "play", "pitch", "parking", "flower", "dirt", "square", "shrub", "water", "ballast"]) add(out[k].build(), GM[k]);
     add(out.mark.build(), GM.mark);
     add(out.rail.build(), GM.rail);
     add(out.gran.build(), GM.granite, false);
@@ -509,7 +523,7 @@ export function createMesher(THREE, art, cutAt) {
         o3.position.set((ax + bx) / 2, h / 2, (az + bz) / 2); o3.rotation.set(0, -Math.atan2(bz - az, bx - ax), 0);
         o3.scale.set(L + 0.05, h, k === 1 ? 0.45 : k === 2 ? 0.06 : 0.35); o3.updateMatrix(); m.setMatrixAt(i, o3.matrix);
       });
-      m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere();
+      m.castShadow = k !== 2; m.receiveShadow = true; m.computeBoundingSphere(); // у решётки тень была бы сплошной
       grp.add(m);
     }
     // деревья
@@ -518,7 +532,7 @@ export function createMesher(THREE, art, cutAt) {
     bySp.forEach((list, sp) => {
       if (!list.length) return;
       const T = art.TREES[sp];
-      const tr = new THREE.InstancedMesh(T.trunk, T.tm, list.length), cr = new THREE.InstancedMesh(T.crown, MAT.crown, list.length);
+      const tr = new THREE.InstancedMesh(T.trunk, T.tm, list.length), cr = new THREE.InstancedMesh(T.crown, T.cm, list.length);
       const col = new THREE.Color();
       list.forEach((p, k) => {
         const h = Math.abs(Math.sin(p[0] * 12.9898 + p[1] * 78.233) * 43758.5453) % 1;
@@ -550,15 +564,17 @@ export function createMesher(THREE, art, cutAt) {
     }
     if (lamps.length && lampsOn) {
       const n = lamps.length;
-      const pole = new THREE.InstancedMesh(G1, MAT.pole, n), arm = new THREE.InstancedMesh(G1, MAT.pole, n), head = new THREE.InstancedMesh(G1, MAT.lamp, n), pool = new THREE.InstancedMesh(discGeo, MAT.pool2, n);
+      const pole = new THREE.InstancedMesh(poleGeo, MAT.pole, n), arm = new THREE.InstancedMesh(G1, MAT.pole, n), head = new THREE.InstancedMesh(headGeo, MAT.lamp, n), pool = new THREE.InstancedMesh(discGeo, MAT.pool2, n);
       lamps.forEach(([x, z, ry], k) => {
         const dx = -Math.sin(ry), dz = -Math.cos(ry);
         o3.rotation.set(0, ry, 0);
-        o3.position.set(x, 3.6, z); o3.scale.set(0.12, 7.2, 0.12); o3.updateMatrix(); pole.setMatrixAt(k, o3.matrix);
+        o3.position.set(x, 3.6, z); o3.scale.set(0.2, 7.2, 0.2); o3.updateMatrix(); pole.setMatrixAt(k, o3.matrix);
         o3.position.set(x + dx * 0.8, 7.15, z + dz * 0.8); o3.scale.set(0.1, 0.1, 1.6); o3.updateMatrix(); arm.setMatrixAt(k, o3.matrix);
         o3.position.set(x + dx * 1.5, 7.0, z + dz * 1.5); o3.scale.set(0.42, 0.16, 0.75); o3.updateMatrix(); head.setMatrixAt(k, o3.matrix);
-        o3.position.set(x + dx * 1.5, 0.09, z + dz * 1.5); o3.scale.set(5, 1, 5); o3.updateMatrix(); pool.setMatrixAt(k, o3.matrix);
+        o3.position.set(x + dx * 1.5, 0.09, z + dz * 1.5); o3.scale.set(9, 1, 9); o3.updateMatrix(); pool.setMatrixAt(k, o3.matrix);
       });
+      // где висят плафоны: city.js ставит у ближних настоящий свет
+      grp.userData.lamps = lamps.map(([x, z, ry]) => [x - Math.sin(ry) * 1.5, z - Math.cos(ry) * 1.5]);
       pole.castShadow = true;
       for (const m of [pole, arm, head, pool]) { m.computeBoundingSphere(); grp.add(m); }
     }
@@ -605,7 +621,23 @@ export function createMesher(THREE, art, cutAt) {
       items.push({ cx, cz });
     }
     const geo = fac.build();
-    return { mesh: geo ? new THREE.Mesh(geo, facadeM) : null, items };
+    const m = new THREE.ShaderMaterial({
+      uniforms: { uHor: TX.U.uHor, uZen: TX.U.uZen, uNight: TX.U.uNight, uSun: TX.U.uSun }, fog: false, vertexColors: true,
+      vertexShader: "attribute vec4 aW; varying vec3 vC; varying vec3 vN; varying vec4 vW; varying float vD; void main() { vC = color; vN = normal; vW = aW; vec4 p = modelViewMatrix * vec4(position, 1.0); vD = -p.z; gl_Position = projectionMatrix * p; }",
+      fragmentShader: `varying vec3 vC; varying vec3 vN; varying vec4 vW; varying float vD; uniform vec3 uHor; uniform vec3 uZen; uniform vec3 uSun; uniform float uNight;
+void main() {
+  // башня в дымке: чем дальше, тем ближе к небу у горизонта, но всегда чуть темнее его
+  vec3 n = normalize(vN);
+  float l = 0.35 + 0.65 * max(0.0, dot(n, uSun));
+  float fl = step(0.3, fract(vW.y / 3.8)), h = fract(sin(dot(floor(vec2(vW.x / 3.0, vW.y / 3.8)), vec2(12.98, 78.23))) * 43758.5);
+  vec3 c = mix(vC, uZen, 0.35) * l * (0.75 + 0.25 * fl) * mix(1.0, 0.12, uNight);
+  c += vec3(1.0, 0.75, 0.45) * fl * step(0.72, h) * uNight * 0.6;
+  float hz = 1.0 - exp(-vD * 0.00055);
+  gl_FragColor = vec4(mix(c, mix(uHor, uZen, 0.3) * 0.96, hz * 0.8), 1.0);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` });
+    return { mesh: geo ? new THREE.Mesh(geo, m) : null, items };
   }
 
   return { build, skyline, facadeM };

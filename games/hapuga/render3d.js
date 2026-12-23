@@ -1,6 +1,10 @@
 // 3D-рендер Хапуги на Three.js. Логика игры живёт в game.js, сюда приходит только состояние кадра.
 import * as THREE from "three";
 import { createHumans } from "./human.js";
+import { createTextures } from "./textures.js";
+import { createSky } from "./cityart.js";
+import { createCars } from "./carmesh.js";
+import { CAR_SPECS } from "./city.js";
 
 const RH = 3.8;          // половина ширины дороги
 const WALK = 2.6;        // тротуар
@@ -16,6 +20,9 @@ export function createRenderer(canvas, G) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
+
+  const TX = createTextures(THREE, renderer);
+  const cars3d = createCars(THREE, renderer, TX);
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0xffffff, 40, VIEW - 10);
@@ -55,51 +62,60 @@ export function createRenderer(canvas, G) {
     }
   };
 
-  // дорога: 7.6 м в ширину, 8 м в длину на один повтор
+  // разметка поверх асфальта: 7.6 м в ширину, 8 м в длину на один повтор
   const roadTex = tex(512, 512, (g, w, h) => {
-    g.fillStyle = "#3b3b3f"; g.fillRect(0, 0, w, h);
-    noise(g, w, h, 9000, 0.18);
-    g.fillStyle = "rgba(0,0,0,0.25)";
-    for (let i = 0; i < 6; i++) g.fillRect(Math.random() * w, Math.random() * h, 40 + Math.random() * 80, 2);
     const px = (m) => ((m + RH) / (RH * 2)) * w;
     g.fillStyle = "#e9e4d6";
-    for (const lx of [-1.2, 1.2]) g.fillRect(px(lx) - 5, 0, 10, h * 0.4);
-    g.fillRect(px(-RH + 0.15) - 4, 0, 8, h);
-    g.fillRect(px(RH - 0.15) - 4, 0, 8, h);
+    for (const lx of [-1.2, 1.2]) g.fillRect(px(lx) - 4, 0, 8, h * 0.4);
+    g.fillRect(px(-RH + 0.25) - 4, 0, 8, h);
+    g.fillRect(px(RH - 0.25) - 4, 0, 8, h);
+    // краска стёрта: выгрызаем пятна
+    g.globalCompositeOperation = "destination-out";
+    for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.5})`; const r = 1 + Math.random() * 3; g.fillRect(Math.random() * w, Math.random() * h, r, r * 2); }
   });
   roadTex.repeat.set(1, VIEW / 8);
 
-  const walkTex = tex(256, 256, (g, w, h) => {
-    g.fillStyle = "#b9b2a6"; g.fillRect(0, 0, w, h);
-    noise(g, w, h, 4000, 0.15);
-    g.strokeStyle = "rgba(0,0,0,0.25)"; g.lineWidth = 3;
-    for (let i = 0; i <= 4; i++) {
-      g.beginPath(); g.moveTo(0, (i * h) / 4); g.lineTo(w, (i * h) / 4); g.stroke();
-      g.beginPath(); g.moveTo((i * w) / 4, 0); g.lineTo((i * w) / 4, h); g.stroke();
-    }
-  });
-  walkTex.repeat.set(1, VIEW / 2.6);
-
   // фасад: 4×4 окна, одна ячейка = 3 м
   const CELLS = 4;
-  const facadeTex = tex(256, 256, (g, w, h) => {
+  // окно в своей ячейке: наличник, подоконник, рама, стекло с отражением неба и шторы
+  const win = [0.24, 0.2, 0.52, 0.62];
+  const facadeTex = tex(1024, 1024, (g, w, h) => {
     const c = w / CELLS;
     g.fillStyle = "#e6e2da"; g.fillRect(0, 0, w, h);
-    noise(g, w, h, 5000, 0.12);
-    for (let y = 0; y < CELLS; y++) for (let x = 0; x < CELLS; x++) {
-      g.fillStyle = "#cfcac0"; g.fillRect(x * c + c * 0.16, y * c + c * 0.2, c * 0.68, c * 0.62);
-      g.fillStyle = "#39414d"; g.fillRect(x * c + c * 0.2, y * c + c * 0.24, c * 0.6, c * 0.54);
-      g.fillStyle = "#5a6474"; g.fillRect(x * c + c * 0.2, y * c + c * 0.24, c * 0.6, c * 0.08);
-      g.fillStyle = "#cfcac0"; g.fillRect(x * c + c * 0.48, y * c + c * 0.24, c * 0.04, c * 0.54);
+    for (let y = 0; y < CELLS; y++) {
+      // поясок между этажами
+      g.fillStyle = "rgba(255,255,255,0.45)"; g.fillRect(0, y * c + 2, w, 7);
+      g.fillStyle = "rgba(0,0,0,0.28)"; g.fillRect(0, y * c + 9, w, 5);
+      const gr = g.createLinearGradient(0, y * c + 14, 0, y * c + 40); gr.addColorStop(0, "rgba(0,0,0,0.16)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, y * c + 14, w, 26);
+      for (let x = 0; x < CELLS; x++) {
+        const X = (x + win[0]) * c, Y = (y + win[1]) * c, W = win[2] * c, H = win[3] * c, r = (x * 7 + y * 13) % 5;
+        g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(X - 12, Y - 8, W + 30, H + 26);
+        g.fillStyle = "#f4f1ea"; g.fillRect(X - 14, Y - 14, W + 28, H + 24); // наличник
+        g.fillStyle = "#fffdf8"; g.fillRect(X - 20, Y - 24, W + 40, 12); g.fillRect(X - 20, Y + H + 6, W + 40, 10);
+        g.fillStyle = "rgba(0,0,0,0.35)"; g.fillRect(X - 18, Y + H + 16, W + 36, 5); g.fillRect(X - 16, Y - 12, W + 32, 4);
+        g.fillStyle = "#3a3f46"; g.fillRect(X - 3, Y - 3, W + 6, H + 6);
+        const gl = g.createLinearGradient(X, Y, X + W * 0.4, Y + H);
+        gl.addColorStop(0, "#8fa6bc"); gl.addColorStop(0.35, "#56687c"); gl.addColorStop(0.6, "#2b333e"); gl.addColorStop(1, "#1a1f27");
+        g.fillStyle = gl; g.fillRect(X, Y, W, H);
+        if (r < 3) { g.fillStyle = r ? "rgba(222,216,202,0.42)" : "rgba(190,160,120,0.4)"; g.fillRect(X, Y, W * 0.24, H); g.fillRect(X + W * 0.76, Y, W * 0.24, H); g.fillStyle = "rgba(0,0,0,0.12)"; for (let k = 0; k < 4; k++) { g.fillRect(X + k * W * 0.06 + 3, Y, 3, H); g.fillRect(X + W * 0.77 + k * W * 0.06, Y, 3, H); } }
+        g.fillStyle = "#e9e5dc"; const f = 7;
+        g.fillRect(X, Y, f, H); g.fillRect(X + W - f, Y, f, H); g.fillRect(X, Y, W, f); g.fillRect(X, Y + H - f, W, f); g.fillRect(X + W / 2 - 4, Y, 8, H); g.fillRect(X, Y + H * 0.3, W, 7);
+        g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(X, Y, W, 9);
+        if (r === 4) { g.fillStyle = "#e4e2dc"; g.fillRect(X + W + 22, Y + H * 0.55, 44, 34); g.fillStyle = "#8b8d90"; g.beginPath(); g.arc(X + W + 38, Y + H * 0.55 + 17, 12, 0, 7); g.fill(); g.fillStyle = "rgba(0,0,0,0.3)"; g.fillRect(X + W + 22, Y + H * 0.55 + 34, 44, 5); }
+      }
     }
   });
-  const litTex = tex(256, 256, (g, w, h) => {
+  const litTex = tex(512, 512, (g, w, h) => {
     const c = w / CELLS;
     g.fillStyle = "#000"; g.fillRect(0, 0, w, h);
     for (let y = 0; y < CELLS; y++) for (let x = 0; x < CELLS; x++) {
       if (Math.random() < 0.45) continue;
-      g.fillStyle = Math.random() < 0.7 ? "#ffcf86" : "#cfe4ff";
-      g.fillRect(x * c + c * 0.2, y * c + c * 0.24, c * 0.6, c * 0.54);
+      const X = (x + win[0]) * c, Y = (y + win[1]) * c, W = win[2] * c, H = win[3] * c;
+      const gr = g.createRadialGradient(X + W / 2, Y + H * 0.2, 4, X + W / 2, Y + H * 0.4, H);
+      const warm = Math.random() < 0.75; gr.addColorStop(0, warm ? "#ffe2ae" : "#e4efff"); gr.addColorStop(1, warm ? "#b8783a" : "#7f97b8");
+      g.fillStyle = gr; g.fillRect(X, Y, W, H);
+      g.fillStyle = "rgba(0,0,0,0.4)"; g.fillRect(X, Y, W * 0.2, H); g.fillRect(X + W * 0.8, Y, W * 0.2, H);
+      g.fillStyle = "#1a1510"; g.fillRect(X + W / 2 - 2, Y, 4, H); g.fillRect(X, Y + H * 0.3, W, 4);
     }
   });
 
@@ -116,23 +132,6 @@ export function createRenderer(canvas, G) {
   const redWhite = stripe("#f1ede4", "#cf3328", 6);
   const yellowBlack = stripe("#f0c02f", "#1f2024", 8);
 
-  const woodTex = tex(128, 128, (g, w, h) => {
-    g.fillStyle = "#9a7448"; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 6; i++) {
-      g.fillStyle = i % 2 ? "#8a6640" : "#a57d50";
-      g.fillRect(0, (i * h) / 6, w, h / 6 - 3);
-    }
-    g.fillStyle = "#5e4428"; g.fillRect(0, 0, 8, h); g.fillRect(w - 8, 0, 8, h);
-    noise(g, w, h, 1500, 0.2);
-  });
-
-  const burlapTex = tex(128, 128, (g, w, h) => {
-    g.fillStyle = "#b08b57"; g.fillRect(0, 0, w, h);
-    g.strokeStyle = "rgba(80,55,25,0.35)"; g.lineWidth = 1;
-    for (let i = 0; i < w; i += 4) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); }
-    noise(g, w, h, 1500, 0.2);
-  });
-
   const label = (text, bg, fg = "#fff", w = 512, h = 128, font = "Russo One") => tex(w, h, (g) => {
     g.fillStyle = bg; g.fillRect(0, 0, w, h);
     g.fillStyle = fg;
@@ -144,15 +143,16 @@ export function createRenderer(canvas, G) {
   // ───────── материалы ─────────
   const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.85, ...o });
   const M = {
-    road: std({ map: roadTex, roughness: 0.95 }),
-    walk: std({ map: walkTex, roughness: 0.95 }),
-    curb: std({ color: 0x9c968c }),
-    ground: std({ color: 0x555555 }),
-    redWhite: std({ map: redWhite }),
-    yellowBlack: std({ map: yellowBlack }),
+    road: TX.mat("asphalt", { color: "#dde3ea", gain: 1.45, stoch: true, two: "asphalt2" }),
+    lines: std({ map: roadTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
+    walk: TX.mat("slab", { cells: [5, 5], macro: 0.5, plax: 0.02 }),
+    curb: TX.mat("granite", { color: "#8f8b86" }), plinth: TX.mat("granite", { color: "#6f6a66" }), cornice: TX.mat("stucco", { color: "#e4dfd4" }),
+    ground: TX.mat("asphalt2", { stoch: true, gain: 1.4 }),
+    redWhite: TX.mat("plaster", { uv: true, size: 0.4, nk: 0.35, rough: 0.7, base: { map: redWhite } }),
+    yellowBlack: TX.mat("plaster", { uv: true, size: 0.4, nk: 0.35, rough: 0.7, base: { map: yellowBlack } }),
     metal: std({ color: 0x5d616b, metalness: 0.5, roughness: 0.5 }),
     darkMetal: std({ color: 0x2b2d33, metalness: 0.4, roughness: 0.5 }),
-    wood: std({ map: woodTex }),
+    wood: TX.mat("deck", { gain: 1.7, color: "#ffe6c4", size: 1.1, nk: 1.2 }),
     glass: std({ color: 0x1d2530, metalness: 0.3, roughness: 0.15 }),
     tire: std({ color: 0x18181b, roughness: 0.95 }),
     tail: std({ color: 0x550000, emissive: 0xff2a1a, emissiveIntensity: 1.6 }),
@@ -162,8 +162,6 @@ export function createRenderer(canvas, G) {
     phone: std({ color: 0x15161a, roughness: 0.3 }),
     screen: std({ color: 0x0b1d33, emissive: 0x4aa3ff, emissiveIntensity: 1.2 }),
     cash: std({ color: 0x4cc178 }),
-    burlap: std({ map: burlapTex, roughness: 1 }),
-    rope: std({ color: 0x6f5430 }),
     pole: std({ color: 0x3a3d44, metalness: 0.5, roughness: 0.5 }),
     bulb: std({ color: 0xfff1c9, emissive: 0xffd38a, emissiveIntensity: 2 }),
     copWhite: std({ color: 0xf2f2f2, roughness: 0.35, metalness: 0.3 }),
@@ -188,7 +186,8 @@ export function createRenderer(canvas, G) {
   function facadeMat(hex) {
     let m = facadeMats.get(hex);
     if (!m) {
-      m = std({ color: hex, map: facadeTex, emissive: 0xffffff, emissiveMap: litTex, emissiveIntensity: 0.2, roughness: 0.92 });
+      const hs = {}; new THREE.Color(hex).getHSL(hs); // краска на домах бледнее, чем на плакате
+      m = TX.mat(facadeMats.size % 3 === 2 ? "brick" : "stucco", { color: "#" + new THREE.Color().setHSL(hs.h, hs.s * 0.55, hs.l * 0.75 + 0.2).getHexString(), nk: 0.7, macro: 0.55, detail: 0.8, base: { map: facadeTex, emissive: 0xffffff, emissiveMap: litTex, emissiveIntensity: 0.2 } });
       facadeMats.set(hex, m);
     }
     return m;
@@ -206,6 +205,9 @@ export function createRenderer(canvas, G) {
   road.rotation.x = -Math.PI / 2;
   road.receiveShadow = true;
   scene.add(road);
+  const lines = new THREE.Mesh(road.geometry, M.lines);
+  lines.rotation.x = -Math.PI / 2; lines.position.y = 0.012; lines.receiveShadow = true;
+  scene.add(lines);
   const walks = [-1, 1].map((s) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(WALK, VIEW), M.walk);
     m.rotation.x = -Math.PI / 2;
@@ -223,22 +225,9 @@ export function createRenderer(canvas, G) {
   scene.add(groundPlane);
 
   // ───────── фон ─────────
-  const skyCanvas = document.createElement("canvas");
-  skyCanvas.width = 2; skyCanvas.height = 256;
-  const skyTex = new THREE.CanvasTexture(skyCanvas);
-  skyTex.colorSpace = THREE.SRGBColorSpace;
-  scene.background = skyTex;
-  let skyKey = "";
-  function paintSky(top, bot) {
-    const key = top.map((v) => v | 0).join() + bot.map((v) => v | 0).join();
-    if (key === skyKey) return;
-    skyKey = key;
-    const g = skyCanvas.getContext("2d");
-    const gr = g.createLinearGradient(0, 0, 0, 256);
-    gr.addColorStop(0, css(top)); gr.addColorStop(0.62, css(bot)); gr.addColorStop(1, css(bot));
-    g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
-    skyTex.needsUpdate = true;
-  }
+  const sky = createSky(THREE, TX);
+  scene.add(sky.dome);
+  scene.background = new THREE.Color("#bcd6ee");
   const css = (a) => `rgb(${a[0] | 0},${a[1] | 0},${a[2] | 0})`;
   const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
   const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -272,6 +261,10 @@ export function createRenderer(canvas, G) {
     mesh.position.set(xi + (side * depth) / 2, h / 2, -(j * SLOT + len / 2));
     const grp = new THREE.Group();
     grp.add(mesh);
+    for (const [y, hh, k] of [[h + 0.1, 0.4, 0.5], [0.45, 0.9, 0.12]]) {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(depth + k, hh, len + k), y > 1 ? M.cornice : M.plinth);
+      b.position.set(mesh.position.x, y, mesh.position.z); b.castShadow = y > 1; grp.add(b);
+    }
     if (h2 > 0.5) {
       const col = [0x2f6b4a, 0x7a2f2a, 0x2a4f7a, 0xb8862b][Math.floor(h2 * 13) % 4];
       const sign = new THREE.Mesh(signGeo, colorMat(col, { emissive: col, emissiveIntensity: 0.5 }));
@@ -338,11 +331,17 @@ export function createRenderer(canvas, G) {
     lightbar: geo(new THREE.BoxGeometry(0.6, 0.16, 0.3)),
     handbag: geo(new THREE.BoxGeometry(0.34, 0.28, 0.14)),
   };
+  const clothMats = [];
   const blobShadow = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.25, depthWrite: false });
 
   const cast = (m) => { m.castShadow = true; return m; };
   function mesh(g, m, x = 0, y = 0, z = 0) { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); return o; }
 
+  function car(S, color, cop = false) {
+    const c = cars3d.build(S, color, { cop, still: true, lodDist: 26 });
+    c.g.traverse((o) => { if (o.isMesh) shared.add(o.geometry); });
+    return c.g;
+  }
   function buildItem(it) {
     const g = new THREE.Group();
     if (it.t === "low") {
@@ -352,15 +351,8 @@ export function createRenderer(canvas, G) {
       g.add(cast(mesh(GE.post, M.metal, -1.1, 1.15, 0)), cast(mesh(GE.post, M.metal, 1.1, 1.15, 0)));
       g.add(cast(mesh(GE.bar, M.yellowBlack, 0, 1.68, 0)));
     } else if (it.t === "car") {
-      const body = colorMat(it.color || "#3a6ea5", { roughness: 0.35, metalness: 0.4 });
-      g.add(cast(mesh(GE.carBody, body, 0, 0.66, 0)));
-      g.add(cast(mesh(GE.carCabin, M.glass, 0, 1.31, 0.1)));
-      for (const sx of [-0.92, 0.92]) for (const sz of [-1.35, 1.35]) {
-        const w = mesh(GE.wheel, M.tire, sx, 0.36, sz);
-        w.rotation.z = Math.PI / 2; g.add(w);
-      }
-      g.add(mesh(GE.light, M.tail, -0.72, 0.82, 2.1), mesh(GE.light, M.tail, 0.72, 0.82, 2.1));
-      g.add(mesh(GE.plate, M.plate, 0, 0.55, 2.11));
+      const kinds = ["solaris", "sedan", "bmw", "camry", "mini", "kruzak", "niva", "gelik"], id = kinds[Math.abs(Math.round((it.d || it.z || 0) * 7 + (it.x || 0) * 3)) % kinds.length];
+      g.add(car(CAR_SPECS[id], it.color || "#3a6ea5"));
     } else if (it.t === "narrow") {
       for (const sx of [-0.8, 0.8]) {
         g.add(cast(mesh(GE.crate, M.wood, sx, 0.5, 0)));
@@ -374,21 +366,14 @@ export function createRenderer(canvas, G) {
       g.add(mesh(GE.rackBar, M.pole, 0, 2.15, 0));
       const cols = ["#c8352e", "#e9b227", "#3f6c8a", "#4e6b3a", "#e7e3da", "#8a3b5c"];
       for (let i = 0; i < 6; i++) {
-        const c = mesh(GE.cloth, colorMat(cols[i]), -0.8 + i * 0.32, 1.55, 0);
+        const c = mesh(GE.cloth, clothMats[i] || (clothMats[i] = TX.mat("jersey", { color: cols[i], nk: 1.2 })), -0.8 + i * 0.32, 1.55, 0);
         c.rotation.z = (i % 2 ? 1 : -1) * 0.05;
         c.castShadow = true;
         g.add(c);
       }
     } else if (it.t === "cop") {
-      g.add(cast(mesh(GE.carBody, M.copWhite, 0, 0.66, 0)));
-      g.add(mesh(GE.copStripe, M.copBlue, 0, 0.7, 0));
-      g.add(cast(mesh(GE.carCabin, M.glass, 0, 1.31, 0.1)));
-      g.add(mesh(GE.lightbar, M.flashRed, -0.35, 1.7, 0.1), mesh(GE.lightbar, M.flashBlue, 0.35, 1.7, 0.1));
-      for (const sx of [-0.92, 0.92]) for (const sz of [-1.35, 1.35]) {
-        const w = mesh(GE.wheel, M.tire, sx, 0.36, sz);
-        w.rotation.z = Math.PI / 2; g.add(w);
-      }
-      g.add(mesh(GE.light, M.tail, -0.72, 0.82, 2.1), mesh(GE.light, M.tail, 0.72, 0.82, 2.1));
+      g.add(car(CAR_SPECS.police, null, true));
+      g.add(mesh(GE.lightbar, M.flashRed, -0.35, 1.62, 0.1), mesh(GE.lightbar, M.flashBlue, 0.35, 1.62, 0.1));
       g.rotation.y = 0.35;
     } else if (it.t === "mark") {
       const h = makeHuman({ top: it.look.top, pants: it.look.pants, skin: ["#e8c4a8", "#d9a882", "#c08a64", "#8a5a3c"][humanSeed % 4], look: ["tee", "jacket", "hoodie", "coat"][humanSeed % 4] });
@@ -451,12 +436,11 @@ export function createRenderer(canvas, G) {
     tieG: geo(new THREE.BoxGeometry(0.06, 0.3, 0.02)),
   };
 
-  // люди — скелетные меши из human.js; мешок для героя берётся отсюда
-  const HUM = createHumans(THREE);
-  const bagMats = { geo: humanGeo, burlap: M.burlap, rope: M.rope, gold: M.gold };
+  // люди — скелетные меши из human.js
+  const HUM = createHumans(THREE, TX);
   let humanSeed = 0;
   function makeHuman(o) {
-    return HUM.make({ seed: humanSeed++, ...o, bagMats: o.bag ? (o.ghost ? { geo: humanGeo, burlap: colorMat("#b08b57"), rope: colorMat("#6f5430"), gold: colorMat("#e0b43a") } : bagMats) : null });
+    return HUM.make({ seed: humanSeed++, ...o });
   }
   const pose = HUM.pose;
 
@@ -464,7 +448,7 @@ export function createRenderer(canvas, G) {
   function ensureHero(top) {
     if (hero && heroSkin === top) return hero;
     if (hero) scene.remove(hero.root);
-    hero = makeHuman({ top, pants: "#2b2e36", skin: "#e2b48f", hair: "#3a2516", hairStyle: "short", look: "hoodie", bag: true, lodDist: 90 });
+    hero = makeHuman({ top, pants: "#2b2e36", skin: "#e2b48f", hair: "#3a2516", hairStyle: "short", look: "hoodie", bag: "heist", lodDist: 90 });
     heroSkin = top;
     scene.add(hero.root);
     return hero;
@@ -491,7 +475,7 @@ export function createRenderer(canvas, G) {
     for (const g of ghostRigs) scene.remove(g.root);
     ghostRigs.length = 0;
     for (const gh of list) {
-      const h = makeHuman({ top: gh.color, pants: "#555b66", skin: "#c9c9c9", look: "hoodie", bag: true, ghost: true });
+      const h = makeHuman({ top: gh.color, pants: "#555b66", skin: "#c9c9c9", look: "hoodie", bag: "heist", ghost: true });
       h.root.add(nameSprite(gh.nick));
       h.root.visible = false;
       scene.add(h.root);
@@ -542,6 +526,9 @@ export function createRenderer(canvas, G) {
     return { x: (pv.x * 0.5 + 0.5) * SW, y: (-pv.y * 0.5 + 0.5) * SH };
   }
 
+  // дорога, стены и ткани грузятся сразу, городские материалы — когда откроется город
+  TX.start(["asphalt", "asphalt2", "slab", "stucco"]);
+
   function resize(w, h) {
     SW = w; SH = h;
     renderer.setSize(w, h, false);
@@ -559,7 +546,8 @@ export function createRenderer(canvas, G) {
     const k = di > 0 ? Math.min(1, (dist - D.from) / 80) : 1;
     const skyTop = mix(rgb(P0.sky[0]), rgb(D.sky[0]), k);
     const skyBot = mix(rgb(P0.sky[1]), rgb(D.sky[1]), k);
-    paintSky(skyTop, skyBot);
+    scene.background.copy(tc(skyBot));
+    TX.U.uHor.value.copy(tc(skyBot)); TX.U.uZen.value.copy(tc(skyTop));
     scene.fog.color.copy(tc(skyBot));
     hemi.color.copy(tc(mix(skyTop, [200, 210, 255], 0.55)));
     hemi.groundColor.copy(tc(rgb(D.ground)));
@@ -567,11 +555,15 @@ export function createRenderer(canvas, G) {
     const night = P0.night + (D.night - P0.night) * k;
     sun.intensity = sunI;
     sun.color.copy(tc(mix(rgb(P0.sunColor), rgb(D.sunColor), k)));
-    hemi.intensity = 0.7 + sunI * 0.2 + night * 1.1;
+    hemi.intensity = 1.05 + sunI * 0.28 + night * 1.1;
     for (const m of facadeMats.values()) m.emissiveIntensity = 0.1 + night * 0.75;
     M.bulb.emissiveIntensity = 0.4 + night * 2.5;
-    M.walk.color.copy(tc(rgb(D.walk)));
-    M.ground.color.copy(tc(rgb(D.ground)));
+    // плитка с фотографии темнее ровной заливки: подтягиваем до цвета района
+    M.walk.color.copy(tc(rgb(D.walk))).multiplyScalar(2.1);
+    M.ground.color.copy(tc(rgb(D.ground))).multiplyScalar(5);
+    TX.U.uTime.value = performance.now() / 1000; TX.U.uNight.value = night; TX.U.uWet.value = 0; TX.U.uSnow.value = 0;
+    TX.U.uSun.value.set(-7, 20, 12).normalize(); sky.skyU.uDay.value = 1 - night; sky.skyU.uMoon.value.set(-0.3, 0.55, -0.78).normalize(); sky.skyU.uSunC.value.copy(sun.color);
+    cars3d.setEnv(1 - night * 0.85, night);
 
     const pz = -dist;
     const px = v.player ? v.player.x : 0;
@@ -586,8 +578,8 @@ export function createRenderer(canvas, G) {
 
     const mid = pz - VIEW / 2 + 12;
     road.position.z = mid;
+    lines.position.z = mid;
     roadTex.offset.y = (dist / 8) % 1;
-    walkTex.offset.y = (dist / 2.6) % 1;
     for (const [w, c] of walks) { w.position.z = mid; c.position.z = mid; }
     groundPlane.position.z = mid;
 
@@ -714,5 +706,5 @@ export function createRenderer(canvas, G) {
     renderer.render(scene, camera);
   }
 
-  return { render, resize, setGhosts, project, kit: { THREE, renderer, makeHuman, pose, facadeMat, colorMat, M, boxUV, CELLS } };
+  return { render, resize, setGhosts, project, kit: { THREE, renderer, makeHuman, pose, setBag: HUM.setBag, bagModel: HUM.bagModel, reach: HUM.reach, grip: HUM.grip, facadeMat, colorMat, M, boxUV, CELLS, TX, cars3d, crowdKit: HUM.crowdKit, makeArm: HUM.arm } };
 }

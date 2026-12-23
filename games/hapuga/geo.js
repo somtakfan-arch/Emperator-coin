@@ -5,7 +5,7 @@
 
 const GZ = typeof DecompressionStream !== "undefined";
 // файлы карты лежат как gzip в base64 (.txt), так их отдаёт любой хостинг
-async function fetchGz(url) {
+export async function fetchGz(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error("map " + url + " " + res.status);
   if (!GZ) throw new Error("нет DecompressionStream");
@@ -291,7 +291,8 @@ export async function loadGeo(base) {
   G.tile = (i, j) => {
     const e = G.tiles.get(i + "," + j);
     if (!e) return null;
-    if (!e.data) { e.data = readTile(...e.raw, T); e.raw = null; prepTile(e.data); }
+    // G.patch — ручные правки улиц (pirogovka.js): дома, ширина проезжей части, машины у тротуара
+    if (!e.data) { e.data = readTile(...e.raw, T); e.raw = null; G.patch?.(e.data); prepTile(e.data); }
     return e.data;
   };
   G.tileAt = (x, z) => G.tile(Math.floor(x / T), Math.floor(z / T));
@@ -397,6 +398,25 @@ export async function loadGeo(base) {
       if ((d3 > 0) !== (d4 > 0)) return false;
     }
     return true;
+  };
+  // первая стена на пути луча: доля отрезка 0…1 или 2, если чисто. y0→y1 — высота луча в начале и в конце:
+  // поверх забора и низкой пристройки и смотрится, и летит
+  G.hit = (ax, az, bx, bz, y0 = 1.5, y1 = y0) => {
+    let best = 2;
+    const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(L / 24));
+    for (let q = 0; q < n && best > 1; q++) {
+      const t0 = q / n, t1 = (q + 1) / n, sx = ax + (bx - ax) * t0, sz = az + (bz - az) * t0, ex = ax + (bx - ax) * t1, ez = az + (bz - az) * t1;
+      for (const s of G.segsNear((sx + ex) / 2, (sz + ez) / 2, L / n / 2 + 0.5)) {
+        const rx = bx - ax, rz = bz - az, qx = s[2] - s[0], qz = s[3] - s[1], den = rx * qz - rz * qx;
+        if (Math.abs(den) < 1e-9) continue;
+        const t = ((s[0] - ax) * qz - (s[1] - az) * qx) / den, u = ((s[0] - ax) * rz - (s[1] - az) * rx) / den;
+        if (t < 0 || t > 1 || u < 0 || u > 1 || t >= best) continue;
+        const y = y0 + (y1 - y0) * t, o = s[4];
+        if (o && y > (o.h || 3) + (o.rh || 0) * 0.5) continue;
+        best = t;
+      }
+    }
+    return best;
   };
   // здание под точкой (для адреса)
   G.buildingAt = (x, z, r = 0) => {

@@ -1,6 +1,7 @@
 // Телефон: недвижимость, бизнесы, такси, шмотки, тачки, банк, связи, новости и настройки.
 // Все действия с миром делает city.js, телефон только показывает и зовёт их через x.
 
+import { WEAPONS, AMMO, GEAR, CATS } from "./items.js";
 import { BRANDS, ITEM_BY_ID, SLOTS, TIERS, STYLE_WORDS, styleScore } from "./fashion.js";
 
 const ICONS = {
@@ -19,6 +20,7 @@ const ICONS = {
   camera: "M9 4h6l1.5 2H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3.5zm3 4a5 5 0 1 0 0 10 5 5 0 0 0 0-10z",
   settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 5v-2l-2.2-.6-.6-1.4 1.1-2-1.4-1.4-2 1.1-1.4-.6L14 4h-2l-.6 2.2-1.4.6-2-1.1-1.4 1.4 1.1 2-.6 1.4L5 11v2l2.2.6.6 1.4-1.1 2 1.4 1.4 2-1.1 1.4.6L12 20h2l.6-2.2 1.4-.6 2 1.1 1.4-1.4-1.1-2 .6-1.4z",
   bag: "M9 6V5a3 3 0 0 1 6 0v1h3.2a1 1 0 0 1 1 .9l1.1 12a2 2 0 0 1-2 2.1H5.7a2 2 0 0 1-2-2.1l1.1-12a1 1 0 0 1 1-.9zm2 0h2V5a1 1 0 0 0-2 0z",
+  shadow: "M12 3a7 7 0 0 0-7 7v3.5L3.5 16v2h5v2.5h7V18h5v-2L19 13.5V10a7 7 0 0 0-7-7zm-3 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z",
   market: "M3 4h2.5l2.3 10.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 1.9-1.4L21 8H7M10 21a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm8 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z",
   profile: "M4 20V10h3v10zm6.5 0V4h3v16zM17 20v-7h3v7z",
   work: "M8 6V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1h4a2 2 0 0 1 2 2v4H2V8a2 2 0 0 1 2-2zm2 0h4V5h-4zM2 14h8v2h4v-2h8v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z",
@@ -35,7 +37,7 @@ const APPS = [
   ["estate", "Жильё", "#4cc178"], ["biz", "Бизнес", "#ffb23f"], ["taxi", "Такси", "#f2c230"], ["shop", "Шмотки", "#e8609a"],
   ["wardrobe", "Гардероб", "#b98cff"], ["cars", "Тачки", "#3f74ff"], ["map", "Карта", "#2a9d9a"], ["addr", "Адреса", "#1f7fd1"], ["bank", "Банк", "#2f8f4a"],
   ["story", "Задания", "#ff7a2f"], ["contacts", "Связи", "#5bc0be"], ["news", "Новости", "#c8352e"], ["camera", "Камера", "#6b6e78"],
-  ["market", "Маркет", "#d9a21b"], ["bag", "Сумка", "#8a6430"], ["profile", "Профиль", "#3f9e4a"], ["settings", "Настройки", "#4a4f6b"],
+  ["shadow", "Тень", "#5b2a86"], ["market", "Маркет", "#d9a21b"], ["bag", "Сумка", "#8a6430"], ["profile", "Профиль", "#3f9e4a"], ["settings", "Настройки", "#4a4f6b"],
 ];
 const svg = (d, size = 26) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${d}"/></svg>`;
 
@@ -754,6 +756,26 @@ export function createPhone(x) {
       if (!list.length) body.append(note("Пока ничего не случилось."));
       for (const [t, text] of list) { const b = el("div", "ph-msg"); b.append(el("b", null, t), el("span", null, text)); body.append(b); }
     },
+    // чёрный рынок: точки, спрос дня и заказ закладкой
+    shadow(tab = "sell") {
+      title.textContent = "Тень";
+      const M = x.market, C = x.C;
+      body.append(chips([["sell", "Точки"], ["guns", "Стволы"], ["ammo", "Патроны"], ["gear", "Снаряга"]], tab, (t) => go("shadow", t, false)));
+      if (C.drop) body.append(card("Закладка ждёт", "подойди к метке и забери", row(btn("Показать путь", () => leaveTo(() => x.markXZ(C.drop.x, C.drop.z, "Закладка")), { main: true }))));
+      if (tab === "sell") {
+        body.append(note(`Сегодня в цене ${CATS[M.hot()]}. В сумке товара на ${fmt(x.bag.lootValue())}.`));
+        for (const { m, d } of M.points()) body.append(card(m.name, `${m.addr ? m.addr + " · " : ""}${d < 1000 ? Math.round(d) + " м" : (d / 1000).toFixed(1) + " км"}`, row(btn("Проложить путь", () => leaveTo(() => x.markXZ(m.x, m.z, m.name)), { main: true }))));
+        return;
+      }
+      body.append(note("Положат в тайник неподалёку. Наценка 15%, забирать самому."));
+      const line = (kind, id, name, sub, price, lvl = 1) => {
+        const p = Math.round(price * 1.15), lock = M.level() < lvl, c = card(name, lock ? `с ${lvl} уровня · ${sub}` : sub, row(btn(`Заказать за ${fmt(p)}`, () => { if (M.order(kind, id)) refresh(); }, { main: true, disabled: lock || !!C.drop || x.money() < p })));
+        const im = el("img", "ph-item"); im.alt = ""; im.src = kind === "ammo" ? "" : x.items.icon(id); if (kind !== "ammo") c.prepend(im); body.append(c);
+      };
+      if (tab === "guns") for (const id of M.STOCK) line("gun", id, WEAPONS[id].n, M.spec(WEAPONS[id]), WEAPONS[id].price, WEAPONS[id].lvl || 1);
+      if (tab === "ammo") for (const [id, a] of Object.entries(AMMO)) line("ammo", id, `${a.n}, ${a.pack} шт.`, `у тебя ${C.ammo[id] || 0}`, a.price);
+      if (tab === "gear") for (const id of M.GEARS) line("gear", id, GEAR[id].n, GEAR[id].desc, GEAR[id].v);
+    },
     market() {
       title.textContent = "Маркет";
       body.append(note("Курьер привезёт за минуту, наценка 25%."));
@@ -784,8 +806,13 @@ export function createPhone(x) {
       title.textContent = "Настройки";
       const S = x.C.settings;
       body.append(el("h4", "ph-h", "Графика"));
-      body.append(chips([["high", "Высокая"], ["mid", "Средняя"], ["low", "Низкая"]], S.gfx, (v) => { S.gfx = v; x.api.persist(); x.applyGfx(); refresh(); }));
-      body.append(note("Если телефон греется или игра дёргается, ставь среднюю или низкую."));
+      body.append(chips([["auto", "Авто"], ["high", "Высокая"], ["mid", "Средняя"], ["low", "Низкая"]], S.gfxAuto ? "auto" : S.gfx, (v) => { S.gfxAuto = v === "auto"; S.gfx = v === "auto" ? "high" : v; x.api.persist(); x.applyGfx(); refresh(); }));
+      body.append(note("На «Авто» игра сама делает картинку проще, если телефон не тянет. Греется или дёргается, ставь среднюю или низкую."));
+      body.append(el("h4", "ph-h", "Дома"));
+      if (x.hasReal3d) {
+        body.append(chips([[false, "Свои"], [true, "Настоящие (Google 3D)"]], !!S.real3d, (v) => { S.real3d = v; x.api.persist(); x.setReal3d(v); refresh(); }));
+        body.append(note("Настоящие дома — фото Москвы из Google. Нужен интернет, телефон греется сильнее, вблизи дома выглядят размыто."));
+      } else body.append(note("Настоящие дома из Google пока не подключены."));
       body.append(el("h4", "ph-h", "Время суток"));
       body.append(chips([["auto", "Как в городе"], ["day", "День"], ["evening", "Вечер"], ["night", "Ночь"]], S.time, (v) => { S.time = v; x.api.persist(); refresh(); }));
       body.append(note("В городе сутки идут 24 минуты: минута равна часу."));

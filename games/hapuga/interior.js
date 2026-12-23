@@ -1,12 +1,12 @@
 // Интерьеры: своё жильё (5 уровней, у каждого свой дизайн) и гараж с твоими тачками.
-// Комната строится как кукольный домик: передней стены нет, камера смотрит сверху-спереди.
-// От первого лица передняя стена появляется.
+// Камера ходит за плечом героя. Стена, которая оказалась между камерой и комнатой, на это время исчезает.
 //
 // createInteriors(THREE, { envMap, buildCar, CAR_SPECS }) →
 //   home(level, opts) / garage(rides, opts) → { scene, spawn, spots, boxes, size, update(t, night), dispose() }
 // spots: { id, x, z, r, label } — места, где можно что-то сделать (сейф, шкаф, дверь…)
 
 export function createInteriors(THREE, deps) {
+  const TX = deps.TX;
   const V3 = THREE.Vector3;
 
   // ───────── текстуры, нарисованные на канвасе ─────────
@@ -25,70 +25,8 @@ export function createInteriors(THREE, deps) {
     texCache.set(key, t);
     return t;
   }
-  const rnd = (s) => { let x = s; return () => { x = (x * 16807) % 2147483647; return x / 2147483647; }; };
+  const rnd = (s) => { let x = Math.abs(Math.round(s)) % 2147483646 || 1; return () => { x = (x * 16807) % 2147483647; return x / 2147483647; }; };
   const TEX = {
-    parquet: () => canvasTex("parquet", 512, 512, (g, w, h) => {
-      const r = rnd(7);
-      for (let y = 0; y < 16; y++) for (let x = 0; x < 4; x++) {
-        const off = (y % 2) * 64;
-        const l = 150 + r() * 40;
-        g.fillStyle = `rgb(${l * 0.78 | 0},${l * 0.52 | 0},${l * 0.3 | 0})`;
-        g.fillRect(x * 128 + off - 128, y * 32, 128, 32);
-        g.fillRect(x * 128 + off, y * 32, 128, 32);
-        g.strokeStyle = "rgba(40,22,10,0.5)"; g.lineWidth = 1.5;
-        g.strokeRect(x * 128 + off, y * 32, 128, 32);
-        for (let k = 0; k < 5; k++) { g.strokeStyle = `rgba(70,40,20,${0.08 + r() * 0.1})`; g.beginPath(); g.moveTo(x * 128 + off, y * 32 + 4 + r() * 24); g.lineTo(x * 128 + off + 128, y * 32 + 4 + r() * 24); g.stroke(); }
-      }
-    }),
-    marble: () => canvasTex("marble", 512, 512, (g, w, h) => {
-      g.fillStyle = "#ece8e2"; g.fillRect(0, 0, w, h);
-      const r = rnd(3);
-      for (let k = 0; k < 40; k++) {
-        g.strokeStyle = `rgba(120,115,110,${0.05 + r() * 0.15})`; g.lineWidth = 0.5 + r() * 2;
-        g.beginPath(); let x = r() * w, y = r() * h; g.moveTo(x, y);
-        for (let s = 0; s < 8; s++) { x += (r() - 0.3) * 80; y += (r() - 0.5) * 60; g.lineTo(x, y); }
-        g.stroke();
-      }
-      g.strokeStyle = "rgba(160,150,140,0.5)"; g.lineWidth = 2;
-      g.strokeRect(0, 0, w, h); g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
-    }),
-    concrete: () => canvasTex("concrete", 256, 256, (g, w, h) => {
-      g.fillStyle = "#77736c"; g.fillRect(0, 0, w, h);
-      const r = rnd(11);
-      for (let k = 0; k < 3000; k++) { const l = 90 + r() * 60; g.fillStyle = `rgba(${l},${l - 3},${l - 8},0.25)`; g.fillRect(r() * w, r() * h, 2, 2); }
-      for (let k = 0; k < 6; k++) { g.fillStyle = `rgba(40,38,34,${0.05 + r() * 0.08})`; g.beginPath(); g.ellipse(r() * w, r() * h, 20 + r() * 50, 10 + r() * 30, r() * 3, 0, 7); g.fill(); }
-    }),
-    linoleum: () => canvasTex("lino", 256, 256, (g, w, h) => {
-      g.fillStyle = "#9b8466"; g.fillRect(0, 0, w, h);
-      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { g.fillStyle = (x + y) % 2 ? "#a08a6c" : "#8f795c"; g.fillRect(x * 32, y * 32, 32, 32); }
-      g.strokeStyle = "rgba(60,45,30,0.3)"; for (let k = 0; k <= 8; k++) { g.beginPath(); g.moveTo(k * 32, 0); g.lineTo(k * 32, h); g.moveTo(0, k * 32); g.lineTo(w, k * 32); g.stroke(); }
-    }),
-    tile: () => canvasTex("tile", 256, 256, (g, w, h) => {
-      g.fillStyle = "#e8e6e0"; g.fillRect(0, 0, w, h);
-      g.strokeStyle = "#b9b5ad"; g.lineWidth = 3;
-      for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(k * 64, 0); g.lineTo(k * 64, h); g.moveTo(0, k * 64); g.lineTo(w, k * 64); g.stroke(); }
-    }),
-    wallpaper: (a, b) => canvasTex("wp" + a + b, 128, 256, (g, w, h) => {
-      g.fillStyle = a; g.fillRect(0, 0, w, h);
-      g.fillStyle = b;
-      for (let y = 0; y < 8; y++) for (let x = 0; x < 4; x++) { g.beginPath(); g.ellipse(x * 32 + (y % 2) * 16 + 8, y * 32 + 16, 4, 7, 0, 0, 7); g.fill(); }
-      g.fillStyle = "rgba(0,0,0,0.04)"; for (let x = 0; x < w; x += 16) g.fillRect(x, 0, 1, h);
-    }),
-    stripes: (a, b) => canvasTex("st" + a + b, 128, 64, (g, w, h) => { g.fillStyle = a; g.fillRect(0, 0, w, h); g.fillStyle = b; for (let x = 0; x < w; x += 32) g.fillRect(x, 0, 14, h); }),
-    plaster: (c) => canvasTex("pl" + c, 128, 128, (g, w, h) => {
-      g.fillStyle = c; g.fillRect(0, 0, w, h);
-      const r = rnd(5);
-      for (let k = 0; k < 900; k++) { g.fillStyle = `rgba(0,0,0,${r() * 0.035})`; g.fillRect(r() * w, r() * h, 2, 2); g.fillStyle = `rgba(255,255,255,${r() * 0.04})`; g.fillRect(r() * w, r() * h, 2, 2); }
-    }),
-    brick: () => canvasTex("brick", 256, 256, (g, w, h) => {
-      g.fillStyle = "#8a8078"; g.fillRect(0, 0, w, h);
-      const r = rnd(9);
-      for (let y = 0; y < 16; y++) for (let x = -1; x < 5; x++) {
-        const l = 0.8 + r() * 0.3;
-        g.fillStyle = `rgb(${150 * l | 0},${70 * l | 0},${50 * l | 0})`;
-        g.fillRect(x * 64 + (y % 2) * 32 + 2, y * 16 + 2, 60, 12);
-      }
-    }),
     rug: (a, b, c) => canvasTex("rug" + a + b + c, 256, 256, (g, w, h) => {
       g.fillStyle = a; g.fillRect(0, 0, w, h);
       g.strokeStyle = b; g.lineWidth = 10; g.strokeRect(14, 14, w - 28, h - 28);
@@ -97,30 +35,35 @@ export function createInteriors(THREE, deps) {
       for (let k = 0; k < 4; k++) { g.save(); g.translate(w / 2, h / 2); g.rotate(k * Math.PI / 2); g.beginPath(); g.moveTo(0, -20); g.lineTo(40, -70); g.lineTo(0, -100); g.lineTo(-40, -70); g.closePath(); g.fill(); g.restore(); }
       g.beginPath(); g.arc(w / 2, h / 2, 22, 0, 7); g.fill();
     }),
-    fabric: (c) => canvasTex("fb" + c, 64, 64, (g, w, h) => {
-      g.fillStyle = c; g.fillRect(0, 0, w, h);
-      for (let y = 0; y < h; y += 2) { g.fillStyle = `rgba(0,0,0,${y % 4 ? 0.06 : 0.02})`; g.fillRect(0, y, w, 1); }
-      for (let x = 0; x < w; x += 2) { g.fillStyle = "rgba(255,255,255,0.03)"; g.fillRect(x, 0, 1, h); }
-    }, [3, 3]),
     // вид из окна: небо, дома с окнами, днём и ночью разный (меняется яркостью и цветом)
-    city: (seed, rich) => canvasTex("city" + seed + rich, 512, 256, (g, w, h) => {
+    city: (seed, rich) => canvasTex("city" + seed + rich, 1024, 512, (g0, w, h) => {
+      const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d");
       const gr = g.createLinearGradient(0, 0, 0, h);
-      gr.addColorStop(0, "#8fb6e0"); gr.addColorStop(0.7, "#d8e6f0"); gr.addColorStop(1, "#e8e0d0");
+      gr.addColorStop(0, "#5d94d0"); gr.addColorStop(0.6, "#b9d3ea"); gr.addColorStop(1, "#dfe6ea");
       g.fillStyle = gr; g.fillRect(0, 0, w, h);
       const r = rnd(seed);
-      for (let layer = 0; layer < 2; layer++) {
-        let x = 0;
+      for (let k = 0; k < 26; k++) { const x = r() * w, y = 30 + r() * 170, q = 30 + r() * 80, cl = g.createRadialGradient(x, y, 0, x, y, q); cl.addColorStop(0, "rgba(255,255,255,0.55)"); cl.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = cl; g.save(); g.translate(0, y * 0.55); g.scale(1, 0.45); g.fillRect(x - q, y - q, q * 2, q * 2); g.restore(); }
+      const P = [[214, 178, 112], [205, 186, 150], [190, 122, 92], [226, 214, 190], [170, 176, 178], [198, 150, 120]];
+      for (let layer = 0; layer < 3; layer++) {
+        let x = -20 * r();
         while (x < w) {
-          const bw = 30 + r() * 70, bh = (layer ? 60 : 110) + r() * (rich ? 140 : 80);
-          const l = layer ? 150 + r() * 40 : 110 + r() * 50;
-          g.fillStyle = `rgb(${l},${l * 0.97 | 0},${l * 0.92 | 0})`;
-          g.fillRect(x, h - bh, bw, bh);
-          g.fillStyle = "rgba(255,240,200,0.55)";
-          for (let yy = h - bh + 8; yy < h - 8; yy += 12) for (let xx = x + 5; xx < x + bw - 6; xx += 10) if (r() < 0.35) g.fillRect(xx, yy, 5, 6);
-          x += bw + 2;
+          const bw = 60 + r() * 120, bh = [230, 175, 120][layer] * (0.7 + r() * 0.6) * (rich && layer ? 0.75 : 1), haze = [0.62, 0.34, 0.08][layer];
+          const [a, b, d] = P[Math.floor(r() * P.length)].map((v, i2) => v * (1 - haze) + [196, 212, 226][i2] * haze), top = h - bh, X = Math.round(x);
+          const wg = g.createLinearGradient(X, 0, X + bw, 0); wg.addColorStop(0, `rgb(${a},${b},${d})`); wg.addColorStop(1, `rgb(${a * 0.84},${b * 0.84},${d * 0.86})`);
+          g.fillStyle = wg; g.fillRect(X, top, bw, bh);
+          g.fillStyle = `rgba(90,84,80,${0.75 - haze})`; g.fillRect(X - 2, top - 6, bw + 4, 6);
+          g.fillStyle = `rgba(255,255,255,${0.35 - haze * 0.4})`; g.fillRect(X, top + 3, bw, 3);
+          const sx = 15, sy = 22;
+          for (let yy = top + 14; yy < h - 6; yy += sy) for (let xx = X + 8; xx < X + bw - 12; xx += sx) {
+            const lit = r() < 0.08; g.fillStyle = `rgba(240,236,226,${0.6 - haze * 0.6})`; g.fillRect(xx - 1, yy - 1, 9, 14);
+            g.fillStyle = lit ? `rgba(255,214,150,${1 - haze})` : `rgba(${40 + r() * 40},${52 + r() * 40},${66 + r() * 40},${0.95 - haze})`; g.fillRect(xx, yy, 7, 12);
+          }
+          x += bw + (r() < 0.3 ? 20 : 1);
         }
       }
-      if (rich) { g.fillStyle = "#3d7a4a"; for (let k = 0; k < 14; k++) { g.beginPath(); g.arc(r() * w, h - 10 - r() * 20, 20 + r() * 30, 0, 7); g.fill(); } }
+      for (let k = 0; k < (rich ? 900 : 380); k++) { const x = r() * w, y = h - r() * r() * (rich ? 120 : 60); g.fillStyle = `rgba(${50 + r() * 50},${86 + r() * 56},${38 + r() * 26},0.8)`; g.beginPath(); g.arc(x, y, 3 + r() * 9, 0, 7); g.fill(); }
+      // за стеклом чуть не в фокусе, как в жизни
+      g0.filter = "blur(1.6px)"; g0.drawImage(c, 0, 0); g0.filter = "none";
     }),
   };
 
@@ -129,9 +72,19 @@ export function createInteriors(THREE, deps) {
   const matCache = new Map();
   function M(key, make) { let m = matCache.get(key); if (!m) { m = make(); matCache.set(key, m); } return m; }
   const std = (key, o) => M(key, () => new THREE.MeshStandardMaterial({ envMap, envMapIntensity: 0.6, ...o }));
+  // фотоматериал в метрах: паркет с доской нужной ширины, кирпич с кирпич. shine — отражение комнаты
+  const tx = (name, o = {}) => M("tx" + name + JSON.stringify(o), () => TX.mat(name, { macro: 0.18, ...o, base: { envMap, envMapIntensity: o.shine ?? 0.5 } }));
+  // дерево нужного тона: берём дуб или орех и сдвигаем средний цвет к заданному
+  const MEAN = { oak: [0.36, 0.212, 0.098], walnut: [0.112, 0.025, 0.01] };
+  function wood(c, rough = 0.8, shine = 0.7) {
+    const k = new THREE.Color(c), dark = k.r * 0.3 + k.g * 0.6 + k.b * 0.1 < 0.09, name = dark ? "walnut" : "oak", m = MEAN[name];
+    const t = new THREE.Color(Math.min(2.4, k.r / m[0]), Math.min(2.8, k.g / m[1]), Math.min(3.2, k.b / m[2])).lerp(new THREE.Color(1, 1, 1), 0.25);
+    return M("wood" + c + rough + shine, () => { const x = TX.mat(name, { rough, nk: 0.6, macro: 0.15, base: { envMap, envMapIntensity: shine } }); x.color.copy(t); return x; });
+  }
+  const leather = (c) => tx("leather", { color: c, rough: 0.75, shine: 0.7, nk: 1.1 });
   const col = (c, r = 0.7, m = 0) => std("c" + c + r + m, { color: c, roughness: r, metalness: m });
   const glow = (c, k = 1) => M("g" + c + k, () => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: k }));
-  const fabric = (c) => std("f" + c, { map: TEX.fabric(c), roughness: 0.95 });
+  const fabric = (c, kind = "wool", size = 0.5) => tx(kind, { color: c, size, nk: 1.2, shine: 0.15 });
 
   // ───────── формы ─────────
   const G = {
@@ -153,6 +106,17 @@ export function createInteriors(THREE, deps) {
     plane: new THREE.PlaneGeometry(1, 1),
     torus: new THREE.TorusGeometry(1, 0.06, 8, 32),
   };
+  // штора складками
+  const curtainGeo = (() => {
+    const g = new THREE.PlaneGeometry(1, 1, 40, 1), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin((p.getX(i) + 0.5) * Math.PI * 9) * 0.045 + Math.sin((p.getX(i) + 0.5) * 7.3) * 0.02);
+    g.computeVertexNormals();
+    return g;
+  })();
+  // мягкая тень под мебелью: без неё вещи будто висят над полом
+  const aoTex = canvasTex("ao", 64, 64, (g, w, h) => { const im = g.createImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const dx = Math.max(0, Math.abs(x - 31.5) - 18) / 13, dy = Math.max(0, Math.abs(y - 31.5) - 18) / 13, d = Math.max(0, 1 - Math.hypot(dx, dy)); im.data[(y * w + x) * 4 + 3] = 255 * d * d * 0.6; } g.putImageData(im, 0, 0); });
+  const aoM = new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, depthWrite: false, toneMapped: false });
+  const aoGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
   // ───────── сборка комнаты ─────────
   function Room(W, D, H) {
@@ -177,6 +141,7 @@ export function createInteriors(THREE, deps) {
       const q = Math.abs(Math.sin(ry)) > 0.5;
       const hw = (q ? d : w) / 2, hd = (q ? w : d) / 2;
       boxes.push([x - hw, z - hd, x + hw, z + hd]);
+      const ao = new THREE.Mesh(aoGeo, aoM); ao.position.set(x, 0.016, z); ao.scale.set(hw * 2 * 1.65, 1, hd * 2 * 1.65); ao.renderOrder = 1; root.add(ao);
     };
     // группа мебели в точке с поворотом
     const at = (x, z, ry = 0) => { const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; root.add(g); return g; };
@@ -187,11 +152,9 @@ export function createInteriors(THREE, deps) {
   // стены, пол, потолок, плинтус, окна
   function shell(R, o) {
     const { W, D, H, mesh } = R;
-    const floorMat = std("floor" + (o.floorTex ? o.floorTex.uuid : "") + (o.floorRough ?? 0.5), { map: o.floorTex, roughness: o.floorRough ?? 0.5, metalness: 0, envMapIntensity: o.floorShine ?? 0.6 });
-    if (o.floorTex) o.floorTex.repeat.set(W / (o.floorScale || 2), D / (o.floorScale || 2));
+    const floorMat = tx(o.floor, { rough: o.floorRough ?? 0.8, shine: o.floorShine ?? 0.6, plax: 0.004, ...(o.floorColor ? { color: o.floorColor } : {}) });
     mesh(G.box, floorMat, 0, -0.05, 0, W, 0.1, D);
-    const wallMat = std("wall" + o.wallKey, { map: o.wallTex, color: o.wallColor || "#ffffff", roughness: 0.9 });
-    if (o.wallTex) o.wallTex.repeat.set(W / (o.wallScale || 1.2), H / (o.wallScale || 1.2) / 2);
+    const wallMat = tx(o.wall, { color: o.wallColor || "#ffffff", shine: 0.2, nk: o.wallN ?? 0.8, ...(o.wallSize ? { size: o.wallSize } : {}) });
     // задняя и боковые стены; окна вырезаем, оставляя простенки
     const T = 0.15;
     const wall = (x, z, len, ry, wins = []) => {
@@ -212,13 +175,13 @@ export function createInteriors(THREE, deps) {
         if (w.w > 1.4) mesh(G.box, fr, w.c, (w.y0 + w.y1) / 2, 0, 0.04, w.y1 - w.y0, 0.05, 0, g);
         const view = new THREE.MeshBasicMaterial({ map: TEX.city(o.seed || 1, !!o.rich), toneMapped: false });
         R.lamps.push({ view });
-        const v = mesh(G.plane, view, w.c, (w.y0 + w.y1) / 2, -0.35, w.w * 1.6, (w.y1 - w.y0) * 1.4, 1, Math.PI, g);
+        const v = mesh(G.plane, view, w.c, (w.y0 + w.y1) / 2, -0.35, w.w * 1.6, (w.y1 - w.y0) * 1.4, 1, 0, g);
         v.castShadow = false;
         const glass = std("glass", { color: "#cfe3f0", roughness: 0.02, metalness: 0.1, transparent: true, opacity: 0.18, envMapIntensity: 1.2 });
         const gl = mesh(G.box, glass, w.c, (w.y0 + w.y1) / 2, 0, w.w, w.y1 - w.y0, 0.02, 0, g);
         gl.castShadow = false;
         // шторы
-        if (o.curtain) for (const s of [-1, 1]) mesh(G.box, fabric(o.curtain), w.c + s * (w.w / 2 + 0.2), H / 2 - 0.05, 0.18, 0.35, H - 0.2, 0.06, 0, g);
+        if (o.curtain) for (const s of [-1, 1]) mesh(curtainGeo, fabric(o.curtain, "jersey", 0.7), w.c + s * (w.w / 2 + 0.16), H / 2 - 0.05, 0.17, 0.5, H - 0.2, 1, 0, g);
         cur = b;
       }
       if (cur < len / 2) mesh(G.box, wallMat, (cur + len / 2) / 2, H / 2, 0, len / 2 - cur, H, T, 0, g);
@@ -226,13 +189,18 @@ export function createInteriors(THREE, deps) {
       mesh(G.box, col(o.skirting || "#f4f2ec", 0.5), 0, 0.05, 0.09, len, 0.1, 0.03, 0, g);
       return g;
     };
-    wall(0, -D / 2, W, 0, o.backWins || []);
-    wall(-W / 2, 0, D, Math.PI / 2, o.leftWins || []);
-    wall(W / 2, 0, D, -Math.PI / 2, o.rightWins || []);
-    const fw = wall(0, D / 2, W, Math.PI, []);
+    // стена, за которой оказалась камера, прячется вместе с тем, что на ней висит
+    R.walls = [
+      { g: [wall(0, -D / 2, W, 0, o.backWins || [])], ax: "z", s: -1, lim: D / 2 },
+      { g: [wall(-W / 2, 0, D, Math.PI / 2, o.leftWins || [])], ax: "x", s: -1, lim: W / 2 },
+      { g: [wall(W / 2, 0, D, -Math.PI / 2, o.rightWins || [])], ax: "x", s: 1, lim: W / 2 },
+    ];
+    const fw = wall(0, D / 2, W, Math.PI, o.frontWins || []);
+    R.walls.push({ g: [fw], ax: "z", s: 1, lim: D / 2 });
     R.frontWall.push(fw);
     // потолок: виден только от первого лица
-    const ceil = mesh(G.box, col(o.ceil || "#f4f2ee", 0.95), 0, H + 0.05, 0, W, 0.1, D);
+    const ceil = mesh(G.box, M("ceil" + (o.ceil || ""), () => TX.mat("stucco", { color: o.ceil || "#f4f2ee", nk: 0.4, macro: 0.1, base: { envMap, envMapIntensity: 0.1, emissive: o.ceil || "#f4f2ee", emissiveIntensity: 0.22 } })), 0, H + 0.05, 0, W, 0.1, D);
+    R.ext = [floorMat, wallMat, ceil.material];
     ceil.castShadow = false;
     R.frontWall.push(ceil);
     R.boxes.push([-W / 2 - 1, -D / 2 - 1, W / 2 + 1, -D / 2 + 0.25], [-W / 2 - 1, D / 2 - 0.25, W / 2 + 1, D / 2 + 1], [-W / 2 - 1, -D / 2, -W / 2 + 0.25, D / 2], [W / 2 - 0.25, -D / 2, W / 2 + 1, D / 2]);
@@ -289,7 +257,7 @@ export function createInteriors(THREE, deps) {
       }
     },
     armchair(R, x, z, ry, c = "#8a5a3a") {
-      const g = R.at(x, z, ry), m = std("leather" + c, { color: c, roughness: 0.45, envMapIntensity: 0.8 });
+      const g = R.at(x, z, ry), m = leather(c);
       R.part(g, G.rbox, m, 0, 0.25, 0, 0.85, 0.3, 0.85);
       R.part(g, G.rbox, m, 0, 0.62, 0.34, 0.85, 0.65, 0.2);
       for (const s of [-1, 1]) R.part(g, G.rbox, m, s * 0.36, 0.45, 0, 0.16, 0.4, 0.85);
@@ -298,7 +266,7 @@ export function createInteriors(THREE, deps) {
     },
     table(R, x, z, ry, w = 1.2, d = 0.7, h = 0.45, top = "#6b4a32", legs = "#2a2522", glass = false) {
       const g = R.at(x, z, ry);
-      const tm = glass ? std("tglass", { color: "#b8d0d8", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.45, envMapIntensity: 1.4 }) : std("wood" + top, { color: top, roughness: 0.4, envMapIntensity: 0.7 });
+      const tm = glass ? std("tglass", { color: "#b8d0d8", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.45, envMapIntensity: 1.4 }) : wood(top, 0.7);
       R.part(g, G.rbox, tm, 0, h, 0, w, 0.05, d);
       const lm = col(legs, 0.35, 0.4);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) R.part(g, G.cyl, lm, sx * (w / 2 - 0.08), h / 2, sz * (d / 2 - 0.08), 0.025, h, 0.025);
@@ -306,27 +274,27 @@ export function createInteriors(THREE, deps) {
       return g;
     },
     chair(R, x, z, ry, c = "#3a2a20") {
-      const g = R.at(x, z, ry), m = std("wood" + c, { color: c, roughness: 0.45 });
+      const g = R.at(x, z, ry), m = wood(c);
       R.part(g, G.box, m, 0, 0.45, 0, 0.44, 0.04, 0.42);
       R.part(g, G.box, m, 0, 0.75, 0.19, 0.44, 0.55, 0.04);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) R.part(g, G.box, m, sx * 0.19, 0.22, sz * 0.18, 0.04, 0.45, 0.04);
     },
     bed(R, x, z, ry, w = 1.6, c = "#e8e4dc", frame = "#5a4030", blanket = "#3a5a7a") {
-      const g = R.at(x, z, ry), fm = std("wood" + frame, { color: frame, roughness: 0.5 });
+      const g = R.at(x, z, ry), fm = wood(frame);
       R.part(g, G.box, fm, 0, 0.18, 0, w + 0.1, 0.3, 2.1);
       R.part(g, G.rbox, fm, 0, 0.6, -1.03, w + 0.14, 1.0, 0.1);
-      R.part(g, G.rbox, fabric(c), 0, 0.42, 0.02, w, 0.22, 2.0);
-      R.part(g, G.rbox, fabric(blanket), 0, 0.5, 0.35, w + 0.04, 0.1, 1.35);
-      R.part(g, G.rbox, fabric(blanket), 0, 0.3, 1.0, w + 0.06, 0.32, 0.06);
-      const pil = fabric("#f4f2ec");
+      R.part(g, G.rbox, fabric(c, "jersey"), 0, 0.42, 0.02, w, 0.22, 2.0);
+      R.part(g, G.rbox, fabric(blanket, "knit", 0.6), 0, 0.5, 0.35, w + 0.04, 0.1, 1.35);
+      R.part(g, G.rbox, fabric(blanket, "knit", 0.6), 0, 0.3, 1.0, w + 0.06, 0.32, 0.06);
+      const pil = fabric("#f4f2ec", "jersey");
       if (w > 1.2) for (const s of [-1, 1]) R.part(g, G.rbox, pil, s * w * 0.25, 0.6, -0.78, w * 0.42, 0.14, 0.38);
       else R.part(g, G.rbox, pil, 0, 0.6, -0.78, w * 0.7, 0.14, 0.38);
       R.block(x, z, w + 0.1, 2.15, ry);
     },
     mattress(R, x, z, ry) {
       const g = R.at(x, z, ry);
-      R.part(g, G.rbox, fabric("#b8b0a0"), 0, 0.1, 0, 0.95, 0.2, 1.95);
-      R.part(g, G.rbox, fabric("#6a7a5a"), 0.05, 0.22, 0.3, 1.0, 0.06, 1.2, 0.08);
+      R.part(g, G.rbox, fabric("#b8b0a0", "denim"), 0, 0.1, 0, 0.95, 0.2, 1.95);
+      R.part(g, G.rbox, fabric("#6a7a5a", "fleece"), 0.05, 0.22, 0.3, 1.0, 0.06, 1.2, 0.08);
       R.part(g, G.rbox, fabric("#d8d4c8"), 0, 0.25, -0.75, 0.6, 0.12, 0.32);
       R.block(x, z, 0.95, 1.95, ry);
     },
@@ -336,11 +304,11 @@ export function createInteriors(THREE, deps) {
         R.part(g, G.rbox, col("#2a2a2c", 0.6), 0, 0.85, 0, 0.62, 0.5, 0.5);
         const scr = R.part(g, G.box, glow("#8ab0d0", 0.8), 0, 0.86, -0.26, 0.46, 0.34, 0.02);
         R.anim.push({ kind: "tv", m: scr.material });
-        if (stand) { R.part(g, G.box, col("#5a4030"), 0, 0.3, 0, 0.8, 0.6, 0.5); R.block(x, z, 0.8, 0.5, ry); }
+        if (stand) { R.part(g, G.box, wood("#5a4030"), 0, 0.3, 0, 0.8, 0.6, 0.5); R.block(x, z, 0.8, 0.5, ry); }
         return;
       }
       if (stand) {
-        R.part(g, G.rbox, std("wood#2a2522", { color: "#2a2522", roughness: 0.35, envMapIntensity: 0.9 }), 0, 0.25, 0, size * 1.4, 0.5, 0.45);
+        R.part(g, G.rbox, wood("#3a2c24", 0.6, 0.8), 0, 0.25, 0, size * 1.4, 0.5, 0.45);
         R.block(x, z, size * 1.4, 0.45, ry);
       }
       const y = stand ? 0.5 + size * 0.32 : 1.4;
@@ -349,7 +317,7 @@ export function createInteriors(THREE, deps) {
       R.anim.push({ kind: "tv", m: scr.material });
     },
     kitchen(R, x, z, ry, len = 3, c = "#f2f0ea", top = "#2a2a2c") {
-      const g = R.at(x, z, ry), cm = std("kit" + c, { color: c, roughness: 0.35, envMapIntensity: 0.8 }), tm = std("ktop" + top, { color: top, roughness: 0.15, envMapIntensity: 1.2 });
+      const g = R.at(x, z, ry), cm = new THREE.Color(c).r > 0.6 ? tx("plaster", { color: c, nk: 0.12, rough: 0.42, detail: 0.25, shine: 0.7 }) : wood(c, 0.6), tm = tx(new THREE.Color(top).r < 0.2 ? "marbledark" : "marble", { rough: 0.4, shine: 1.1, size: 1.4, ...(new THREE.Color(top).r < 0.2 ? { gain: 1.4, color: "#ffffff" } : {}) });
       R.part(g, G.box, cm, 0, 0.42, 0, len, 0.84, 0.6);
       R.part(g, G.box, tm, 0, 0.87, -0.02, len + 0.04, 0.05, 0.66);
       R.part(g, G.box, cm, 0, 1.9, 0.12, len, 0.7, 0.36);
@@ -378,7 +346,7 @@ export function createInteriors(THREE, deps) {
       R.block(x, z, 0.75, 0.7, ry);
     },
     wardrobe(R, x, z, ry, w = 1.6, c = "#e8e0d0", mirror = true) {
-      const g = R.at(x, z, ry), m = std("wd" + c, { color: c, roughness: 0.45 });
+      const g = R.at(x, z, ry), m = new THREE.Color(c).r < 0.02 ? tx("plaster", { color: c, nk: 0.1, rough: 0.35, detail: 0.3, shine: 0.9 }) : wood(c, 0.7);
       R.part(g, G.box, m, 0, 1.1, 0, w, 2.2, 0.6);
       R.part(g, G.box, col("#8a8070"), 0, 1.1, -0.302, 0.01, 2.1, 0.01);
       if (mirror) R.part(g, G.box, std("mirror", { color: "#dfe8ee", roughness: 0.02, metalness: 1, envMapIntensity: 1.5 }), -w / 4, 1.2, -0.305, w / 2 - 0.12, 1.7, 0.01);
@@ -402,7 +370,7 @@ export function createInteriors(THREE, deps) {
     },
     safe(R, x, z, ry, big = false) {
       const g = R.at(x, z, ry), s = big ? 1.5 : 1;
-      const m = col(big ? "#2a2c30" : "#4a4a4c", 0.35, 0.8);
+      const m = tx("plaster", { color: big ? "#33363c" : "#5a5a5e", nk: 0.25, rough: 0.5, detail: 0.5, shine: 0.9 });
       R.part(g, G.rbox, m, 0, 0.42 * s, 0, 0.62 * s, 0.84 * s, 0.6 * s);
       R.part(g, G.cyl, col("#c9a227", 0.25, 1), 0.08 * s, 0.5 * s, -0.31 * s, 0.07 * s, 0.03, 0.07 * s).rotation.x = Math.PI / 2;
       R.part(g, G.box, col("#c9cdd2", 0.2, 1), -0.16 * s, 0.42 * s, -0.31 * s, 0.03, 0.22 * s, 0.03);
@@ -420,7 +388,7 @@ export function createInteriors(THREE, deps) {
       R.block(x, z, 0.4 * s, 0.4 * s);
     },
     rug(R, x, z, w, d, a, b, c, ry = 0) {
-      const m = std("rug" + a + b + c, { map: TEX.rug(a, b, c), roughness: 1 });
+      const m = M("rug" + a + b + c, () => TX.mat("carpet", { size: 0.7, nk: 1.6, macro: 0.3, base: { map: TEX.rug(a, b, c) } }));
       const r = R.mesh(G.box, m, x, 0.006, z, w, 0.012, d, ry);
       r.castShadow = false;
     },
@@ -449,7 +417,7 @@ export function createInteriors(THREE, deps) {
       }
     },
     shelf(R, x, z, ry, w = 1.6, h = 2) {
-      const g = R.at(x, z, ry), m = std("wood#6b4a32", { color: "#6b4a32", roughness: 0.5 });
+      const g = R.at(x, z, ry), m = wood("#6b4a32");
       for (const s of [-1, 1]) R.part(g, G.box, m, s * w / 2, h / 2, 0, 0.04, h, 0.35);
       const r = rnd(Math.round(x * 100 + z * 7) + 99);
       for (let k = 0; k < 5; k++) {
@@ -467,10 +435,10 @@ export function createInteriors(THREE, deps) {
       R.block(x, z, w, 0.35, ry);
     },
     fireplace(R, x, z, ry) {
-      const g = R.at(x, z, ry), st = std("stone", { map: TEX.brick(), roughness: 0.9 });
+      const g = R.at(x, z, ry), st = tx("brick", { color: "#a0523c", nk: 1.2 });
       R.part(g, G.box, st, 0, 0.7, 0, 1.8, 1.4, 0.5);
       R.part(g, G.box, col("#111", 0.9), 0, 0.45, -0.2, 1.0, 0.7, 0.2);
-      R.part(g, G.box, std("wood#3a2a20", { color: "#3a2a20" }), 0, 1.45, -0.05, 2.0, 0.1, 0.62);
+      R.part(g, G.box, wood("#3a2a20"), 0, 1.45, -0.05, 2.0, 0.1, 0.62);
       const fire = R.part(g, G.sph, glow("#ff7a20", 2.5), 0, 0.3, -0.18, 0.3, 0.18, 0.1);
       fire.castShadow = false;
       R.anim.push({ kind: "fire", m: fire });
@@ -490,8 +458,8 @@ export function createInteriors(THREE, deps) {
     },
     poolTable(R, x, z, ry) {
       const g = R.at(x, z, ry);
-      R.part(g, G.box, std("wood#4a2a1a", { color: "#4a2a1a", roughness: 0.35 }), 0, 0.72, 0, 1.4, 0.12, 2.6);
-      R.part(g, G.box, std("felt", { color: "#1f6a3a", roughness: 1 }), 0, 0.79, 0, 1.24, 0.02, 2.44);
+      R.part(g, G.box, wood("#4a2a1a", 0.6), 0, 0.72, 0, 1.4, 0.12, 2.6);
+      R.part(g, G.box, fabric("#1f6a3a", "fleece", 0.3), 0, 0.79, 0, 1.24, 0.02, 2.44);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) R.part(g, G.box, col("#2a1a10"), sx * 0.58, 0.35, sz * 1.15, 0.14, 0.7, 0.14);
       const balls = ["#f2c230", "#2a5fb0", "#c8352e", "#6a3aa0", "#ff7a2f", "#2f8f4a", "#6b1f2a", "#111", "#f4f2ec"];
       balls.forEach((c2, k) => R.part(g, G.sph, col(c2, 0.15), -0.2 + (k % 3) * 0.06, 0.83, -0.5 + Math.floor(k / 3) * 0.055, 0.028, 0.028, 0.028));
@@ -499,13 +467,13 @@ export function createInteriors(THREE, deps) {
     },
     bar(R, x, z, ry, len = 3) {
       const g = R.at(x, z, ry);
-      R.part(g, G.box, std("barwood", { color: "#2a1a12", roughness: 0.3, envMapIntensity: 0.9 }), 0, 0.55, 0, len, 1.1, 0.6);
-      R.part(g, G.box, std("barTop", { map: TEX.marble(), roughness: 0.1, envMapIntensity: 1.1 }), 0, 1.12, 0, len + 0.1, 0.05, 0.7);
+      R.part(g, G.box, wood("#3a2418", 0.5, 0.9), 0, 0.55, 0, len, 1.1, 0.6);
+      R.part(g, G.box, tx("marble", { rough: 0.35, shine: 1.1 }), 0, 1.12, 0, len + 0.1, 0.05, 0.7);
       R.part(g, G.box, glow("#ffb84a", 1.2), 0, 0.08, -0.31, len - 0.1, 0.02, 0.02);
       // бутылки на полке за стойкой
       const r = rnd(5);
       for (let k = 0; k < 18; k++) R.part(g, G.cyl, std("bottle" + (k % 5), { color: ["#2f6a3a", "#6b1f2a", "#c9a227", "#e8e2d6", "#3a2a20"][k % 5], roughness: 0.05, transparent: true, opacity: 0.85, envMapIntensity: 1.5 }), -len / 2 + 0.2 + k * (len - 0.4) / 17, 1.27, 0.15, 0.035, 0.24 + r() * 0.1, 0.035);
-      for (let k = 0; k < 3; k++) { const st = R.at(x + Math.cos(ry) * (-len / 3 + k * len / 3) - Math.sin(ry) * 0.6, z - Math.sin(ry) * (-len / 3 + k * len / 3) - Math.cos(ry) * 0.6); R.part(st, G.cyl, col("#c9cdd2", 0.2, 1), 0, 0.4, 0, 0.03, 0.8, 0.03); R.part(st, G.cyl, std("leather#1b1b1f", { color: "#1b1b1f", roughness: 0.4 }), 0, 0.82, 0, 0.2, 0.08, 0.2); }
+      for (let k = 0; k < 3; k++) { const st = R.at(x + Math.cos(ry) * (-len / 3 + k * len / 3) - Math.sin(ry) * 0.6, z - Math.sin(ry) * (-len / 3 + k * len / 3) - Math.cos(ry) * 0.6); R.part(st, G.cyl, col("#c9cdd2", 0.2, 1), 0, 0.4, 0, 0.03, 0.8, 0.03); R.part(st, G.cyl, leather("#1b1b1f"), 0, 0.82, 0, 0.2, 0.08, 0.2); }
       R.block(x, z, len, 0.7, ry);
     },
     aquarium(R, x, z, ry) {
@@ -520,12 +488,12 @@ export function createInteriors(THREE, deps) {
       const r = rnd(Math.round(x * 31 + z * 17) + 5);
       for (let k = 0; k < n; k++) {
         const s = 0.35 + r() * 0.3;
-        R.mesh(G.box, col("#a07850", 0.9), x + (r() - 0.5) * 0.8, s / 2 + (k > 2 ? 0.5 : 0), z + (r() - 0.5) * 0.6, s, s, s, r());
+        R.mesh(G.box, tx("ply", { color: "#e8c8a0", nk: 0.4 }), x + (r() - 0.5) * 0.8, s / 2 + (k > 2 ? 0.5 : 0), z + (r() - 0.5) * 0.6, s, s, s, r());
       }
       R.block(x, z, 1.1, 0.9);
     },
     pipes(R, W, D, H) {
-      const m = col("#5a5550", 0.5, 0.6);
+      const m = tx("rust", { size: 0.8, shine: 0.4 });
       for (const [z, y, r] of [[-D / 2 + 0.3, H - 0.3, 0.08], [-D / 2 + 0.5, H - 0.5, 0.05]]) R.mesh(G.cyl, m, 0, y, z, r, W, r).rotation.z = Math.PI / 2;
     },
     poster(R, x, y, z, ry, c1, c2, txt) {
@@ -538,19 +506,30 @@ export function createInteriors(THREE, deps) {
       p.castShadow = false;
     },
     painting(R, x, y, z, ry, seed) {
-      const t = canvasTex("art" + seed, 256, 180, (g, w, h) => {
-        const r = rnd(seed);
-        const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, `hsl(${r() * 360},50%,70%)`); gr.addColorStop(1, `hsl(${r() * 360},40%,35%)`);
-        g.fillStyle = gr; g.fillRect(0, 0, w, h);
-        for (let k = 0; k < 7; k++) { g.fillStyle = `hsla(${r() * 360},60%,${30 + r() * 40}%,0.7)`; g.beginPath(); g.arc(r() * w, r() * h, 10 + r() * 50, 0, 7); g.fill(); }
+      // три сюжета: закат над рекой, абстракция мазками, берёзы
+      const t = canvasTex("art" + seed, 512, 360, (g, w, h) => {
+        const r = rnd(seed * 7 + 3), kind = seed % 3;
+        const stroke = (x, y, l, th, c, an) => { g.save(); g.translate(x, y); g.rotate(an); g.globalAlpha = 0.55 + r() * 0.4; g.fillStyle = c; g.beginPath(); g.ellipse(0, 0, l, th, 0, 0, 7); g.fill(); g.restore(); };
+        if (kind === 0) {
+          for (let k = 0; k < 2600; k++) { const y = r() * h, u = y / h, hu = u < 0.55 ? 18 + 26 * u + r() * 14 : 210 + r() * 30, li = u < 0.55 ? 48 + 30 * u + r() * 12 : 30 + (u - 0.55) * 30 + r() * 14; stroke(r() * w, y, 8 + r() * 20, 2 + r() * 3, `hsl(${hu},${55 + r() * 25}%,${li}%)`, (r() - 0.5) * 0.25); }
+          for (let x = 0; x < w; x += 14 + r() * 18) { const bh = 14 + r() * 58; g.globalAlpha = 0.85; g.fillStyle = `hsl(${235 + r() * 30},28%,${16 + r() * 10}%)`; g.fillRect(x, h * 0.55 - bh, 12 + r() * 16, bh); }
+          for (let k = 0; k < 90; k++) stroke(w * 0.62 + (r() - 0.5) * 60 * (k / 60), h * (0.56 + r() * 0.42), 8 + r() * 22, 1.8, "#ffd48a", 0);
+        } else if (kind === 1) {
+          const H = r() * 360; g.fillStyle = "#e9e2d4"; g.fillRect(0, 0, w, h);
+          for (let k = 0; k < 520; k++) stroke(r() * w, r() * h, 20 + r() * 70, 4 + r() * 16, `hsl(${H + [0, 24, 180, 205][Math.floor(r() * 4)]},${30 + r() * 45}%,${24 + r() * 52}%)`, 0.6 + (r() - 0.5) * 0.7);
+        } else {
+          for (let k = 0; k < 2600; k++) { const y = r() * h, u = y / h; stroke(r() * w, y, 5 + r() * 9, 3 + r() * 4, u < 0.66 ? `hsl(${46 + r() * 30},${60 + r() * 25}%,${46 + r() * 22}%)` : `hsl(${36 + r() * 40},50%,${28 + r() * 20}%)`, r() * 3); }
+          for (let k = 0; k < 11; k++) { const x = r() * w, th = 5 + r() * 11; g.globalAlpha = 1; g.fillStyle = "#e8e4da"; g.fillRect(x, 0, th, h * (0.7 + r() * 0.25)); g.fillStyle = "rgba(60,60,60,0.3)"; g.fillRect(x + th * 0.65, 0, th * 0.35, h * 0.8); for (let q = 0; q < 16; q++) { g.fillStyle = "#2a2826"; g.fillRect(x + r() * th * 0.4, r() * h * 0.75, th * 0.6, 1.5 + r() * 3); } }
+        }
+        g.globalAlpha = 1;
       });
       R.mesh(G.box, col("#c9a227", 0.3, 1), x, y, z, 1.24, 0.92, 0.04, ry);
-      R.mesh(G.box, std("art" + seed, { map: t, roughness: 0.7 }), x + Math.sin(ry) * 0.025, y, z + Math.cos(ry) * 0.025, 1.1, 0.78, 0.01, ry).castShadow = false;
+      R.mesh(G.box, M("artm" + seed, () => TX.mat("carpet", { size: 0.5, nk: 0.5, detail: 0.3, macro: 0, base: { map: t } })), x + Math.sin(ry) * 0.025, y, z + Math.cos(ry) * 0.025, 1.1, 0.78, 0.01, ry).castShadow = false;
     },
     door(R, x, z, ry, label, c = "#6b4a32") {
       const g = R.at(x, z, ry);
       if (Math.abs(z - R.D / 2) < 0.3) R.frontWall.push(g); // дверь в передней стене прячется вместе со стеной
-      R.part(g, G.box, std("door" + c, { color: c, roughness: 0.4 }), 0, 1.05, 0.02, 0.95, 2.1, 0.06);
+      R.part(g, G.box, new THREE.Color(c).r < 0.02 ? leather(c) : wood(c, 0.7), 0, 1.05, 0.02, 0.95, 2.1, 0.06);
       R.part(g, G.box, col("#c9a227", 0.25, 1), 0.36, 1.0, -0.03, 0.12, 0.03, 0.03);
       R.part(g, G.box, col("#f4f2ec", 0.5), 0, 2.15, 0.02, 1.1, 0.1, 0.08);
       if (label) {
@@ -560,7 +539,7 @@ export function createInteriors(THREE, deps) {
     },
     garageDoor(R, x, z, ry) {
       const g = R.at(x, z, ry);
-      for (let k = 0; k < 6; k++) R.part(g, G.box, col("#c9cdd2", 0.4, 0.6), 0, 0.2 + k * 0.38, 0.02, 2.6, 0.36, 0.06);
+      for (let k = 0; k < 6; k++) R.part(g, G.box, tx("shutter", { color: "#b9bec5", shine: 0.7, rough: 0.8 }), 0, 0.2 + k * 0.38, 0.02, 2.6, 0.36, 0.06);
       R.part(g, G.box, col("#2a2a2c", 0.5), 0, 2.4, 0.02, 2.8, 0.1, 0.1);
     },
   };
@@ -570,12 +549,12 @@ export function createInteriors(THREE, deps) {
   function home(level, opts = {}) {
     const L = [basement, dorm, flat, house, mansion][Math.max(0, Math.min(4, level))];
     const R = L(opts);
-    return finish(R);
+    return finish(R, 0.62); // мебель у стены прячется вместе со стеной, когда камера за ней
   }
 
   function basement() {
     const R = Room(6, 5, 2.5);
-    shell(R, { floorTex: TEX.concrete(), floorScale: 3, floorRough: 0.85, wallTex: TEX.brick(), wallKey: "brick", wallScale: 1.6, ceil: "#5a5650", skirting: "#4a4640", backWins: [{ c: 1.4, w: 0.9, y0: 1.75, y1: 2.25 }], seed: 3 });
+    shell(R, { floor: "garage", floorRough: 1, floorShine: 0.3, floorColor: "#ffffff", wall: "brickold", wallColor: "#a8674f", ceil: "#5a5650", skirting: "#4a4640", backWins: [{ c: 1.4, w: 0.9, y0: 1.75, y1: 2.25 }], seed: 3 });
     lights(R, { hemi: 0.35, sun: 0.5, sky: "#d8d0c0", ground: "#3a3530", points: [[0, 2.1, 0, "#ffd890", 6, 7]] });
     F.bulb(R, 0, 2.15, 0);
     F.pipes(R, 6, 5, 2.5);
@@ -589,7 +568,7 @@ export function createInteriors(THREE, deps) {
     F.rug(R, -0.4, 0.2, 1.6, 1.1, "#6b3a2a", "#c9a227", "#2a4a3a");
     F.poster(R, -1.5, 1.4, -2.42, 0, "#c8352e", "#1b1b1f", "ХАПУГА");
     F.door(R, 0, 2.47, Math.PI, "Выход");
-    R.spawn = { x: 0, z: 1.6, dir: Math.PI };
+    R.spawn = { x: 0, z: 1.6, dir: 0 };
     R.spots.push(
       { id: "exit", x: 0, z: 2.0, r: 0.9, label: "Выйти на улицу" },
       { id: "safe", x: -2.0, z: 1.6, r: 0.9, label: "Сейф" },
@@ -603,7 +582,7 @@ export function createInteriors(THREE, deps) {
 
   function dorm() {
     const R = Room(5, 6, 2.7);
-    shell(R, { floorTex: TEX.linoleum(), floorScale: 2, floorRough: 0.6, wallTex: TEX.wallpaper("#d8cfb8", "#c2b598"), wallKey: "dorm", backWins: [{ c: 0.6, w: 1.4, y0: 0.9, y1: 2.3 }], curtain: "#b05a3a", seed: 5 });
+    shell(R, { floor: "laminate", floorRough: 0.9, floorShine: 0.4, wall: "wallpaper", wallColor: "#cfc3a4", backWins: [{ c: 0.6, w: 1.4, y0: 0.9, y1: 2.3 }], curtain: "#b05a3a", seed: 5 });
     lights(R, { hemi: 0.7, sun: 1.6, points: [[0, 2.5, 0.5, "#fff2d8", 4, 8]] });
     F.bed(R, -1.65, -1.6, 0, 0.95, "#e8e4dc", "#6b5a48", "#3a5a7a");
     F.desk(R, 1.3, -2.55, 0, true, "#d8cfb8");
@@ -616,7 +595,7 @@ export function createInteriors(THREE, deps) {
     F.poster(R, 2.42, 1.6, -1.3, -Math.PI / 2, "#1b1b1f", "#c8352e", "ROCK");
     F.plant(R, 2.0, -1.7, 0.8);
     F.door(R, -0.9, 2.97, Math.PI, "Выход");
-    R.spawn = { x: -0.9, z: 2.1, dir: Math.PI };
+    R.spawn = { x: -0.9, z: 2.1, dir: 0 };
     R.spots.push(
       { id: "exit", x: -0.9, z: 2.5, r: 0.9, label: "Выйти на улицу" },
       { id: "safe", x: 1.55, z: 2.3, r: 0.9, label: "Сейф" },
@@ -631,7 +610,7 @@ export function createInteriors(THREE, deps) {
 
   function flat() {
     const R = Room(10, 7.5, 2.9);
-    shell(R, { floorTex: TEX.parquet(), floorScale: 2.5, floorRough: 0.35, floorShine: 0.8, wallTex: TEX.plaster("#e9e4da"), wallKey: "flat", backWins: [{ c: -2.2, w: 2.4, y0: 0.6, y1: 2.5 }, { c: 2.4, w: 1.6, y0: 0.9, y1: 2.5 }], leftWins: [{ c: -1.2, w: 1.4, y0: 0.9, y1: 2.5 }], curtain: "#c9b89a", seed: 8 });
+    shell(R, { floor: "parquet", floorRough: 0.7, floorShine: 0.8, wall: "stucco", wallColor: "#e6e0d4", wallN: 0.6, backWins: [{ c: -2.2, w: 2.4, y0: 0.6, y1: 2.5 }, { c: 2.4, w: 1.6, y0: 0.9, y1: 2.5 }], leftWins: [{ c: -1.2, w: 1.4, y0: 0.9, y1: 2.5 }], curtain: "#c9b89a", seed: 8 });
     lights(R, { hemi: 0.85, sun: 2.0, points: [[-2, 2.7, 0, "#fff2d8", 4, 9], [3, 2.7, -1.5, "#fff2d8", 3, 8]] });
     // гостиная
     F.sofa(R, -2.4, 1.0, 0, "#3e5568", 2.6, false);
@@ -673,7 +652,7 @@ export function createInteriors(THREE, deps) {
 
   function house() {
     const R = Room(13, 9, 3.2);
-    shell(R, { floorTex: TEX.parquet(), floorScale: 3, floorRough: 0.3, floorShine: 0.9, wallTex: TEX.stripes("#e8e0d0", "#e0d6c4"), wallKey: "house", backWins: [{ c: -3.5, w: 2.2, y0: 0.5, y1: 2.8 }, { c: 0.5, w: 2.2, y0: 0.5, y1: 2.8 }, { c: 4.5, w: 1.6, y0: 0.9, y1: 2.8 }], rightWins: [{ c: 1.5, w: 1.8, y0: 0.9, y1: 2.8 }], curtain: "#7a2a2a", seed: 13, rich: true });
+    shell(R, { floor: "parquet", floorRough: 0.6, floorShine: 0.9, floorColor: "#d8b898", wall: "wallpaper2", wallColor: "#d9cdb4", backWins: [{ c: -3.5, w: 2.2, y0: 0.5, y1: 2.8 }, { c: 0.5, w: 2.2, y0: 0.5, y1: 2.8 }, { c: 4.5, w: 1.6, y0: 0.9, y1: 2.8 }], rightWins: [{ c: 1.5, w: 1.8, y0: 0.9, y1: 2.8 }], curtain: "#7a2a2a", seed: 13, rich: true });
     lights(R, { hemi: 0.85, sun: 2.2, sunColor: "#ffe8c8", points: [[-3, 3, 0, "#fff0d0", 4, 10], [3.5, 3, 0, "#fff0d0", 4, 10]] });
     F.fireplace(R, -3.2, -4.15, 0);
     F.sofa(R, -3.2, -0.4, 0, "#6a4a3a", 2.8, true);
@@ -718,7 +697,7 @@ export function createInteriors(THREE, deps) {
 
   function mansion() {
     const R = Room(18, 12, 4.6);
-    shell(R, { floorTex: TEX.marble(), floorScale: 2, floorRough: 0.08, floorShine: 1.4, wallTex: TEX.plaster("#f2efe8"), wallKey: "mansion", frame: "#1b1b1f", backWins: [{ c: -5, w: 3.4, y0: 0.15, y1: 4.2 }, { c: 0, w: 3.4, y0: 0.15, y1: 4.2 }, { c: 5, w: 3.4, y0: 0.15, y1: 4.2 }], leftWins: [{ c: -2, w: 3, y0: 0.15, y1: 4.2 }], seed: 21, rich: true, curtain: "#e8e2d6" });
+    shell(R, { floor: "marble", floorRough: 0.3, floorShine: 1.1, wall: "plaster", wallColor: "#efebe2", wallN: 0.5, frame: "#1b1b1f", backWins: [{ c: -5, w: 3.4, y0: 0.15, y1: 4.2 }, { c: 0, w: 3.4, y0: 0.15, y1: 4.2 }, { c: 5, w: 3.4, y0: 0.15, y1: 4.2 }], leftWins: [{ c: -2, w: 3, y0: 0.15, y1: 4.2 }], seed: 21, rich: true, curtain: "#e8e2d6" });
     lights(R, { hemi: 0.9, sun: 2.6, sunColor: "#ffefd6", points: [[-4, 4.2, 0, "#fff0d0", 6, 14], [4, 4.2, 0, "#fff0d0", 6, 14], [0, 4, 3, "#ffd8a0", 4, 10]] });
     F.chandelier(R, -4, 3.6, -1);
     F.chandelier(R, 4, 3.6, -1);
@@ -748,7 +727,7 @@ export function createInteriors(THREE, deps) {
     F.painting(R, -8.92, 2.6, -3.0, Math.PI / 2, 42);
     F.painting(R, 0, 2.6, 5.86, Math.PI, 43);
     // статуя
-    R.mesh(G.cyl, std("stone2", { map: TEX.marble(), roughness: 0.2 }), 0.3, 0.5, 2.2, 0.35, 1, 0.35);
+    R.mesh(G.cyl, tx("marble", { rough: 0.5, shine: 0.8 }), 0.3, 0.5, 2.2, 0.35, 1, 0.35);
     R.mesh(G.sph, std("gold", { color: "#e8c25a", roughness: 0.15, metalness: 1, envMapIntensity: 1.6 }), 0.3, 1.45, 2.2, 0.3, 0.45, 0.3);
     R.block(0.3, 2.2, 0.7, 0.7);
     F.door(R, -8.95, 3.6 + 0.0, Math.PI / 2, "Выход", "#1b1b1f");
@@ -778,8 +757,8 @@ export function createInteriors(THREE, deps) {
     const W = Math.max(9, cols * 3.6 + 2), D = Math.max(9, rows * 6.8 + 4);
     const R = Room(W, D, rich ? 4 : 3.2);
     shell(R, {
-      floorTex: rich ? TEX.tile() : TEX.concrete(), floorScale: rich ? 1.6 : 3, floorRough: rich ? 0.12 : 0.7, floorShine: rich ? 1.3 : 0.5,
-      wallTex: rich ? TEX.plaster("#f2f0ea") : TEX.brick(), wallKey: rich ? "gwall" : "gbrick", wallScale: rich ? 1.2 : 1.6, ceil: "#d8d6d0", seed: 2,
+      floor: rich ? "checker" : "garage", floorRough: rich ? 0.35 : 0.85, floorShine: rich ? 1.0 : 0.5,
+      wall: rich ? "plaster" : "brick", wallColor: rich ? "#efece4" : "#c9bfb2", ceil: "#d8d6d0", seed: 2,
     });
     lights(R, { hemi: rich ? 1.0 : 0.6, sun: 0.4, points: [] });
     // светодиодные полосы на потолке
@@ -817,12 +796,33 @@ export function createInteriors(THREE, deps) {
     R.spots.push({ id: "home", x: -W / 2 + 0.7, z: D / 2 - 3.4, r: 0.9, label: "Домой" });
     if (!rides.length) R.spots.push({ id: "empty", x: 0, z: 0, r: 2.5, label: "Гараж пустой: тачки в автосалоне" });
     R.cars = cars;
-    return finish(R);
+    return finish(R, 0.62); // мебель у стены прячется вместе со стеной, когда камера за ней
   }
 
   // ───────── общее ─────────
-  function finish(R) {
+  function finish(R, cut = 0.22) {
     R.size = { W: R.W, D: R.D, H: R.H };
+    if (R.walls) {
+      const own = new Set(R.walls.flatMap((w) => w.g));
+      for (const o of R.root.children) {
+        if (own.has(o) || o.isLight || o.userData.keep || (o.isMesh && (o.scale.x > R.W * 0.6 || o.scale.z > R.D * 0.6))) continue;
+        let b = null, bd = cut; for (const w of R.walls) { const q = w.lim - o.position[w.ax] * w.s; if (q < bd) { bd = q; b = w; } }
+        if (b) b.g.push(o);
+      }
+    }
+    // cam — где камера; первое лицо всегда внутри, там видны все стены
+    // за спрятанной стеной продолжаются пол, потолок и боковые стены: иначе по краю кадра видна пустота
+    if (R.walls && R.ext) {
+      const { W, D, H } = R.size, L = 2.6, [fm, wm, cm] = R.ext;
+      for (const w of R.walls) {
+        const g = new THREE.Group(), z = w.ax === "z", A = z ? W : D, c = w.lim + L / 2 + 0.07; R.root.add(g);
+        const put = (mat, u, y, rx, ry, a, b) => { const m = new THREE.Mesh(G.plane, mat); m.scale.set(a, b, 1); m.position.set(z ? u : w.s * c, y, z ? w.s * c : u); m.rotation.set(rx, ry, 0, "YXZ"); g.add(m); };
+        put(fm, 0, 0, -Math.PI / 2, 0, z ? A : L, z ? L : A); put(cm, 0, H, Math.PI / 2, 0, z ? A : L, z ? L : A);
+        for (const q of [-1, 1]) put(wm, q * A / 2, H / 2, 0, z ? -q * Math.PI / 2 : q > 0 ? Math.PI : 0, L, H);
+        g.visible = false; w.ext = g;
+      }
+    }
+    R.cull = (cam) => { for (const w of R.walls || []) { const v = !cam || cam[w.ax] * w.s < w.lim - 0.12; if (w.vis !== v) { w.vis = v; for (const o of w.g) o.visible = v; if (w.ext) w.ext.visible = !v; } } };
     // день и ночь: свет из окна и вид за окном, свечение ламп
     R.update = (t, night) => {
       if (R.sunLight) R.sunLight.intensity = (R.sunBase ??= R.sunLight.intensity) * (1 - night * 0.92);
@@ -861,5 +861,5 @@ export function createInteriors(THREE, deps) {
     return R;
   }
 
-  return { home, garage, F };
+  return { home, garage, F, kit: { Room, shell, lights, finish, tx, col, glow, std, M, G, wood, leather, fabric, canvasTex, rnd, TEX, curtainGeo } };
 }

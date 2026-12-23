@@ -102,6 +102,7 @@ const HOUSE_NAME = { rublevka: "Особняк на Рублёвке", yakimanka
 const METRO_NAMES = { kremlin: ["Охотный ряд", "Театральная"], kitay: ["Китай-город"], tverskaya: ["Тверская", "Пушкинская"], patriki: ["Маяковская"], presnya: ["Краснопресненская", "Баррикадная"],
   city: ["Выставочная", "Деловой центр", "Международная"], arbat: ["Арбатская", "Смоленская"], khamovniki: ["Парк культуры", "Фрунзенская"], yakimanka: ["Октябрьская", "Кропоткинская"],
   zamosk: ["Новокузнецкая", "Третьяковская"], taganka: ["Таганская", "Марксистская"], basman: ["Курская", "Бауманская"], chistye: ["Чистые пруды", "Тургеневская"], meshchansky: ["Проспект Мира", "Сухаревская"], rublevka: ["Барвиха"] };
+const MARKETS = { taganka: "Подвал на Таганке", basman: "Подвал на Хитровке", zamosk: "Склад у Болота", khamovniki: "Подвал в Хамовниках", presnya: "Гаражи на Пресне", tverskaya: "Подворотня на Тверской", meshchansky: "Подвал на Сухаревке", city: "Паркинг под Сити" };
 export function buildMarkers(G, fixed, fixedDistrict = "taganka") {
   const I = G.I, STR = G.STR;
   const norm = (s) => s.toLowerCase().replace(/ё/g, "е");
@@ -182,6 +183,8 @@ export function buildMarkers(G, fixed, fixedDistrict = "taganka") {
         color: D.palette[q % D.palette.length], district: D.id, big: !!D.mansions });
     }
   });
+  // чёрные рынки: подвалы без вывески, по одному на район
+  for (const [id, name] of Object.entries(MARKETS)) { const k = DI[id]; put(take(k, (s) => s.kind === 2 || s.kind === 0), { kind: "market", id: "market-" + id, name, district: id }); }
   for (const m of markers) if (!m.ref) m.ref = m;
   return markers;
 }
