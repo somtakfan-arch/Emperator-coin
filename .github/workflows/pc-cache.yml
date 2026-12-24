@@ -1,0 +1,30 @@
+# Короткая проверка: сохраняет ли Chromium собранные шейдеры между запусками на Windows. Ничего не выкладывает.
+name: Кэш шейдеров
+
+on:
+  push:
+    branches: ["claude/inspiring-turing-4plr2a"]
+    paths: [".github/workflows/pc-cache.yml", "pc/tools/cachetest/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pc-cache
+  cancel-in-progress: true
+
+jobs:
+  cache:
+    name: Кэш шейдеров
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -sfL -o e.zip https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-win32-x64.zip; mkdir el; /c/Windows/System32/tar.exe -xf e.zip -C el
+          E="./el/electron.exe pc/tools/cachetest/main.cjs"; CT_MODE=info CT_DIR="$PWD/p0" timeout 60 $E | cat
+          for k in 1 2; do echo "== запуск $k"; CT_DIR="$PWD/p1" CT_SW="gpu-program-cache-size-kb=196608 gpu-disk-cache-size-kb=393216" timeout 90 $E | cat; done
