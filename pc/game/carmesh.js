@@ -4,6 +4,7 @@
 
 import { createBodies } from "./carbody.js";
 import { envKit } from "./envkit.js";
+import { slimIndex } from "./slim.js";
 
 export function createCars(THREE, renderer, TX) {
   const V3 = THREE.Vector3, M4 = THREE.Matrix4;
@@ -263,12 +264,13 @@ export function createCars(THREE, renderer, TX) {
     const lod = new THREE.LOD(); g.add(lod); const dist = opts.lodDist || 60, seats = []; let who = false;
     g.userData.driver = (v) => { if (v === who) return; who = v; for (const [b, m] of seats) b.geometry = v ? m.withDriver : m.body; };
     const level = (m, d, wheels) => {
-      const grp = new THREE.Group(), add = (geo, mat, shadow = true) => { const x = new THREE.Mesh(geo, mat); x.castShadow = shadow; grp.add(x); };
+      const grp = new THREE.Group(), add = (geo, mat, shadow = true) => { const x = new THREE.Mesh(geo, mat); x.castShadow = false; grp.add(x); };
       add(m.body, pm); const b = grp.children[0]; seats.push([b, m]); add(m.hard, MAT.hard); if (wheels) add(m.wheels, MAT.hard);
       if (m === md) add(plateGeo(S, D), opts.num ? plateMat(opts.num, "777", false) : anyPlate(!!opts.cop), false);
       lod.addLevel(grp, d);
     };
     level(md, 0, !!opts.still); level(far, dist, true);
+    { const sh = new THREE.Mesh(shadeOf(far), MAT.hard); sh.castShadow = true; sh.layers.set(3); g.add(sh); } // тень от упрощённого кузова
     // у едущих машин колёса крутятся: их рисует общий набор, см. tick
     if (!opts.still) { const rec = { g, D, S, st: styleOf(S), far: dist, spin: 0, steer: 0, x: null, z: 0, dir: 0 }; g.addEventListener("added", () => moving.add(rec)); g.addEventListener("removed", () => moving.delete(rec)); }
     let lights = null;
@@ -305,6 +307,14 @@ export function createCars(THREE, renderer, TX) {
     for (const m of R) { m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = true; }
   }
 
+  // кузов, салон и колёса одним куском в полторы тысячи треугольников: для карт теней
+  const shades = new WeakMap();
+  function shadeOf(m) {
+    let g = shades.get(m); if (g) return g; const at = new Map(), pos = [], ix = [];
+    for (const q of [m.body, m.hard, m.wheels]) { if (!q) continue; const P = q.attributes.position, n = q.index ? q.index.count : P.count; for (let i = 0; i < n; i++) { const v = q.index ? q.index.getX(i) : i, x = P.getX(v), y = P.getY(v), z = P.getZ(v), k = Math.round(x * 300) + "," + Math.round(y * 300) + "," + Math.round(z * 300); let a = at.get(k); if (a === undefined) { a = pos.length / 3; at.set(k, a); pos.push(x, y, z); } ix.push(a); } }
+    const I = []; for (let i = 0; i < ix.length; i += 3) if (ix[i] !== ix[i + 1] && ix[i + 1] !== ix[i + 2] && ix[i] !== ix[i + 2]) I.push(ix[i], ix[i + 1], ix[i + 2]);
+    g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex([...slimIndex(Uint32Array.from(I), Float32Array.from(pos), 1500, 0.04)]); g.computeBoundingSphere(); shades.set(m, g); return g;
+  }
   // машина у тротуара для инстансинга: кузов отдельно (цвет у каждой свой), остальное одним куском
   function parked(S) {
     const m = model(S, true), P = [], N = [], C2 = [], add = (to, a) => { for (let i = 0; i < a.length; i++) to.push(a[i]); }, take = (g) => { add(P, g.attributes.position.array); add(N, g.attributes.normal.array); add(C2, g.attributes.color.array); };

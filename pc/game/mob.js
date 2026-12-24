@@ -59,10 +59,11 @@ vec3 crowdV(vec3 p, float j) { vec3 q = (PM * vec4(p, j)).xyz; q *= mix(vec3(1.0
   }));
   const depth = {}; const depthOf = (lod) => (depth[lod] ||= (() => { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.defines = lod === 2 ? { FAR: 1 } : {}; m.customProgramCacheKey = () => "mobd" + (lod === 2); m.onBeforeCompile = (sh) => { wire(sh); sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", "crowdM(); vec3 transformed = crowdV(position, 1.0);"); }; return m; })());
 
-  function mesh(i, lod, cap) {
+  // dark: копия только для карт теней
+  function mesh(i, lod, cap, dark = false) {
     if (!tex) bake(); const o = PUPS[i], g0 = weld(dress({ ...o, uid: "pup" + i, top: "#ffffff", pants: "#ffffff", hair: "#ffffff", shoes: "#ffffff", hatColor: ["#23262c", "#3a4a5a", "#5a2a2a", "#2f3a2c"][i % 4], pup: 1 }), lod, true), g = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const [k, a] of Object.entries(g0.attributes)) g.setAttribute(k, a); g.groups = g0.groups;
     const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * 28), 28, 1); buf.setUsage(THREE.DynamicDrawUsage); ["iP", "iS", "iA", "iB", "iD", "iC"].forEach((n, k) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(buf, 4, k * 4))); g.setAttribute("iE", new THREE.InterleavedBufferAttribute(buf, 1, 24)); g.instanceCount = 0;
-    const m = new THREE.Mesh(g, matOf(lod)); m.customDepthMaterial = depthOf(lod); m.frustumCulled = false; m.visible = false;
+    const L = Math.min(lod, 2); if (dark) g.groups = []; const m = new THREE.Mesh(g, dark ? matOf(L)[0] : matOf(L)); m.customDepthMaterial = depthOf(L); if (dark) { m.castShadow = true; m.layers.set(3); } m.frustumCulled = false; m.visible = false;
     return { m, a: buf.array, n: 0, cap, begin() { this.n = 0; }, end() { g.instanceCount = this.n; m.visible = this.n > 0; if (this.n) { buf.clearUpdateRanges(); buf.addUpdateRange(0, this.n * 28); buf.needsUpdate = true; } } };
   }
   const pick = (a, r) => a[r % a.length], LEG = { m: META.skel.m.J[0][1], f: META.skel.f.J[0][1] };

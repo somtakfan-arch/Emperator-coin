@@ -2,20 +2,29 @@
 // Двор у бара расставлен руками, по городу предметы раскладываются сами вдоль стен: у каждого дома всегда одни и те же.
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { slim } from "./slim.js";
 
 export function createThings(THREE, scene, G, envMap) {
   const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder); const cache = new Map();
-  // модель → список { geo, mat, m }: положение узла внутри файла запоминаем, чтобы ставить копиями
+  // модель → список { geo, mat, m, lod, r }: положение узла внутри файла запоминаем, чтобы ставить копиями. lod: вблизи как есть, подальше четверть
+  // треугольников, вдали одна шестнадцатая. Кондиционеры на стенах без этого были четвертью всей работы видеокарты
+  const lods = (g) => { const n = (g.index ? g.index.count : g.attributes.position.count) / 3; return n < 300 ? [g, g, g] : [g, slim(THREE, g, 0.25, 0.02), slim(THREE, g, Math.max(0.06, 90 / n), 0.08)]; };
   function load(id) {
     if (!cache.has(id)) cache.set(id, L.loadAsync("/assets/things/" + id + ".glb").then((g) => {
       const out = []; g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (!o.isMesh) return; const m = o.material; m.envMap = envMap; m.envMapIntensity = 0.75; if (m.transparent && m.map) { m.transparent = false; m.alphaTest = 0.5; } for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = 8; out.push({ geo: o.geometry, mat: m, m: o.matrixWorld.clone(), name: o.name }); });
-      const b = new THREE.Box3(), q = new THREE.Box3(); for (const p of out) { p.geo.computeBoundingBox(); b.union(q.copy(p.geo.boundingBox).applyMatrix4(p.m)); } out.box = b; return out;
+      const b = new THREE.Box3(), q = new THREE.Box3(); for (const p of out) { p.geo.computeBoundingBox(); q.copy(p.geo.boundingBox).applyMatrix4(p.m); b.union(q); p.r = q.getSize(new THREE.Vector3()).length() / 2; p.lod = lods(p.geo); } out.box = b; return out;
     }).catch((e) => { console.warn("[hapuga] предмет", id, e.message || e); return Object.assign([], { box: new THREE.Box3() }); }));
     return cache.get(id);
   }
   // одна вещь: группа, в которую модель приедет, когда загрузится. part — номер куска, если в файле набор
   function make(id, { s = 1, part = null, ground = true, shadow = true } = {}) {
-    const g = new THREE.Group(); load(id).then((L) => { L.forEach((p, i) => { if (part !== null && part !== i) return; const m = new THREE.Mesh(p.geo, p.mat); m.matrixAutoUpdate = false; m.matrix.copy(p.m); m.castShadow = shadow; m.receiveShadow = true; g.add(m); }); if (ground && L.length) { const y = L.box.min.y; for (const c of g.children) c.matrix.elements[13] -= y; } g.scale.setScalar(s); g.userData.box = L.box; }); return g;
+    const g = new THREE.Group(); load(id).then((L) => {
+      const use = L.filter((_, i) => part === null || part === i), y = ground && L.length ? L.box.min.y : 0, r = Math.max(0.05, ...use.map((p) => p.r)) * s, lod = new THREE.LOD();
+      const put = (to, p, k) => { const m = new THREE.Mesh(p.lod[k], p.mat); m.matrixAutoUpdate = false; m.matrix.copy(p.m); m.matrix.elements[13] -= y; to.add(m); return m; };
+      [0, 1, 2].forEach((k) => { const h = new THREE.Group(); for (const p of use) put(h, p, k).receiveShadow = true; lod.addLevel(h, [0, 10, 38][k] * r); }); g.add(lod);
+      if (shadow) for (const p of use) { const m = put(g, p, r > 0.5 ? 1 : 2); m.castShadow = true; m.layers.set(3); }
+      g.scale.setScalar(s); g.userData.box = L.box;
+    }); return g;
   }
   function place(to, list) { for (const [id, x, y, z, ry = 0, s = 1, rx = 0, rz = 0, part = null] of list) { const g = make(id, { s, part, ground: !rx && !rz }); g.position.set(x, y, z); g.rotation.set(rx, ry, rz, "YXZ"); to.add(g); } }
 
@@ -54,15 +63,21 @@ export function createThings(THREE, scene, G, envMap) {
     tiles.set(key, out); dirty = true;
   }
   function drop(key) { if (tiles.delete(key)) dirty = true; }
-  async function mk(id) { const K = KIND[id], L = await load(id); return L.filter((_, i) => K.part == null || K.part === i).map((p) => { const im = new THREE.InstancedMesh(p.geo, p.mat, K.n); im.count = 0; im.castShadow = K.d > 60; im.receiveShadow = true; im.frustumCulled = false; scene.add(im); return { im, m: p.m.clone(), y: L.box.min.y }; }); }
+  async function mk(id) { const K = KIND[id], L = await load(id); return L.filter((_, i) => K.part == null || K.part === i).map((p) => ({ im: [0, 1, 2, 2].map((k, i) => { const q = new THREE.InstancedMesh(p.lod[k], p.mat, K.n); q.count = 0; q.frustumCulled = false; q.castShadow = i === 3; q.receiveShadow = i < 3; if (i === 3) { q.layers.set(3); q.customDepthMaterial = DARK; } q.userData.still = true; scene.add(q); return q; }), m: p.m.clone(), y: L.box.min.y, r: p.r })); }
+  const DARK = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   let on = true;
   function update(P, dt) {
-    t -= dt; if (t > 0 || !on) return; t = 0.4; if (!dirty && Math.hypot(P.x - lx, P.z - lz) < 9) return; dirty = false; lx = P.x; lz = P.z; const by = {};
+    t -= dt; if (t > 0 || !on) return; t = 0.4; if (!dirty && Math.hypot(P.x - lx, P.z - lz) < 2.5) return; dirty = false; lx = P.x; lz = P.z; const by = {};
     for (const A of tiles.values()) for (const o of A) { const d = Math.hypot(o.x - P.x, o.z - P.z); if (d < KIND[o.id].d) (by[o.id] ||= []).push([d, o]); }
     for (const id in KIND) {
       const l = (by[id] || []).sort((a, b) => a[0] - b[0]).slice(0, KIND[id].n); if (!ims.has(id)) { if (!l.length) continue; ims.set(id, null); mk(id).then((r) => { ims.set(id, r); dirty = true; }); continue; } const R = ims.get(id); if (!R) continue;
-      const wall = /aircon|camera|light|power_box/.test(id); for (const { im, m, y } of R) { l.forEach(([, o], i) => { m4.multiplyMatrices(o.m, m); if (!wall) m4.elements[13] -= y; im.setMatrixAt(i, m4); }); im.count = l.length; im.instanceMatrix.needsUpdate = true; }
+      const wall = /aircon|camera|light|power_box/.test(id); for (const { im, m, y, r } of R) {
+        for (const q of im) q.count = 0;
+        // камера стоит в паре метров от героя: берём с запасом
+        for (const [d0, o] of l) { const d = d0 - 3.5, k = d < r * 10 ? 0 : d < r * 38 ? 1 : 2; m4.multiplyMatrices(o.m, m); if (!wall) m4.elements[13] -= y; im[k].setMatrixAt(im[k].count++, m4); if (d < 32 && r > 0.18) im[3].setMatrixAt(im[3].count++, m4); }
+        for (const q of im) if (q.count) q.instanceMatrix.needsUpdate = true;
+      }
     }
   }
-  return { load, make, place, tile, drop, update, KIND, set on(v) { on = v; if (!v) for (const R of ims.values()) R?.forEach((q) => { q.im.count = 0; }); dirty = true; } };
+  return { load, make, place, tile, drop, update, KIND, set on(v) { on = v; if (!v) for (const R of ims.values()) R?.forEach((q) => { for (const o of q.im) o.count = 0; }); dirty = true; } };
 }

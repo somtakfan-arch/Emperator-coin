@@ -196,6 +196,8 @@ void main() {
   }
   // разрешение внутри кадра можно менять на ходу, если видеокарта не успевает
   const late = () => { const L = renderer.info.programs.filter((p) => !known.has(p)); return L.map((p) => p.name + " " + String(p.cacheKey).slice(-70).replace(/\s+/g, " ")); };
+  // карты теней видят ещё слой 3: там упрощённые копии людей и предметов, сами они в кадр не попадают
+  { const SM = renderer.shadowMap, f = SM.render; SM.render = function (l, s, c) { const m = c.layers.mask; c.layers.enable(3); try { f.call(this, l, s, c); } finally { c.layers.mask = m; } }; }
   const api = { late, PRE, set pre(v) { pre = v; }, set maxK(v) { maxK = v; }, render, gate: (scene, cam) => { alloc(); return ready(scene, cam); }, setMode, drop, info, PRESETS, stat, onWait: null, mark() { dirty = true; }, get waiting() { return !!wait; }, get mode() { return mode; }, get q() { return Q; }, set scaleK(v) { scaleK = v; }, get scaleK() { return scaleK; }, reset() { fr = 0; } };
   return api;
 }

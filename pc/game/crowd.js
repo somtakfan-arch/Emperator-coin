@@ -76,13 +76,15 @@ export function createCrowd(X) {
   const clothMat = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide });
   const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
+  // до скольких метров подробная, средняя и простая модель, и до скольких тени
+  const NEAR = { ultra: [8, 24, 55, 45], high: [5, 16, 38, 40], mid: [3.5, 12, 30, 34], low: [0, 8, 20, 0] };
   const Q = { ultra: [760, 420], high: [620, 420], mid: [380, 300], low: [200, 170] };
   const MAX = 1040;
   function inst(geo, material, count, shadow = false) {
     const m = new THREE.InstancedMesh(geo, material, count);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     m.frustumCulled = false; m.castShadow = shadow; m.receiveShadow = false; m.count = 0;
-    m.setColorAt(0, new THREE.Color(1, 1, 1));
+    m.setColorAt(0, new THREE.Color(1, 1, 1)); m.userData.still = true;
     scene.add(m);
     return m;
   }
@@ -92,13 +94,13 @@ export function createCrowd(X) {
     umb: inst(umbG, clothMat, 420),
   };
   M.shadow.renderOrder = -1;
-  // модели толпы: [вблизи, средне, вдали] на каждый вид, создаются по мере надобности
+  // модели толпы: [вблизи, средне, вдали, совсем вдали] на каждый вид, создаются по мере надобности. 4 и 5 — упрощённые копии для теней
   const KIT = X.crowdKit, NV = KIT.PUPS.length, MALE = [], FEM = [];
   KIT.PUPS.forEach((v, i) => (v.female ? FEM : MALE).push(i));
-  const CAP = [24, 90, 400], packs = [[], [], []];
+  const CAP = [24, 90, 400, 500, 40, 160], packs = [[], [], [], [], [], []];
   function pack(lod, i) {
     let k = packs[lod][i];
-    if (!k) { k = packs[lod][i] = KIT.mesh(i, lod, CAP[lod]); k.m.castShadow = lod < 2; k.m.receiveShadow = lod < 2; scene.add(k.m); k.begin(); }
+    if (!k) { k = packs[lod][i] = KIT.mesh(i, lod > 3 ? lod - 2 : lod, CAP[lod], lod > 3); if (lod < 4) { k.m.castShadow = false; k.m.receiveShadow = lod < 2; } k.m.userData.still = true; scene.add(k.m); k.begin(); }
     return k;
   }
 
@@ -153,19 +155,19 @@ export function createCrowd(X) {
     m4.compose(v, q, s); mesh.setMatrixAt(i, m4);
   }
   const cam = new THREE.Vector3(), fwd = new THREE.Vector3(), hv = new THREE.Vector3(), AX = new THREE.Vector3(1, 0, 0), AZ = new THREE.Vector3(0, 0, 1);
-  let propN = { pole: 0, balloon: 0, light: 0, umb: 0 }, viewCos = 0, near1 = 10, near2 = 40;
+  let propN = { pole: 0, balloon: 0, light: 0, umb: 0 }, viewCos = 0, lodAt = [5, 16, 38, 40];
   let tk = 0; // раз в полсекунды смотрим, не зашёл ли прохожий в стену: такого не рисуем
   function draw(p, now) {
     const i = p.slot, h = p.h, w = 1 + (p.w - 1) * 0.55;
-    if (p.wall === undefined || (tk + i) % 30 === 0) p.wall = p.y < 0.5 && Math.abs(p.x - cam.x) + Math.abs(p.z - cam.z) < 130 && !!G.buildingAt(p.x, p.z, 0.2);
+    const away = Math.abs(p.x - cam.x) + Math.abs(p.z - cam.z); if (p.wall === undefined || (tk + i) % (away < 34 ? 7 : 30) === 0) p.wall = p.y < 0.5 && away < 130 && !!G.buildingAt(p.x, p.z, 0.3);
     if (p.wall) { put(M.shadow, i, 0, -50, 0, 0, 0, 0, 0.001, 1, 0.001); return; }
     KIT.act(p, now); // какое движение и где в нём
     const by = p.y; // высота опоры (сцена, платформа)
     // в кадр попадает? вблизи рисуем всегда: видны тень и плечо
     const dx = p.x - cam.x, dz = p.z - cam.z, dist = Math.hypot(dx, by + 1 - cam.y, dz);
     if ((dist < 9 || (dx * fwd.x + (by + 1 - cam.y) * fwd.y + dz * fwd.z) / dist > viewCos) && !(dist < 6 && X.camBlock(p.x, p.z))) {
-      let lod = dist < near1 ? 0 : dist < near2 ? 1 : 2, k = pack(lod, p.va);
-      while (k.n >= k.cap && lod < 2) k = pack(++lod, p.va);
+      let lod = dist < lodAt[0] ? 0 : dist < lodAt[1] ? 1 : dist < lodAt[2] ? 2 : 3, k = pack(lod, p.va);
+      while (k.n >= k.cap && lod < 3) k = pack(++lod, p.va);
       if (k.n < k.cap) {
         const a = k.a, o = k.n++ * 28;
         a[o] = p.x; a[o + 1] = by; a[o + 2] = p.z; a[o + 3] = p.dir;
@@ -173,6 +175,7 @@ export function createCrowd(X) {
         KIT.write(a, o + 8, p, now);
         a[o + 20] = p.top; a[o + 21] = p.pants; a[o + 22] = p.skin; a[o + 23] = 0;
         a[o + 24] = p.shoes;
+        if (dist < lodAt[3]) { const t = pack(dist < 12 ? 4 : 5, p.va); if (t.n < t.cap) t.a.set(a.subarray(o, o + 28), t.n++ * 28); }
       }
     }
     put(M.shadow, i, p.x, by + 0.02, p.z, 0, 0, 0, w, 1, w);
@@ -898,7 +901,7 @@ export function createCrowd(X) {
     // рисуем
     const cm = X.camera; cm.getWorldPosition(cam); cm.getWorldDirection(fwd);
     viewCos = Math.cos(Math.min(1.5, Math.atan(Math.tan((cm.fov * Math.PI) / 360) * Math.hypot(1, cm.aspect)) + 0.16));
-    const g = C.settings?.gfx; near1 = g === "low" ? 0 : g === "mid" ? 6 : 10; near2 = g === "low" ? 14 : g === "mid" ? 26 : 40;
+    const g = C.settings?.gfx; lodAt = NEAR[g] || NEAR.high;
     for (const L of packs) for (const k of L) k?.begin();
     tk++; for (const p of people) {
       const d = Math.abs(p.x - P.x) + Math.abs(p.z - P.z);

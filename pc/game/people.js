@@ -5,6 +5,7 @@ import { createHumans } from "./human.js";
 import { createMotion } from "./motion.js";
 import { createMob } from "./mob.js";
 import { pool } from "./pool.js";
+import { slimIndex } from "./slim.js";
 
 const BASE = "/assets/people/";
 const [META, BIN] = await Promise.all([fetch(BASE + "people.json").then((r) => r.json()), fetch(BASE + "people.bin").then((r) => r.arrayBuffer())]);
@@ -74,21 +75,28 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
   const col = new THREE.Color(), WHITE = [1, 1, 1], lin = (h, k = 1) => { col.set(h); return [col.r * k, col.g * k, col.b * k]; }, enc = (x) => Math.max(0, Math.min(255, Math.round(Math.sqrt(x) * 255)));
   const SKIN0 = [0.46, 0.26, 0.18]; // средний цвет кожи на картинке: на него делим, чтобы щетина не рыжела
   // list: [{ id, tint, uv, rough, xf }], lod 0..2 → геометрия из двух групп: плотное и волосы
+  // уровень 3: пятая часть треугольников от уровня 2, для дальних планов и теней. Глаза, брови и ресницы оттуда не видны
+  const lites = new Map(), TINY = new Set(["eyes", "brows", "lashes"]);
+  function lite(id) {
+    let r = lites.get(id); if (r) return r; const [o, n, k, big] = PART[id].lods[2], q = new Int16Array(BIN, o, n * 4), pos = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) pos[i * 3 + c] = q[i * 4 + c] / 16000;
+    const a = slimIndex(big ? new Uint32Array(BIN, o + n * 24, k) : new Uint16Array(BIN, o + n * 24, k), pos, (k / 3) * 0.2, 0.06), at = new Int32Array(n).fill(-1), use = [], ix = new Uint32Array(a.length);
+    for (let i = 0; i < a.length; i++) { const v = a[i]; if (at[v] < 0) { at[v] = use.length; use.push(v); } ix[i] = at[v]; } r = { use, ix }; lites.set(id, r); return r;
+  }
   function weld(list, lod, slots = false) {
-    const parts = list.map((q) => ({ ...q, m: PART[q.id] })).filter((q) => q.m), ord = [...parts.filter((q) => q.m.mat !== "hair"), ...parts.filter((q) => q.m.mat === "hair")];
-    let nv = 0, ni = 0; for (const q of ord) { q.l = q.m.lods[lod]; nv += q.l[1]; ni += q.l[2]; }
+    const parts = list.map((q) => ({ ...q, m: PART[q.id] })).filter((q) => q.m && !(lod > 2 && TINY.has(q.m.slot))), ord = [...parts.filter((q) => q.m.mat !== "hair"), ...parts.filter((q) => q.m.mat === "hair")];
+    let nv = 0, ni = 0; for (const q of ord) { q.l = q.m.lods[Math.min(lod, 2)]; q.s = lod > 2 ? lite(q.id) : null; nv += q.s ? q.s.use.length : q.l[1]; ni += q.s ? q.s.ix.length : q.l[2]; }
     const P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), T = new Uint16Array(nv * 2), SI = new Uint8Array(nv * 4), SW = new Uint8Array(nv * 4), C = new Uint8Array(nv * 4), A = new Uint8Array(nv * 4), IX = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let v = 0, i = 0, solid = 0;
     for (const q of ord) {
-      const [o, n, k, big] = q.l, p = new Int16Array(BIN, o, n * 4), nr = new Int8Array(BIN, o + n * 8, n * 4), uv = new Uint16Array(BIN, o + n * 12, n * 2), si = new Uint8Array(BIN, o + n * 16, n * 4), sw = new Uint8Array(BIN, o + n * 20, n * 4), ix = big ? new Uint32Array(BIN, o + n * 24, k) : new Uint16Array(BIN, o + n * 24, k);
+      const [o, n0, k0, big] = q.l, use = q.s?.use, n = use ? use.length : n0, k = use ? q.s.ix.length : k0, p = new Int16Array(BIN, o, n0 * 4), nr = new Int8Array(BIN, o + n0 * 8, n0 * 4), uv = new Uint16Array(BIN, o + n0 * 12, n0 * 2), si = new Uint8Array(BIN, o + n0 * 16, n0 * 4), sw = new Uint8Array(BIN, o + n0 * 20, n0 * 4), ix = use ? q.s.ix : big ? new Uint32Array(BIN, o + n0 * 24, k) : new Uint16Array(BIN, o + n0 * 24, k);
       const t = q.tint || WHITE, sc = q.scalp, r = enc(t[0]), g = enc(t[1]), b = enc(t[2]), ty = TYPE[q.m.mat], ly = q.layer ?? q.m.layer, x = q.xf, uo = q.uv ? [q.uv[0] * 65535, q.uv[1] * 65535] : [0, 0], gr = q.grow || 0, sl = slots && !q.fix ? { top: 1, over: 1, full: 1, legs: 2, hair: 4, brows: 4, feet: 5 }[q.m.slot] || 0 : 0;
-      for (let j = 0; j < n; j++) {
-        let X = p[j * 4] / 16000, Y = p[j * 4 + 1] / 16000, Z = p[j * 4 + 2] / 16000; if (x) { X = x.c[0] + (X - x.c0[0]) * x.s[0]; Y = x.c[1] + (Y - x.c0[1]) * x.s[1]; Z = x.c[2] + (Z - x.c0[2]) * x.s[2]; }
+      for (let i0 = 0; i0 < n; i0++) {
+        const j = use ? use[i0] : i0; let X = p[j * 4] / 16000, Y = p[j * 4 + 1] / 16000, Z = p[j * 4 + 2] / 16000; if (x) { X = x.c[0] + (X - x.c0[0]) * x.s[0]; Y = x.c[1] + (Y - x.c0[1]) * x.s[1]; Z = x.c[2] + (Z - x.c0[2]) * x.s[2]; }
         if (gr) { X += nr[j * 4] / 127 * gr; Y += nr[j * 4 + 1] / 127 * gr; Z += nr[j * 4 + 2] / 127 * gr; }
-        const a = v + j; P[a * 3] = X; P[a * 3 + 1] = Y; P[a * 3 + 2] = Z; N[a * 4] = nr[j * 4]; N[a * 4 + 1] = nr[j * 4 + 1]; N[a * 4 + 2] = nr[j * 4 + 2];
+        const a = v + i0; P[a * 3] = X; P[a * 3 + 1] = Y; P[a * 3 + 2] = Z; N[a * 4] = nr[j * 4]; N[a * 4 + 1] = nr[j * 4 + 1]; N[a * 4 + 2] = nr[j * 4 + 2];
         T[a * 2] = uv[j * 2] + uo[0]; T[a * 2 + 1] = uv[j * 2 + 1] + uo[1]; C[a * 4] = r; C[a * 4 + 1] = g; C[a * 4 + 2] = b; C[a * 4 + 3] = nr[j * 4 + 3] * 2 + 1; A[a * 4] = ty; A[a * 4 + 1] = ly; A[a * 4 + 2] = sl; A[a * 4 + 3] = q.rough ? q.rough * 255 : 0;
         if (sc) { const z = (Z - sc.c[2]) / sc.s[2], y = (Y - sc.c[1]) / sc.s[1], ln = z < -0.07 ? 0.05 + (-0.07 - z) * 0.45 : z < -0.02 ? 0.012 + (-0.02 - z) * 0.76 : z < 0.04 ? 0.012 - (z + 0.02) * 1.05 : -0.051, m = Math.max(0, Math.min(1, (y - ln + Math.sin(X * 210 + Z * 90) * 0.0035) / 0.013 + 0.5)) * sc.k; if (m > 0) A[a * 4 + 3] = Math.max(1, m * 225); for (let c = 0; c < 3; c++) C[a * 4 + c] = enc(t[c] * (1 - m) + Math.min(1, (sc.col[c] * 0.8 + 0.016) / SKIN0[c]) * m); }
       }
-      SI.set(si, v * 4); SW.set(sw, v * 4); for (let j = 0; j < k; j++) IX[i + j] = ix[j] + v; v += n; i += k; if (q.m.mat !== "hair") solid = i;
+      if (use) for (let i0 = 0; i0 < n; i0++) for (let c = 0; c < 4; c++) { SI[(v + i0) * 4 + c] = si[use[i0] * 4 + c]; SW[(v + i0) * 4 + c] = sw[use[i0] * 4 + c]; } else { SI.set(si, v * 4); SW.set(sw, v * 4); } for (let j = 0; j < k; j++) IX[i + j] = ix[j] + v; v += n; i += k; if (q.m.mat !== "hair") solid = i;
     }
     const g = new THREE.BufferGeometry(), at = (n, a, s, z) => g.setAttribute(n, new THREE.BufferAttribute(a, s, z));
     at("position", P, 3); at("normal", N, 4, true); at("aUV", T, 2, true); at("skinIndex", SI, 4); at("skinWeight", SW, 4, true); at("aTint", C, 4, true); at("aMat", A, 4); g.setIndex(new THREE.BufferAttribute(IX, 1));
@@ -145,16 +153,23 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     if (air || slide) { h.hips.position.copy(h.base); old.pose(h, phase, air, slide, fill, gait); return; }
     motion.pose(h, gait); h.bag?.userData.set(fill || 0, phase, gait);
   }
+  const DARK = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); // своя на всех людей, чтобы three.js не перебирал настройки на каждом предмете
+  // подробные уровни строятся, когда к человеку подошли, и не больше одного за проход: раньше каждый прохожий собирался целиком и игра дёргалась
+  const SHADE = 3, BALL = new THREE.Sphere(new V3(0, 0.95, 0), 1.5), STEP = [0, 4.5, 15, 36]; let built = -1;
   function make(o) {
-    const s = o.female ? "f" : "m", { J, inv } = SK[s], list = dress(o), geo = (o.single ? [0] : [0, 1, 2]).map((k) => weld(list, k)), mats = o.ghost ? [GHOST.body, GHOST.hair] : [MATS.body, MATS.hair];
+    const s = o.female ? "f" : "m", { J, inv } = SK[s], list = dress(o), full = o.single || o.chain || (o.lodDist || 0) >= 60, geo = o.single ? [weld(list, 0)] : [0, 1, 2, 3].map((k) => (k > 1 || full ? weld(list, k) : null)), mats = o.ghost ? [GHOST.body, GHOST.hair] : [MATS.body, MATS.hair];
     const bones = NAMES.map((n) => { const b = new THREE.Bone(); b.name = n; return b; }); NAMES.forEach((n, i) => { const p = META.par[i], a = J[i], q = p < 0 ? [0, 0, 0] : J[p]; bones[i].position.set(a[0] - q[0], a[1] - q[1], a[2] - q[2]); if (p >= 0) bones[p].add(bones[i]); });
-    const root = new THREE.Group(), inner = new THREE.Group(), skel = new THREE.Skeleton(bones, inv), lod = new THREE.LOD(), mesh = geo.map((g) => { const m = new THREE.SkinnedMesh(g, mats); m.castShadow = !o.ghost; m.receiveShadow = true; m.frustumCulled = false; return m; });
-    root.add(inner); mesh[0].add(bones[0]); const far = (o.lodDist || 26) / 26; mesh.forEach((m, k) => lod.addLevel(m, [0, 7, 20][k] * far)); inner.add(lod); inner.updateMatrixWorld(true); mesh.forEach((m) => m.bind(skel, new M4()));
+    const root = new THREE.Group(), inner = new THREE.Group(), skel = new THREE.Skeleton(bones, inv), lod = new THREE.LOD(), mesh = geo.map((g) => { const m = new THREE.SkinnedMesh(g || geo[2], mats); m.castShadow = !!o.single && !o.ghost; m.receiveShadow = true; m.boundingSphere = BALL; return m; });
+    root.add(inner); inner.add(bones[0]); const far = (o.lodDist || 26) / 26; mesh.forEach((m, k) => lod.addLevel(m, STEP[k] * far)); inner.add(lod);
+    if (!full) lod.update = function (cam) { THREE.LOD.prototype.update.call(this, cam); const k = this.getCurrentLevel(), f = renderer.info.render.frame; if (!geo[k] && f !== built) { built = f; mesh[k].geometry = geo[k] = weld(list, k); } };
+    // тень отбрасывает упрощённая копия: в кадре её нет, её видят только карты теней
+    const dark = []; if (!o.single && !o.ghost) { const sh = new THREE.LOD(); for (const [k, d] of [[full ? 1 : 2, 0], [3, 15 * Math.min(far, 2)]]) { const m = new THREE.SkinnedMesh(geo[k], mats[0]); m.castShadow = true; m.customDepthMaterial = DARK; m.boundingSphere = BALL; m.layers.set(SHADE); sh.addLevel(m, d); dark.push(m); } sh.addLevel(new THREE.Object3D(), 60 * Math.max(1, far * 0.6)); inner.add(sh); }
+    inner.updateMatrixWorld(true); for (const m of [...mesh, ...dark]) m.bind(skel, new M4());
     const bone = (n) => bones[BI[n]], h = {
       root, inner, mesh: mesh[0], bones, torso: bone("spine"), chest: bone("chest"), head: bone("head"), neck: bone("neck"), hips: bone("hips"), legs: [bone("legL"), bone("legR")], knees: [bone("shinL"), bone("shinR")], feet: [bone("footL"), bone("footR")], toes: [bone("toeL"), bone("toeR")],
       arms: [bone("armL"), bone("armR")], elbows: [bone("foreL"), bone("foreR")], hands: [bone("handL"), bone("handR")], fingers: [[bone("fingL"), bone("tipL")], [bone("fingR"), bone("tipR")]], clav: [bone("clavL"), bone("clavR")], female: s === "f", look: o, pc: true, bag: null, base: bone("hips").position.clone(), rnd: hash(o.uid || [o.top, o.pants, o.skin, o.hair, o.look, o.seed].join()),
       len: [Math.hypot(...J[BI.foreL].map((x, i) => x - J[BI.armL][i])), Math.hypot(...J[BI.handL].map((x, i) => x - J[BI.foreL][i]))],
-      dispose() { geo.forEach((g) => g.dispose()); skel.dispose(); },
+      dispose() { geo.forEach((g) => g?.dispose()); skel.dispose(); },
     };
     if (o.hat === "bucket" || o.hat === "fedora") brim(h, s, list, o.hat, o.hatColor); if (o.glasses || o.shades) glasses(h, s, list, o.glasses || "shades", o.glassesColor); if (o.chain) chain(h, s, geo[0], o.chain, (o.lodDist || 0) > 60, o.chainK);
     if (o.bag) old.setBag(h, o.bag === true ? "pack" : o.bag); return h;

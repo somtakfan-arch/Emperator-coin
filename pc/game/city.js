@@ -505,8 +505,15 @@ export async function createCity(kit, api) {
     const str = neon.street(ch.grp.userData.lamps || []); if (str) { ch.grp.add(str); ch.own.push(str.geometry); }
     ch.grp.visible = !real3d;
     probe.mark(ch.grp); scene.add(ch.grp); scene.userData.pre = true;
+    ch.grp.traverse((o) => { if (o.isInstancedMesh && o.castShadow && !o.customDepthMaterial && !(o.material.alphaTest > 0)) o.customDepthMaterial = darkI; });
+    ch.grp.updateMatrixWorld(true); ch.grp.userData.still = true; // квартал никуда не едет: место каждой вещи считаем один раз
     return ch;
   }
+  // У копий своя краска для карт теней: с общей three.js на каждом предмете перебирал настройки шейдера
+  const darkI = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  // Положение предметов считаем один раз за кадр, а не перед каждым проходом. Спрятанное и неподвижное не считаем вовсе
+  scene.matrixWorldAutoUpdate = false;
+  const place = () => { for (const o of scene.children) if (o.visible && !o.userData.still) o.updateMatrixWorld(); };
   function dropChunk(key) {
     const ch = chunks.get(key);
     chunks.delete(key); things.drop(key);
@@ -3343,9 +3350,9 @@ export async function createCity(kit, api) {
 
     // круги
     for (const mk of markers) {
-      if (mk.ring) mk.ring.rotation.z += dt;
-      if (P.car) continue;
       const d = Math.hypot(P.x - mk.x, P.z - mk.z);
+      if (mk.ring && d < 60) { mk.ring.rotation.z += dt; mk.ring.updateMatrixWorld(); }
+      if (P.car) continue;
       if (d < 26) dots.add(mk.fx == null ? mk.x : mk.x * 0.35 + mk.fx * 0.65, 1.3, mk.fz == null ? mk.z : mk.z * 0.35 + mk.fz * 0.65, d, 26);
       if (d >= 1.8) continue;
       if (mk.kind === "home") near(d, { title: "Твой дом", label: "Зайти", fn: openHome });
@@ -3680,7 +3687,8 @@ export async function createCity(kit, api) {
     }
     for (const n of npcs) {
       const far = Math.abs(n.x - camera.position.x) > 200 || Math.abs(n.z - camera.position.z) > 200;
-      n.rig.root.visible = !far && (n.gang || n.cop || !camBlock(n.x, n.z));
+      if (!far && (n.wallT = (n.wallT || 0) - 1) <= 0) { n.wallT = 9; n.wall = n.state !== "hunt" && n.state !== "chase" && !!G.buildingAt(n.x, n.z, 0.25); } // зашёл в стену: наружу торчала бы рука
+      n.rig.root.visible = !far && !n.wall && (n.gang || n.cop || !camBlock(n.x, n.z));
       if (far) continue;
       const fall = n.state === "down" ? Math.min(1, (n.fallT = (n.fallT ?? 1) + lastDt * 3.2)) : 0, fk = fall * fall;
       n.rig.root.position.set(n.x, fk * 0.15, n.z);
@@ -3703,7 +3711,7 @@ export async function createCity(kit, api) {
     const ahead = v3.set(0, 0, -1).applyQuaternion(camera.quaternion).dot(art.skyU.uSunV.value);
     if (dk > 0.05 && ahead > 0.1) { sunS.x = sunV.x * 0.5 + 0.5; sunS.y = sunV.y * 0.5 + 0.5; sunS.k = dk * 0.17 * (streetHit(camera.position.x, camera.position.y, camera.position.z, camera.position.x + art.skyU.uSunV.value.x * 60, camera.position.y + 9, camera.position.z + art.skyU.uSunV.value.z * 60) < 1 ? 0.35 : 1); LK.sun = sunS; } else LK.sun = null;
     dots.flush(scene, renderer, dotsOn());
-    sunDir.copy(TX.U.uSun.value); csm.update(camera, sunDir); LK.csm = csm; LK.sunV = sunDir; LK.sunCol = sunCol.copy(sun.color).multiplyScalar(sun.intensity); LK.dens = 0.0016 + dk * 0.0065 + nt * 0.0012 + TX.U.uWet.value * 0.004; LK.lock = P.car ? 7.5 : tp.dist + 0.9;
+    place(); sunDir.copy(TX.U.uSun.value); csm.update(camera, sunDir); LK.csm = csm; LK.sunV = sunDir; LK.sunCol = sunCol.copy(sun.color).multiplyScalar(sun.intensity); LK.dens = 0.0016 + dk * 0.0065 + nt * 0.0012 + TX.U.uWet.value * 0.004; LK.lock = P.car ? 7.5 : tp.dist + 0.9;
     if (menu.on) { LK.dof = [camera.position.distanceTo(hero.root.position), 1.5, 0.12]; LK.lock = 0; const ok = post.render(scene, camera, LK); LK.dof = null; if (ok && ui.wait.classList.contains("still")) reveal(); return ok; }
     if (!post.render(scene, camera, LK)) return false;
     hud.update(lastDt, P.car ? (fpv ? P.dir : tp.yaw) + (look.carYaw || 0) : look.yaw, camera);
