@@ -184,7 +184,7 @@ export function createTextures(THREE, renderer) {
   const noise = set("noise");
   noise.c = noise.n; // у шума цвета нет, только лист
   const U = {
-    tPr: { value: null }, uPr: { value: 0 }, uTime: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uNight: { value: 0 },
+    tPr: { value: null }, uPr: { value: 0 }, uTime: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uNight: { value: 0 }, uFlat: { value: 0 },
     uHor: { value: new THREE.Color("#bcd6ee") }, uZen: { value: new THREE.Color("#4f86c6") },
     uSun: { value: new THREE.Vector3(0.3, 0.8, 0.3) }, tNoise: noise.n, tSnow: set("snow").c,
   };
@@ -262,7 +262,7 @@ varying vec2 vWUv;
 uniform vec3 uCut;
 #endif
 uniform sampler2D tC; uniform sampler2D tN; uniform sampler2D tC2; uniform sampler2D tN2; uniform sampler2D tSnow;
-uniform vec4 uW; uniform vec4 uW2; uniform vec2 uCells; uniform vec3 uPaint; uniform float uWet; uniform float uSnow; uniform float uTime;
+uniform vec4 uW; uniform vec4 uW2; uniform vec2 uCells; uniform vec3 uPaint; uniform float uWet; uniform float uSnow; uniform float uFlat; uniform float uTime;
 ${REFLECT_GLSL}
 vec3 wN3; float wRough; vec3 wEm;
 void wTake(sampler2D c, sampler2D n, vec2 uv, float k, out vec3 col, out vec4 aux) {
@@ -290,7 +290,7 @@ void wTake(sampler2D c, sampler2D n, vec2 uv, float k, out vec3 col, out vec4 au
 #endif
 }`)
         // альфа плотных материалов — шероховатость: по ней экранные отражения знают, где мокро и гладко
-        .replace("#include <opaque_fragment>", "#include <opaque_fragment>\n#if !defined(W_BARS) && defined(OPAQUE)\ngl_FragColor.a = roughnessFactor;\n#endif")
+        .replace("#include <opaque_fragment>", "#include <opaque_fragment>\n#if !defined(W_BARS) && defined(OPAQUE)\ngl_FragColor.a = mix(roughnessFactor, 1.0, uFlat);\n#endif")
         .replace("void main() {", `void main() {
 #ifdef W_CUT
 vec3 cutD = vWP - uCut;
@@ -520,5 +520,7 @@ ${REFLECT_GLSL}`)
     if (started) { for (const s of sets.values()) if (s !== noise && s !== waterSet) fill(s); arrays.forEach(fillArray); }
   }
 
-  return { U, mat, water, set, array, card, onCard, envMap, start, setQuality, mats, METRES, get q() { return Q; }, get started() { return started; }, get ready() { return ready; }, onDone(f) { doneCb = f; }, set hold(f) { hold = f; } };
+  // снимок для карточки или иконки: непрозрачное остаётся непрозрачным
+  const flat = (f) => { U.uFlat.value = 1; try { return f(); } finally { U.uFlat.value = 0; } };
+  return { U, flat, mat, water, set, array, card, onCard, envMap, start, setQuality, mats, METRES, get q() { return Q; }, get started() { return started; }, get ready() { return ready; }, onDone(f) { doneCb = f; }, set hold(f) { hold = f; } };
 }

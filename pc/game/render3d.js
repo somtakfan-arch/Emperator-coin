@@ -709,5 +709,5 @@ export function createRenderer(canvas, G) {
     renderer.render(scene, camera);
   }
 
-  return { render, resize, setGhosts, project, kit: { THREE, renderer, HUM, makeHuman, pose, setBag: HUM.setBag, bagModel: HUM.bagModel, reach: HUM.reach, grip: HUM.grip, facadeMat, colorMat, M, boxUV, CELLS, TX, cars3d, crowdKit: HUM.crowdKit, makeArm: HUM.arm } };
+  return { render, resize, setGhosts, project, kit: { THREE, renderer, HUM, makeHuman, pose, setBag: HUM.setBag, bagModel: HUM.bagModel, reach: HUM.reach, grip: HUM.grip, gripMix: HUM.gripMix, knuckle: HUM.knuckle, facadeMat, colorMat, M, boxUV, CELLS, TX, cars3d, crowdKit: HUM.crowdKit, makeArm: HUM.arm } };
 }

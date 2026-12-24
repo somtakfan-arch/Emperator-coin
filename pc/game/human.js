@@ -905,7 +905,10 @@ vec3 pose1(vec3 p, float j) {
     rZ.copy(rP).multiplyScalar(ca).addScaledVector(rD, -sa); rY.copy(rU).negate(); rX.crossVectors(rY, rZ);
     arm.quaternion.setFromRotationMatrix(rM.makeBasis(rX, rY, rZ));
     fore.rotation.set(Math.acos(cb), 0, 0);
-    if (Q) { par.getWorldQuaternion(rQ).multiply(arm.quaternion).multiply(fore.quaternion); hand.quaternion.copy(rQ2.copy(rQ).invert().multiply(Q)); }
+    if (Q) { par.getWorldQuaternion(rQ).multiply(arm.quaternion).multiply(fore.quaternion); hand.quaternion.copy(rQ2.copy(rQ).invert().multiply(Q));
+      // запястье: больше половины поворота кисти вокруг своей оси берёт на себя предплечье, иначе кожа скручивается фантиком
+      if (h.pc) { let tw = 2 * Math.atan2(hand.quaternion.y, hand.quaternion.w); if (tw > Math.PI) tw -= 2 * Math.PI; else if (tw < -Math.PI) tw += 2 * Math.PI; tw = Math.max(-1.5, Math.min(1.5, tw)) * 0.6; rQ.setFromAxisAngle(rY.set(0, 1, 0), tw); fore.quaternion.multiply(rQ); hand.quaternion.premultiply(rQ.invert()); }
+    }
   }
   // сжать пальцы: 0 — ладонь, 1 — кулак
   function grip(h, s, k, spread = 1) { const F = h.fingers[s < 0 ? 0 : 1]; F[0].rotation.z = -s * 1.35 * k * spread; F[1].rotation.z = -s * 1.5 * k; }

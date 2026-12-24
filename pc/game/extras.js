@@ -84,6 +84,11 @@ export function createExtras(X) {
   const rainV = new Float32Array(RAIN_N), snowPh = new Float32Array(SNOW_N);
   for (let i = 0; i < RAIN_N; i++) { rainV[i] = rnd(18, 26); rainPos[i * 6] = rnd(-BOX, BOX); rainPos[i * 6 + 1] = rnd(0, TOP); rainPos[i * 6 + 2] = rnd(-BOX, BOX); }
   for (let i = 0; i < SNOW_N; i++) { snowPh[i] = rnd(0, TAU); snowPos[i * 3] = rnd(-BOX, BOX); snowPos[i * 3 + 1] = rnd(0, TOP); snowPos[i * 3 + 2] = rnd(-BOX, BOX); }
+  // под крышей своей машины осадков нет: всё, что ближе r к глазам, не рисуется
+  const uDry = { value: 0 }; for (const m of [rain.material, snow.material]) m.onBeforeCompile = (sh) => {
+    sh.uniforms.uDry = uDry; sh.vertexShader = "varying vec3 vDry;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n vDry = mvPosition.xyz;");
+    sh.fragmentShader = "varying vec3 vDry; uniform float uDry;\n" + sh.fragmentShader.replace("#include <clipping_planes_fragment>", "if (length(vDry * vec3(1.0, 0.8, 1.0)) < uDry) discard;\n#include <clipping_planes_fragment>");
+  };
   let rx0 = 0, rz0 = 0; // центр, вокруг которого крутятся осадки
   function wrap(v, c) { const d = v - c; return d > BOX ? v - BOX * 2 : d < -BOX ? v + BOX * 2 : v; }
   let flashT = 0, flashCool = 8;
@@ -511,52 +516,14 @@ export function createExtras(X) {
 
   // ═════════ мотоцикл и самокат ═════════
   const BIKE = { moto: { name: "Мотоцикл", price: 35000, speed: 21, lvl: 2 }, scooter: { name: "Самокат", price: 30, speed: 7.5 } };
-  function rider(standing) {
-    const r = X.people(X.outfit ? { ...X.outfit() } : {});
-    X.pose(r, 0, false, false, 0, 0);
-    if (!standing) {
-      r.legs.forEach((l, i) => { l.rotation.x = -1.35; l.rotation.z = (i ? -1 : 1) * 0.12; });
-      r.knees.forEach((k) => { k.rotation.x = 1.5; });
-      r.torso.rotation.x = 0.35;
-      r.arms.forEach((a, i) => { a.rotation.x = -1.1; a.rotation.z = (i ? 1 : -1) * 0.15; });
-      r.elbows.forEach((e) => { e.rotation.x = 0.4; });
-      r.root.position.set(0, -0.05, 0.15);
-    } else {
-      r.arms.forEach((a) => { a.rotation.x = -0.9; });
-      r.elbows.forEach((e) => { e.rotation.x = 0.4; });
-      r.root.position.set(0, 0.16, 0.05);
+  // слез — стоит на подножке там же, можно вернуться. Самокат, оставленный далеко, забирают
+  const parked = { moto: null, scooter: null }, bikePaint = () => (typeof C.bikeColor === "number" ? "#" + C.bikeColor.toString(16).padStart(6, "0") : C.bikeColor || "#c8352e");
+  function drop(kind) { const c = parked[kind]; if (!c) return; parked[kind] = null; scene.remove(c.g); X.bikes.dispose(c.g); }
+  function updParked(near) {
+    for (const k in parked) {
+      const c = parked[k]; if (!c || P.car === c) continue; if (!c.g.parent) { parked[k] = null; continue; } c.g.rotation.z += (0.13 - c.g.rotation.z) * 0.2; const d = dist(c); if (d > (k === "moto" ? 400 : 120)) { drop(k); continue; }
+      if (!P.car && d < 2) near(d + 0.3, { title: c.name, label: k === "moto" ? "Сесть" : "Встать на самокат", fn: () => { lastDir = c.dir; X.enterCar(c); } });
     }
-    return r;
-  }
-  function buildBike(kind) {
-    const g = new THREE.Group();
-    const dark = new THREE.MeshStandardMaterial({ color: 0x16171b, roughness: 0.6 }), chrome = new THREE.MeshStandardMaterial({ color: 0xc9ccd1, metalness: 0.85, roughness: 0.25 });
-    if (kind === "moto") {
-      const paint = new THREE.MeshStandardMaterial({ color: C.bikeColor || 0xc8352e, metalness: 0.3, roughness: 0.35 });
-      for (const z of [-0.72, 0.72]) {
-        const w = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.09, 8, 20), dark); w.rotation.y = Math.PI / 2; w.position.set(0, 0.4, z); g.add(w);
-        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 12), chrome); rim.rotation.z = Math.PI / 2; rim.position.set(0, 0.4, z); g.add(rim);
-      }
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 1.1), dark); frame.position.set(0, 0.62, 0); frame.rotation.x = 0.1; g.add(frame);
-      const tank = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 8), paint); tank.scale.set(0.85, 0.65, 1.3); tank.position.set(0, 0.9, -0.22); g.add(tank);
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.62), dark); seat.position.set(0, 0.88, 0.32); g.add(seat);
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.34), paint); tail.position.set(0, 0.84, 0.72); tail.rotation.x = -0.3; g.add(tail);
-      const fork = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.75, 6), chrome); fork.position.set(0, 0.72, -0.62); fork.rotation.x = -0.35; g.add(fork);
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.72, 6), chrome); bar.rotation.z = Math.PI / 2; bar.position.set(0, 1.08, -0.5); g.add(bar);
-      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff2c0, emissiveIntensity: 1.5 })); lamp.position.set(0, 0.95, -0.78); g.add(lamp);
-      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.8, 8), chrome); pipe.rotation.x = Math.PI / 2; pipe.position.set(0.17, 0.42, 0.35); g.add(pipe);
-      const r = rider(false); r.root.position.y += 0.18; r.root.position.z += 0.18; g.add(r.root);
-    } else {
-      const lime = new THREE.MeshStandardMaterial({ color: 0x9fe04a, roughness: 0.5 });
-      for (const z of [-0.45, 0.45]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 12), dark); w.rotation.z = Math.PI / 2; w.position.set(0, 0.11, z); g.add(w); }
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.05, 0.78), lime); deck.position.set(0, 0.16, 0); g.add(deck);
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.05, 6), dark); stem.position.set(0, 0.68, -0.43); stem.rotation.x = -0.12; g.add(stem);
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 6), dark); bar.rotation.z = Math.PI / 2; bar.position.set(0, 1.18, -0.49); g.add(bar);
-      const r = rider(true); g.add(r.root);
-    }
-    g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
-    scene.add(g);
-    return g;
   }
   function rideBike(kind) {
     const B = BIKE[kind];
@@ -564,8 +531,8 @@ export function createExtras(X) {
     if (X.busy?.() && !(jobS?.kind === "food")) { api.toast("Ты занят", 1200); return false; }
     if (kind === "moto" && !C.bikes.includes("moto")) { api.toast("Сначала купи мотоцикл", 1400); return false; }
     if (kind === "scooter") { if (C.cash < B.price) { api.toast("Нужно 30 налом", 1200); return false; } C.cash -= B.price; }
-    const g = buildBike(kind);
-    X.enterCar({ g, own: true, bike: kind, speed: B.speed, open: true, x: P.x, z: P.z, dir: P.dir });
+    if (parked[kind]) drop(kind); const b = X.bikes.build(kind, kind === "moto" ? bikePaint() : undefined); scene.add(b.g); lastDir = P.dir;
+    X.enterCar((parked[kind] = { g: b.g, sit: b.sit, own: true, bike: kind, name: B.name, speed: B.speed, open: true, x: P.x, z: P.z, dir: P.dir }));
     api.toast(kind === "moto" ? "Мотоцикл подан. В пробках проскакиваешь между машин" : "Самокат взял. Езжай по тротуарам и дворам", 1800);
     return true;
   }
@@ -788,7 +755,7 @@ export function createExtras(X) {
     updStar(dt, near);
     updCelebs(dt, near);
     updStream(dt);
-    leanBike(dt);
+    leanBike(dt); updParked(near);
     if (jobS?.kind === "tow") updTow(dt, near);
     else if (jobS?.kind === "food") updFood(dt, near);
     else if (jobS?.kind === "guard") updGuardJob(dt, near);
@@ -834,7 +801,7 @@ export function createExtras(X) {
     return null;
   }
 
-  return {
+  return { dry: (v) => { uDry.value = v; },
     update, applyLight, drawMap, hud, target, onEvent, grip, trafficWant, trafficMul, rush, newYear,
     get weather() { return { key: wk, ...W }; }, WEATHER,
     rideBike, buyMoto, BIKE,

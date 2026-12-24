@@ -97,3 +97,5 @@ body.pc { cursor: default; }
 .map-wait:not(.still) { font-size: 26px; color: #f4f4f4; }
 .map-wait:not(.still)::after { inset: auto auto calc(5vh - 14px) max(24px, 5vw); width: 120px; height: 3px; }
 @media (prefers-reduced-motion: reduce) { .map-wait.still::before { animation: none; } }
+/* за рулём подсказка «Выйти» стоит в углу над слотами */
+.act-btn.side { left: auto; right: 20px; top: auto; bottom: calc(var(--b, 14px) + 74px); transform: none; }

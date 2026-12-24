@@ -47,7 +47,7 @@ export function openFitting(o) {
   function shoot(k, wear, b, view, cv) {
     const [y, h, a] = view, P = S.pc, D = h / 2 / Math.tan((P.fov * Math.PI) / 360) + 0.12, m = makeHuman({ ...o.look(wear, b), bag: null, lodDist: 1000, single: true }); if (!S.rt) { S.rt = new THREE.WebGLRenderTarget(SZ, SZ, { samples: 4, type: THREE.HalfFloatType }); S.lut = lut(); }
     m.root.rotation.y = a; S.stand.add(m.root); pose(m, 0, false, false, 0, 0); const Y = y * tall(m); P.position.set(0, Y + D * 0.05, -D); P.lookAt(0, Y, 0); P.updateMatrixWorld(); S.set.visible = S.turn.visible = false;
-    const old = renderer.getRenderTarget(), ca = renderer.getClearAlpha(), px = new Uint16Array(SZ * SZ * 4); renderer.setRenderTarget(S.rt); renderer.setClearAlpha(0); renderer.clear(); renderer.render(S.s, P); renderer.readRenderTargetPixels(S.rt, 0, 0, SZ, SZ, px); renderer.setRenderTarget(old); renderer.setClearAlpha(ca);
+    const old = renderer.getRenderTarget(), ca = renderer.getClearAlpha(), px = new Uint16Array(SZ * SZ * 4); renderer.setRenderTarget(S.rt); renderer.setClearAlpha(0); renderer.clear(); TX.flat(() => renderer.render(S.s, P)); renderer.readRenderTargetPixels(S.rt, 0, 0, SZ, SZ, px); renderer.setRenderTarget(old); renderer.setClearAlpha(ca);
     S.set.visible = S.turn.visible = true; S.stand.remove(m.root); m.dispose?.();
     const im = new ImageData(SZ, SZ), L = S.lut, d = im.data;
     for (let yy = 0; yy < SZ; yy++) for (let xx = 0; xx < SZ; xx++) { const i = ((SZ - 1 - yy) * SZ + xx) * 4, u = (yy * SZ + xx) * 4; const al = half(px[i + 3]); d[u + 3] = Math.min(255, Math.round(al * 255)); for (let c = 0; c < 3; c++) d[u + c] = al > 0.99 || al < 0.01 ? L[px[i + c]] : tone(half(px[i + c]) / al); }

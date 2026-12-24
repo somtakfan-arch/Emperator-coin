@@ -270,7 +270,8 @@ export function createCars(THREE, renderer, TX) {
       lod.addLevel(grp, d);
     };
     level(md, 0, !!opts.still); level(far, dist, true);
-    { const sh = new THREE.Mesh(shadeOf(far), MAT.hard); sh.castShadow = true; sh.layers.set(3); g.add(sh); } // тень от упрощённого кузова
+    { const sh = new THREE.Mesh(shadeOf(far), MAT.hard); sh.castShadow = true; sh.layers.set(3); g.add(sh); g.userData.open = (v) => { sh.geometry = v ? openShade(S) : shadeOf(far); }; } // тень от упрощённого кузова
+    g.userData.paint = color || S.color;
     // у едущих машин колёса крутятся: их рисует общий набор, см. tick
     if (!opts.still) { const rec = { g, D, S, st: styleOf(S), far: dist, spin: 0, steer: 0, x: null, z: 0, dir: 0 }; g.addEventListener("added", () => moving.add(rec)); g.addEventListener("removed", () => moving.delete(rec)); }
     let lights = null;
@@ -314,6 +315,18 @@ export function createCars(THREE, renderer, TX) {
     for (const q of [m.body, m.hard, m.wheels]) { if (!q) continue; const P = q.attributes.position, n = q.index ? q.index.count : P.count; for (let i = 0; i < n; i++) { const v = q.index ? q.index.getX(i) : i, x = P.getX(v), y = P.getY(v), z = P.getZ(v), k = Math.round(x * 300) + "," + Math.round(y * 300) + "," + Math.round(z * 300); let a = at.get(k); if (a === undefined) { a = pos.length / 3; at.set(k, a); pos.push(x, y, z); } ix.push(a); } }
     const I = []; for (let i = 0; i < ix.length; i += 3) if (ix[i] !== ix[i + 1] && ix[i + 1] !== ix[i + 2] && ix[i] !== ix[i + 2]) I.push(ix[i], ix[i + 1], ix[i + 2]);
     g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex([...slimIndex(Uint32Array.from(I), Float32Array.from(pos), 1500, 0.04)]); g.computeBoundingSphere(); shades.set(m, g); return g;
+  }
+  // тот же кузов, но окна вырезаны: сидишь внутри, и солнце ложится на торпедо через стёкла
+  const opens = new Map();
+  function openShade(S) {
+    let g = opens.get(S.id); if (g) return g; const b = model(S, true).body, P = b.attributes.position, Q = b.attributes.aQ, F = bodies.body(S, true).F, [w0, w1, w2, w3] = F.q.w, half = F.L / 2, I = [], ix = b.index.array;
+    for (let i = 0; i < ix.length; i += 3) {
+      const a = ix[i], c = ix[i + 1], d = ix[i + 2], q = (Q.getX(a) + Q.getX(c) + Q.getX(d)) / 3, z = (P.getZ(a) + P.getZ(c) + P.getZ(d)) / 3 + half, lo = Math.min(Q.getX(a), Q.getX(c), Q.getX(d)), hi = Math.max(Q.getX(a), Q.getX(c), Q.getX(d));
+      if (lo > 1.99 && hi < 3.02 && z > w0 && z < w3) continue; // боковые стёкла
+      if (q > 2.9 && ((z > w0 + 0.02 && z < w1 - 0.02) || (z > w2 + 0.02 && z < w3 - 0.02))) continue; // лобовое и заднее
+      I.push(a, c, d);
+    }
+    g = new THREE.BufferGeometry(); g.setAttribute("position", P); g.setIndex(I); g.computeBoundingSphere(); opens.set(S.id, g); return g;
   }
   // машина у тротуара для инстансинга: кузов отдельно (цвет у каждой свой), остальное одним куском
   function parked(S) {

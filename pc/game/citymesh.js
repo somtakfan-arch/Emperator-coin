@@ -11,9 +11,9 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
   const paintOf = (rgb) => {
     const mx = Math.max(...rgb), mn = Math.min(...rgb), s = mx ? (mx - mn) / mx : 0;
     if (s < 0.08) { const v = mx / 255; if (v > 0.3 && v < 0.76) { const k = 255 * (v + (0.76 - v) * 0.6) / mx; return [rgb[0] * k, rgb[1] * k * 0.985, rgb[2] * k * 0.95]; } return rgb; }
-    const warm = rgb[0] === mx && rgb[2] <= rgb[1] * 1.1, lim = warm ? 0.62 : 0.42;
+    const warm = rgb[0] === mx && rgb[2] <= rgb[1] * 1.1, lilac = rgb[1] === mn && rgb[2] > rgb[1] * 1.12, lim = warm ? 0.62 : lilac ? 0.13 : 0.27; // сиреневых и ярко-синих домов в центре нет, есть пастельные
     if (s <= lim) return rgb;
-    const S = lim + (s - lim) * 0.15, up = warm ? 1 : Math.max(1, 168 / mx), k = S / s;
+    const S = lim + (s - lim) * 0.15, up = warm ? 1 : Math.max(1, 186 / mx), k = S / s;
     return rgb.map((c) => (mx - (mx - c) * k) * up);
   };
   const lin = (rgb) => { tmpC.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, SRGB); return [tmpC.r, tmpC.g, tmpC.b]; };
@@ -39,6 +39,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     parking: TX.mat("asphalt", { ...ROAD, offset: 2, color: "#dcdfe2" }),
     flower: TX.mat("soil", { offset: 2, stoch: true, snow: 0.9 }),
     dirt: TX.mat("soil", { offset: 1.5, stoch: true, two: "meadow", snow: 0.9, wet: true }),
+    deck: TX.mat("deck", { offset: 2, wet: true, snow: 0.8 }),
     square: TX.mat("cobble", { offset: 1.5, color: "#dbe2ee", wet: true, snow: 0.7, plax: 0.03 }),
     shrub: TX.mat("lawn", { offset: 1.5, stoch: true, two: "forest", color: "#c2d2b0", snow: 1 }),
     water: MAT.water,
@@ -348,9 +349,16 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
 
   // ───────── дороги ─────────
   const ROADY = (cl) => (cl <= 2 ? 0.07 : cl <= 4 ? 0.066 : cl <= 7 ? 0.062 : cl <= 9 ? 0.058 : cl === 10 ? 0.052 : 0.048);
+  // покрытие по карте: 1 брусчатка, 2 плитка, 3 гравий и грунт, 4 асфальт на дорожке, 5 доски
+  let surf = null; fetch("/assets/surf.bin").then((r) => r.arrayBuffer()).then((b) => { const v = new DataView(b), n = v.getUint32(0, true), at = new Map(); for (let q = 0, o = 4; q < n; q++, o += 12) at.set(v.getInt16(o, true) + "," + v.getInt16(o + 2, true), [v.getUint32(o + 4, true), v.getUint32(o + 8, true)]); surf = { at, S: new Int16Array(b.slice(4 + n * 12)) }; }).catch(() => {});
+  function surfOf(t, P) {
+    const e = surf?.at.get(t.i + "," + t.j); if (!e) return 0; let L = 0, mx = 0, mz = 0; for (let q = 2; q < P.length; q += 2) { const l = Math.hypot(P[q] - P[q - 2], P[q + 1] - P[q - 1]); if (l > L) { L = l; mx = (P[q] + P[q - 2]) / 2; mz = (P[q + 1] + P[q - 1]) / 2; } }
+    mx = (mx - t.i * 200) * 10; mz = (mz - t.j * 200) * 10; const S = surf.S; let best = 81, k = 0; for (let q = e[0] * 5, z = q + e[1] * 5; q < z; q += 5) { const ax = S[q], az = S[q + 1], dx = S[q + 2] - ax, dz = S[q + 3] - az, l = dx * dx + dz * dz, u = l ? Math.max(0, Math.min(1, ((mx - ax) * dx + (mz - az) * dz) / l)) : 0, ex = ax + dx * u - mx, ez = az + dz * u - mz, d = ex * ex + ez * ez; if (d < best) { best = d; k = S[q + 4]; } }
+    return k;
+  }
   function roadsGeo(t, out) {
     for (const r of t.r) {
-      const P = r.pts, hw = r.w / 2;
+      const P = r.pts, hw = r.w / 2, sf = r.flags & 4 || r.cl === 14 ? 0 : surfOf(t, P);
       if (r.flags & 4) { zebra(out.mark, P, Math.max(2.5, r.w)); continue; }
       let g, y = ROADY(r.cl);
       // бортовой камень: полоса гранита чуть шире дороги, лежит под всеми дорогами, поэтому на перекрёстках её нет
@@ -360,11 +368,12 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
       else if (r.cl === 12 || r.cl === 15) g = out.path;
       else if (r.cl === 14) g = out.steps;
       else g = out.foot;
+      if (sf === 1 && r.cl <= 13) g = out.square; else if (sf === 2 && r.cl >= 6 && r.cl <= 10) g = out.ped; else if (sf === 3 && r.cl >= 8) g = out.path; else if (sf === 4 && r.cl > 9) g = out.road2; else if (sf === 5) g = out.deck;
       ribbon(g, P, hw, y);
       // круглые концы закрывают углы на перекрёстках
       if (r.cl <= 10) { const n = P.length; disc(g, P[0], P[1], hw, y, 10); disc(g, P[n - 2], P[n - 1], hw, y, 10); }
       if (r.flags & 2) bridgeSides(out, P, hw, y);
-      if (r.cl <= 7 && r.w >= 5.5) markings(out, r);
+      if (r.cl <= 7 && r.w >= 5.5 && sf !== 1 && sf !== 2) markings(out, r);
     }
     for (const r of t.rail) {
       const P = r.pts;
@@ -514,7 +523,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     const fac = Geo([["aW", 4], ["aFac", 4]]);
     const out = {
       fac, ground: Geo(), curb: Geo(), roof: Geo(), dome: Geo(), road: Geo(), road2: Geo(), ped: Geo(), foot: Geo(), path: Geo(), steps: Geo(), mark: Geo(), rail: Geo(), ballast: Geo(),
-      gran: Geo(), rails: Geo(), water: Geo(), park: Geo(), grass: Geo(), wood: Geo(), play: Geo(), pitch: Geo(), parking: Geo(), flower: Geo(), dirt: Geo(), square: Geo(), shrub: Geo(),
+      gran: Geo(), rails: Geo(), water: Geo(), park: Geo(), grass: Geo(), wood: Geo(), play: Geo(), pitch: Geo(), parking: Geo(), flower: Geo(), dirt: Geo(), square: Geo(), shrub: Geo(), deck: Geo(),
     };
     groundGeo(t, out.ground);
     buildingGeo(t, out);
@@ -530,7 +539,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     // стены и крыши идут и в первый проход, где рисуется только глубина (post.js)
     for (const m of [add(fac.build(), facadeM, true), add(out.roof.build(), roofM, true)]) m?.layers.enable(2);
     add(out.dome.build(), domeM, true);
-    for (const k of ["ground", "curb", "road", "road2", "ped", "foot", "path", "steps", "park", "grass", "wood", "play", "pitch", "parking", "flower", "dirt", "square", "shrub", "water", "ballast"]) add(out[k].build(), GM[k]);
+    for (const k of ["ground", "curb", "road", "road2", "ped", "foot", "path", "steps", "park", "grass", "wood", "play", "pitch", "parking", "flower", "dirt", "square", "shrub", "deck", "water", "ballast"]) add(out[k].build(), GM[k]);
     add(out.mark.build(), GM.mark);
     add(out.rail.build(), GM.rail);
     add(out.gran.build(), GM.granite, false);

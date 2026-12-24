@@ -2,6 +2,7 @@
 // голова + кисти + верх + низ + обувь + волосы + головной убор. Скелет и позы те же, что у старых людей (human.js),
 // поэтому всё, что двигает руки и ноги, работает без переделок.
 import { createHumans } from "./human.js";
+import { createHands } from "./hands.js";
 import { createMotion } from "./motion.js";
 import { createMob } from "./mob.js";
 import { pool } from "./pool.js";
@@ -114,14 +115,14 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
   // Кожа груди и плеч приходит вместе с головой. Что спрятано под одеждой, не рисуем вовсе: иначе на ходу она проступает сквозь ткань
   function collar(list) { let r = null; for (const q of list) { const n = PART[q.id]?.neck; if (n) r = r ? r.map((v, i) => Math.max(v, n[i])) : n; } return r; }
   const under = (nk, X, Y, Z) => { const a = (Math.atan2(X, -(Z + 0.02)) / (2 * Math.PI) + 0.5) * 48 - 0.5, i = Math.floor(a), f = a - i; return nk[(i + 48) % 48] * (1 - f) + nk[(i + 1) % 48] * f - Y * 1000; }; // на сколько мм ниже ворота
-  function weld(list, lod, slots = false) {
+  function weld(list, lod, slots = false, fine = null) {
     const nk = collar(list);
     const parts = list.map((q) => ({ ...q, m: PART[q.id] })).filter((q) => q.m && !(lod > 2 && TINY.has(q.m.slot))), ord = [...parts.filter((q) => q.m.mat !== "hair"), ...parts.filter((q) => q.m.mat === "hair")];
     let nv = 0, ni = 0; for (const q of ord) { q.l = q.m.lods[Math.min(lod, 2)]; q.s = lod > 2 ? lite(q.id) : null; nv += q.s ? q.s.use.length : q.l[1]; ni += q.s ? q.s.ix.length : q.l[2]; }
     const P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), T = new Uint16Array(nv * 2), SI = new Uint8Array(nv * 4), SW = new Uint8Array(nv * 4), C = new Uint8Array(nv * 4), A = new Uint8Array(nv * 4), IX = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let v = 0, i = 0, solid = 0; const V = [0, 0, 0];
     for (const q of ord) {
       const [o, n0, k0, big] = q.l, use = q.s?.use, n = use ? use.length : n0, k = use ? q.s.ix.length : k0, p = new Int16Array(BIN, o, n0 * 4), nr = new Int8Array(BIN, o + n0 * 8, n0 * 4), uv = new Uint16Array(BIN, o + n0 * 12, n0 * 2), si = new Uint8Array(BIN, o + n0 * 16, n0 * 4), sw = new Uint8Array(BIN, o + n0 * 20, n0 * 4), ix = use ? q.s.ix : big ? new Uint32Array(BIN, o + n0 * 24, k) : new Uint16Array(BIN, o + n0 * 24, k);
-      const t = q.tint || WHITE, sc = q.scalp, r = enc(t[0]), g = enc(t[1]), b = enc(t[2]), ty = TYPE[q.m.mat], ly = q.layer ?? q.m.layer, x = q.xf, uo = q.uv ? [q.uv[0] * 65535, q.uv[1] * 65535] : [0, 0], gr = q.grow || 0, cov = q.cover, hid = cov || (nk && q.m.slot === "head") ? new Uint8Array(n) : null, sl = slots && !q.fix ? { top: 1, over: 1, full: 1, legs: 2, hair: 4, beard: 4, brows: 4, feet: 5 }[q.m.slot] || 0 : 0;
+      const t = q.tint || WHITE, sc = q.scalp, r = enc(t[0]), g = enc(t[1]), b = enc(t[2]), ty = TYPE[q.m.mat], ly = q.layer ?? q.m.layer, x = q.xf, uo = q.uv ? [q.uv[0] * 65535, q.uv[1] * 65535] : [0, 0], gr = q.grow || 0, cov = q.cover, hid = cov || q.cut || (nk && q.m.slot === "head") ? new Uint8Array(n) : null, sl = slots && !q.fix ? { top: 1, over: 1, full: 1, legs: 2, hair: 4, beard: 4, brows: 4, feet: 5 }[q.m.slot] || 0 : 0;
       for (let i0 = 0; i0 < n; i0++) {
         const j = use ? use[i0] : i0; let X = p[j * 4] / 16000, Y = p[j * 4 + 1] / 16000, Z = p[j * 4 + 2] / 16000; if (x) { V[0] = X; V[1] = Y; V[2] = Z; seat(x, V); X = V[0]; Y = V[1]; Z = V[2]; if (cov) hid[i0] = atT < cov(atA); }
         if (gr) { X += nr[j * 4] / 127 * gr; Y += nr[j * 4 + 1] / 127 * gr; Z += nr[j * 4 + 2] / 127 * gr; }
@@ -132,8 +133,10 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
       // щетина под бородой
       if (q.chin) { const w = q.chin; for (let i0 = 0; i0 < n; i0++) { const a = v + i0; V[0] = P[a * 3]; V[1] = P[a * 3 + 1]; V[2] = P[a * 3 + 2]; const u = unseat(w, V), x0 = Math.abs(u[0]), y = u[1] - w.b.c[1], z = u[2] - w.b.c[2], up = z < -0.08 ? -0.052 : z < -0.065 ? -0.052 + (z + 0.08) * 0.33 : z < -0.045 ? -0.047 + (z + 0.065) * 0.85 : -0.03 + (z + 0.045) * 1.68; if (z > -0.018 || y > up || y < -0.112 || (x0 < 0.027 && y > -0.0755)) continue; const m = w.k * Math.min(1, (up - y) / 0.008 + 0.35); for (let c = 0; c < 3; c++) C[a * 4 + c] = enc(t[c] * (1 - m) + Math.min(1, (w.col[c] * 0.7 + 0.006) / SKIN0[c]) * m); } }
       if (use) for (let i0 = 0; i0 < n; i0++) for (let c = 0; c < 4; c++) { SI[(v + i0) * 4 + c] = si[use[i0] * 4 + c]; SW[(v + i0) * 4 + c] = sw[use[i0] * 4 + c]; } else { SI.set(si, v * 4); SW.set(sw, v * 4); }
+      // у героя кисть висит на настоящих пальцах: 0 — ладонь, дальше по три сустава на палец, правая рука после левой
+      const fl = fine && q.id.endsWith("_hands") && !use && META.fine[fine].lods[Math.min(lod, 2)]; if (fl) { const fi = new Uint8Array(BIN, fl[0], n * 4), fw = new Uint8Array(BIN, fl[0] + n * 4, n * 4); for (let i0 = 0; i0 < n; i0++) { const a = i0 * 4, d = (v + i0) * 4; if (!(fw[a] + fw[a + 1] + fw[a + 2] + fw[a + 3])) continue; const rt = p[a] > 0; for (let c = 0; c < 4; c++) { SI[d + c] = fi[a + c] ? NAMES.length + (rt ? 15 : 0) + fi[a + c] - 1 : rt ? BI.handR : BI.handL; SW[d + c] = fw[a + c]; } } }
       // у самого ворота кожа уходит чуть глубже ткани, ниже не рисуется
-      if (hid) { const h = hid; if (!cov) for (let a = 0; a < n; a++) { const w = (v + a) * 3, d = under(nk, P[w], P[w + 1], P[w + 2]); h[a] = d > 12; if (d > -5) { const t = Math.min(1, (d + 5) / 9) * 0.0055; for (let c = 0; c < 3; c++) P[w + c] -= (N[(v + a) * 4 + c] / 127) * t; } } let c = 0; for (let j = 0; j < k; j += 3) if (!(h[ix[j]] && h[ix[j + 1]] && h[ix[j + 2]])) { IX[i + c] = ix[j] + v; IX[i + c + 1] = ix[j + 1] + v; IX[i + c + 2] = ix[j + 2] + v; c += 3; } v += n; i += c; }
+      if (hid) { const h = hid; if (q.cut) for (let a = 0; a < n; a++) if (P[(v + a) * 3 + 1] > q.cut) h[a] = 1; if (!cov && nk) for (let a = 0; a < n; a++) { const w = (v + a) * 3, d = under(nk, P[w], P[w + 1], P[w + 2]); if (d > 12) h[a] = 1; if (d > -5) { const t = Math.min(1, (d + 5) / 9) * 0.0055; for (let c = 0; c < 3; c++) P[w + c] -= (N[(v + a) * 4 + c] / 127) * t; } } let c = 0; for (let j = 0; j < k; j += 3) if (!(h[ix[j]] && h[ix[j + 1]] && h[ix[j + 2]])) { IX[i + c] = ix[j] + v; IX[i + c + 1] = ix[j + 1] + v; IX[i + c + 2] = ix[j + 2] + v; c += 3; } v += n; i += c; }
       else { for (let j = 0; j < k; j++) IX[i + j] = ix[j] + v; v += n; i += k; }
       if (q.m.mat !== "hair") solid = i;
     }
@@ -196,31 +199,35 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     inv[BI["clav" + x]].premultiply(new M4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(v0.normalize(), v1.normalize())));
     for (const n of ["arm", "fore", "hand", "fing", "tip", "thumb"]) { const p = J[BI[n + x]]; for (let k = 0; k < 3; k++) p[k] += d[k]; }
   }
-  const motion = createMotion(THREE, META.skel, NAMES);
+  const motion = createMotion(THREE, META.skel, NAMES), fingers = createHands(THREE, META.fine);
   // старые позы нужны только прыжку и подкату в забеге
   function pose(h, phase, air, slide, fill, gait = 1) {
-    if (!h.pc) return old.pose(h, phase, air, slide, fill, gait);
+    if (!h.pc) return old.pose(h, phase, air, slide, fill, gait); if (h.fine || h.hold) fingers.rest(h);
     if (air || slide) { h.hips.position.copy(h.base); old.pose(h, phase, air, slide, fill, gait); return; }
     motion.pose(h, gait); h.bag?.userData.set(fill || 0, phase, gait);
   }
   const DARK = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); // своя на всех людей, чтобы three.js не перебирал настройки на каждом предмете
   // подробные уровни строятся, когда к человеку подошли, и не больше одного за проход: раньше каждый прохожий собирался целиком и игра дёргалась
+  const FACE = new Set(["eyes", "brows", "lashes", "hair", "beard", "hat", "mask"]), EYES = { m: [0, 0.061, -0.097], f: [0, 0.057, -0.088] }; // глаза относительно сустава головы
   const SHADE = 3, BALL = new THREE.Sphere(new V3(0, 0.95, 0), 1.5), STEP = [0, 4.5, 15, 36]; let built = -1;
   function make(o) {
-    const s = o.female ? "f" : "m", { J, inv } = SK[s], list = dress(o), full = o.single || o.chain || (o.lodDist || 0) >= 60, geo = o.single ? [weld(list, 0)] : [0, 1, 2, 3].map((k) => (k > 1 || full ? weld(list, k) : null)), mats = o.ghost ? [GHOST.body, GHOST.hair] : [MATS.body, MATS.hair];
+    // first: своё тело от первого лица. Всё, что выше шеи, не рисуется, но в тени голова на месте
+    const s = o.female ? "f" : "m", { J, inv } = SK[s], whole = dress(o), list = o.first ? whole.filter((q) => !FACE.has(PART[q.id].slot)).map((q) => (PART[q.id].slot === "head" ? { ...q, cut: J[BI.neck][1] + 0.012, scalp: null, chin: null } : q)) : whole, full = o.single || o.chain || (o.lodDist || 0) >= 60, fine = (o.first || o.fine) && META.fine ? s : null, geo = o.single || o.first ? [weld(list, 0, false, fine)] : [0, 1, 2, 3].map((k) => (k > 1 || full ? weld(list, k, false, k ? null : fine) : null)), mats = o.ghost ? [GHOST.body, GHOST.hair] : [MATS.body, MATS.hair], shg = o.first ? { 1: weld(whole, 1), 3: weld(whole, 3) } : geo;
     const bones = NAMES.map((n) => { const b = new THREE.Bone(); b.name = n; return b; }); NAMES.forEach((n, i) => { const p = META.par[i], a = J[i], q = p < 0 ? [0, 0, 0] : J[p]; bones[i].position.set(a[0] - q[0], a[1] - q[1], a[2] - q[2]); if (p >= 0) bones[p].add(bones[i]); });
-    const root = new THREE.Group(), inner = new THREE.Group(), skel = new THREE.Skeleton(bones, inv), lod = new THREE.LOD(), mesh = geo.map((g) => { const m = new THREE.SkinnedMesh(g || geo[2], mats); m.castShadow = !!o.single && !o.ghost; m.receiveShadow = true; m.boundingSphere = BALL; return m; });
+    const digits = fine ? [0, 1].map((r) => fingers.bones(bones[r ? BI.handR : BI.handL], s, r)) : null, invs = fine ? [...inv, ...fingers.inverse(inv[BI.handL], s, 0), ...fingers.inverse(inv[BI.handR], s, 1)] : inv;
+    const root = new THREE.Group(), inner = new THREE.Group(), skel = new THREE.Skeleton(fine ? [...bones, ...digits[0], ...digits[1]] : bones, invs), lod = new THREE.LOD(), mesh = geo.map((g) => { const m = new THREE.SkinnedMesh(g || geo[2], mats); m.castShadow = !!o.single && !o.ghost; m.receiveShadow = true; m.boundingSphere = BALL; return m; });
     root.add(inner); inner.add(bones[0]); const far = (o.lodDist || 26) / 26; mesh.forEach((m, k) => lod.addLevel(m, STEP[k] * far)); inner.add(lod);
     if (!full) lod.update = function (cam) { THREE.LOD.prototype.update.call(this, cam); const k = this.getCurrentLevel(), f = renderer.info.render.frame; if (!geo[k] && f !== built) { built = f; mesh[k].geometry = geo[k] = weld(list, k); } };
     // тень отбрасывает упрощённая копия: в кадре её нет, её видят только карты теней
-    const dark = []; if (!o.single && !o.ghost) { const sh = new THREE.LOD(); for (const [k, d] of [[full ? 1 : 2, 0], [3, 15 * Math.min(far, 2)]]) { const m = new THREE.SkinnedMesh(geo[k], mats[0]); m.castShadow = true; m.customDepthMaterial = DARK; m.boundingSphere = BALL; m.layers.set(SHADE); sh.addLevel(m, d); dark.push(m); } sh.addLevel(new THREE.Object3D(), 60 * Math.max(1, far * 0.6)); inner.add(sh); }
+    const dark = []; if (!o.single && !o.ghost) { const sh = new THREE.LOD(); for (const [k, d] of [[full ? 1 : 2, 0], [3, 15 * Math.min(far, 2)]]) { const m = new THREE.SkinnedMesh(shg[k], mats[0]); m.castShadow = true; m.customDepthMaterial = DARK; m.boundingSphere = BALL; m.layers.set(SHADE); sh.addLevel(m, d); dark.push(m); } sh.addLevel(new THREE.Object3D(), 60 * Math.max(1, far * 0.6)); inner.add(sh); }
     inner.updateMatrixWorld(true); for (const m of [...mesh, ...dark]) m.bind(skel, new M4());
     const bone = (n) => bones[BI[n]], h = {
       root, inner, mesh: mesh[0], bones, torso: bone("spine"), chest: bone("chest"), head: bone("head"), neck: bone("neck"), hips: bone("hips"), legs: [bone("legL"), bone("legR")], knees: [bone("shinL"), bone("shinR")], feet: [bone("footL"), bone("footR")], toes: [bone("toeL"), bone("toeR")],
-      arms: [bone("armL"), bone("armR")], elbows: [bone("foreL"), bone("foreR")], hands: [bone("handL"), bone("handR")], fingers: [[bone("fingL"), bone("tipL")], [bone("fingR"), bone("tipR")]], clav: [bone("clavL"), bone("clavR")], female: s === "f", look: o, pc: true, bag: null, base: bone("hips").position.clone(), rnd: hash(o.uid || [o.top, o.pants, o.skin, o.hair, o.look, o.seed].join()),
+      arms: [bone("armL"), bone("armR")], elbows: [bone("foreL"), bone("foreR")], hands: [bone("handL"), bone("handR")], fingers: [[bone("fingL"), bone("tipL")], [bone("fingR"), bone("tipR")]], clav: [bone("clavL"), bone("clavR")], thumbs: [bone("thumbL"), bone("thumbR")], female: s === "f", look: o, pc: true, bag: null, base: bone("hips").position.clone(), rnd: hash(o.uid || [o.top, o.pants, o.skin, o.hair, o.look, o.seed].join()),
       len: [Math.hypot(...J[BI.foreL].map((x, i) => x - J[BI.armL][i])), Math.hypot(...J[BI.handL].map((x, i) => x - J[BI.foreL][i]))],
-      dispose() { geo.forEach((g) => g?.dispose()); skel.dispose(); },
+      eye: EYES[s], first: !!o.first, fine: digits && digits.map((b) => ({ b })), dispose() { geo.forEach((g) => g?.dispose()); if (o.first) for (const k in shg) shg[k].dispose(); skel.dispose(); },
     };
+    if (o.first) { h.list = list; if (o.bag) setBag(h, o.bag === true ? "pack" : o.bag); return h; }
     if (o.hat === "bucket" || o.hat === "fedora") brim(h, s, list, o.hat, o.hatColor); if (o.glasses || o.shades) glasses(h, s, list, o.glasses || "shades", o.glassesColor); if (o.chain) chain(h, s, geo[0], o.chain, (o.lodDist || 0) > 60, o.chainK);
     h.list = list; if (o.bag) setBag(h, o.bag === true ? "pack" : o.bag); return h;
   }
@@ -304,5 +311,5 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     g.translate(-o3[0], -o3[1], -o3[2]); col.set(typeof color === "string" ? color : "#e2ad3e"); const hsl = col.getHSL({}); const m = new THREE.Mesh(g, typeof color !== "string" ? TM.gold : hsl.l < 0.12 ? TM.black : hsl.s < 0.22 ? TM.steel : hsl.h < 0.07 || hsl.h > 0.9 ? TM.rose : TM.gold); m.castShadow = true; h.chest.add(m); const d = h.dispose; h.dispose = () => { g.dispose(); d(); };
   }
   const crowdKit = createMob(THREE, { META, NAMES, SK, motion, weld, dress, bodyMat });
-  return { ...old, dither: (v) => { U.uDith.value = v; }, make, pose, setBag, setEnv, motion, dress, crowdKit, MATS: { ...old.MATS, people: MATS }, ready, old };
+  return { ...old, grip: (h, s, k, name) => (h.pc ? fingers.grip(h, s, k, name) : old.grip(h, s, k)), gripMix: (h, s, a, b, k) => h.pc && fingers.mix(h, s, a, b, k), knuckle: fingers.knuckle, dither: (v) => { U.uDith.value = v; }, make, pose, setBag, setEnv, motion, dress, crowdKit, MATS: { ...old.MATS, people: MATS }, ready, old };
 }

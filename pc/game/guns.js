@@ -2,9 +2,9 @@
 // Стреляют все: ты, менты при высоком розыске и злые банды. Работает и на улице, и внутри магазинов.
 import { WEAPONS, AMMO } from "./items.js";
 import { keyOf } from "./keys.js";
+import { createHold, FISTS } from "./hold.js";
 const grab = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch { /* мышь уже захвачена игрой */ } };
 
-const FISTS = { n: "Кулаки", cls: "melee", dmg: 15, rpm: 135, rng: 1.6 };
 
 export function createGuns(X) {
   const { THREE, C, P, G, api, items, look } = X;
@@ -34,93 +34,20 @@ export function createGuns(X) {
     select(i);
   }
 
-  // ───────── держать оружие: поза плеч и рук, для героя и для всех остальных ─────────
+  // ───────── держать оружие (hold.js) ─────────
   const hero = { rig: null, id: null, g: null, k: 0 };
-  function setHold(h, id) {
-    if (h.id === id && h.g?.parent) return;
-    h.g?.parent?.remove(h.g); h.g = null; h.id = id;
-    if (id && id !== "fists") { const w = items.weapon(id); h.g = new THREE.Group(); h.g.add(w.g); h.w = w; }
-  }
-  const e1 = new THREE.Euler(), m1 = new THREE.Matrix4(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), T = new V3(), pole = new V3(), a1 = new V3(), a2 = new V3(), a3 = new V3();
-  const HAND = new THREE.Quaternion().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2); // кисть: пальцы вперёд, большой палец вверх
-  // o: aim 0…1, pitch, kick, run, ph (фаза шага), rel 0…1 (перезарядка), sw 0…1 (удар)
-  function holdPose(rig, h, o) {
-    if (!h.id) return;
-    const w = WEAPONS[h.id] || FISTS, root = rig.root, melee = w.cls === "melee", two = !!w.two;
-    const sway = Math.sin(o.ph || 0) * (o.run ? 0.05 : 0.02) * (o.mv ? 1 : 0.15), k = o.aim * o.aim * (3 - 2 * o.aim);
-    let x, y, z, p, ya, ro = 0;
-    const mix = (a, b) => a + (b - a) * k;
-    if (melee) {
-      const s = o.sw || 0;
-      if (h.id === "fists") {
-        // стойка и прямой удар: бьют по очереди
-        const t = Math.sin(s * Math.PI), rgt = h.side ? 1 : -1;
-        root.updateWorldMatrix(true, false);
-        for (const sd of [-1, 1]) {
-          const hit = sd === rgt ? t : 0;
-          T.set(sd * (0.13 - hit * 0.08), 1.36 + sway * sd * 0.5 + hit * 0.08, -0.3 - hit * 0.26).applyMatrix4(root.matrixWorld);
-          pole.set(sd * 0.7, -0.8, 0.2).transformDirection(root.matrixWorld);
-          e1.set(0.5, sd * 0.25, 0); q1.setFromEuler(e1).multiply(HAND); root.getWorldQuaternion(q2);
-          X.reach(rig, sd, T, pole, q2.multiply(q1)); X.grip(rig, sd, 1);
-        }
-        return;
-      }
-      if (s > 0) {
-        const t = s < 0.3 ? s / 0.3 : (s - 0.3) / 0.7, A = [0.24, 1.44, -0.02, 1.35, -0.55, 0], B = [-0.02, 1.24, -0.46, -0.05, 0.55, 0.5], Cc = two ? [0.2, 1.1, -0.22, 0.95, -0.1, 0] : [0.24, 1.02, -0.2, 0.45, 0.1, 0];
-        const [F, Q, u] = s < 0.3 ? [Cc, A, t] : s < 0.62 ? [A, B, Math.min(1, (s - 0.3) / 0.22)] : [B, Cc, (s - 0.62) / 0.38], uu = u * u * (3 - 2 * u);
-        [x, y, z, p, ya, ro] = F.map((v, i) => v + (Q[i] - v) * uu);
-      } else if (two) { x = 0.2; y = 1.1 + sway; z = -0.22; p = 0.95; ya = -0.1; }
-      else { x = 0.24; y = 1.02 + sway; z = -0.2; p = 0.45; ya = 0.1; }
-    } else if (two) {
-      const len = h.id === "uzi" ? -0.33 : -0.29;
-      const cp = Math.cos(o.pitch), sp = Math.sin(o.pitch), az = len * cp, ay = len * -sp;
-      x = mix(0.13, 0.105); y = mix(1.1 + sway, 1.375 + ay); z = mix(-0.24, -0.02 + az); p = mix(o.run ? 0.35 : -0.38, o.pitch); ya = mix(o.run ? 0.95 : 0.72, 0.03);
-    } else {
-      const cp = Math.cos(o.pitch), sp = Math.sin(o.pitch);
-      x = mix(0.2, 0.045); y = mix(1.02 + sway, 1.44 + sp * 0.47); z = mix(-0.2 + sway, -0.03 - cp * 0.47); p = mix(-0.85, o.pitch); ya = mix(0.25, 0);
-    }
-    p += (o.kick || 0) * 0.09 * (two ? 0.6 : 1); z += (o.kick || 0) * 0.025;
-    const rl = o.rel > 0 ? Math.sin(Math.min(1, o.rel) * Math.PI) : 0;
-    p += rl * 0.45; ya += rl * 0.35; ro += rl * 0.5; y -= rl * 0.05;
-    const g = h.g; if (g.parent !== root) root.add(g);
-    g.position.set(x, y, z); g.rotation.set(p, ya, ro, "YXZ"); g.updateWorldMatrix(true, false);
-    const M = g.matrixWorld; g.getWorldQuaternion(q2);
-    // правая: запястье за рукояткой
-    T.set(0.022, melee ? -0.004 : 0.004, 0.07).applyMatrix4(M);
-    pole.set(0.75, -0.75, 0.35).transformDirection(root.matrixWorld);
-    X.reach(rig, 1, T, pole, q1.copy(q2).multiply(HAND)); X.grip(rig, 1, melee ? 1 : 0.86);
-    const useL = two || (k > 0.45 && !melee);
-    if (!useL) return;
-    pole.set(-0.7, -0.8, 0.3).transformDirection(root.matrixWorld);
-    if (melee) { T.set(-0.022, 0, 0.165).applyMatrix4(M); X.reach(rig, -1, T, pole, q1.copy(q2).multiply(HAND)); X.grip(rig, -1, 1); return; }
-    const f = h.w.fore || [0, 0, 0];
-    if (two) {
-      // цевьё лежит на ладони снизу, при перезарядке рука уходит к магазину и на пояс
-      a1.set(0.5, 0.2, -0.84).normalize(); a2.set(0, 1, 0); a2.addScaledVector(a1, -a2.dot(a1)).normalize();
-      m1.makeBasis(a2, a3.copy(a1).negate(), T.crossVectors(a2, a3)); q1.setFromRotationMatrix(m1);
-      T.set(f[0], f[1] - 0.03, f[2]).addScaledVector(a1, -0.07); T.y -= rl * 0.2; T.z += rl * (-f[2] * 0.55 + 0.02);
-      T.applyMatrix4(M); X.reach(rig, -1, T, pole, q2.multiply(q1)); X.grip(rig, -1, 0.62);
-    } else {
-      T.set(-0.045, f[1] + 0.005 - rl * 0.22, 0.062 + rl * 0.05).applyMatrix4(M); e1.set(0.1, -0.25, 0); q1.setFromEuler(e1).multiply(HAND);
-      X.reach(rig, -1, T, pole, q2.multiply(q1)); X.grip(rig, -1, 0.75);
-    }
-  }
-  // руки вверх
-  function handsUp(rig, shakeK = 1) {
-    rig.root.updateWorldMatrix(true, false); const M = rig.root.matrixWorld, t = performance.now() / 90;
-    for (const s of [-1, 1]) {
-      T.set(s * 0.3, 1.78 + Math.sin(t + s) * 0.008 * shakeK, -0.1).applyMatrix4(M); pole.set(s * 0.9, -0.3, -0.2).transformDirection(M);
-      e1.set(Math.PI, s > 0 ? -0.5 : 0.5, 0); X.reach(rig, s, T, pole, q2.setFromRotationMatrix(M).multiply(q1.setFromEuler(e1))); X.grip(rig, s, 0);
-    }
-  }
+  const { setHold, holdPose, holdFirst, handsUp, sink } = createHold({ THREE, items, look, reach: (...a) => X.reach(...a), grip: (...a) => X.grip(...a), gripMix: (...a) => X.gripMix(...a), knuckle: (...a) => X.knuckle(...a) }), T = new V3(), a1 = new V3(), a2 = new V3(), a3 = new V3();
   // герой: после обычной позы шага
-  function poseHero(rig, mv, run, ph) {
+  // стена или машина прямо перед глазами: ствол надо убрать
+  const wO = new V3(), wD = new V3(); function ahead(cam) { if (!isGun()) return 9; wO.setFromMatrixPosition(cam.matrixWorld); cam.getWorldDirection(wD); wD.y *= 0.3; const h = cast(wO, wD.normalize(), 1.4, 0); return h.kind === "body" ? 9 : h.s; }
+  function poseHero(rig, mv, run, ph, cam) {
     if (hero.rig !== rig) { hero.rig = rig; const id = hero.id; hero.id = null; setHold(hero, id); }
-    if (hero.g) hero.g.visible = !P.car;
+    if (hero.g) hero.g.visible = !P.car; if (!cam || !armed()) sink(rig, 0);
     if (!armed()) return;
+    if (cam) { cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); holdFirst(rig, hero, { cam, aim: aimK, kick, run: run && aimK < 0.3, mv, ph, dt: X.dt?.(), mag: slot()?.mag, wall: ahead(cam), rel: reload > 0 ? 1 - reload / (W().load || 1) : 0, sw: swing > 0 ? 1 - swing : 0 }); return; }
     if (aimK > 0.3) { rig.chest.rotation.x += Math.max(-0.35, Math.min(0.35, look.pitch * 0.35)); rig.head.rotation.x += look.pitch * 0.4; }
     const rl = reload > 0 ? 1 - reload / (W().load || 1) : 0;
-    holdPose(rig, hero, { aim: aimK, pitch: look.pitch, kick, run: run && aimK < 0.3, mv, ph, rel: rl, sw: swing > 0 ? 1 - swing : 0 });
+    holdPose(rig, hero, { aim: aimK, pitch: look.pitch, kick, run: run && aimK < 0.3, mv, ph, mag: slot()?.mag, rel: rl, sw: swing > 0 ? 1 - swing : 0 });
   }
 
   // ───────── эффекты: вспышка, трассер, пыль ─────────

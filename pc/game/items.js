@@ -2,6 +2,8 @@
 // Модель собирается из простых тел в сантиметрах, картинка для слота — снимок той же модели.
 
 // v — цена новой вещи, st — сколько влезает в один слот, cat — кому и как продаётся
+import { createArms } from "./arms3d.js";
+
 export const LOOT = {
   snack: { n: "Колбаса и сыр", v: 45, st: 10, cat: "food" }, coffee: { n: "Кофе в зёрнах", v: 80, st: 8, cat: "food" },
   caviar: { n: "Банка икры", v: 260, st: 8, cat: "food" }, cigs: { n: "Блок сигарет", v: 120, st: 6, cat: "food" },
@@ -115,142 +117,7 @@ export function createItems(THREE, { TX, envMap, renderer }) {
     return K;
   }
 
-  // ───────── оружие: начало координат в хвате правой руки ─────────
-  const STEEL = "#4a4d52", BLACK = "#1b1c1f", BLUED = "#2a2c31";
-  function pistol(o) {
-    const K = Kit(), s = mat(o.sm || "blued", o.slide || BLUED), f = mat(o.fm || "blued", o.frame || BLUED), gr = mat(o.gm || "plastic", o.grip || BLACK);
-    const L = o.L, b = o.back || 3.4, y0 = 4.2, h = o.sh || 2.7, w = o.w || 2.4;
-    // затвор с косыми насечками и окном выброса
-    K.side(s, [[-b, y0], [L - b, y0], [L - b, y0 + h - (o.nose || 0.2)], [L - b - 0.5, y0 + h], [-b + 0.3, y0 + h], [-b, y0 + h - 0.6]], w, 0, 0.22);
-    for (let i = 0; i < 6; i++) K.box(mat("plastic", "#0d0e10"), 0, y0 + h * 0.5, b - 0.7 - i * 0.42, w + 0.06, h * 0.72, 0.14);
-    K.box(mat("steel", "#9a9da3"), w * 0.32, y0 + h * 0.72, -(L - b) * 0.42, w * 0.42, h * 0.5, 2.3);
-    // рамка и рукоятка
-    const fr = L - b - (o.open || 0.8);
-    K.side(f, [[-b + 0.2, y0], [fr, y0], [fr, y0 - 1.5], [3.4, y0 - 1.9], [1.4, y0 - 2.4], [-2.6, y0 - 1.6], [-b - 0.3, y0 - 0.8]], w * 0.92, 0, 0.16);
-    const t = o.tilt || 0.3;
-    K.side(f, [[-2.9, 3.2], [1.5, 2.6], [1.1 - t * 2, -1.5], [0.7 - t * 7, -7.2], [-3.5 - t * 7, -7.0], [-3.6 - t * 2, -1]], w * 0.84, 0, 0.3);
-    K.side(gr, [[-2.7, 2.4], [1.0, 2.0], [0.7 - t * 2, -1.6], [0.35 - t * 7, -6.7], [-3.1 - t * 7, -6.5], [-3.3 - t * 2, -1]], w * 1.12, 0, 0.4);
-    // спусковая скоба и крючок
-    K.side(f, [[0.9, 2.5], [5.4, 2.6], [5.9, 1.2], [5.0, -0.3], [2.4, -0.6], [0.8, 0.4]], 0.9, 0, 0.12, [[[1.5, 2.1], [4.9, 2.1], [5.2, 1.1], [4.6, 0.3], [2.5, 0.05], [1.4, 0.8]]]);
-    K.side(f, [[2.2, 2.4], [3.0, 2.4], [3.3, 1.2], [2.9, 0.5], [2.6, 1.3]], 0.6, 0, 0.1);
-    // ствол, мушка, целик, курок, магазин
-    K.cyl(mat("steel", STEEL), 0, y0 + h * 0.58, -(L - b) - 0.1, 0.62, 0.62, 0.9, "z");
-    K.cyl(mat("plastic", "#050506"), 0, y0 + h * 0.58, -(L - b) - 0.56, 0.42, 0.42, 0.06, "z");
-    K.box(s, 0, y0 + h + 0.25, -(L - b) + 1, 0.35, 0.6, 0.9);
-    for (const x of [-0.5, 0.5]) K.box(s, x, y0 + h + 0.25, b - 1, 0.4, 0.55, 0.7);
-    if (o.hammer !== false) K.side(f, [[-b, y0 + 1.6], [-b - 1.2, y0 + 2.4], [-b - 0.8, y0 + 1.2], [-b, y0 + 0.4]], 0.7, 0, 0.1);
-    K.box(mat("blued", "#15161a"), 0, -7.2, 1.4 + t * 7, w * 0.95, 0.7, 4.2, -0.1);
-    if (o.rail) K.box(f, 0, y0 - 1.7, -(fr - 2.2), w * 0.8, 0.5, 3);
-    if (o.star) K.cyl(mat("plastic", "#5a2a1a"), 0, -2.2, 1.9, 0.9, 0.9, w * 1.18, "x");
-    return { g: K.g, muzzle: [0, y0 + h * 0.58, -(L - b) - 1], fore: [0, -1.5, 0.5] };
-  }
-  const M = {
-    pm: () => pistol({ L: 16, w: 2.5, sh: 2.6, grip: "#5a2f1c", star: true, tilt: 0.24 }),
-    tt: () => pistol({ L: 19.5, w: 2.3, sh: 2.5, grip: "#231a16", tilt: 0.18, slide: "#33363c", star: true, open: 2.6 }),
-    glock: () => pistol({ L: 18.6, w: 2.6, sh: 2.8, tilt: 0.34, fm: "plastic", frame: "#1a1b1e", grip: "#17181a", hammer: false, rail: true, nose: 0.05 }),
-    deagle: () => pistol({ L: 27, w: 3.3, sh: 3.7, tilt: 0.26, sm: "steel", fm: "steel", slide: "#8d9097", frame: "#85888f", grip: "#1a1a1c", nose: 1.3 }),
-    taser: () => { const o = pistol({ L: 15, w: 3.2, sh: 3.2, sm: "plastic", fm: "plastic", slide: "#e8c12a", frame: "#22242a", grip: "#1b1c20", hammer: false, tilt: 0.3 }); return o; },
-    osa: () => {
-      const K = Kit(), b = mat("plastic", "#202226"), s = mat("steel", "#6d7076");
-      K.rbox(b, 0, 5.2, -3.6, 3.9, 5.2, 11, 0.8);
-      for (const [x, y] of [[-0.85, 6.5], [0.85, 6.5], [-0.85, 4.6], [0.85, 4.6]]) { K.cyl(s, x, y, -9.2, 0.85, 0.85, 0.7, "z"); K.cyl(mat("plastic", "#050506"), x, y, -9.6, 0.62, 0.62, 0.06, "z"); }
-      K.side(b, [[-2.8, 3], [1.6, 3], [0.4, -2], [-1.2, -6.6], [-5, -6.2], [-4, -1]], 2.7, 0, 0.4);
-      K.side(b, [[0.9, 2.9], [5.2, 2.9], [5.4, 1.2], [4.6, 0], [1.8, -0.2]], 1, 0, 0.12, [[[1.5, 2.3], [4.6, 2.3], [4.7, 1.2], [4.2, 0.6], [2.1, 0.4]]]);
-      return { g: K.g, muzzle: [0, 5.5, -10], fore: [0, -1.5, 0.5] };
-    },
-    nagan: () => {
-      const K = Kit(), s = mat("blued", "#30333a"), w = mat("wood", "#8a5a3a");
-      K.cyl(s, 0, 6.6, -10.5, 0.85, 0.75, 12, "z"); K.cyl(mat("plastic", "#050506"), 0, 6.6, -16.6, 0.4, 0.4, 0.1, "z");
-      K.cyl(s, 0, 5.7, -2.4, 1.75, 1.75, 4.2, "z", 28);
-      for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; K.cyl(mat("plastic", "#101114"), Math.sin(a) * 1.75, 5.7 + Math.cos(a) * 1.75, -3.2, 0.28, 0.28, 2.6, "z", 8); }
-      K.side(s, [[-1.6, 8], [5.2, 8.1], [5.2, 7.6], [0.3, 7.5], [0.3, 3.9], [5.4, 3.9], [5.4, 3.2], [-0.6, 2.8], [-2.8, 4.4]], 1.5, 0, 0.14);
-      K.side(w, [[-2.6, 4.6], [-0.4, 3.0], [-0.6, -1], [-2, -5.6], [-5.6, -5.0], [-4.6, 0]], 2.5, 0, 0.5);
-      K.side(s, [[0.2, 3.2], [5.0, 3.2], [5.0, 1.6], [3.8, 0.4], [1.2, 0.6]], 0.8, 0, 0.1, [[[0.9, 2.7], [4.4, 2.7], [4.4, 1.7], [3.5, 1], [1.5, 1.2]]]);
-      K.side(s, [[-1.6, 7.6], [-3.4, 8.6], [-3, 7.4], [-1.8, 6.4]], 0.7, 0, 0.1); K.box(s, 0, 7.8, -15.6, 0.3, 1, 1);
-      return { g: K.g, muzzle: [0, 6.6, -17], fore: [0, -1, 0.5] };
-    },
-    sawn: () => {
-      const K = Kit(), s = mat("blued", "#3a3c42"), w = mat("wood", "#7a4a2c");
-      for (const x of [-1.15, 1.15]) { K.cyl(s, x, 6.4, -20, 1.15, 1.1, 30, "z"); K.cyl(mat("plastic", "#050506"), x, 6.4, -35.05, 0.9, 0.9, 0.08, "z"); }
-      K.box(s, 0, 7.5, -20, 0.5, 0.35, 29); K.sph(mat("gold", "#d9b45a"), 0, 7.9, -34, 0.22);
-      K.side(s, [[-3, 7.6], [5.4, 7.8], [5.4, 4.2], [2, 3.4], [-2.8, 3.6]], 4.4, 0, 0.3);
-      K.side(w, [[7, 5.6], [21, 5.4], [22, 4.2], [20, 3.3], [7, 3.0]], 4.2, 0, 0.7);
-      K.side(w, [[-2.6, 7.2], [0.6, 3.6], [-1.6, -0.5], [-5, -5], [-8.6, -4], [-7.6, 1]], 3, 0, 0.7);
-      K.side(s, [[-0.4, 3.6], [5.4, 3.6], [5.2, 1.6], [3.6, 0.6], [0.6, 1]], 0.8, 0, 0.1, [[[0.4, 3.1], [4.7, 3.1], [4.5, 1.9], [3.3, 1.2], [1, 1.5]]]);
-      return { g: K.g, muzzle: [0, 6.4, -36], fore: [0, 3.0, -15], two: true };
-    },
-    pump: () => {
-      const K = Kit(), s = mat("blued", "#26282d"), p = mat("plastic", "#17181b");
-      K.cyl(s, 0, 7.2, -34, 1.15, 1.1, 54, "z"); K.cyl(mat("plastic", "#050506"), 0, 7.2, -61.05, 0.9, 0.9, 0.08, "z");
-      K.cyl(s, 0, 4.8, -31, 1.2, 1.2, 46, "z"); K.cyl(s, 0, 4.8, -54.5, 1.35, 1.35, 2, "z");
-      K.side(s, [[-6, 8.6], [13, 8.8], [13, 3.4], [-4, 3.2], [-7, 5]], 3.6, 0, 0.35);
-      K.rbox(p, 0, 4.7, -26, 4.2, 4, 15, 1.2); for (let i = 0; i < 8; i++) K.box(mat("plastic", "#0b0c0d"), 0, 4.7, -20 - i * 1.7, 4.3, 3, 0.35);
-      K.side(p, [[-5, 8], [-1, 3.4], [-3, -2], [-6, -6.4], [-9.6, -5.4], [-8.6, 0], [-9, 4]], 3, 0, 0.6);
-      K.side(p, [[-6, 7.8], [-31, 6], [-32, -5.5], [-29, -6], [-12, 1.6], [-8, 3]], 3.4, 0, 0.7);
-      K.box(mat("plastic", "#0c0c0e"), 0, 0.4, 32.4, 3.3, 11.6, 1.4, 0.03);
-      K.side(s, [[-2, 3.4], [5.4, 3.4], [5.2, 1.2], [3.6, 0.2], [0, 0.6]], 0.8, 0, 0.1, [[[-1, 2.9], [4.7, 2.9], [4.5, 1.5], [3.3, 0.8], [0.4, 1.2]]]);
-      K.sph(mat("gold", "#d9b45a"), 0, 8.5, -60, 0.25);
-      return { g: K.g, muzzle: [0, 7.2, -62], fore: [0, 3.4, -26], two: true };
-    },
-    uzi: () => {
-      const K = Kit(), s = mat("blued", "#2b2d32"), p = mat("plastic", "#1a1b1e");
-      K.rbox(s, 0, 6.4, -4.5, 3.9, 5.2, 27, 0.7); K.box(s, 0, 9.2, -3, 1.2, 0.5, 12);
-      K.cyl(s, 0, 6.6, -21, 1.1, 0.95, 7.5, "z"); K.cyl(mat("plastic", "#050506"), 0, 6.6, -24.8, 0.55, 0.55, 0.08, "z"); K.cyl(s, 0, 6.6, -18.6, 1.7, 1.7, 1.6, "z");
-      K.side(p, [[-2.6, 4], [2.4, 4], [2.2, -7.4], [-2.4, -7.4]], 3.1, 0, 0.5); K.box(s, 0, -12, 0.1, 2.2, 10, 3.5);
-      K.rbox(p, 0, 3.4, -12.5, 3.6, 3, 10, 0.6);
-      K.side(s, [[2.2, 3.6], [7.4, 3.8], [7.2, 1.6], [5.6, 0.6], [2.2, 0.6]], 0.8, 0, 0.1, [[[2.8, 3.1], [6.7, 3.2], [6.5, 1.9], [5.2, 1.2], [2.8, 1.2]]]);
-      for (const x of [-1.5, 1.5]) K.box(s, x, 5, 14, 0.5, 0.8, 11); K.box(s, 0, 3.6, 19.4, 3.6, 5.6, 0.7);
-      K.box(s, 0, 9.9, -14, 0.4, 1.8, 0.6); for (const x of [-1, 1]) K.box(s, x, 9.8, -14, 0.3, 2, 1.6); K.box(s, 0, 9.8, 6, 1.6, 1.4, 0.8);
-      return { g: K.g, muzzle: [0, 6.6, -25.5], fore: [0, 2.2, -12.5], two: true };
-    },
-    aksu: () => ak(true), ak: () => ak(false),
-    knife: () => {
-      const K = Kit();
-      K.side(mat("steel", "#c5c9ce"), [[5, 0.9], [15, 1.1], [20, 2.2], [14, -1.2], [5, -1.1]], 0.32, 0, 0.12);
-      K.box(mat("steel", "#6d7076"), 0, 0, -4.8, 1.2, 3.8, 0.6);
-      K.side(mat("plastic", "#17181b"), [[4.6, 1.3], [-6, 1.5], [-7, -0.4], [-5.6, -1.6], [0, -1.1], [4.6, -1.4]], 1.9, 0, 0.5);
-      return { g: K.g, muzzle: [0, 0, -20] };
-    },
-    bat: () => {
-      const K = Kit(), pts = [[0, -14], [1.9, -14], [1.9, -13], [1.3, -12], [1.25, 6], [1.7, 22], [2.8, 40], [3.3, 56], [3.1, 64], [1.9, 67], [0, 67.4]].map(([r, y]) => new THREE.Vector2(r * cm, y * cm));
-      const g = gcache("bat", () => { const q = new THREE.LatheGeometry(pts, 22); q.rotateX(-Math.PI / 2); return q; });
-      const m = new THREE.Mesh(g, mat("wood", "#c89a62")); m.castShadow = true; K.g.add(m);
-      K.cyl(mat("cloth", "#1b1b1f"), 0, 0, 0.5, 1.5, 1.45, 22, "z");
-      return { g: K.g, muzzle: [0, 0, -66], fore: [0, 0, 9], two: true };
-    },
-    crowbar: () => {
-      const K = Kit(), s = mat("blued", "#7c2a22"), e = mat("steel", "#5a5d63");
-      K.cyl(s, 0, 0, -22, 1.05, 1.05, 60, "z", 6);
-      K.ring(s, 0, 4, -52, 4, 1.0, 0, Math.PI / 2, 0, Math.PI * 0.95); K.side(e, [[47, 6.6], [49, 7.4], [46, 1.2], [44.4, 1.8]], 2.6, 0, 0.2);
-      K.side(e, [[-8, 1], [-15, 2.2], [-15.4, 1.6], [-8, -1]], 2.4, 0, 0.2);
-      return { g: K.g, muzzle: [0, 0, -52] };
-    },
-    baton: () => { const K = Kit(); K.cyl(mat("plastic", "#141518"), 0, 0, -20, 1.5, 1.5, 50, "z"); K.cyl(mat("plastic", "#0c0d0f"), 0, 0, 0.5, 1.8, 1.8, 13, "z"); K.sph(mat("plastic", "#141518"), 0, 0, -45, 1.5); return { g: K.g, muzzle: [0, 0, -45] }; },
-  };
-  function ak(short) {
-    const K = Kit(), s = mat("blued", "#26282c"), w = mat("wood", short ? "#7a3f22" : "#8a4a26"), p = mat("plastic", "#7a3a20"), b = mat("plastic", "#1c1d20");
-    const Lb = short ? 40 : 62, hz = short ? 24 : 32;
-    // ствольная коробка, крышка, ствол, газовая трубка, цевьё
-    K.side(s, [[-6, 6.6], [17, 6.6], [17, 3.4], [6, 3.0], [-6, 3.4]], 3.2, 0, 0.2);
-    K.side(s, [[-6, 6.5], [13, 6.5], [13, 8.3], [11, 8.8], [-5, 8.8], [-6.2, 7.6]], 3.0, 0, 0.5); for (let i = 0; i < 5; i++) K.box(s, 0, 7.8, -1 - i * 2.2, 3.15, 1.4, 0.4);
-    K.cyl(s, 0, 6.2, -(17 + (Lb - 17) / 2), 0.75, 0.68, Lb - 17, "z");
-    K.cyl(s, 0, 8.2, -(17 + hz / 2 - 4), 0.95, 0.95, hz - 9, "z");
-    K.side(w, [[17, 7.0], [17 + hz * 0.62, 6.8], [17 + hz * 0.62, 4], [22, 3.0], [17, 3.4]], 4, 0, 0.9);
-    K.side(w, [[18, 9.3], [17 + hz * 0.6, 9.1], [17 + hz * 0.6, 7.3], [18, 7.3]], 3.2, 0, 0.7);
-    // мушка, дульник, прицельная планка
-    K.box(s, 0, 8.2, -(17 + hz - 5), 1.4, 4.2, 1.6); const fx = short ? 17 + hz - 5 : Lb - 5; K.box(s, 0, 8.4, -fx, 1.5, 4.6, 1.8); K.box(s, 0, 11, -fx, 0.25, 1.4, 0.3); for (const x of [-0.9, 0.9]) K.box(s, x, 11, -fx, 0.25, 1.9, 1.3);
-    if (short) { K.cyl(s, 0, 6.2, -(Lb + 2.5), 1.5, 1.7, 7, "z"); K.cyl(mat("plastic", "#050506"), 0, 6.2, -(Lb + 6.05), 1.1, 1.1, 0.1, "z"); } else { K.cyl(s, 0, 6.2, -(Lb + 2), 1.1, 1.15, 6, "z"); K.cyl(mat("plastic", "#050506"), 0, 6.2, -(Lb + 5.05), 0.6, 0.6, 0.1, "z"); }
-    K.box(s, 0, 9.4, -16.4, 1.6, 0.7, 4, 0.12); K.box(mat("steel", "#8a8d93"), 1.9, 7.2, -6.5, 1.6, 0.8, 0.9); K.box(s, 1.75, 4.9, 1, 0.25, 0.9, 9, 0.1);
-    // рожок дугой
-    const arc = [], R = 34, cz = 9.6; for (let i = 0; i <= 8; i++) { const a = (i / 8) * 0.62; arc.push([cz + 3.4 + R - Math.cos(a) * R, 3.4 - Math.sin(a) * R]); } for (let i = 8; i >= 0; i--) { const a = (i / 8) * 0.62; arc.push([cz - 3.2 + R - Math.cos(a) * R + 0.5 * (i / 8), 3.4 - Math.sin(a) * R * 1.04]); }
-    K.side(p, arc, 2.4, 0, 0.35);
-    // рукоятка, скоба, приклад
-    K.side(b, [[-1.8, 3.4], [1.6, 3.2], [0.2, -2], [-1.8, -7], [-5.2, -6.2], [-4, -1]], 2.7, 0, 0.6);
-    K.side(s, [[0.6, 3.3], [7, 3.1], [6.8, 1.2], [5.4, 0.2], [1, 0.8]], 0.8, 0, 0.1, [[[1.3, 2.8], [6.2, 2.7], [6, 1.5], [5, 0.8], [1.6, 1.3]]]);
-    if (short) { for (const y of [[5.6, 4.6, 0.06], [1.6, 3.2, -0.2]]) K.box(s, 0, y[0] - 0.4, 17.5, 1.1, 1.1, 24, y[2]); K.side(s, [[-28, 6.4], [-29.6, 6], [-29.6, -3.4], [-28.4, -4]], 2.2, 0, 0.2); }
-    else { K.side(w, [[-6, 6.6], [-32, 4.8], [-33, -6.6], [-30, -7.2], [-13, 1.4], [-6, 3.2]], 3.6, 0, 0.8); K.box(s, 0, -1, 33.4, 3.4, 11.6, 0.8, 0.04); }
-    return { g: K.g, muzzle: [0, 6.2, -(Lb + (short ? 7 : 6))], fore: [0, 3.2, -(17 + hz * 0.3)], two: true };
-  }
+  const arms = createArms(THREE, { TX, envMap }); // оружие: arms3d.js
 
   // ───────── вещи: стоят на нуле, центр посередине ─────────
   const label = (text, bg, fg, w = 128, h = 128) => gcacheTex("l" + text + bg + fg + w, w, h, (g) => {
@@ -326,11 +193,12 @@ export function createItems(THREE, { TX, envMap, renderer }) {
   }
 
   const protos = new Map();
-  // модель оружия с точками: дуло, цевьё. Каждый вызов — свой экземпляр, геометрия общая
+  // модель оружия с точками и подвижными частями. Каждый вызов — свой экземпляр, геометрия общая
   function weapon(id) {
     let p = protos.get("w" + id);
-    if (!p) { p = M[id](); protos.set("w" + id, p); }
-    return { g: p.g.clone(), muzzle: p.muzzle.map((v) => v * cm), fore: p.fore?.map((v) => v * cm), two: !!p.two };
+    if (!p) { p = arms.make(id); protos.set("w" + id, p); }
+    const g = p.g.clone(), parts = {}; for (const o of g.children) if (o.name) parts[o.name] = o;
+    return { ...p, g, parts, muzzle: p.muzzle.map((v) => v * cm), fore: p.fore?.map((v) => v * cm), sight: (p.sight || p.muzzle[1] + 2) * cm, two: !!p.two };
   }
   function model(id) {
     if (WEAPONS[id]) return weapon(id).g;
@@ -380,7 +248,7 @@ export function createItems(THREE, { TX, envMap, renderer }) {
     const dir = WEAPONS[id] ? new THREE.Vector3(0.12, 0.2, 1) : new THREE.Vector3(0.1, 0.55, 1);
     ic.cam.position.copy(c).addScaledVector(dir.normalize(), (r / Math.sin((13 * Math.PI) / 180)) * (WEAPONS[id] ? 0.98 : 0.9)); ic.cam.lookAt(c); ic.cam.updateMatrixWorld();
     const old = renderer.getRenderTarget(), ca = renderer.getClearAlpha(), sh = renderer.shadowMap.enabled; renderer.shadowMap.enabled = false;
-    renderer.setRenderTarget(ic.rt); renderer.setClearAlpha(0); renderer.clear(); renderer.render(ic.scene, ic.cam);
+    renderer.setRenderTarget(ic.rt); renderer.setClearAlpha(0); renderer.clear(); TX.flat(() => renderer.render(ic.scene, ic.cam));
     const N = S * 2, px = new Uint8Array(N * N * 4); renderer.readRenderTargetPixels(ic.rt, 0, 0, N, N, px);
     renderer.setRenderTarget(old); renderer.setClearAlpha(ca); renderer.shadowMap.enabled = sh;
     ic.scene.remove(wrap);

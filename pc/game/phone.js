@@ -635,7 +635,7 @@ export function createPhone(x) {
         const has = x.C.bikes?.includes("moto");
         const c = card(`Мотоцикл · ${has ? "твой" : fmt(E.BIKE.moto.price)}`, `скорость ${E.BIKE.moto.speed} · проезжает сквозь пробки · со ${E.BIKE.moto.lvl} уровня`);
         c.append(row(has ? btn("Подать сюда", () => leaveTo(() => E.rideBike("moto")), { main: true }) : btn("Купить", () => { if (E.buyMoto()) refresh(); }, { main: true, disabled: x.life.level() < E.BIKE.moto.lvl || x.money() < E.BIKE.moto.price }),
-          btn("Самокат за 30", () => leaveTo(() => { if (x.pay(30)) E.rideBike("scooter"); }), { small: true })));
+          btn("Самокат за 30", () => leaveTo(() => E.rideBike("scooter")), { small: true })));
         body.append(c);
       }
       const list = tab === "garage" ? x.RIDES.filter((r) => x.C.garage.includes(r.id)) : x.RIDES;
