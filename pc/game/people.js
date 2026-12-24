@@ -38,7 +38,7 @@ export function createPeople(THREE, TX, renderer) {
 attribute vec4 aMat; attribute vec4 aTint; attribute vec2 aUV; varying vec2 vPU; varying vec4 vPM; varying vec4 vPT; varying vec3 vPN;`;
   function bodyMat(o = {}, isHair = false) {
     const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, side: isHair ? THREE.DoubleSide : THREE.FrontSide, ...o });
-    m.customProgramCacheKey = () => "people1" + (isHair ? "h" : "b"); if (isHair) m.defines = { HAIR: 1 };
+    m.customProgramCacheKey = () => "people2" + (isHair ? "h" : "b"); if (isHair) m.defines = { HAIR: 1 };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>" + PARS).replace("#include <begin_vertex>", "#include <begin_vertex>\nvPU = aUV; vPM = aMat; vPT = aTint; vPN = normal;");
@@ -60,7 +60,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.88, 0.92), uSnow * smooths
 pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = pRough;")
         .replace("#include <normal_fragment_maps>", `
-{ vec3 e1 = dFdx(-vViewPosition), e2 = dFdy(-vViewPosition), q1 = cross(e2, normal), q2 = cross(normal, e1); vec3 tt = q1 * pdx.x + q2 * pdy.x, bb = q1 * pdx.y + q2 * pdy.y; float dd = max(dot(tt, tt), dot(bb, bb)), sc = dd == 0.0 ? 0.0 : inversesqrt(dd); vec2 nn = pNT.xy * 2.0 - 1.0; normal = normalize(tt * sc * nn.x + bb * sc * nn.y + normal * sqrt(max(0.1, 1.0 - dot(nn, nn)))); }`)
+{ vec3 e1 = dFdx(-vViewPosition), e2 = dFdy(-vViewPosition), q1 = cross(e2, normal), q2 = cross(normal, e1); vec3 tt = q1 * pdx.x + q2 * pdy.x, bb = q1 * pdx.y + q2 * pdy.y; float dd = max(dot(tt, tt), dot(bb, bb)), sc = dd == 0.0 ? 0.0 : inversesqrt(dd); vec2 nn = (pNT.xy * 2.0 - 1.0) * (1.0 - 0.55 * pSkin); normal = normalize(tt * sc * nn.x + bb * sc * nn.y + normal * sqrt(max(0.1, 1.0 - dot(nn, nn)))); }`)
         .replace("#include <aomap_fragment>", `
 { float ao = pAO * pNT.a; reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao * ao; reflectedLight.directDiffuse *= mix(1.0, ao, 0.4); reflectedLight.directSpecular *= ao;
  float fr = pow(1.0 - saturate(dot(normal, geometryViewDir)), 4.0); reflectedLight.indirectDiffuse *= 1.0 + fr * (1.0 - pSkin) * 1.1; }`);
@@ -106,7 +106,7 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
   // ───────── из старого описания человека в список вещей ─────────
   const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
   const lum = (h) => { col.set(h); return col.r * 0.3 + col.g * 0.6 + col.b * 0.1; };
-  const HERO = { m: { short: "short04", side: "short03", curly: "short01", buzz: null, bald: null, knot: ["bun", "knot"], long: "short02", bob: "short03", pony: ["bun", "knot"], bun: ["bun", "knot"] }, f: { long: "long01", bob: "bob01", pony: "ponytail01", bun: "braid01", short: "elvs_short_daisy_hair", side: "bob02", curly: "elvs_ashley_may_hair", buzz: null, bald: null, knot: "ponytail01" } };
+  const HERO = { m: { short: "short04", side: "short03", curly: "short01", buzz: null, bald: null, knot: ["bun", "knot"], long: "short02", bob: "short03", pony: ["bun", "knot"], bun: ["bun", "knot"] }, f: { long: "long01", bob: "bob01", pony: "ponytail01", bun: "ponytail01", short: "elvs_short_daisy_hair", side: "bob02", curly: "elvs_ashley_may_hair", buzz: null, bald: null, knot: "ponytail01" } };
   const LONGS = ["long01", "elvs_adrienne_hair", "elvs_hazel_hair", "elvs_ashley_may_hair"], BOBS = ["bob01", "elvs_short_daisy_hair", "bob02"], SHORTS = ["short04", "short02", "short03"];
   function dress(o) {
     const s = o.female ? "f" : "m", rnd = hash(o.uid || [o.top, o.pants, o.skin, o.hair, o.hairStyle, o.look, o.seed].join()), pick = (a, k = 0) => a[(rnd >>> (k * 4)) % a.length], L = [], I = o.ids || {}, add = (id, q = {}) => { if (PART[`${s}_${id}`]) L.push({ id: `${s}_${id}`, ...q }); };
@@ -145,7 +145,15 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
   }
 
   // ───────── скелет ─────────
-  const SK = {}; for (const s of "mf") { const q = META.skel[s]; SK[s] = { J: q.J, inv: q.M.map((a) => { const m = new M4(); m.set(a[0], a[3], a[6], a[9], a[1], a[4], a[7], a[10], a[2], a[5], a[8], a[11], 0, 0, 0, 1); return m; }) }; }
+  const SK = {}; for (const s of "mf") { const q = META.skel[s]; SK[s] = { J: q.J.map((a) => a.slice()), inv: q.M.map((a) => { const m = new M4(); m.set(a[0], a[3], a[6], a[9], a[1], a[4], a[7], a[10], a[2], a[5], a[8], a[11], 0, 0, 0, 1); return m; }) }; }
+  // Тело слеплено с разведёнными руками. Когда рука опущена, опускается и ключица, а плечевой сустав уходит вниз и ближе к телу.
+  // Без этого у всех стояли задранные прямоугольные плечи. SLOPE: на сколько метров внутрь, вниз и назад
+  const SLOPE = { m: [0.016, 0.02, 0.004], f: [0.01, 0.014, 0.003] };
+  for (const s of "mf") for (const x of "LR") {
+    const { J, inv } = SK[s], C = J[BI["clav" + x]], A = J[BI["arm" + x]], sd = Math.sign(A[0]), d = [-sd * SLOPE[s][0], -SLOPE[s][1], SLOPE[s][2]], v0 = new V3(A[0] - C[0], A[1] - C[1], A[2] - C[2]), v1 = v0.clone().add(new V3(...d));
+    inv[BI["clav" + x]].premultiply(new M4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(v0.normalize(), v1.normalize())));
+    for (const n of ["arm", "fore", "hand", "fing", "tip", "thumb"]) { const p = J[BI[n + x]]; for (let k = 0; k < 3; k++) p[k] += d[k]; }
+  }
   const motion = createMotion(THREE, META.skel, NAMES);
   // старые позы нужны только прыжку и подкату в забеге
   function pose(h, phase, air, slide, fill, gait = 1) {
@@ -172,7 +180,25 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
       dispose() { geo.forEach((g) => g?.dispose()); skel.dispose(); },
     };
     if (o.hat === "bucket" || o.hat === "fedora") brim(h, s, list, o.hat, o.hatColor); if (o.glasses || o.shades) glasses(h, s, list, o.glasses || "shades", o.glassesColor); if (o.chain) chain(h, s, geo[0], o.chain, (o.lodDist || 0) > 60, o.chainK);
-    if (o.bag) old.setBag(h, o.bag === true ? "pack" : o.bag); return h;
+    h.list = list; if (o.bag) setBag(h, o.bag === true ? "pack" : o.bag); return h;
+  }
+  // ───────── сумки: лямки ложатся по настоящей одежде этого человека ─────────
+  const shells = new Map(), TOPS = new Set(["top", "over", "full", "vest"]);
+  function shellOf(h) {
+    const s = h.female ? "f" : "m", mine = h.list.filter((q) => TOPS.has(PART[q.id]?.slot)), key = "pc" + mine.map((q) => q.id + (q.grow || "")).join(); let r = shells.get(key); if (r) return r;
+    const { J, inv } = SK[s], A = new Set([BI.armL, BI.armR, BI.foreL, BI.foreR, BI.handL, BI.handR]), v = new V3(), t = new V3();
+    // треугольники груди и спины в стойке «руки вниз», рукава не нужны
+    const tris = (L) => { const g = weld(L, 1), P = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, ix = g.index.array, X = new Float32Array(P.count * 3), ok = new Uint8Array(P.count); for (let i = 0; i < P.count; i++) { let a = 0, x = 0, y = 0, z = 0; for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k), b = si.getComponent(i, k); if (!w) continue; if (A.has(b)) a += w; t.set(P.getX(i), P.getY(i), P.getZ(i)).applyMatrix4(inv[b]); x += (t.x + J[b][0]) * w; y += (t.y + J[b][1]) * w; z += (t.z + J[b][2]) * w; } X.set([x, y, z], i * 3); ok[i] = a < 0.55 && y > 0.95; } const T = []; for (let i = 0; i < ix.length; i += 3) if (ok[ix[i]] && ok[ix[i + 1]] && ok[ix[i + 2]]) T.push(ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3); g.dispose(); return { X, T }; };
+    const M = [tris(mine.length ? mine : [{ id: s + "_tee" }]), tris([{ id: s + "_tee" }])], Z0 = -0.03;
+    // самое дальнее пересечение луча с одеждой: лямка ложится поверх всего, капюшон под ней прижат
+    const cast = ({ X, T }, ox, oy, oz, dx, dy, dz) => { let best = 0; for (let i = 0; i < T.length; i += 3) { const a = T[i], b = T[i + 1], c = T[i + 2], e1x = X[b] - X[a], e1y = X[b + 1] - X[a + 1], e1z = X[b + 2] - X[a + 2], e2x = X[c] - X[a], e2y = X[c + 1] - X[a + 1], e2z = X[c + 2] - X[a + 2], px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz; if (Math.abs(det) < 1e-12) continue; const tx = ox - X[a], ty = oy - X[a + 1], tz = oz - X[a + 2], u = (tx * px + ty * py + tz * pz) / det; if (u < -1e-4 || u > 1.0001) continue; const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x, w = (dx * qx + dy * qy + dz * qz) / det; if (w < -1e-4 || u + w > 1.0001) continue; const t = (e2x * qx + e2y * qy + e2z * qz) / det; if (t > best) best = t; } return best; };
+    const hit = (ox, oy, oz, dx, dy, dz) => cast(M[0], ox, oy, oz, dx, dy, dz) || cast(M[1], ox, oy, oz, dx, dy, dz);
+    const surf = (a, y) => { const dx = Math.sin(a), dz = -Math.cos(a), b = cast(M[1], 0, y, Z0, dx, 0, dz), g = cast(M[0], 0, y, Z0, dx, 0, dz), r = g - b > 0.035 || !g ? b + 0.02 : g; return [dx * r, y, Z0 + dz * r]; };
+    r = { key, surf, hit, at: J[BI.chest] }; shells.set(key, r); return r;
+  }
+  function setBag(h, kind) {
+    if (!h.pc) return old.setBag(h, kind); if ((h.bag?.userData.kind || "") === (kind || "")) return; h.bag?.parent?.remove(h.bag);
+    h.bag = kind ? old.bagModel(kind, { female: h.female, ghost: !!h.look.ghost, ...shellOf(h) }) : null; if (h.bag) h.chest.add(h.bag);
   }
   // ───────── очки и цепь: садятся по лицу и по одежде ─────────
   const shiny = [], shine = (p) => { const m = new THREE.MeshStandardMaterial({ envMapIntensity: 1.2, ...p }); shiny.push(m); return m; }, setEnv = (e) => { for (const m of shiny) { m.envMap = e; m.needsUpdate = true; } };
@@ -236,5 +262,5 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     g.translate(-o3[0], -o3[1], -o3[2]); col.set(typeof color === "string" ? color : "#e2ad3e"); const hsl = col.getHSL({}); const m = new THREE.Mesh(g, typeof color !== "string" ? TM.gold : hsl.l < 0.12 ? TM.black : hsl.s < 0.22 ? TM.steel : hsl.h < 0.07 || hsl.h > 0.9 ? TM.rose : TM.gold); m.castShadow = true; h.chest.add(m); const d = h.dispose; h.dispose = () => { g.dispose(); d(); };
   }
   const crowdKit = createMob(THREE, { META, NAMES, SK, motion, weld, dress, bodyMat });
-  return { ...old, make, pose, setEnv, motion, dress, crowdKit, MATS: { ...old.MATS, people: MATS }, ready, old };
+  return { ...old, make, pose, setBag, setEnv, motion, dress, crowdKit, MATS: { ...old.MATS, people: MATS }, ready, old };
 }

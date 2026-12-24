@@ -527,6 +527,8 @@ export async function createCity(kit, api) {
   let mapWait = false, waitGfx = false;
   const WAIT = "Загружаю район…";
   // живая картинка готова: снимок двора в меню плавно уступает ей место
+  // люди без текстур чёрные: заставку держим, пока они не готовы, но не дольше минуты
+  let folk = false; kit.HUM.ready?.then(() => (folk = true), () => (folk = true)); if (!kit.HUM.ready) folk = true; setTimeout(() => (folk = true), 60000);
   function reveal() { load(1); const w = ui.wait; w.classList.add("go"); setTimeout(() => { w.hidden = true; w.classList.remove("still", "go"); }, 650); }
   TX.hold = () => post.waiting;
   post.onWait = (k, n, ms, st) => {
@@ -3712,7 +3714,7 @@ export async function createCity(kit, api) {
     if (dk > 0.05 && ahead > 0.1) { sunS.x = sunV.x * 0.5 + 0.5; sunS.y = sunV.y * 0.5 + 0.5; sunS.k = dk * 0.17 * (streetHit(camera.position.x, camera.position.y, camera.position.z, camera.position.x + art.skyU.uSunV.value.x * 60, camera.position.y + 9, camera.position.z + art.skyU.uSunV.value.z * 60) < 1 ? 0.35 : 1); LK.sun = sunS; } else LK.sun = null;
     dots.flush(scene, renderer, dotsOn());
     place(); sunDir.copy(TX.U.uSun.value); csm.update(camera, sunDir); LK.csm = csm; LK.sunV = sunDir; LK.sunCol = sunCol.copy(sun.color).multiplyScalar(sun.intensity); LK.dens = 0.0016 + dk * 0.0065 + nt * 0.0012 + TX.U.uWet.value * 0.004; LK.lock = P.car ? 7.5 : tp.dist + 0.9;
-    if (menu.on) { LK.dof = [camera.position.distanceTo(hero.root.position), 1.5, 0.12]; LK.lock = 0; const ok = post.render(scene, camera, LK); LK.dof = null; if (ok && ui.wait.classList.contains("still")) reveal(); return ok; }
+    if (menu.on) { LK.dof = [camera.position.distanceTo(hero.root.position), 1.5, 0.12]; LK.lock = 0; const ok = post.render(scene, camera, LK); LK.dof = null; if (ok && ui.wait.classList.contains("still")) { if (folk) reveal(); else load(0.97, "Одеваю прохожих"); } return ok; }
     if (!post.render(scene, camera, LK)) return false;
     hud.update(lastDt, P.car ? (fpv ? P.dir : tp.yaw) + (look.carYaw || 0) : look.yaw, camera);
     drawMap(now);

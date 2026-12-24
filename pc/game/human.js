@@ -956,5 +956,5 @@ vec3 pose1(vec3 p, float j) {
     m.frustumCulled = false;
     return m;
   }
-  return { bagModel: (k) => bags.make(k, {}), make, pose, setBag, reach, grip, MATS, crowdKit, arm };
+  return { bagModel: (k, o) => bags.make(k, o || {}), make, pose, setBag, reach, grip, MATS, crowdKit, arm };
 }

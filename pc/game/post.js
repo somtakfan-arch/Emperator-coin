@@ -27,7 +27,10 @@ vec2 snap(vec2 u, vec2 px) { return (floor(u / px) + 0.5) * px; }
 vec3 Nv(vec2 c, vec3 p, vec2 px) { vec3 r = V(c + vec2(px.x, 0.0)) - p, l = p - V(c - vec2(px.x, 0.0)), u = V(c + vec2(0.0, px.y)) - p, b = p - V(c - vec2(0.0, px.y)); return normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(u.z) < abs(b.z) ? u : b)); }`;
 
   // затенение и отсвет: rgb — цветной свет от соседей, a — открытость
-  const mGI = pass(`${DEP} ${NOISE} uniform sampler2D t; uniform vec2 px; uniform float uNear;
+  // Битая точка (не число) в одном материале расползлась бы по всему экрану: сглаживание помнит прошлые кадры.
+  // Сравнения с «не числом» ложны, на это и опираемся: isnan компилятор DirectX выкидывает
+  const OK = "bool okc(vec3 c) { return c.r > -999.0 && c.g > -999.0 && c.b > -999.0; }\nvec3 good(vec3 c) { return okc(c) ? clamp(c, 0.0, 500.0) : vec3(0.0); }";
+  const mGI = pass(`${DEP} ${OK} ${NOISE} uniform sampler2D t; uniform vec2 px; uniform float uNear;
 void main() {
   vec2 c0 = snap(vUv, px); vec3 p = V(c0); float z = -p.z; if (z > 140.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
   vec3 n = Nv(c0, p, px); float a0 = ign(0.0) * 6.2831853, j = ign(7.0), s = 0.0; vec3 g = vec3(0.0); float rad = 0.9 + z * 0.02; vec2 R = rad / z / cam.zw * 0.5; R = min(R, vec2(0.28));
@@ -35,7 +38,7 @@ void main() {
     float f = (float(i) + j) / float(TAPS), a = a0 + float(i) * 2.39996; vec3 v = V(snap(c0 + vec2(cos(a), sin(a)) * R * (0.03 + f), px)) - p; float q = dot(v, v), k = max(0.0, dot(v, n) - 0.006 - 0.0014 * z);
     s += k / (q + 0.02) * smoothstep(rad * rad * 1.7, 0.0, q);
 #ifdef GI
-    vec2 u2 = c0 + vec2(cos(a + 1.1), sin(a + 1.1)) * R * 4.5 * f * f; if (u2.x > 0.0 && u2.x < 1.0 && u2.y > 0.0 && u2.y < 1.0) { vec3 w = V(snap(u2, px)) - p; float d2 = dot(w, w), l = sqrt(d2) + 1e-3, nd = max(0.0, dot(w / l, n)); vec3 c = min(textureLod(t, u2, 0.0).rgb, vec3(9.0)); g += c * nd * smoothstep(5.5, 0.3, l); }
+    vec2 u2 = c0 + vec2(cos(a + 1.1), sin(a + 1.1)) * R * 4.5 * f * f; if (u2.x > 0.0 && u2.x < 1.0 && u2.y > 0.0 && u2.y < 1.0) { vec3 w = V(snap(u2, px)) - p; float d2 = dot(w, w), l = sqrt(d2) + 1e-3, nd = max(0.0, dot(w / l, n)); vec3 c = min(good(textureLod(t, u2, 0.0).rgb), vec3(9.0)); g += c * nd * smoothstep(5.5, 0.3, l); }
 #endif
   }
   gl_FragColor = vec4(g / float(TAPS) * 1.35, clamp(1.0 - s * rad * 2.3 / float(TAPS), 0.22, 1.0));
@@ -44,7 +47,7 @@ void main() {
 void main() { float z = Z(vUv); vec4 s = tx(t, vUv); float w = 1.0; for (int i = -3; i <= 3; i++) { if (i == 0) continue; vec2 u = vUv + dir * px * float(i); float k = exp(-abs(Z(u) - z) * 9.0 / (0.25 + z * 0.12)) * (1.0 - abs(float(i)) * 0.2); s += tx(t, u) * k; w += k; } gl_FragColor = s / w; }`, { d: T(), t: T(), cam: { value: new THREE.Vector4() }, px: V2(), dir: V2() });
 
   // отражения на экране: только там, где материал сказал, что он гладкий (альфа сцены — шероховатость)
-  const mSSR = pass(`${DEP} ${NOISE} uniform sampler2D t; uniform vec2 px;
+  const mSSR = pass(`${DEP} ${OK} ${NOISE} uniform sampler2D t; uniform vec2 px;
 vec2 pr(vec3 q) { return q.xy / -q.z / cam.zw * 0.5 + 0.5; }
 void main() {
   float ro = tx(t, vUv).a; gl_FragColor = vec4(0.0); if (ro > 0.62) return; vec2 c0 = snap(vUv, px); vec3 p = V(c0); float z = -p.z; if (z > 90.0) return;
@@ -53,7 +56,7 @@ void main() {
   for (int i = 0; i < STEPS; i++) { prev = q; q = p + r * l; if (q.z > -cam.x) break; u = pr(q); if (u.x < 0.0 || u.x > 1.0 || u.y < 0.0 || u.y > 1.0) break; float dz = -q.z - Z(u); if (dz > 0.0 && dz < st * 2.2 + l * 0.08) { hit = 1.0; break; } st *= 1.16; l += st; }
   if (hit < 0.5) return; for (int i = 0; i < 5; i++) { vec3 m = (prev + q) * 0.5; if (-m.z - Z(pr(m)) > 0.0) q = m; else prev = m; } u = pr(q);
   vec2 ed = smoothstep(vec2(0.0), vec2(0.12), u) * smoothstep(vec2(0.0), vec2(0.12), 1.0 - u); float fr = 0.05 + 0.95 * pow(1.0 - max(0.0, dot(-e, n)), 5.0), k = ed.x * ed.y * fr * (1.0 - smoothstep(0.28, 0.62, ro)) * smoothstep(60.0, 20.0, l);
-  gl_FragColor = vec4(min(textureLod(t, u, 0.0).rgb, vec3(12.0)) * k, k);
+  gl_FragColor = vec4(good(min(good(textureLod(t, u, 0.0).rgb), vec3(12.0)) * k), k > 0.0 ? min(k, 1.0) : 0.0);
 }`, { d: T(), t: T(), cam: { value: new THREE.Vector4() }, px: V2(), uF: F() });
 
   // лучи в воздухе: идём от глаза к поверхности и спрашиваем карту теней, светит ли сюда солнце
@@ -66,9 +69,10 @@ void main() {
   float mu = dot(e, sunV), g = 0.72, ph = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * mu, 1.5) * 0.08 + 0.05; gl_FragColor = vec4(sunC * s * st * ph * dens, 1.0);
 }`, { d: T(), cam: { value: new THREE.Vector4() }, uF: F(), s1: T(), s2: T(), m1: M4(), m2: M4(), iv: M4(), eye: { value: new THREE.Vector3() }, sunV: { value: new THREE.Vector3() }, sunC: { value: new THREE.Color() }, dens: F() });
 
-  const mComb = pass(`uniform sampler2D t, tG, tR, tV; uniform float uAO, uGI;
+  const mComb = pass(`${OK} uniform sampler2D t, tG, tR, tV; uniform float uAO, uGI;
 void main() {
   vec4 s = tx(t, vUv); vec3 c = s.rgb;
+  if (!okc(c)) { vec2 p1 = 1.0 / vec2(textureSize(t, 0)); vec4 a = vec4(0.0); for (int i = 0; i < 8; i++) { float q = float(i) * 0.7854; vec3 e = tx(t, vUv + vec2(cos(q), sin(q)) * p1 * 1.5).rgb; if (okc(e)) a += vec4(good(e), 1.0); } c = a.rgb / max(a.a, 1.0); } // берём цвет соседей
 #ifdef AO
   vec4 g = tx(tG, vUv); float o = mix(1.0, g.a, uAO), l = dot(c, vec3(0.3, 0.55, 0.15)); c *= mix(vec3(o), vec3(1.0), (1.0 - o) * 0.10);
   c += g.rgb * uGI * (c / (l + 0.12)) * 0.55;
@@ -79,11 +83,11 @@ void main() {
 #ifdef VOL
   c += tx(tV, vUv).rgb;
 #endif
-  gl_FragColor = vec4(c, 1.0);
+  gl_FragColor = vec4(good(c), 1.0);
 }`, { t: T(), tG: T(), tR: T(), tV: T(), uAO: F(1), uGI: F(1) });
 
   // сглаживание по времени: каждый кадр снят с крошечным сдвигом, прошлые кадры находим по глубине
-  const mTAA = pass(`${DEP} uniform sampler2D t, tH; uniform mat4 iVP, pVP; uniform vec2 px; uniform float uReset, uLock;
+  const mTAA = pass(`${DEP} ${OK} uniform sampler2D t, tH; uniform mat4 iVP, pVP; uniform vec2 px; uniform float uReset, uLock;
 vec3 Y(vec3 c) { c = c / (1.0 + max(c.r, max(c.g, c.b))); return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); }
 vec3 iY(vec3 y) { vec3 c = vec3(y.x + y.y - y.z, y.x + y.z, y.x - y.y - y.z); c = max(c, 0.0); return c / max(1e-3, 1.0 - max(c.r, max(c.g, c.b))); }
 vec3 cr(vec2 u) { vec2 s = u / px, c = floor(s - 0.5) + 0.5, f = s - c, w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w = w1 + w2, o = w2 / w; vec2 a = (c - 1.0) * px, b = (c + 2.0) * px, m = (c + o) * px;
@@ -97,7 +101,7 @@ void main() {
   vec3 h = Y(cr(hu)), hc = clipB(h, m1, sg); float e = distance(h, hc);
   if (Zd(dm) < uLock) { vec3 k = Y(tx(tH, vUv).rgb), kc = clipB(k, m1, sg); if (distance(k, kc) < e) { hc = kc; e = distance(k, kc); } } // то, что едет вместе с камерой: герой, своя тачка
   float a = mix(0.07, 0.2, clamp(e * 6.0, 0.0, 1.0)); if (hu.x < 0.0 || hu.x > 1.0 || hu.y < 0.0 || hu.y > 1.0) a = 1.0;
-  gl_FragColor = vec4(iY(mix(hc, yc, a)), 1.0);
+  vec3 res = iY(mix(hc, yc, a)); gl_FragColor = vec4(okc(res) ? min(res, vec3(500.0)) : cur, 1.0);
 }`, { d: T(), t: T(), tH: T(), cam: { value: new THREE.Vector4() }, px: V2(), iVP: M4(), pVP: M4(), uReset: F(1), uLock: F(9) });
 
   // ───────── свечение ─────────
@@ -198,6 +202,6 @@ void main() {
   const late = () => { const L = renderer.info.programs.filter((p) => !known.has(p)); return L.map((p) => p.name + " " + String(p.cacheKey).slice(-70).replace(/\s+/g, " ")); };
   // карты теней видят ещё слой 3: там упрощённые копии людей и предметов, сами они в кадр не попадают
   { const SM = renderer.shadowMap, f = SM.render; SM.render = function (l, s, c) { const m = c.layers.mask; c.layers.enable(3); try { f.call(this, l, s, c); } finally { c.layers.mask = m; } }; }
-  const api = { late, PRE, set pre(v) { pre = v; }, set maxK(v) { maxK = v; }, render, gate: (scene, cam) => { alloc(); return ready(scene, cam); }, setMode, drop, info, PRESETS, stat, onWait: null, mark() { dirty = true; }, get waiting() { return !!wait; }, get mode() { return mode; }, get q() { return Q; }, set scaleK(v) { scaleK = v; }, get scaleK() { return scaleK; }, reset() { fr = 0; } };
+  const api = { late, get main() { return main; }, PRE, set pre(v) { pre = v; }, set maxK(v) { maxK = v; }, render, gate: (scene, cam) => { alloc(); return ready(scene, cam); }, setMode, drop, info, PRESETS, stat, onWait: null, mark() { dirty = true; }, get waiting() { return !!wait; }, get mode() { return mode; }, get q() { return Q; }, set scaleK(v) { scaleK = v; }, get scaleK() { return scaleK; }, reset() { fr = 0; } };
   return api;
 }

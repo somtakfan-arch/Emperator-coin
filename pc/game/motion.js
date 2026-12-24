@@ -41,6 +41,16 @@ export function createMotion(THREE, SKEL, NAMES) {
     return L;
   }
   const liftOf = (sx) => (LIFT[sx] ||= lifts(sx));
+  // Осанка. В записях позвоночник и шея в покое вертикальны, а у нашего тела они уже наклонены, как у живого человека. Раньше наклон
+  // складывался дважды: голова торчала вперёд, спина горбилась. Здесь каждая кость доворачивается ровно на свой наклон, а голова и руки остаются как в записи
+  const HOWMUCH = { spine: 0.2, chest: 0.3, neck: 0.95 }, LOOK = 0.1;
+  const FIX = {}, UP = new THREE.Vector3(0, 1, 0), NEXT = { spine: "chest", chest: "neck", neck: "head" }, PARENT = { spine: null, chest: "spine", neck: "chest", head: "neck", armL: "chest", armR: "chest" };
+  function fixOf(sx) {
+    if (FIX[sx]) return FIX[sx]; const J = SKEL[sx].J, A = {}; for (const [n, c] of Object.entries(NEXT)) A[n] = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(...J[BI[c]].map((x, i) => x - J[BI[n]][i])).normalize(), UP), HOWMUCH[n]);
+    A.head = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), LOOK); // смотрят вперёд, а не под ноги
+    return (FIX[sx] = JOINTS.map((n) => (n in PARENT ? [PARENT[n] ? A[PARENT[n]].clone().invert() : null, A[n] || null] : null)));
+  }
+  const turn = (q, f) => { if (f) { if (f[0]) q.premultiply(f[0]); if (f[1]) q.multiply(f[1]); } return q; };
 
   function setup(h) {
     const o = h.look, f = h.female, r = h.rnd >>> 3; let w = (f ? WALK_F : WALK_M)[r % (f ? WALK_F : WALK_M).length], i = (f ? IDLE_F : IDLE_M)[(r >>> 5) % (f ? IDLE_F : IDLE_M).length];
@@ -59,11 +69,11 @@ export function createMotion(THREE, SKEL, NAMES) {
     apply(h, a, 1 + (amp - 1) * run);
   }
   function apply(h, a, amp) {
-    const B = h.bones; for (let n = 0; n < NJ; n++) { const k = n * 4; qA.set(out[k], out[k + 1], out[k + 2], out[k + 3]).normalize(); const nm = JOINTS[n]; if (amp > 1.01 && (nm.startsWith("leg") || nm.startsWith("arm"))) { qB.copy(qA); qA.copy(id).slerp(qB, 1 + (amp - 1) * (nm[0] === "l" ? 1 : 0.6)); } B[IDX[n]].quaternion.copy(qA); }
+    const B = h.bones, F = fixOf(a.sx); for (let n = 0; n < NJ; n++) { const k = n * 4; qA.set(out[k], out[k + 1], out[k + 2], out[k + 3]).normalize(); const nm = JOINTS[n]; if (amp > 1.01 && (nm.startsWith("leg") || nm.startsWith("arm"))) { qB.copy(qA); qA.copy(id).slerp(qB, 1 + (amp - 1) * (nm[0] === "l" ? 1 : 0.6)); } B[IDX[n]].quaternion.copy(turn(qA, F[n])); }
     const o = h.base, l = a.leg / Math.max(0.5, sum); h.hips.position.set(o.x + off[0] * l, o.y + off[1] * l, o.z + off[2] * l); h.inner.position.set(0, 0, 0); h.inner.rotation.set(0, 0, 0);
-    for (const s of [0, 1]) { const q = s ? 1 : -1; h.fingers[s][0].rotation.set(0, 0, -q * 0.22); h.fingers[s][1].rotation.set(0, 0, -q * 0.3); }
+    for (const s of [0, 1]) { const q = s ? 1 : -1; h.fingers[s][0].rotation.set(0, 0, -q * 0.3); h.fingers[s][1].rotation.set(0, 0, -q * 0.46); }
   }
   // одно движение целиком, по времени
   function clip(h, name, t, k = 1) { const a = (h.an ||= setup(h)), c = CLIPS[name]; if (!c) return; if (k >= 0.999) { begin(); add(c, t, 1, liftOf(a.sx)[name]); apply(h, a, 1); } }
-  return { pose, clip, setup, liftOf, CLIPS, JOINTS };
+  return { pose, clip, setup, liftOf, fixOf, turn, CLIPS, JOINTS };
 }
