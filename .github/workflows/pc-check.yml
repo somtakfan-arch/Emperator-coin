@@ -5,7 +5,7 @@ name: Проверка версии для компа
 on:
   push:
     branches: ["claude/inspiring-turing-4plr2a"]
-    paths: [".github/workflows/pc-check.yml", "pc/tools/wincheck.mjs", "pc/build.mjs", "pc/installer.nsi", "pc/main.cjs"]
+    paths: [".github/workflows/pc-check.yml", "pc/tools/wincheck.mjs", "pc/tools/firstrun.mjs", "pc/build.mjs", "pc/installer.nsi", "pc/main.cjs"]
   workflow_dispatch:
 
 permissions:
@@ -41,3 +41,21 @@ jobs:
           ls "$D" | head -30; diff -rq out/Hapuga "$D" || true; ls "$USERPROFILE/Desktop" "$APPDATA/Microsoft/Windows/Start Menu/Programs"
       - name: Игра
         run: SHOW=1 node pc/tools/wincheck.mjs "$LOCALAPPDATA/Programs/Hapuga/Hapuga.exe" -
+  first-run:
+    name: Первый запуск
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      NODE_TOOLS: ${{ github.workspace }}/ct
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm i --silent --no-audit --no-fund --prefix ct resedit@3.1.1 playwright-core@1.63.0
+      - run: APP_ONLY=1 node pc/build.mjs out
+      - name: Высокая графика
+        run: node pc/tools/firstrun.mjs "$PWD/out/Hapuga/Hapuga.exe" "NVIDIA GeForce RTX 3060" -
+      - name: Ультра
+        if: always()
+        run: node pc/tools/firstrun.mjs "$PWD/out/Hapuga/Hapuga.exe" "NVIDIA GeForce RTX 4070" -

@@ -30,6 +30,7 @@ const vi = R.Resource.VersionInfo.fromEntries(res.entries)[0], v = pkg.version.s
 vi.setStringValues({ lang: 1033, codepage: 1200 }, { ProductName: "Хапуга", FileDescription: "Хапуга", CompanyName: "Emperator", InternalName: "Hapuga", OriginalFilename: "Hapuga.exe", LegalCopyright: "" }); vi.outputToResourceEntries(res.entries);
 res.outputResource(pe); fs.writeFileSync(exe, Buffer.from(pe.generate()));
 
+if (process.env.APP_ONLY) { console.log("готово:", APP); process.exit(0); } // только папка с игрой, без установщика
 // установщик одним файлом (makensis из пакета nsis), без него обычный zip
 let out = path.join(OUT, `Hapuga-setup-${pkg.version}.exe`); if (fs.existsSync(out)) fs.rmSync(out);
 // список файлов для удаления: убираем ровно то, что поставили
