@@ -140,6 +140,7 @@ export function createCrowd(X) {
   }
   const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   function release(p) {
+    if (p.dead) return;
     const i = p.slot;
     M.shadow.setMatrixAt(i, zero);
     free.push(i);
@@ -226,7 +227,8 @@ export function createCrowd(X) {
     else if ((h >= 8 && h < 10) || (h >= 18 && h < 21)) d *= 1.15; // час пик
     return d;
   }
-  const sideOff = (e) => (e.cl === 10 ? 0 : e.w / 2 + 1.9);
+  // место занято: ближе r уже кто-то стоит
+  const tight = (x, z, r, me) => { for (const q of people) if (q !== me && !q.dead && Math.abs(q.x - x) < r && Math.abs(q.z - z) < r && (q.y || 0) < 0.5 && Math.hypot(q.x - x, q.z - z) < r) return true; return false; };
   function placeWalker(p, r0, r1) {
     for (let t = 0; t < 5; t++) {
       // у метро и на пешеходных улицах народу больше
@@ -235,21 +237,23 @@ export function createCrowd(X) {
       let cx = P.x + Math.cos(ang) * rr, cz = P.z + Math.sin(ang) * rr, a1 = 18;
       const m = metros.length && Math.random() < 0.18 ? metros.find((mk) => Math.hypot(mk.x - P.x, mk.z - P.z) < r1 + 60) : null;
       if (m) { cx = m.x; cz = m.z; a1 = 45; }
-      const sp = X.spotNear(cx, cz, 0, a1, X.walkRoad);
+      const sp = X.spotNear(cx, cz, 0, a1, (e) => X.walkRoad(e) && !e.noWalk);
       if (!sp) return false;
       const pt = G.along(sp.e, sp.s);
       if (Math.random() > densAt(pt.x, pt.z) + (sp.e.cl === 10 ? 0.4 : 0)) continue;
-      X.putOn(p, sp, Math.random() < 0.5 ? 1 : -1);
-      p.off = sp.e.cl === 10 ? rnd(-2.6, 2.6) : rnd(-0.9, 1.1);
-      const [x, z, hx, hz] = X.aim(p, sideOff(sp.e) + p.off);
-      p.x = x; p.z = z; p.dir = Math.atan2(-hx, -hz);
-      // кто-то стоит, болтает или залип в телефон
-      const r = Math.random();
-      p.mode = r < 0.1 ? "phone" : r < 0.16 ? "talk" : r < 0.2 ? "stand" : "walk";
-      p.t = p.mode === "walk" ? 0 : rnd(4, 14);
+      X.putOn(p, sp, Math.random() < 0.5 ? 1 : -1); p.lane = null; p.lead = null;
+      if (!W.place(p) || tight(p.x, p.z, 0.75, p) || Math.hypot(p.x - P.x, p.z - P.z) < r0) continue;
+      // кто-то стоит у стены, болтает или залип в телефон
+      const r = Math.random(); p.halt = 0;
+      p.mode = r < 0.08 ? "phone" : r < 0.13 ? "stand" : "walk"; p.t = p.mode === "walk" ? 0 : rnd(6, 20);
+      if (p.mode !== "walk") { p.lane = 0.96; const [x, z] = W.aim(p); p.x = x; p.z = z; p.dir += Math.PI / 2 * (p.rs > 0 ? 1 : -1) + rnd(-0.7, 0.7); }
       return true;
     }
     return false;
+  }
+  // двое идут рядом или стоят и болтают
+  function mate(p) {
+    if (free.length < 30) return; const q = alloc({ kind: "amb" }); if (!q) return; q.lead = p; q.e = p.e; q.s = p.s; q.fwd = p.fwd; q.rs = p.rs; q.lane = p.lane; q.spd = p.spd; const [x, z] = W.aim(p, 0.68); q.x = x; q.z = z; q.dir = p.dir; q.mode = p.mode === "walk" ? "walk" : "talk"; if (p.mode !== "walk") p.mode = "talk"; p.pal = q;
   }
   let metros = [];
   let ambWant = 0, densT = 0, lastX = 1e9, lastZ = 1e9;
@@ -263,55 +267,89 @@ export function createCrowd(X) {
     let n = 0;
     for (const p of people) if (p.kind === "amb" && !p.dead) n++;
     // прыгнул далеко (метро, такси, телепорт) — расставляем всех заново вокруг
-    const jump = Math.hypot(P.x - lastX, P.z - lastZ) > 60;
+    const jump = Math.hypot(P.x - lastX, P.z - lastZ) > 60; W.begin(jump ? 45 : fresh > 0 ? 6 : 1.5);
     lastX = P.x; lastZ = P.z;
-    if (jump) for (const p of people) if (p.kind === "amb" && !p.dead && !placeWalker(p, 4, 125)) { release(p); n--; }
+    if (jump) { for (const p of people) if (p.kind === "amb" && !p.dead) { if (p.lead || !placeWalker(p, 3, 125)) { release(p); n--; } else { p.pal = null; if (Math.random() < 0.2) couples.push(p); } } for (const p of couples) if (n < ambWant + 20) { mate(p); n++; } couples.length = 0; spotT = 0; fresh = 1.2; }
     // добавляем понемногу, чтобы кадр не проседал; пока народу мало — прямо рядом
     for (let k = 0; k < 16 && n < ambWant && free.length; k++) {
       const p = alloc({ kind: "amb" });
       if (!p) break;
-      if (!placeWalker(p, n < ambWant * 0.6 ? 4 : 60, 125)) { release(p); break; }
-      n++;
+      if (!placeWalker(p, n < ambWant * 0.6 ? 3 : 60, 125)) { release(p); break; }
+      n++; if (n < ambWant && Math.random() < 0.24) { mate(p); n++; }
     }
+    nearL.length = 0;
     for (const p of people) {
-      if (p.kind !== "amb" || p.dead) continue;
-      const d = Math.hypot(p.x - P.x, p.z - P.z);
-      if (d > 140) {
-        if (n > ambWant) { release(p); n--; continue; }
-        if (!placeWalker(p, 60, 125)) { release(p); n--; continue; }
+      if (p.dead || (p.y || 0) > 0.5) continue; const d = Math.hypot(p.x - P.x, p.z - P.z);
+      if (p.kind === "amb") {
+        if (d > 140 && !p.lead) {
+          const q = p.pal; if (q && q.lead === p && !q.dead) { release(q); n--; } p.pal = null;
+          if (n > ambWant || !placeWalker(p, 60, 125)) { release(p); n--; continue; }
+        }
+        stepWalker(p, dt, d);
       }
-      stepWalker(p, dt, d);
+      p.mov = p.mode === "walk" && p.kind === "amb" && p.cross !== 1; if (d < 46) nearL.push(p);
     }
+    for (const o of X.npcs || []) if (!o.dead && Math.abs(o.x - P.x) < 46 && Math.abs(o.z - P.z) < 46) { o.mov = o.state === "walk" && !o.stand; nearL.push(o); }
+    if (!P.car) { me.x = P.x; me.z = P.z; nearL.push(me); } W.apart(nearL, dt);
   }
+  const couples = [], nearL = [], me = { x: 0, z: 0, mov: false }, W = X.walk;
   function stepWalker(p, dt, d) {
     // машина рядом: отскок в сторону
     if (P.car && d < 3.2 && Math.abs(P.speed || 0) > 1) {
       const dx = p.x - P.x, dz = p.z - P.z, l = Math.hypot(dx, dz) || 1;
       p.x += (dx / l) * dt * 7; p.z += (dz / l) * dt * 7;
-      p.mode = "flee"; p.t = 1.5; p.ph += dt * 14; p.dir = Math.atan2(-dx, -dz);
+      p.mode = "flee"; p.t = 1.5; p.dir = Math.atan2(-dx, -dz);
       return;
     }
     if (!P.car && d < 0.6) {
       const dx = p.x - P.x, dz = p.z - P.z, l = Math.hypot(dx, dz) || 1;
       p.x += (dx / l) * (0.6 - d); p.z += (dz / l) * (0.6 - d);
     }
-    if (p.mode === "flee") { p.t -= dt; if (p.t <= 0) p.mode = "walk"; else return; }
-    if (p.mode !== "walk") {
-      p.t -= dt;
-      if (p.t <= 0) p.mode = "walk";
+    if (p.mode === "flee") { // бежит, куда глаза глядят, не сквозь стены
+      if ((p.t -= dt) > 0) { [p.x, p.z] = X.collide(p.x - Math.sin(p.dir) * 4.4 * dt, p.z - Math.cos(p.dir) * 4.4 * dt, 0.35, p); return; }
+      p.mode = "walk"; p.lead = null; const h = G.nearestEdge(p.x, p.z, X.walkRoad, 60); if (h) { p.e = h.e; p.s = h.s; p.cross = 0; p.rs ||= 1; p.fwd ??= true; }
+    }
+    // друг: как ведущий, так и он
+    const l = p.lead; if (l && (l.dead || l.kind !== "amb" || l.pal !== p)) { p.lead = null; p.mode = "walk"; p.cross = 0; } else if (l) {
+      if (l.mode === "walk") { p.mode = "walk"; W.beside(p, dt); } else if (l.mode === "flee") { p.mode = "flee"; p.t = l.t; p.dir = l.dir; } else { p.mode = "talk"; W.turn(p, Math.atan2(-(l.x - p.x), -(l.z - p.z)), dt * 4); W.turn(l, Math.atan2(-(p.x - l.x), -(p.z - l.z)), dt * 4); l.mode = "talk"; }
       return;
     }
-    X.stepAgent(p, p.spd * dt, X.walkRoad, false);
-    const [x, z, hx, hz] = X.aim(p, sideOff(p.e) + p.off);
-    // плавно, чтобы на углах не дёргались
-    const k = Math.min(1, dt * 6);
-    p.x += (x - p.x) * k; p.z += (z - p.z) * k;
-    const want = Math.atan2(-hx, -hz);
-    let dd = want - p.dir; while (dd > Math.PI) dd -= TAU; while (dd < -Math.PI) dd += TAU;
-    p.dir += dd * Math.min(1, dt * 8);
-    p.ph += dt * p.spd * 4.4;
-    if (Math.random() < dt * 0.012) { p.mode = Math.random() < 0.5 ? "phone" : "stand"; p.t = rnd(3, 9); }
+    if (p.mode !== "walk") { p.t -= dt; if (p.t <= 0) { p.mode = "walk"; p.lane = null; p.cross = 0; if (!p.e) { const h = G.nearestEdge(p.x, p.z, X.walkRoad, 60); if (!h) { release(p); return; } p.e = h.e; p.s = h.s; p.fwd = Math.random() < 0.5; p.rs = 1; } } return; }
+    W.step(p, dt, p.spd);
+    // остановиться: сначала отойти к стене, чтобы не стоять у всех на пути
+    if (p.halt > 0) { p.halt -= dt; if (p.halt <= 0) { p.mode = p.want; p.t = rnd(5, 14); if (!p.pal) p.dir += (Math.PI / 2) * (p.rs > 0 ? 1 : -1) + rnd(-0.6, 0.6); } }
+    else if (!p.cross && Math.random() < dt * 0.01) { p.want = Math.random() < 0.55 ? "phone" : "stand"; p.lane = 0.97; p.halt = 2.2; }
   }
+
+  // ───────── лавки и остановки ─────────
+  // места в осях вещи: x вдоль, z вперёд; люди появляются вдали или сразу после переезда, а не на глазах
+  const SEATS = { bench: [[-0.62, 0.02], [0, 0.02], [0.62, 0.02]], bench2: [[-0.68, 0.03], [0, 0.03], [0.68, 0.03]], bench3: [[-0.75, 0.04], [0, 0.04], [0.75, 0.04], [-0.4, -0.04, 1], [0.4, -0.04, 1]] };
+  const ALONE = ["sit", "sitPhone", "sitFold", "sitSmoke", "sit", "sitEat", "sitPhone"], SITTERS = [0, 1].map((f) => (f ? FEM : MALE).filter((i) => KIT.PUPS[i].look !== "coat" && KIT.PUPS[i].ids?.legs !== "skirt")), busyAt = new Map(); let spotT = 0, fresh = 0;
+  function seat(it, L, x, z, back, o) {
+    const p = alloc({ kind: "spot" }); if (!p) return null; const sn = Math.sin(it.a), cs = Math.cos(it.a); p.va = pickR(SITTERS[p.female ? 1 : 0]); p.h = clamp(p.h, 0.97, 1.04); p.x = it.x + x * cs + z * sn; p.z = it.z - x * sn + z * cs; p.dir = it.a + (back ? 0 : Math.PI) + rnd(-0.06, 0.06); p.mode = "sit"; p.act = pickR(ALONE); p.prop = null; { const u = KIT.PUPS[p.va]; if (u.old) p.hair = 0x8a8a88; } Object.assign(p, o); L.push(p); return p;
+  }
+  function wait(it, L, x, z) {
+    const sn = Math.sin(it.a), cs = Math.cos(it.a), wx = it.x + x * cs + z * sn, wz = it.z - x * sn + z * cs; if (G.buildingAt(wx, wz, 0.3) || G.tileAt(wx, wz)?.onRoad(wx, wz, 0.1) || tight(wx, wz, 0.65)) return; const p = alloc({ kind: "spot" }); if (!p) return;
+    p.x = wx; p.z = wz; p.dir = it.a + Math.PI + rnd(-0.9, 0.6); p.mode = Math.random() < 0.45 ? "phone" : "stand"; p.t = 1e9; L.push(p);
+  }
+  function spots(dt) {
+    fresh = Math.max(0, fresh - dt); if ((spotT -= dt) > 0) return; spotT = 0.5;
+    for (const [it, L] of busyAt) { const d = Math.hypot(it.x - P.x, it.z - P.z), left = L.filter((p) => !p.dead && p.kind === "spot"); if (d > 120 || !left.length) { for (const p of left) release(p); busyAt.delete(it); if (d <= 120) it.idle = Date.now() + 40000; } }
+    const T = G.T, ti = Math.floor(P.x / T), tj = Math.floor(P.z / T), rain = umbrella > 0.2, lim = { ultra: 90, high: 70, mid: 45, low: 20 }[C.settings?.gfx] || 60; let used = 0; for (const L of busyAt.values()) used += L.length;
+    for (let i = ti - 1; i <= ti + 1; i++) for (let j = tj - 1; j <= tj + 1; j++) for (const it of G.tiles.get(i + "," + j)?.data?.st?.items || []) {
+      const S = SEATS[it.k]; if ((!S && it.k !== "stop" && it.k !== "sign") || busyAt.has(it) || used > lim || free.length < 40 || it.idle > Date.now()) continue; const d = Math.hypot(it.x - P.x, it.z - P.z); if (d > 95 || (d < 26 && !fresh)) continue;
+      const D = Math.min(1, densAt(it.x, it.z) * 0.95), L = []; busyAt.set(it, L);
+      if (S) {
+        if (rain || Math.random() > D * 0.65) continue; const n = S.length, k = Math.floor(Math.random() * Math.min(3, n)), a = seat(it, L, S[k][0], S[k][1], S[k][2]); if (!a) continue;
+        if (Math.random() < 0.45) { const m = k === 1 ? pickR([0, 2]) : 1, b = seat(it, L, S[m][0], S[m][1], S[m][2], { act: pickR(["sitTalk", "sitLaugh"]) }); if (b) { a.act = pickR(["sit", "sitLaugh", "sitTalk"]); const t = Math.sign(S[m][0] - S[k][0]) * 0.3; a.dir += t; b.dir -= t; } }
+        if (n > 3 && Math.random() < 0.4) { const c = pickR([3, 4]); seat(it, L, S[c][0], S[c][1], 1); }
+      } else {
+        const n = Math.round(rnd(0, 6) * D); for (let c = 0; c < n; c++) { if (it.k === "stop" && c < 2 && Math.random() < 0.7) seat(it, L, c ? 0.55 : -0.35, STOP_Z); else wait(it, L, it.k === "stop" ? pickR([-1, 1]) * rnd(2.5, 4.4) : rnd(-2.6, 2.6), rnd(-0.6, 0.5)); }
+      }
+      used += L.length;
+    }
+  }
+  const STOP_Z = -0.32;
 
   // ───────── кружки на улице ─────────
   const gathers = [];
@@ -342,9 +380,8 @@ export function createCrowd(X) {
     for (let j = 0; j < n; j++) {
       const p = alloc({ kind: "gather" });
       if (!p) break;
-      const a = rnd(0, TAU), r = rnd(2.3, 4.6) + (j > 14 ? 1.2 : 0);
-      let x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
-      if (G.buildingAt(x, z, 0.3)) { x = cx + Math.cos(a) * 1.6; z = cz + Math.sin(a) * 1.6; }
+      let x = 0, z = 0, ok = false; for (let q = 0; q < 24 && !ok; q++) { const a = rnd(0, TAU), r = rnd(2.4, 3.1 + j * 0.07 + q * 0.06); x = cx + Math.cos(a) * r; z = cz + Math.sin(a) * r; ok = !G.buildingAt(x, z, 0.3) && !tight(x, z, 0.66, p); } // плечом к плечу, но не друг в друге
+      if (!ok) { release(p); continue; }
       p.x = x; p.z = z; p.dir = Math.atan2(-(cx - x), -(cz - z));
       p.mode = k === "party" ? "dance" : pickR(k === "fight" ? ["cheer", "cheer", "stand", "phone"] : ["clap", "stand", "phone", "stand", "cheer"]);
       if (isNight() && Math.random() < 0.3) p.prop = "light";
@@ -359,7 +396,7 @@ export function createCrowd(X) {
       if (p.dead) continue;
       // зрители расходятся, становятся обычными прохожими
       const sp = G.nearestEdge(p.x, p.z, X.walkRoad, 60);
-      if (sp) { p.e = sp.e; p.s = sp.s; p.fwd = Math.random() < 0.5; p.rs = Math.random() < 0.5 ? 1 : -1; p.off = rnd(-0.9, 1.1); p.kind = "amb"; p.mode = "walk"; p.prop = null; p.gather = null; continue; }
+      if (sp) { p.e = sp.e; p.s = sp.s; p.fwd = Math.random() < 0.5; p.rs = Math.random() < 0.5 ? 1 : -1; p.off = rnd(-0.9, 1.1); p.kind = "amb"; p.mode = "walk"; p.prop = null; p.gather = null; p.lane = null; p.cross = 0; continue; }
       release(p);
     }
     g.done = true;
@@ -761,7 +798,7 @@ export function createCrowd(X) {
       const r = 7 + Math.pow(Math.random(), 1.4) * 52, w = rnd(-1, 1) * (8 + r * 0.55);
       const x = c.x + c.fx * r - c.fz * w + rnd(-0.3, 0.3), z = c.z + c.fz * r + c.fx * w + rnd(-0.3, 0.3);
       if (!freeSpot(x, z, 0.3)) continue;
-      if (Math.hypot(x - P.x, z - P.z) < 1) continue;
+      if (Math.hypot(x - P.x, z - P.z) < 1 || tight(x, z, r < 20 ? 0.52 : 0.6)) continue;
       const p = alloc({ kind: "fan" });
       if (!p) break;
       p.x = x; p.z = z; p.dir = Math.atan2(-(c.x - x), -(c.z - z)) + Math.PI;
@@ -896,7 +933,7 @@ export function createCrowd(X) {
   function update(dt, near, now) {
     propN = { pole: 0, balloon: 0, light: 0, umb: 0 };
     schedule();
-    ambient(dt, now);
+    ambient(dt, now); spots(dt);
     updGathers(dt, now);
     if (parade) updParade(dt, now);
     if (concert) updConcert(dt, now);
@@ -984,7 +1021,7 @@ export function createCrowd(X) {
       api.persist();
     } else {
       X.addHeat(1.2);
-      p.mode = "flee"; p.t = 2; p.dir = Math.atan2(p.x - P.x, p.z - P.z);
+      if (p.kind === "spot") { p.kind = "amb"; p.e = null; } p.mode = "talk"; p.t = 4; p.dir = Math.atan2(p.x - P.x, p.z - P.z); p.pal = p.lead = null; // повернулся к тебе и орёт
       api.sfx.hit(); api.toast("Заметили! Орут «держи вора»", 1500);
       X.alertCops?.(25);
     }
@@ -1076,7 +1113,7 @@ export function createCrowd(X) {
     count: () => people.length,
     // кто из толпы рядом: для выстрелов и паники
     list: (x, z, r) => people.filter((p) => !p.dead && Math.abs(p.x - x) < r && Math.abs(p.z - z) < r && (p.y || 0) < 0.5),
-    scare: (x, z, r) => { for (const p of people) { const d = Math.hypot(p.x - x, p.z - z); if (p.dead || d > r || (p.y || 0) > 0.5) continue; p.mode = "flee"; p.t = 3 + Math.random() * 3; p.dir = Math.atan2(p.x - x, p.z - z); } },
+    scare: (x, z, r) => { for (const p of people) { const d = Math.hypot(p.x - x, p.z - z); if (p.dead || d > r || (p.y || 0) > 0.5) continue; if (p.kind === "spot" || p.kind === "gather" || p.kind === "fan" || p.kind === "spect") p.kind = "amb"; p.mode = "flee"; p.t = 3 + Math.random() * 3; p.dir = Math.atan2(x - p.x, z - p.z) + (Math.random() - 0.5) * 0.7; p.pal = p.lead = null; } },
     release,
     _dbg: { startParade, startConcert, spawnGather, endParade: () => parade && endParade(), endConcert: () => concert && endConcert(), people, get tray() { return tray; }, takeTray, sell, pickCrowd, firework, setParadeHead: (s) => { if (parade) parade.head = s; } },
   };

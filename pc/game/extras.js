@@ -285,19 +285,9 @@ export function createExtras(X) {
     const sp = X.spotNear(P.x, P.z, r0, r1, X.walkRoad);
     if (!sp) return false;
     X.putOn(p, sp, Math.random() < 0.5 ? 1 : -1);
-    p.off = rnd(-0.6, 0.8);
-    const [x, z, hx, hz] = X.aim(p, side(sp.e) + p.off);
-    p.x = x; p.z = z; p.dir = Math.atan2(-hx, -hz); p.mode = "walk";
-    return true;
+    p.lane = null; p.mode = "walk"; return X.walk.place(p);
   }
-  const side = (e) => (e.cl === 10 ? 0 : e.w / 2 + 1.9);
-  function walkStep(p, dt, spd = 1.2) {
-    X.stepAgent(p, spd * dt, X.walkRoad, false);
-    const [x, z, hx, hz] = X.aim(p, side(p.e) + (p.off || 0));
-    const k = Math.min(1, dt * 6);
-    p.x += (x - p.x) * k; p.z += (z - p.z) * k;
-    p.dir = Math.atan2(-hx, -hz); p.ph += dt * spd * 4.4; p.mode = "walk";
-  }
+  function walkStep(p, dt, spd = 1.2) { p.mode = X.walk.step(p, dt, spd) ? "walk" : "stand"; } // по тротуару, через дорогу на зелёный
 
   // ═════════ матч: фанаты идут колонной, ставки ═════════
   let fans = null;

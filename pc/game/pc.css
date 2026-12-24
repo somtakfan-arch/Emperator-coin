@@ -99,3 +99,5 @@ body.pc { cursor: default; }
 @media (prefers-reduced-motion: reduce) { .map-wait.still::before { animation: none; } }
 /* за рулём подсказка «Выйти» стоит в углу над слотами */
 .act-btn.side { left: auto; right: 20px; top: auto; bottom: calc(var(--b, 14px) + 74px); transform: none; }
+/* в помещении карта района не нужна: пустая рамка только мешала */
+#city-hud.indoors .minimap { display: none; }

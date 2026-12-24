@@ -40,7 +40,9 @@ export function createGuns(X) {
   // герой: после обычной позы шага
   // стена или машина прямо перед глазами: ствол надо убрать
   const wO = new V3(), wD = new V3(); function ahead(cam) { if (!isGun()) return 9; wO.setFromMatrixPosition(cam.matrixWorld); cam.getWorldDirection(wD); wD.y *= 0.3; const h = cast(wO, wD.normalize(), 1.4, 0); return h.kind === "body" ? 9 : h.s; }
+  let own = false; // вид от первого лица: целятся по мушке, крестик нужен только от бедра
   function poseHero(rig, mv, run, ph, cam) {
+    own = !!cam;
     if (hero.rig !== rig) { hero.rig = rig; const id = hero.id; hero.id = null; setHold(hero, id); }
     if (hero.g) hero.g.visible = !P.car; if (!cam || !armed()) sink(rig, 0);
     if (!armed()) return;
@@ -317,12 +319,12 @@ export function createGuns(X) {
   }
   let hudKey = "";
   function hud() {
-    const w = W(), s = slot(), show = !P.car, aim = aiming();
-    const key = [cur, s?.id, s?.mag, w && C.ammo[w.ammo], aim, show, Math.ceil(reload * 10), Math.round(C.hp), Math.round(C.armor), held ? 1 : 0].join();
+    const w = W(), s = slot(), show = !P.car, aim = aiming(), sight = own && isGun() && aim && aimK > 0.45;
+    const key = [cur, s?.id, s?.mag, w && C.ammo[w.ammo], aim, show, Math.ceil(reload * 10), Math.round(C.hp), Math.round(C.armor), held ? 1 : 0, own, sight].join();
     if (aim || armed()) { const cam = X.cam(), sp = w && w.spr ? w.spr[0] + (w.spr[1] - w.spr[0]) * aimK + spread : 1.5; ui.cross.style.setProperty("--g", (4 + (Math.tan(sp / R2D) / Math.tan((cam.fov / 2) / R2D)) * (innerHeight / 2)).toFixed(1) + "px"); }
     if (key === hudKey) return; hudKey = key;
     ui.box.hidden = !show; ui.box.classList.toggle("armed", !!w); ui.box.classList.toggle("melee", !!w && w.cls === "melee"); document.body.classList.toggle("has-gun", !!w && show);
-    ui.cross.hidden = !(show && w && (aim || w.cls === "melee")); ui.cross.classList.toggle("on-man", !!held);
+    ui.cross.hidden = !(show && w && (aim || own || w.cls === "melee")) || sight; ui.cross.classList.toggle("on-man", !!held);
     ui.aim.classList.toggle("on", aimT);
     ui.am.textContent = w ? (s && w.mag ? (reload > 0 ? "перезарядка" : `${s.mag} из ${C.ammo[w.ammo] || 0}`) : w.n) : "Оружие";
     ui.nm.textContent = w && w.mag ? w.n : "";

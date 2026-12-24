@@ -9,7 +9,7 @@ export const PUPS = [
 ];
 const WALK = [["walkFast", "walkFast", "walk", "walkPocket", "walkHeavy", "walkSwing", "walkProud", "walkPhone"], ["walkHips", "walkFast", "walkHips", "walkHips", "walkPhone", "walk"]];
 const IDLE = [["idle", "idlePocket", "idleFold", "smoke", "idleProud", "idleHeavy"], ["idle", "idleHips", "idleFold", "idlePocket", "idleLook"]];
-const USED = [...new Set([...WALK.flat(), ...IDLE.flat(), "walkSad", "idleOld", "jog", "sprint", "idlePhone", "argue", "laugh", "cheer", "idleWave", "dance", "dance2", "box", "traffic", "cold", "walkDrunk", "film", "walkHappy", "eat", "drink"])];
+const USED = [...new Set([...WALK.flat(), ...IDLE.flat(), "walkSad", "idleOld", "jog", "sprint", "idlePhone", "argue", "laugh", "cheer", "idleWave", "dance", "dance2", "box", "traffic", "cold", "walkDrunk", "film", "walkHappy", "eat", "drink", "sit", "sitPhone", "sitTalk", "sitLaugh", "sitFold", "sitSmoke", "sitEat"])];
 
 export function createMob(THREE, K) {
   const { META, NAMES, SK, motion, weld, dress, bodyMat } = K, NB = NAMES.length, W = 2046, { CLIPS, JOINTS } = motion, ROWS = {}, JI = NAMES.map((n) => JOINTS.indexOf(n)); let tex = null, hands = null, total = 0;
@@ -73,7 +73,7 @@ vec3 crowdV(vec3 p, float j) { vec3 q = (PM * vec4(p, j)).xyz; q *= mix(vec3(1.0
     switch (p.mode) {
       case "walk": n = hold ? "walkPhone" : old ? "walkSad" : pick(WALK[k], r); break;
       case "run": case "flee": n = r % 3 ? "jog" : "sprint"; break; case "march": case "drum": n = "walkProud"; break;
-      case "talk": n = r % 3 ? "argue" : "laugh"; break; case "phone": n = "idlePhone"; break; case "clap": n = "cheer"; break; case "cheer": n = r % 2 ? "cheer" : "idleWave"; break;
+      case "sit": n = p.act || "sit"; break; case "talk": n = r % 3 ? "argue" : "laugh"; break; case "phone": n = "idlePhone"; break; case "clap": n = "cheer"; break; case "cheer": n = r % 2 ? "cheer" : "idleWave"; break;
       case "dance": n = p.prop === "light" ? "idleWave" : r % 2 ? "dance" : "dance2"; break; case "perform": n = r % 2 ? "dance2" : "dance"; break; case "strum": n = "idleFold"; break; case "fight": n = "box"; break;
       default: n = hold ? "idlePhone" : old ? "idleOld" : pick(IDLE[k], r >> 4);
     }

@@ -52,5 +52,10 @@ diffuseColor.rgb = vL < 0.5 ? vec3(0.018, 0.019, 0.021) : vL > 3.5 ? vec3(0.055,
     }
     return false;
   }
-  return { tile, red, lights: ctl, material: m };
+  // можно ли пешеходу через дорогу: ищем рядом светофор, который держит поток поперёк пути. Нет светофора — обычная зебра, можно
+  function walk(x, z, hx, hz) {
+    let best = null, bd = 26; const i = Math.floor(x / H), j = Math.floor(z / H); for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const s of ctl.get(a + "," + b) || []) { const d = Math.hypot(s.x - x, s.z - z); if (d < bd && Math.abs(s.ux * hx + s.uz * hz) < 0.6) { bd = d; best = s; } }
+    if (!best) return true; const p = (U.uTime.value + best.ph) % CYCLE; return p > YELLOW + 1.2 && p < CYCLE - 6;
+  }
+  return { tile, red, walk, lights: ctl, material: m };
 }

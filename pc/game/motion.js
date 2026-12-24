@@ -21,14 +21,39 @@ const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
 const WALK_M = ["walkFast", "walkFast", "walk", "walkPocket", "walkHeavy", "walkSwing", "walkProud", "walkFast", "walkPhone", "walkLook"], WALK_F = ["walkHips", "walkFast", "walk", "walkHips", "walk", "walkPhone", "walkStrut", "walkPocket"];
 const IDLE_M = ["idle", "idlePocket", "idleFold", "idlePhone", "idleHeavy", "idleProud", "smoke", "idleLook"], IDLE_F = ["idle", "idleHips", "idleFold", "idlePhone", "idlePocket", "idleLook"];
 
+// ───────── сидя ─────────
+// Тело, голова и занятая рука остаются от записей стоя, ноги согнуты под сиденье, свободная кисть лежит на бедре
+const SEAT = { m: 0.555, f: 0.53 }; // высота тазобедренного сустава над землёй, когда сидишь на лавке 45 см
+function makeSeated(THREE, J, BI) {
+  const Q = () => new THREE.Quaternion(), V = (a) => new THREE.Vector3(...a), X = new THREE.Vector3(1, 0, 0), jo = (n) => JOINTS.indexOf(n) * 4, rx = (a) => Q().setFromAxisAngle(X, a), m4 = new THREE.Matrix4(), at = (n) => V(J[BI[n]]), LEAN = 0.17;
+  const basis = (x, y) => { const X1 = x.clone().normalize(), Y1 = y.clone().normalize(), Z1 = new THREE.Vector3().crossVectors(X1, Y1).normalize(); X1.crossVectors(Y1, Z1); return Q().setFromRotationMatrix(m4.makeBasis(X1, Y1, Z1)); };
+  for (const [n, from] of Object.entries({ sit: "idle", sitPhone: "idlePhone", sitTalk: "argue", sitLaugh: "laugh", sitFold: "idleFold", sitSmoke: "smoke", sitEat: "eat" })) {
+    const b = CLIPS[from]; if (!b || CLIPS[n]) continue; const q = b.q.slice(), get = (f, j) => { const k = f * NJ * 4 + jo(j); return Q().set(b.q[k], b.q[k + 1], b.q[k + 2], b.q[k + 3]).normalize(); }, set = (f, j, v) => { const k = f * NJ * 4 + jo(j); q[k] = v.x * 32000; q[k + 1] = v.y * 32000; q[k + 2] = v.z * 32000; q[k + 3] = v.w * 32000; };
+    for (let f = 0; f < b.n; f++) {
+      const w = (f / b.n) * Math.PI * 2, hips = rx(LEAN + Math.sin(w) * 0.008), chest = hips.clone().multiply(rx(-0.09)).multiply(rx(-0.05)); set(f, "hips", hips); set(f, "spine", rx(-0.09)); set(f, "chest", rx(-0.05)); set(f, "neck", get(f, "neck")); set(f, "head", get(f, "head"));
+      for (const s of [-1, 1]) {
+        const S = s < 0 ? "L" : "R", th = Q().setFromEuler(new THREE.Euler(1.47, -s * 0.13, 0, "YXZ")), sh = Q().setFromEuler(new THREE.Euler(0.12, -s * 0.05, 0, "YXZ")); set(f, "leg" + S, hips.clone().invert().multiply(th)); set(f, "shin" + S, th.clone().invert().multiply(sh)); set(f, "foot" + S, sh.clone().invert().multiply(Q().setFromEuler(new THREE.Euler(0, -s * 0.16, 0, "YXZ")))); set(f, "toe" + S, Q());
+        // рука: где была кисть в записи; если висела вдоль тела, кладём её на бедро
+        const H0 = at("hips"), sp = at("spine").sub(H0), ch = at("chest").sub(at("spine")), P = H0.clone().add(sp.applyQuaternion(hips)).add(ch.applyQuaternion(hips.clone().multiply(rx(-0.09)))), sho = P.clone().add(at("arm" + S).sub(at("chest")).applyQuaternion(chest)), l1 = at("fore" + S).distanceTo(at("arm" + S)), l2 = at("hand" + S).distanceTo(at("fore" + S));
+        const A = chest.clone().multiply(get(f, "arm" + S)), F = A.clone().multiply(get(f, "fore" + S)), hn = sho.clone().add(new THREE.Vector3(0, -l1, 0).applyQuaternion(A)).add(new THREE.Vector3(0, -l2, 0).applyQuaternion(F)), busy = sm(0.02, 0.2, hn.y - H0.y);
+        const T = new THREE.Vector3(s * 0.135, H0.y + 0.085, -0.235), d = T.clone().sub(sho), D = Math.min(l1 + l2 - 0.005, d.length()); d.normalize(); const ca = (l1 * l1 + D * D - l2 * l2) / (2 * l1 * D), pole = new THREE.Vector3(s * 0.75, -0.35, 0.55); pole.addScaledVector(d, -pole.dot(d)).normalize(); const E = sho.clone().addScaledVector(d, l1 * ca).addScaledVector(pole, l1 * Math.sqrt(Math.max(0, 1 - ca * ca))), u = E.clone().sub(sho).normalize(), v = sho.clone().addScaledVector(d, D).sub(E).normalize(), hx = new THREE.Vector3().crossVectors(u, v).normalize();
+        const a1 = basis(hx, u.clone().negate()), f1 = basis(hx, v.clone().negate()), pal = basis(new THREE.Vector3(-s * 0.12, s * 1, 0), new THREE.Vector3(s * 0.18, 0.12, 1)), tw = f1.clone().slerp(pal, 0.5), ax = v.clone().negate(), f2 = basis(new THREE.Vector3(1, 0, 0).applyQuaternion(tw).addScaledVector(ax, -new THREE.Vector3(1, 0, 0).applyQuaternion(tw).dot(ax)), ax);
+        const a2 = a1.slerp(A, busy), f3 = f2.slerp(F, busy), h3 = pal.slerp(F.clone().multiply(get(f, "hand" + S)), busy); set(f, "arm" + S, chest.clone().invert().multiply(a2)); set(f, "fore" + S, a2.clone().invert().multiply(f3)); set(f, "hand" + S, f3.clone().invert().multiply(h3));
+      }
+    }
+    CLIPS[n] = { ...b, q, p: new Int16Array(b.n * 3), sit: 1, stride: 0 };
+  }
+}
+
 export function createMotion(THREE, SKEL, NAMES) {
+  makeSeated(THREE, SKEL.m.J, Object.fromEntries(NAMES.map((n, i) => [n, i])));
   const BI = Object.fromEntries(NAMES.map((n, i) => [n, i])), qA = new THREE.Quaternion(), qB = new THREE.Quaternion(), v = new THREE.Vector3(), IDX = JOINTS.map((n) => BI[n]), id = new THREE.Quaternion();
   // поправка по высоте: нижняя точка подошвы каждого кадра должна стоять на земле
   const LIFT = {};
   function lifts(sx) {
     const J = SKEL[sx].J, leg = J[0][1], L = {}, G = {}, P = {}; const FKL = ["hips", "legL", "shinL", "footL", "legR", "shinR", "footR"];
     for (const [n, c] of Object.entries(CLIPS)) {
-      const a = new Float32Array(c.n);
+      const a = new Float32Array(c.n); if (c.sit) { L[n] = a.fill(SEAT[sx] / leg - 1); continue; }
       for (let i = 0; i < c.n; i++) {
         let low = 9;
         for (const b of FKL) { const k = JOINTS.indexOf(b) * 4 + i * NJ * 4, p = b === "hips" ? null : b.startsWith("leg") ? "hips" : (b.startsWith("shin") ? "leg" : "shin") + b.slice(-1); qA.set(c.q[k], c.q[k + 1], c.q[k + 2], c.q[k + 3]).normalize(); const g = (G[b] ||= new THREE.Quaternion()), o = (P[b] ||= new THREE.Vector3()), A = J[BI[b]]; if (!p) { g.copy(qA); o.set(0, A[1] + c.p[i * 3 + 1] / 32000 * leg, 0); } else { const B = J[BI[p]]; v.set(A[0] - B[0], A[1] - B[1], A[2] - B[2]).applyQuaternion(G[p]); o.copy(P[p]).add(v); g.copy(G[p]).multiply(qA); } }

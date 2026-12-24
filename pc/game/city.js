@@ -44,6 +44,7 @@ import { keyOf } from "./keys.js";
 import { createForest } from "./forest.js";
 import { createLandmarks } from "./landmarks.js";
 import { createStreet } from "./street.js";
+import { createWalk } from "./walk.js";
 import { createNightMap } from "./nightmap.js";
 import { createGrass } from "./grass.js";
 import { createSignals } from "./signals.js";
@@ -634,6 +635,7 @@ export async function createCity(kit, api) {
   // ───────── дороги: люди по тротуарам, машины по своей полосе ─────────
   const carRoad = (e) => e.cl <= 9;
   const walkRoad = (e) => e.cl >= 2 && e.cl <= 10;
+  const walk = createWalk(G, { walkRoad, green: (x, z, hx, hz) => signals.walk(x, z, hx, hz) });
   const curbRoad = (e) => e.cl >= 4 && e.cl <= 8 && e.len > 25;
   const sideOff = (e) => (e.cl === 10 ? 1.2 : e.w / 2 + 1.7);
   const laneOff = (e) => e.lane ?? (e.oneway ? Math.min(1.8, e.w / 6) : Math.min(e.w / 4, 1.9));
@@ -652,7 +654,7 @@ export async function createCity(kit, api) {
   function snapTo(a, filter) {
     const ne = G.nearestEdge(a.x, a.z, filter, 200);
     if (!ne) return false;
-    a.e = ne.e; a.s = ne.s; a.fwd = Math.random() < 0.5; a.legs = 0;
+    a.e = ne.e; a.s = ne.s; a.fwd = Math.random() < 0.5; a.legs = 0; a.cross = 0;
     if (a.rs == null) a.rs = 1;
     return true;
   }
@@ -814,9 +816,8 @@ export async function createCity(kit, api) {
   function placeNpc(n, at = P, r0 = 20, r1 = 120) {
     const sp = spotNear(at.x, at.z, r0, r1, walkRoad);
     if (sp) {
-      putOn(n, sp, Math.random() < 0.5 ? 1 : -1);
-      const [x, z] = aim(n, sideOff(n.e));
-      n.x = x; n.z = z;
+      putOn(n, sp, Math.random() < 0.5 ? 1 : -1); n.lane = null; walk.begin(3);
+      if (!walk.place(n)) { const [x, z] = aim(n, sideOff(n.e)); n.x = x; n.z = z; }
     } else { n.x = at.x + 5; n.z = at.z + 5; }
     n.state = "walk"; n.cool = 0;
     return districtAt(n.x, n.z);
@@ -2881,7 +2882,7 @@ export async function createCity(kit, api) {
   const X = { moreLights: new Set(), bikes, dt: () => lastDt,
     things, dot: dots.add,
     THREE, scene, camera, crowdKit, G, P, C, save, api, fmt, RIDES, GANGS, OWNERS, HOUSES, ALLBIZ, markers, homeMarker, TURF_FOR,
-    buildCar, people, makeHuman, pose, labelTex, stripeTex, spotNear, putOn, aim, stepAgent, follow, carRoad, laneOff, walkRoad, curbRoad, collide,
+    buildCar, people, makeHuman, pose, labelTex, stripeTex, spotNear, putOn, aim, stepAgent, walk, follow, carRoad, laneOff, walkRoad, curbRoad, collide,
     districtAt, turfCenter, angerGang, dialog, say, closeDialog, mash, lockpick, addHeat, heat: () => heat, setHeat: (v) => { heat = v; if (v < 0.5) calmAll(); },
     alertCops, sendCars, news, money, pay, gameHour, busy, missionRisky, enterCar, exitCar, register, bizRate, refreshMarkers, dutyCrime, outfit, raid, robHouseRent, worth,
     active: () => active, event, shiftKind: () => shift?.kind, kit,
@@ -3346,11 +3347,8 @@ export async function createCity(kit, api) {
       // ходьба по тротуару: вдоль улицы, на перекрёстке поворот
       if (!n.e) snapTo(n, walkRoad);
       if (n.e) {
-        stepAgent(n, n.speed * dt, walkRoad, false);
-        const [tx, tz] = aim(n, sideOff(n.e));
-        follow(n, tx, tz, n.speed * 1.8, dt, 8);
+        if (walk.step(n, dt, n.speed)) n.phase += dt * n.speed * 4.5;
       }
-      n.phase += dt * n.speed * 4.5;
       if (n.bag && !n.hasBag) { n.t += dt; if (n.t > 60) { n.hasBag = true; n.bag.visible = true; n.t = 0; } }
 
       // карманка: со спины, близко
@@ -3697,7 +3695,7 @@ export async function createCity(kit, api) {
       const fall = n.state === "down" ? Math.min(1, (n.fallT = (n.fallT ?? 1) + lastDt * 3.2)) : 0, fk = fall * fall;
       n.rig.root.position.set(n.x, fk * 0.15, n.z);
       n.rig.root.rotation.set(fk * Math.PI / 2, n.dir, 0, "YXZ");
-      const still = n.state === "scared" || n.stand;
+      const still = n.state === "scared" || n.stand || (n.state === "walk" && n.cross === 1);
       const fast = !still && n.state === "chase" || n.state === "hunt" || n.state === "run" || n.state === "flee";
       pose(n.rig, n.phase, false, false, 0, still || n.state === "down" ? 0 : fast ? 1 : 0.4);
       if ((n.cop && n.state === "chase") || ((n.gang || n.goon) && n.state === "hunt") || ((n.thief || n.runner) && n.state === "run")) n.rig.arms[0].rotation.x = 1.5;
