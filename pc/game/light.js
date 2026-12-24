@@ -18,7 +18,7 @@ export function installShadows(THREE) {
 		return q / taps;
 	}
 	float cascadeShadow() {
-		float Q = directionalLightShadows[ 1 ].shadowRadius, lk = floor( 6.0 * Q + 0.5 ), k = directionalLightShadows[ 0 ].shadowRadius, nz = csN( k ), a = nz * 6.2831853; vec3 c0 = vDirectionalShadowCoord[ 0 ].xyz, c1 = vDirectionalShadowCoord[ 1 ].xyz, c2 = vDirectionalShadowCoord[ 2 ].xyz;
+		float Q = directionalLightShadows[ 1 ].shadowRadius, lk = floor( 6.0 * Q + 2.5 ), k = directionalLightShadows[ 0 ].shadowRadius, nz = csN( k ), a = nz * 6.2831853; vec3 c0 = vDirectionalShadowCoord[ 0 ].xyz, c1 = vDirectionalShadowCoord[ 1 ].xyz, c2 = vDirectionalShadowCoord[ 2 ].xyz;
 		vec2 e0 = abs( c0.xy - 0.5 ), e1 = abs( c1.xy - 0.5 ), e2 = abs( c2.xy - 0.5 ); float f = 0.485 - nz * 0.05;
 		if ( max( e0.x, e0.y ) < f ) return csOne( directionalShadowMap[ 0 ], vec3( c0.xy, c0.z + directionalLightShadows[ 0 ].shadowBias ), ${EXT[0].toFixed(1)}, 1.0 / directionalLightShadows[ 0 ].shadowMapSize.x, a, floor( 14.0 * Q + 0.5 ), lk );
 		if ( max( e1.x, e1.y ) < f ) return csOne( directionalShadowMap[ 1 ], vec3( c1.xy, c1.z + directionalLightShadows[ 1 ].shadowBias ), ${EXT[1].toFixed(1)}, 1.0 / directionalLightShadows[ 1 ].shadowMapSize.x, a, floor( 9.0 * Q + 0.5 ), lk );

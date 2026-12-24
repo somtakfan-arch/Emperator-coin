@@ -530,7 +530,7 @@ export async function createCity(kit, api) {
   function reveal() { load(1); const w = ui.wait; w.classList.add("go"); setTimeout(() => { w.hidden = true; w.classList.remove("still", "go"); }, 650); }
   TX.hold = () => post.waiting;
   post.onWait = (k, n, ms, st) => {
-    if (n) { load(0.66 + 0.3 * (k / n), `Готовлю графику: ${k} из ${n},`); if (ms > 250 || waitGfx) { waitGfx = true; ui.wait.hidden = false; ui.wait.textContent = `Готовлю графику: ${k} из ${n}${n > 40 ? ". Долго только в первый раз" : ""}`; } return; }
+    if (n) { load(0.66 + 0.3 * (k / n), `Готовлю графику: ${k} из ${n},`); if (ms > 250 || waitGfx) { waitGfx = true; ui.wait.hidden = false; ui.wait.textContent = `Готовлю графику: ${k} из ${n}`; } return; }
     if (waitGfx) { waitGfx = false; ui.wait.textContent = WAIT; if (!menu.on) ui.wait.hidden = true; }
     if (st && st.ms > 400) window.pc?.note(`шейдеры: ${st.n} за ${(st.ms / 1000).toFixed(1)} с, дольше всех: ${st.slow.slice(0, 4).map(([t, k2]) => (t / 1000).toFixed(1) + " " + k2).join(" | ")}`);
   };

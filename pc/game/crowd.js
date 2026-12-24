@@ -72,7 +72,7 @@ export function createCrowd(X) {
 
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0 });
   const blob = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d"), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, "rgba(0,0,0,0.62)"); r.addColorStop(0.45, "rgba(0,0,0,0.3)"); r.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
-  const shadowMat = new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const shadowMat = new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -14 }); // выше плитки и разметки, иначе пятно видно кусками
   const clothMat = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide });
   const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
@@ -160,7 +160,7 @@ export function createCrowd(X) {
   let tk = 0; // раз в полсекунды смотрим, не зашёл ли прохожий в стену: такого не рисуем
   function draw(p, now) {
     const i = p.slot, h = p.h, w = 1 + (p.w - 1) * 0.55;
-    const away = Math.abs(p.x - cam.x) + Math.abs(p.z - cam.z); if (p.wall === undefined || (tk + i) % (away < 34 ? 7 : 30) === 0) p.wall = p.y < 0.5 && away < 130 && !!G.buildingAt(p.x, p.z, 0.3);
+    const away = Math.abs(p.x - P.x) + Math.abs(p.z - P.z); if (p.wall === undefined || (tk + i) % (away < 34 ? 7 : 30) === 0) p.wall = p.y < 0.5 && away < 130 && !!G.buildingAt(p.x, p.z, 0.3);
     if (p.wall) { put(M.shadow, i, 0, -50, 0, 0, 0, 0, 0.001, 1, 0.001); return; }
     KIT.act(p, now); // какое движение и где в нём
     const by = p.y; // высота опоры (сцена, платформа)
