@@ -3614,6 +3614,7 @@ export async function createCity(kit, api) {
     if (fitR) { fitR(now, Math.min(0.05, (now - (salonT || now)) / 1000)); salonT = now; return; }
     if (salon.opened) { salon.render(now, Math.min(0.05, (now - (salonT || now)) / 1000)); salonT = now; return; }
     if (inside) { art.setTime(gameHour(), P.x, P.z); renderInside(now); return; }
+    if (!post.gate(scene, camera)) return false; // отражения и тени рисуют тот же город: пускаем их, только когда шейдеры готовы
     if (fpv) {
       if (P.car) {
         // с водительского места: голова слева, смотрим по ходу, можно оглядеться

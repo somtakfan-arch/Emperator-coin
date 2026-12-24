@@ -3,6 +3,7 @@
 // createCars(THREE, renderer, TX) → { init(RIDES), build(spec, color, opts) → { g, lights }, tick(scene, cam), setEnv(k) }
 
 import { createBodies } from "./carbody.js";
+import { envKit } from "./envkit.js";
 
 export function createCars(THREE, renderer, TX) {
   const V3 = THREE.Vector3, M4 = THREE.Matrix4;
@@ -32,9 +33,7 @@ export function createCars(THREE, renderer, TX) {
     lamp(4, 7, -3, 3, "#fff8e8");
     lamp(-6, 4, 4, 4, "#e8f0ff");
     lamp(0, 8, 0, 5, "#ffffff");
-    const pm = new THREE.PMREMGenerator(renderer);
-    envMap = pm.fromScene(sc, 0.03).texture;
-    pm.dispose();
+    envMap = envKit(THREE, renderer).fromScene(sc).texture;
     skyGeo.dispose(); skyMat.dispose();
   } catch (e) { envMap = null; }
 

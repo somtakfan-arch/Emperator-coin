@@ -143,11 +143,16 @@ void main() {
   // ───────── сборка шейдеров ─────────
   // Новая сцена или другая графика: запускаем сборку всех шейдеров разом, драйвер раскладывает их по ядрам. Пока не готово,
   // кадр не рисуем и говорим, сколько осталось. Иначе игра замирала бы на каждом шейдере по очереди.
-  let asked = null, dirty = true, wait = null; const stat = [];
+  let asked = null, dirty = true, wait = null, shadowRT = null; const depthM = {}, stat = [];
   function compileAll(scene, cam) {
     const tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; cam.updateMatrixWorld(); renderer.setRenderTarget(main); renderer.compile(scene, cam);
     for (const m of [mComb, mBright, mDown, mUp, ...(Q.ao ? [mGI, mBlur] : []), ...(Q.ssr ? [mSSR] : []), ...(Q.vol ? [mVol] : []), ...(Q.taa ? [mTAA] : [])]) { quad.material = m; renderer.compile(qs, qc); }
-    renderer.setRenderTarget(null); quad.material = mOut; renderer.compile(qs, qc); renderer.toneMapping = tm;
+    renderer.setRenderTarget(null); quad.material = mOut; renderer.compile(qs, qc);
+    // карты теней рисуются своими шейдерами: собираем и их, по одному на каждый вид предмета
+    const seen = new Set(), was = [], sideOf = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
+    scene.traverse((o) => { if (!o.isMesh || !o.castShadow) return; const m = Array.isArray(o.material) ? o.material[0] : o.material, side = m.shadowSide ?? sideOf[m.side], c = o.customDepthMaterial, k = (c ? c.uuid : side + "," + !!m.alphaMap + "," + (m.alphaTest > 0 ? m.map?.uuid || 1 : 0)) + !!o.isInstancedMesh + !!o.isSkinnedMesh + !!o.instanceColor; if (seen.has(k) || seen.size > 60 || (!c && m.alphaTest > 0)) return; seen.add(k); was.push([o, o.material]); o.material = c || (depthM[side] ||= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side })); });
+    try { renderer.setRenderTarget(shadowRT ||= new THREE.WebGLRenderTarget(4, 4)); renderer.compile({ traverse: (f) => { for (const [o] of was) f(o); }, traverseVisible() {} }, cam, scene); } finally { for (const [o, m] of was) o.material = m; }
+    renderer.setRenderTarget(null); renderer.toneMapping = tm;
   }
   function ready(scene, cam) {
     const now = performance.now();
@@ -180,6 +185,6 @@ void main() {
     if (look.sun) { U.uSunP.value.set(look.sun.x, look.sun.y, look.sun.k); U.uSunC.value.copy(look.sunC); } else U.uSunP.value.z = 0; run(mOut, null); renderer.toneMapping = tm; renderer.shadowMap.autoUpdate = shadow; fr++; return true;
   }
   // разрешение внутри кадра можно менять на ходу, если видеокарта не успевает
-  const api = { render, setMode, drop, info, PRESETS, stat, onWait: null, mark() { dirty = true; }, get waiting() { return !!wait; }, get mode() { return mode; }, get q() { return Q; }, set scaleK(v) { scaleK = v; }, get scaleK() { return scaleK; }, reset() { fr = 0; } };
+  const api = { render, gate: (scene, cam) => { alloc(); return ready(scene, cam); }, setMode, drop, info, PRESETS, stat, onWait: null, mark() { dirty = true; }, get waiting() { return !!wait; }, get mode() { return mode; }, get q() { return Q; }, set scaleK(v) { scaleK = v; }, get scaleK() { return scaleK; }, reset() { fr = 0; } };
   return api;
 }

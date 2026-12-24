@@ -7,6 +7,7 @@
 //
 // Качество: "high" — всё, "mid" — вдвое меньше картинки, "low" — только цвет, без рельефа.
 
+import { envKit } from "./envkit.js";
 const DIR = "./tex/";
 const METRES = {
   asphalt: 2.4, asphalt2: 3, slab: 2, foot: 1.825, ped: 2, cobble: 2.5, gravel: 2, ballast: 2, lawn: 1.8, meadow: 2, forest: 2.6, soil: 2, rubber: 1.6, step: 1.8, snow: 2,
@@ -490,8 +491,7 @@ ${REFLECT_GLSL}`)
     const t = new THREE.DataTexture(f, c.width, c.height, THREE.RGBAFormat, THREE.FloatType);
     t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.LinearSRGBColorSpace;
     t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
-    const pm = new THREE.PMREMGenerator(renderer), out = pm.fromEquirectangular(t).texture;
-    pm.dispose(); t.dispose();
+    const out = envKit(THREE, renderer).fromPano(t).texture; t.dispose();
     return out;
   }
 
