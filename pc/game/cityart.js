@@ -68,19 +68,30 @@ vec3 room(vec2 p, vec2 sz, float h, float shop) {
   vec3 L = vec3(sz.x * 0.5, sz.y - 0.35, dep * 0.45); float dl = length(hp - L);
   return c * (0.22 + 1.0 / (0.7 + 0.45 * dl * dl));
 }
-// стекло: сквозь него видно комнату и шторы, поверх лежит отражение неба и домов напротив
-void glassX(inout vec3 col, inout vec3 em, inout float gl, float bi, float fi, float sd, float f0, vec3 tint) {
-  float h = fh1(vec2(bi + sd * 3.1, fi + sd)), h2 = fh1(vec2(fi * 1.7 + sd, bi + 5.0));
-  float litP = mix(0.03, 0.46, uNight);
-  float lit = step(h, litP);
+// Стекло. Какое окно в этой точке, решают стили домов, а само оно считается один раз в самом конце (glassDo): раньше его код DirectX
+// вставлял в девять мест, и этот шейдер собирался дольше всех остальных вместе. До конца col и em хранят множители: тень откоса и прочее
+int gGm = 0; vec3 gGa = vec3(0.0), gGt = vec3(1.0); float gGf = 0.16;
+void glassX(inout vec3 col, inout vec3 em, inout float gl, float bi, float fi, float sd, float f0, vec3 tint) { gGm = 1; gGa = vec3(bi, fi, sd); gGf = f0; gGt = tint; col = vec3(1.0); em = vec3(1.0); gl = 0.8; gK = 0.0; gRel = -0.12; }
+void glassW(inout vec3 col, inout vec3 em, inout float gl, float bi, float fi, float sd, float v, float H) { glassX(col, em, gl, bi, fi, sd, 0.16, vec3(0.95, 0.98, 1.0)); }
+void glassShop(inout vec3 col, inout vec3 em, inout float gl, float h) { gGm = 2; gGa = vec3(h, 0.0, 0.0); gGf = 0.10; gGt = vec3(1.0); col = vec3(1.0); em = vec3(1.0); gl = 0.85; gK = 0.0; gRel = -0.1; }
+// сквозь стекло видно комнату и шторы, поверх лежит отражение неба и домов напротив. Витрина: светлый зал с полками
+void glassDo(inout vec3 col, inout vec3 em) {
+  bool shop = gGm == 2; float bi = gGa.x, fi = gGa.y, sd = gGa.z, h = shop ? gGa.x : fh1(vec2(bi + sd * 3.1, fi + sd)), h2 = shop ? gGa.x : fh1(vec2(fi * 1.7 + sd, bi + 5.0));
+  vec3 inside = shop ? vec3(0.6) : vec3(0.55, 0.48, 0.4);
+#if TQ > 0
+  if (gDist < 110.0) inside = room(shop ? vec2(mod(gP.x, gPs.x), gP.y) : gP, gPs, h2, shop ? 1.0 : 0.0);
+#endif
+  // стёкла стоят чуть вразнобой, поэтому отражение в каждом окне своё
+  vec3 n = normalize(gWn + gTn * (h - 0.5) * (shop ? 0.02 : 0.05) + vec3(0.0, shop ? 0.0 : (h2 - 0.5) * 0.045, 0.0));
+  float F = gGf + (1.0 - gGf) * pow(1.0 - clamp(-dot(gVd, n), 0.0, 1.0), 4.0);
+  vec3 ref = skyRef(reflect(gVd, n), 1.0) * F * gGt;
+  if (shop) {
+    vec3 warm = mix(vec3(1.0, 0.80, 0.56), vec3(0.95, 0.96, 1.0), step(0.5, h));
+    col *= 0.02; em *= inside * warm * (0.16 + uNight * 0.62) * (1.0 - F) + ref; return;
+  }
+  float lit = step(h, mix(0.03, 0.46, uNight));
   vec3 warm = mix(vec3(1.0, 0.70, 0.38), vec3(0.86, 0.92, 1.0), step(0.78, h2));
   if (fract(h2 * 9.0) < 0.05) warm = vec3(0.75, 0.45, 1.0);   // кто-то растит рассаду под фитолампой
-  vec3 inside;
-#if TQ > 0
-  if (gDist < 110.0) inside = room(gP, gPs, h2, 0.0); else inside = vec3(0.55, 0.48, 0.4);
-#else
-  inside = vec3(0.55, 0.48, 0.4);
-#endif
   float glow = lit * (0.05 + uNight * 0.85) * (0.55 + 0.45 * h2);
   // шторы: у каждого окна свои, складки и тюль
   float cw = gPs.x * (0.16 + 0.24 * fract(h2 * 5.3)) , ex = min(gP.x, gPs.x - gP.x) - gPs.x * 0.18;
@@ -94,22 +105,7 @@ void glassX(inout vec3 col, inout vec3 em, inout float gl, float bi, float fi, f
   vec3 e = inside * warm * glow;
   e = mix(e, warm * vec3(0.95, 0.9, 0.82) * fold * glow * 0.8, tul);
   e = mix(e, cc * warm * fold * glow * 0.62, cur);
-  // стёкла стоят чуть вразнобой, поэтому отражение в каждом окне своё
-  vec3 n = normalize(gWn + gTn * (h - 0.5) * 0.05 + vec3(0.0, (h2 - 0.5) * 0.045, 0.0));
-  vec3 R = reflect(gVd, n);
-  float F = f0 + (1.0 - f0) * pow(1.0 - clamp(-dot(gVd, n), 0.0, 1.0), 4.0);
-  col = dayC * 0.55; em = e * (1.0 - F * 0.6) + dayC * 0.45 * (1.0 - uNight) + skyRef(R, 1.0) * F * tint;
-  gl = 0.8; gK = 0.0; gRel = -0.12;
-}
-void glassW(inout vec3 col, inout vec3 em, inout float gl, float bi, float fi, float sd, float v, float H) { glassX(col, em, gl, bi, fi, sd, 0.16, vec3(0.95, 0.98, 1.0)); }
-// витрина: светлый зал с полками
-void glassShop(inout vec3 col, inout vec3 em, inout float gl, float h) {
-  vec3 warm = mix(vec3(1.0, 0.80, 0.56), vec3(0.95, 0.96, 1.0), step(0.5, h));
-  vec3 inside = gDist < 110.0 ? room(vec2(mod(gP.x, gPs.x), gP.y), gPs, h, 1.0) : vec3(0.6);
-  vec3 R = reflect(gVd, normalize(gWn + gTn * (h - 0.5) * 0.02));
-  float F = 0.10 + 0.90 * pow(1.0 - clamp(-dot(gVd, gWn), 0.0, 1.0), 4.0);
-  col = vec3(0.02); em = inside * warm * (0.16 + uNight * 0.62) * (1.0 - F) + skyRef(R, 1.0) * F;
-  gl = 0.85; gK = 0.0; gRel = -0.1;
+  col *= dayC * 0.55; em *= e * (1.0 - F * 0.6) + dayC * 0.45 * (1.0 - uNight) + ref;
 }
 // кондиционер под окном: ящик с решёткой вентилятора
 bool acBox(inout vec3 c, vec2 q, float h) {
@@ -175,6 +171,11 @@ void facadeX(inout vec3 col, inout vec3 em, inout float gl, float u, float vv, f
   vec3 frameC = white;
   bool mullV = true, boarded = false;
   float hb = fh1(vec2(bi + sd, sd * 0.37));
+  // кирпич один на все стили: чем кладка отличается, решаем до неё
+  const vec3 maroon = vec3(0.42, 0.13, 0.12); vec3 bC = wall, bM = vec3(0.74, 0.7, 0.64); float bH = 0.077, bV = 0.3, yy = fv * fh;
+  if (st == 12) { bH = 0.08; if ((yy > 0.84 * fh + 0.06 && yy < 0.84 * fh + 0.42) || (yy > 0.2 * fh - 0.32 && yy < 0.2 * fh - 0.06)) { bC = maroon; bM = maroon * 0.8; bV = 0.2; } else { bM = wall * 0.9; bV = 0.1; } }
+  else if (st == 13) { bM = mix(wall, vec3(0.72), 0.5); bV = 0.2; } else if (st == 14) { bM = wall * 0.86; bV = 0.12; } else if (st == 15) { bC = vec3(0.55, 0.3, 0.24); bM = vec3(0.6); } else if (st == 17) { bH = 0.06; bM = vec3(0.3, 0.27, 0.25); bV = 0.4; }
+  if ((st >= 11 && st <= 14) || st == 17 || (st == 15 && vn1(vec2(u, vv) * 0.9 + sd * 3.0) > 0.72)) c = brickC(bC, u, vv, sd, bH, 0.25, bM, bV, fwv);
   if (st == 10) {
     c = wall * (0.97 + 0.05 * vn1(vec2(u, vv) * 0.7 + sd));
     if (fi < 0.5) {
@@ -205,7 +206,6 @@ void facadeX(inout vec3 col, inout vec3 em, inout float gl, float u, float vv, f
     if (vv < 0.75) { gLay = L_GRANITE; gRel = 0.08; }
     if (vv < 0.75) c = vec3(0.45, 0.44, 0.43) * (0.9 + 0.1 * fh1(floor(vec2(u / 1.2, vv / 0.4)) + sd));
   } else if (st == 11) {
-    c = brickC(wall, u, vv, sd, 0.077, 0.25, vec3(0.74, 0.7, 0.64), 0.3, fwv);
     a0 = 0.32; a1 = 0.68; b0 = 0.2; b1 = 0.8; arch = 2;
     if (fi > 0.5 && fv * fh < 0.2) c = white * (fv * fh < 0.05 ? 0.8 : 0.97);
     float pu = min(fu, 1.0 - fu) * bw;
@@ -215,18 +215,14 @@ void facadeX(inout vec3 col, inout vec3 em, inout float gl, float u, float vv, f
     c *= under(fi * fh - vv + fh, 0.08) * under(top - vv, 0.3);
     if (vv < 0.7) { c = vec3(0.4, 0.39, 0.38); gLay = L_GRANITE; gRel = 0.06; }
   } else if (st == 12) {
-    vec3 maroon = vec3(0.42, 0.13, 0.12);
-    c = brickC(wall, u, vv, sd, 0.08, 0.25, wall * 0.9, 0.1, fwv);
     gl = 0.12;
     a0 = 0.18; a1 = 0.82; b0 = 0.2; b1 = 0.84; tr = 0.74;
     float y = fv * fh, pu = min(fu, 1.0 - fu) * bw;
-    if ((y > b1 * fh + 0.06 && y < b1 * fh + 0.42) || (y > b0 * fh - 0.32 && y < b0 * fh - 0.06)) c = brickC(maroon, u, vv, sd, 0.08, 0.25, maroon * 0.8, 0.2, fwv);
     if (pu < 0.14 && fv > b0 && fv < b1) c = maroon * 1.1;
     if (vv >= top) { float e = vv - top; c = e < 0.4 ? maroon : white * (fract(u / 0.3) < 0.5 ? 1.0 : 0.85); }
     if (vv < 0.7) { c = vec3(0.45, 0.42, 0.4); gLay = L_GRANITE; gRel = 0.06; }
   } else if (st == 13 || st == 19) {
-    if (st == 13) c = brickC(wall, u, vv, sd, 0.077, 0.25, mix(wall, vec3(0.72), 0.5), 0.2, fwv);
-    else {
+    if (st == 19) {
       float bu = fract(u / (bw * 0.5)), ju = min(bu, 1.0 - bu) * bw * 0.5;
       c = wall * (0.94 + 0.1 * fh1(vec2(floor(u / (bw * 0.5)), fi) + sd));
       if (fv * fh < 0.04 || ju < 0.025) c *= 0.72;
@@ -260,7 +256,6 @@ void facadeX(inout vec3 col, inout vec3 em, inout float gl, float u, float vv, f
     if (vv >= top) c = (st == 13 ? c * (fract(u / 0.25) < 0.5 ? 0.9 : 0.75) : wall * 0.9);
     if (vv < 0.6) { c = vec3(0.5, 0.49, 0.47); gLay = L_CONCRETE; gRel = 0.05; }
   } else if (st == 14) {
-    c = brickC(wall, u, vv, sd, 0.077, 0.25, wall * 0.86, 0.12, fwv);
     a0 = 0.3; a1 = 0.7; b0 = 0.3; b1 = 0.78; tr = 0.76;
     frameC = hb < 0.6 ? vec3(0.92, 0.92, 0.9) : vec3(0.36, 0.25, 0.18);
     if (Wd > 12.0 && fi > 0.5 && vv < top) {
@@ -287,8 +282,7 @@ void facadeX(inout vec3 col, inout vec3 em, inout float gl, float u, float vv, f
     if (vv < 0.6) { c = vec3(0.5, 0.49, 0.47); gLay = L_CONCRETE; gRel = 0.05; }
   } else if (st == 15) {
     float n = vn1(vec2(u, vv) * 0.35 + sd);
-    c = wall * (0.82 + 0.25 * n);
-    if (vn1(vec2(u, vv) * 0.9 + sd * 3.0) > 0.72) c = brickC(vec3(0.55, 0.3, 0.24), u, vv, sd, 0.077, 0.25, vec3(0.6), 0.3, fwv);
+    if (gLay != L_BRICK && gLay != L_BRICKOLD) c = wall * (0.82 + 0.25 * n);
     c *= 1.0 - 0.2 * smoothstep(0.45, 1.0, vn1(vec2(u * 2.2, vv * 0.22) + sd));
     a0 = 0.3; a1 = 0.7; b0 = 0.24; b1 = 0.8; boarded = true;
     if (vv >= top) c = wall * (vv < top + 0.25 ? 0.72 : 0.92);
@@ -301,7 +295,6 @@ void facadeX(inout vec3 col, inout vec3 em, inout float gl, float u, float vv, f
       if (py < 0.03 || px < 0.012) c = mix(c, c * 0.72, fade);
       a0 = 0.12; a1 = 0.88; b0 = 0.06; b1 = 0.88;
     } else {
-      c = brickC(wall, u, vv, sd, 0.06, 0.25, vec3(0.3, 0.27, 0.25), 0.4, fwv);
       bool wide = hb < 0.5;
       a0 = wide ? 0.12 : 0.3; a1 = 1.0 - a0; b0 = 0.08; b1 = 0.86;
     }
@@ -538,7 +531,7 @@ void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, floa
   } else if (fv < b0 && fv > b0 - 0.05 && fu > a0 && fu < a1 && !edge && !shop && st != 4 && st != 3) {
     if (st != 0 && st != 1 && st != 2 && st != 5) col *= 0.7;
   }
-  if (st == 0 && !shop && fi > 0.5 && mod(bi, 2.0) < 0.5 && fu > a0 - 0.08 && fu < a1 + 0.08 && fv < b0 + 0.02 && v < topBand) { col = wall * 1.12; gRel = 0.12; }
+  if (st == 0 && !shop && fi > 0.5 && mod(bi, 2.0) < 0.5 && fu > a0 - 0.08 && fu < a1 + 0.08 && fv < b0 + 0.02 && v < topBand) { col = wall * 1.12; em = vec3(0.0); gl = 0.0; gRel = 0.12; }
   col *= 0.80 + 0.20 * smoothstep(0.0, 1.2, vabs);
 }
 // фактура материала, грязь и рельеф. Возвращает нормаль стены в мире
@@ -550,6 +543,7 @@ vec2 gEd = vec2(0.0);
 void facadeAA(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, float v, float Wd, float Hs, vec2 rp, float re, float base, float fhO, bool poly) {
   vec2 uv = vec2(u, v), o = dFdx(uv) + dFdy(uv); float px = max(length(dFdx(uv)), length(dFdy(uv)));
   facade(col, em, gl, n, u, v, Wd, Hs, rp, re, base, fhO, poly);
+  if (gGm > 0 && gl > 0.5) glassDo(col, em); // рама поверх стекла ставит gl в ноль
 #if TQ > 1
   float ld = max(length(o), 1e-4); gEd = o / ld * clamp((dFdx(gRel) + dFdy(gRel)) / ld, -1.0, 1.0) * 0.6 * (1.0 - smoothstep(0.03, 0.12, px));
 #endif
@@ -837,7 +831,7 @@ export function createArt(THREE, renderer, scene, TX) {
   const facMat = (o) => { const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0, ...o }); m.defines = { TQ: TX.q }; TX.mats.add(m); return m; };
   function facadeMaterial(cutU) {
     const m = facMat({});
-    m.customProgramCacheKey = () => "facade-v9";
+    m.customProgramCacheKey = () => "facade-v10";
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uCut: cutU, aC: walls.c, aN: walls.n, uRdy: walls.ready }, TX.U);
       sh.vertexShader = sh.vertexShader
@@ -896,7 +890,7 @@ totalEmissiveRadiance += facEm;`);
   // фасады настоящих зданий: стены из многоугольников, у каждой вершины метры вдоль стены и высота
   function facadePolyMaterial(cutU) {
     const m = facMat({ vertexColors: true });
-    m.customProgramCacheKey = () => "facade-poly-v8";
+    m.customProgramCacheKey = () => "facade-poly-v9";
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uCut: cutU, aC: walls.c, aN: walls.n, uRdy: walls.ready }, TX.U);
       sh.vertexShader = sh.vertexShader

@@ -56,6 +56,6 @@ jobs:
       - run: APP_ONLY=1 node pc/build.mjs out
       - name: Высокая графика
         run: PROF=1 node pc/tools/firstrun.mjs "$PWD/out/Hapuga/Hapuga.exe" "NVIDIA GeForce RTX 3060" -
-      - name: Ультра
+      - name: Второй запуск
         if: always()
         run: node pc/tools/firstrun.mjs "$PWD/out/Hapuga/Hapuga.exe" "NVIDIA GeForce RTX 4070" -
