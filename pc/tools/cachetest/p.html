@@ -1,12 +1,15 @@
 <!doctype html><meta charset="utf-8"><canvas id="c" width="64" height="64"></canvas><script>
 const sleep = (t) => new Promise((r) => setTimeout(r, t));
-async function go(mode) {
-  const gl = c.getContext("webgl2"), out = [gl.getExtension("WEBGL_debug_renderer_info") ? gl.getParameter(0x9246) : "?"]; gl.getExtension("KHR_parallel_shader_compile"); gl.getExtension("EXT_color_buffer_float");
+let gl, ALL = [], mk; const use = (p) => { gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); gl.useProgram(p); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.finish(); };
+const draws = (n) => { for (const p of ALL) for (let i = 0; i < n; i++) { gl.useProgram(p); gl.drawArrays(gl.TRIANGLES, 0, 3); } gl.finish(); }, del = () => { gl.useProgram(null); for (const p of ALL) gl.deleteProgram(p); ALL = []; gl.finish(); }, lose = () => gl.getExtension('WEBGL_lose_context').loseContext();
+// вторая страница с теми же текстами: из памяти они должны браться сразу
+const again = async () => { const old = gl, A = ALL; gl = document.createElement('canvas').getContext('webgl2'); ALL = []; const t = performance.now(); use(mk(200, 3)); console.log('снова', performance.now() - t); window.__again = performance.now() - t; gl = old; ALL = A; };
+async function go() {
+  gl = c.getContext("webgl2"); const out = [gl.getExtension("WEBGL_debug_renderer_info") ? gl.getParameter(0x9246) : "?"]; gl.getExtension("KHR_parallel_shader_compile"); gl.getExtension("EXT_color_buffer_float");
   // тексты разной длины; k делает каждую программу своей
-  const mk = (n, k) => { const p = gl.createProgram(), s = (t, x) => { const q = gl.createShader(t); gl.shaderSource(q, x); gl.compileShader(q); gl.attachShader(p, q); };
+  mk = (n, k) => { const p = gl.createProgram(), s = (t, x) => { const q = gl.createShader(t); gl.shaderSource(q, x); gl.compileShader(q); gl.attachShader(p, q); };
     s(gl.VERTEX_SHADER, `#version 300 es\nin vec4 a; out vec3 v; void main(){ v = a.xyz * ${k}.0; gl_Position = a; }`); let f = "", b = ""; for (let i = 0; i < n; i++) { f += `vec3 f${i}(vec3 c) { float h = fract(sin(dot(c.xy, vec2(${i}.${k}1, 78.2))) * 43758.5); return mix(c, texture(t, c.xy * ${i}.0 + u.xy).rgb, h) * vec3(1.0, 0.${i}9, ${k}.0) + sin(c.yzx * ${i}.3); }\n`; b += `  if (c.x > ${i}.0 * u.z) c = f${i}(c);\n`; }
-    s(gl.FRAGMENT_SHADER, `#version 300 es\nprecision highp float; uniform vec3 u; uniform sampler2D t; in vec3 v; out vec4 o;\n${f}void main(){ vec3 c = v;\n${b}  o = vec4(c, 1.0); }`); gl.linkProgram(p); return p; };
-  const use = (p) => { gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); gl.useProgram(p); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.finish(); };
+    s(gl.FRAGMENT_SHADER, `#version 300 es\nprecision highp float; uniform vec3 u; uniform sampler2D t; in vec3 v; out vec4 o;\n${f}void main(){ vec3 c = v;\n${b}  o = vec4(c, 1.0); }`); gl.linkProgram(p); ALL.push(p); return p; };
   // по одной: собрали и сразу спросили
   for (const [n, k] of [[8, 1], [60, 2], [200, 3]]) { const t = performance.now(), p = mk(n, k); gl.getProgramParameter(p, gl.LINK_STATUS); const t1 = performance.now(); use(p); out.push(`по одной, ${n} кусков: сборка ${Math.round(t1 - t)} мс, показ ${Math.round(performance.now() - t1)} мс`); await sleep(100); }
   // разом: отдали пачку, ждём готовности опросом, как в игре

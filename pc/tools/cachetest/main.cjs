@@ -1,8 +1,11 @@
-// Какие собранные шейдеры Chromium кладёт на диск. electron pc/tools/cachetest, дважды подряд с одной папкой CT_DIR
-const { app, BrowserWindow } = require("electron"), path = require("node:path"), fs = require("node:fs"), D = process.env.CT_DIR;
+// Когда Chromium кладёт собранные шейдеры на диск. electron pc/tools/cachetest/main.cjs, папка профиля в CT_DIR, режим в CT_MODE
+const { app, BrowserWindow } = require("electron"), path = require("node:path"), fs = require("node:fs"), D = process.env.CT_DIR, MODE = process.env.CT_MODE || "stages";
 app.setPath("userData", D); for (const x of (process.env.CT_SW || "").split(" ").filter(Boolean)) { const [k, v] = x.split("="); app.commandLine.appendSwitch(k, v); }
-const list = () => { const f = path.join(D, "GPUCache"); if (!fs.existsSync(f)) return "нет"; const i = fs.readFileSync(path.join(f, "index")); return `записей ${i.readInt32LE(8)}, файлы КБ: ${fs.readdirSync(f).filter((n) => n.startsWith("f_")).map((n) => Math.round(fs.statSync(path.join(f, n)).size / 1024)).join(" ")}`; };
+const list = () => { const f = path.join(D, "GPUCache"); if (!fs.existsSync(path.join(f, "index"))) return "нет"; const i = fs.readFileSync(path.join(f, "index")); return `записей ${i.readInt32LE(8)}, файлы КБ: ${fs.readdirSync(f).filter((n) => n.startsWith("f_")).map((n) => Math.round(fs.statSync(path.join(f, n)).size / 1024)).join(" ")}`; }, sleep = (t) => new Promise((r) => setTimeout(r, t));
 app.whenReady().then(async () => {
-  console.log("до:", list()); const w = new BrowserWindow({ width: 400, height: 300, show: true }); await w.loadFile(path.join(__dirname, "p.html")); const r = await w.webContents.executeJavaScript(`go(${JSON.stringify(process.env.CT_MODE || "all")})`);
-  for (const x of r) console.log(x); await new Promise((q) => setTimeout(q, 3000)); console.log("после:", list()); app.quit();
+  const w = new BrowserWindow({ width: 400, height: 300, show: true }), js = (s) => w.webContents.executeJavaScript(s);
+  if (MODE === "info") { await w.loadURL("chrome://gpu"); await sleep(6000); const t = await js(`(() => { const o = []; const go = (n) => { if (n.shadowRoot) go(n.shadowRoot); for (const c of n.childNodes || []) { if (c.nodeType === 3 && c.textContent.trim()) o.push(c.textContent.trim()); else if (!/^(STYLE|SCRIPT)$/.test(c.nodeName)) go(c); } }; go(document.documentElement); return o.join("\\n"); })()`); const L = t.split("\n"); console.log(L.length, "строк"); L.forEach((l, i) => { if (/cache|link|compil|program|binary/i.test(l)) console.log("  " + L.slice(i, i + 3).join(" | ").slice(0, 260)); }); return app.quit(); }
+  console.log("до:", list()); await w.loadFile(path.join(__dirname, "p.html")); for (const x of await js("go()")) console.log(x);
+  const st = async (name, code, t = 2500) => { if (code) await js(code); await sleep(t); console.log(name + ":", list()); };
+  await st("сразу"); await st("ещё 12 с", "", 12000); await st("по 300 кадров каждой", "draws(300)"); await st("ещё контекст с теми же", "again()"); await st("программы удалены", "del()"); await st("контекст потерян", "lose()"); await w.loadURL("about:blank"); await sleep(1500); console.log("страница закрыта:", list()); app.quit();
 });
