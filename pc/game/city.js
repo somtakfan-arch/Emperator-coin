@@ -521,6 +521,7 @@ export async function createCity(kit, api) {
   const WAIT = "Загружаю район…";
   // живая картинка готова: снимок двора в меню плавно уступает ей место
   function reveal() { load(1); const w = ui.wait; w.classList.add("go"); setTimeout(() => { w.hidden = true; w.classList.remove("still", "go"); }, 650); }
+  TX.hold = () => post.waiting;
   post.onWait = (k, n, ms, st) => {
     if (n) { load(0.66 + 0.3 * (k / n), `Готовлю графику: ${k} из ${n},`); if (ms > 250 || waitGfx) { waitGfx = true; ui.wait.hidden = false; ui.wait.textContent = `Готовлю графику: ${k} из ${n}${n > 40 ? ". Долго только в первый раз" : ""}`; } return; }
     if (waitGfx) { waitGfx = false; ui.wait.textContent = WAIT; if (!menu.on) ui.wait.hidden = true; }

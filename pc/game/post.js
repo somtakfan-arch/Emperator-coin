@@ -143,7 +143,7 @@ void main() {
   // ───────── сборка шейдеров ─────────
   // Новая сцена или другая графика: запускаем сборку всех шейдеров разом, драйвер раскладывает их по ядрам. Пока не готово,
   // кадр не рисуем и говорим, сколько осталось. Иначе игра замирала бы на каждом шейдере по очереди.
-  let asked = null, dirty = true, wait = null, shadowRT = null; const depthM = {}, stat = [];
+  let asked = null, dirty = true, wait = null, shadowRT = null; const depthM = {}, stat = [], known = new WeakSet();
   function compileAll(scene, cam) {
     const tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; cam.updateMatrixWorld(); renderer.setRenderTarget(main); renderer.compile(scene, cam);
     for (const m of [mComb, mBright, mDown, mUp, ...(Q.ao ? [mGI, mBlur] : []), ...(Q.ssr ? [mSSR] : []), ...(Q.vol ? [mVol] : []), ...(Q.taa ? [mTAA] : [])]) { quad.material = m; renderer.compile(qs, qc); }
@@ -151,16 +151,20 @@ void main() {
     // карты теней рисуются своими шейдерами: собираем и их, по одному на каждый вид предмета
     const seen = new Set(), was = [], sideOf = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
     scene.traverse((o) => { if (!o.isMesh || !o.castShadow) return; const m = Array.isArray(o.material) ? o.material[0] : o.material, side = m.shadowSide ?? sideOf[m.side], c = o.customDepthMaterial, k = (c ? c.uuid : side + "," + !!m.alphaMap + "," + (m.alphaTest > 0 ? m.map?.uuid || 1 : 0)) + !!o.isInstancedMesh + !!o.isSkinnedMesh + !!o.instanceColor; if (seen.has(k) || seen.size > 60 || (!c && m.alphaTest > 0)) return; seen.add(k); was.push([o, o.material]); o.material = c || (depthM[side] ||= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side })); });
+    if (scene.userData.pre) { let o = null; scene.traverse((q) => { if (!o && q.isMesh && q.layers.isEnabled(PRE)) o = q; }); if (o) { const m = o.material; o.material = preM; try { renderer.setRenderTarget(main); renderer.compile({ traverse: (f) => f(o), traverseVisible() {} }, cam, scene); } finally { o.material = m; } } }
     try { renderer.setRenderTarget(shadowRT ||= new THREE.WebGLRenderTarget(4, 4)); renderer.compile({ traverse: (f) => { for (const [o] of was) f(o); }, traverseVisible() {} }, cam, scene); } finally { for (const [o, m] of was) o.material = m; }
     renderer.setRenderTarget(null); renderer.toneMapping = tm;
   }
+  // Готовый шейдер сразу и расспрашиваем про его переменные: three.js делает это при первом показе, и тогда каждый вопрос ждёт,
+  // пока карта дорисует всё, что ей уже отдали. Здесь очередь пустая, и ответ приходит сразу
+  const warm = (p) => { if (known.has(p)) return; known.add(p); p.getUniforms(); p.getAttributes(); };
   function ready(scene, cam) {
     const now = performance.now();
-    if (dirty || asked !== scene) { asked = scene; dirty = false; compileAll(scene, cam); const L = renderer.info.programs.filter((p) => !p.isReady()); wait = L.length ? { L, n: L.length, t: now, slow: [] } : null; }
-    if (!wait) return true; const ms = Math.round(now - wait.t); const live = new Set(renderer.info.programs); // удалённый за это время шейдер готовым не станет никогда
-    wait.L = wait.L.filter((p) => { if (!live.has(p)) return false; if (!p.isReady()) return true; wait.slow.push([ms, String(p.cacheKey).slice(-46).replace(/\s+/g, " ")]); return false; });
+    if (dirty || asked !== scene) { asked = scene; dirty = false; compileAll(scene, cam); const L = renderer.info.programs.filter((p) => !known.has(p)); wait = L.length ? { L, n: L.length, t: now, slow: [] } : null; }
+    if (!wait) return true; const ms = Math.round(now - wait.t), live = new Set(renderer.info.programs); // удалённый за это время шейдер готовым не станет никогда
+    wait.L = wait.L.filter((p) => { if (!live.has(p)) return false; if (performance.now() - now > 12 || !p.isReady()) return true; warm(p); if (ms) wait.slow.push([ms, String(p.cacheKey).slice(-46).replace(/\s+/g, " ")]); return false; });
     if (wait.L.length && ms < 90000) { api.onWait?.(wait.n - wait.L.length, wait.n, ms); return false; }
-    stat.push({ n: wait.n, ms, slow: wait.slow.sort((a, b) => b[0] - a[0]).slice(0, 6) }); if (stat.length > 40) stat.shift(); wait = null; api.onWait?.(0, 0, ms, stat[stat.length - 1]); return true;
+    stat.push({ n: wait.n, ms, slow: wait.slow.sort((a, b) => b[0] - a[0]).slice(0, 60) }); if (stat.length > 40) stat.shift(); wait = null; api.onWait?.(0, 0, ms, stat[stat.length - 1]); return true;
   }
   // Сначала только глубина стен, крыш и дорог, без раскраски: закрытое ими потом не считается вообще. Чуть отодвигаем, чтобы сама стена прошла проверку
   const PRE = 2, preM = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
@@ -191,6 +195,7 @@ void main() {
     if (look.sun) { U.uSunP.value.set(look.sun.x, look.sun.y, look.sun.k); U.uSunC.value.copy(look.sunC); } else U.uSunP.value.z = 0; run(mOut, null); renderer.toneMapping = tm; renderer.shadowMap.autoUpdate = shadow; fr++; return true;
   }
   // разрешение внутри кадра можно менять на ходу, если видеокарта не успевает
-  const api = { PRE, set pre(v) { pre = v; }, set maxK(v) { maxK = v; }, render, gate: (scene, cam) => { alloc(); return ready(scene, cam); }, setMode, drop, info, PRESETS, stat, onWait: null, mark() { dirty = true; }, get waiting() { return !!wait; }, get mode() { return mode; }, get q() { return Q; }, set scaleK(v) { scaleK = v; }, get scaleK() { return scaleK; }, reset() { fr = 0; } };
+  const late = () => { const L = renderer.info.programs.filter((p) => !known.has(p)); return L.map((p) => p.name + " " + String(p.cacheKey).slice(-70).replace(/\s+/g, " ")); };
+  const api = { late, PRE, set pre(v) { pre = v; }, set maxK(v) { maxK = v; }, render, gate: (scene, cam) => { alloc(); return ready(scene, cam); }, setMode, drop, info, PRESETS, stat, onWait: null, mark() { dirty = true; }, get waiting() { return !!wait; }, get mode() { return mode; }, get q() { return Q; }, set scaleK(v) { scaleK = v; }, get scaleK() { return scaleK; }, reset() { fr = 0; } };
   return api;
 }

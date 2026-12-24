@@ -491,13 +491,14 @@ ${REFLECT_GLSL}`)
     const t = new THREE.DataTexture(f, c.width, c.height, THREE.RGBAFormat, THREE.FloatType);
     t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.LinearSRGBColorSpace;
     t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+    while (hold?.()) await new Promise((r) => setTimeout(r, 60)); // пока собираются шейдеры, рисовать нельзя: карта встанет в общую очередь за сотней сборок
     const out = envKit(THREE, renderer).fromPano(t).texture; t.dispose();
     return out;
   }
 
   // ───────── порядок загрузки ─────────
   // сначала то, что под ногами, потом стены, листва и одежда; комнаты — когда заходишь
-  let doneCb = null, ready = false;
+  let doneCb = null, ready = false, hold = null;
   function start(first = []) {
     started = true;
     const rest = [...sets.values()].filter((s) => s !== noise && s !== waterSet);
@@ -516,5 +517,5 @@ ${REFLECT_GLSL}`)
     if (started) { for (const s of sets.values()) if (s !== noise && s !== waterSet) fill(s); arrays.forEach(fillArray); }
   }
 
-  return { U, mat, water, set, array, card, onCard, envMap, start, setQuality, mats, METRES, get q() { return Q; }, get started() { return started; }, get ready() { return ready; }, onDone(f) { doneCb = f; } };
+  return { U, mat, water, set, array, card, onCard, envMap, start, setQuality, mats, METRES, get q() { return Q; }, get started() { return started; }, get ready() { return ready; }, onDone(f) { doneCb = f; }, set hold(f) { hold = f; } };
 }
