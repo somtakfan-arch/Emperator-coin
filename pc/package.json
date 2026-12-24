@@ -1,7 +1,7 @@
 {
   "name": "hapuga-pc",
   "productName": "Хапуга",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Хапуга для компьютера",
   "main": "main.cjs",
   "private": true

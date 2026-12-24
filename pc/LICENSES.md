@@ -61,3 +61,4 @@
 
 - Electron, MIT; Chromium: список лицензий в LICENSES.chromium.html
 - three.js, MIT
+- meshoptimizer, MIT: `vendor/meshoptimizer`

@@ -64,15 +64,25 @@ export function createPcMenu({ tuner, save, persist, city, setVolume, toMenu, be
   function apply() { persist(); setVolume(S.vol / 100); city()?.setOptions(S); fpsEl.hidden = !S.fps; }
 
   // ───────── кадры в секунду и разрешение под видеокарту ─────────
-  const fpsEl = el("div", "pcm-fps"); fpsEl.hidden = true; document.body.append(fpsEl); let n = 0, t0 = performance.now(), last = t0, slow = 0, k = 1, noteN = 0;
+  const fpsEl = el("div", "pcm-fps"); fpsEl.hidden = true; document.body.append(fpsEl); let n = 0, t0 = performance.now(), last = t0, slow = 0, k = 1, noteN = 0, work = 0, wn = 0, heavy = 0, blind = 0;
+  const spent = (ms) => { work += ms; wn++; }; // сколько кадр занял у процессора
   function frame(now) {
     n++; const dt = now - last; last = now; pad(Math.min(0.05, dt / 1000));
     if (now - t0 < 1000) return; const f = (n * 1000) / (now - t0); n = 0; t0 = now; if (S.fps) fpsEl.textContent = `${Math.round(f)} к/с${tuner?.ms ? `, карта ${tuner.ms.toFixed(1)} мс` : ""}`; const c = city(); if (!c || document.hidden || !(c.active || c.menuOn)) return;
-    if (S.auto && tuner?.has) {
+    const cpu = wn ? work / wn : 0; work = wn = 0; blind = tuner?.ok ? 0 : blind + 1;
+    const easier = (q) => { if (S.gfx === "low" || !lower()) return; k = q; slow = heavy = -4; apply(); tuner?.reset(); toast?.("Поставил графику попроще, чтобы не дёргалось. Вернуть можно в настройках", 3600); };
+    if (!S.auto) k = 1;
+    else if (c.busy) slow = heavy = 0;
+    else if (tuner?.ok) {
       // карта сама говорит, сколько занял кадр: одного-двух замеров хватает, чтобы попасть в чёткость с первого раза
-      if (tuner.ok && !c.busy) { const g = decide(tuner.ms, k); if (g?.k) { k = Math.round(g.k * 20) / 20; tuner.reset(); slow = 0; } else if (g?.lower && ++slow >= 3 && S.gfx !== "low") { slow = 0; lower(); k = 0.85; apply(); tuner.reset(); toast?.("Поставил графику попроще, чтобы не дёргалось. Вернуть можно в настройках", 3600); } else if (!g) slow = 0; }
-    } else if (S.auto) { if (f < 50 && f > 3) slow = Math.min(4, slow + 1); else if (f > 57) slow = Math.max(-12, slow - 1); if (slow >= 3 && k > 0.6) { k = Math.max(0.6, k - 0.1); slow = 0; } else if (slow >= 4 && lower()) { k = 1; slow = -4; apply(); toast?.("Поставил графику попроще, чтобы не дёргалось. Вернуть можно в настройках", 3600); } else if (slow <= -12 && k < 1) { k = Math.min(1, k + 0.1); slow = 0; } } else k = 1;
-    c.setScale(k * (S.res / 100)); if (window.pc && ++noteN % 30 === 5) window.pc.note(`кадров ${Math.round(f)}, карта ${tuner?.ms ? tuner.ms.toFixed(1) + " мс" : "?"}, графика ${S.gfx}, чёткость ${Math.round(k * S.res)}%, ${c.active ? "город" : "меню"}`);
+      const g = decide(tuner.ms, k); if (g?.k) { k = Math.round(g.k * 20) / 20; tuner.reset(); slow = 0; } else if (g?.lower) { if (++slow >= 3) easier(0.85); } else slow = Math.min(slow + 1, 0);
+      // карта успевает, а процессор нет: спасает не чёткость, а меньше людей и предметов
+      if (!g && f < 48 && cpu > 15) { if (++heavy >= 5) easier(k); } else heavy = Math.min(heavy + 1, 0);
+    } else if (!tuner?.has || blind > 4) {
+      // таймера у карты нет: судим по кадрам
+      if (f < 50 && f > 3) slow = Math.min(4, slow + 1); else if (f > 57) slow = Math.max(-12, slow - 1); if (slow >= 3 && k > 0.6) { k = Math.max(0.6, k - 0.1); slow = 0; } else if (slow >= 4) easier(1); else if (slow <= -12 && k < 1) { k = Math.min(1, k + 0.1); slow = 0; }
+    }
+    c.setScale(k * (S.res / 100)); if (window.pc && ++noteN % 30 === 5) window.pc.note(`кадров ${Math.round(f)}, карта ${tuner?.ms ? tuner.ms.toFixed(1) + " мс" : "?"}, процессор ${cpu.toFixed(1)} мс, графика ${S.gfx}, чёткость ${Math.round(k * S.res)}%, ${c.active ? "город" : "меню"}`);
   }
 
   // ───────── мышь: в игре курсор спрятан, обзор без зажатой кнопки ─────────
@@ -101,5 +111,5 @@ export function createPcMenu({ tuner, save, persist, city, setVolume, toMenu, be
     const x = dz(g.axes[0] || 0), y = dz(g.axes[1] || 0); if (x || y || axis) { c.padMove(x, y); axis = !!(x || y); } const rx = dz(g.axes[2] || 0), ry = dz(g.axes[3] || 0); if (rx || ry) c.padLook(rx * Math.abs(rx) * dt * 1000, ry * Math.abs(ry) * dt * 700);
     for (const [i, code] of [[0, "e"], [2, "r"], [3, "q"], [4, "Tab"], [5, "t"], [8, "m"]]) { if (E[i]) key(code, true); if (was["u" + i]) key(code, false); } if (E[1]) c.padRun(); if (E[9]) openPause(); c.padGun(B(7), B(6));
   }
-  apply(); return { setLoad, entering, lower, frame, openPause, resume, openSet, apply, S, note: (t) => { note.textContent = t; }, get pauseOpen() { return !pause.hidden; } };
+  apply(); return { setLoad, entering, lower, frame, spent, openPause, resume, openSet, apply, S, note: (t) => { note.textContent = t; }, get pauseOpen() { return !pause.hidden; } };
 }

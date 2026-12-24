@@ -1087,7 +1087,7 @@ const still = $("#map-wait");
 let bad = 0, badAll = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  try { step(now); bad = 0; } catch (e) {
+  const t0 = performance.now(); try { step(now); bad = 0; pcm.spent(performance.now() - t0); } catch (e) {
     bad++; if (badAll++ < 12) { console.error("[hapuga] кадр:", e); window.pc?.note("кадр: " + (e?.stack || e)); }
     // не рисуется совсем: ставим графику проще, пока есть куда
     if (bad === 30 && city) { bad = 0; if (pcm.lower()) { pcm.apply(); toast("Поставил графику попроще", 2400); } }
