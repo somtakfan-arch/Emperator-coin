@@ -4,6 +4,7 @@ import * as net from "./net.js";
 import * as acc from "./account.js";
 import { createRenderer } from "./render3d.js";
 import { createCity } from "./city.js";
+import { keyOf } from "./keys.js";
 
 const $ = (s) => document.querySelector(s);
 const canvas = $("#game");
@@ -357,7 +358,7 @@ canvas.addEventListener("pointercancel", () => { touch = null; });
 
 window.addEventListener("keydown", (e) => {
   if (e.target instanceof HTMLInputElement) return;
-  const k = e.key.toLowerCase();
+  const k = keyOf(e);
   if (mode === "run") {
     if (k === "arrowleft" || k === "a" || k === "ф") act("left");
     else if (k === "arrowright" || k === "d" || k === "в") act("right");
@@ -1035,6 +1036,7 @@ const cityReady = booted.then(() => createCity(R.kit, {
   openShop: () => { renderShop(); show("shop"); },
   openSettings: () => pcm.openSet(),
   startChase,
+  load: (k, t) => pcm.setLoad(k, t),
 })).then((c) => { city = c; city.resize(W, H); pcm.apply(); if (mode === "menu") city.menuView(true); else city.prepare(); return c; }).catch((e) => { cityErr = e; console.error(e); });
 
 async function enterCity() {
@@ -1042,11 +1044,11 @@ async function enterCity() {
   audio();
   const btn = $("#city-btn"), was = btn.textContent;
   if (btn.disabled) return;
-  btn.disabled = true; btn.textContent = "Загружаю Москву…";
+  btn.disabled = true; btn.textContent = "Загружаю Москву…"; pcm.entering(true);
   await cityReady;
   // входим, когда улицы рядом уже скачались; при совсем плохой сети ждём не дольше 12 секунд
   if (city) await Promise.race([city.prepare(), new Promise((r) => setTimeout(r, 12000))]);
-  btn.disabled = false; btn.textContent = was;
+  btn.disabled = false; btn.textContent = was; pcm.entering(false);
   if (!city) { toast(cityErr && /DecompressionStream/.test(String(cityErr)) ? "Браузер слишком старый для карты Москвы" : "Не загрузилась карта, проверь интернет", 2600); return; }
   city.menuView(false); mode = "city";
   show(null);
@@ -1080,7 +1082,17 @@ function endChase(ok) {
 // ───────── цикл ─────────
 let lastT = performance.now();
 const still = $("#map-wait");
+// одна ошибка в кадре не должна останавливать игру: пишем её в журнал и рисуем дальше
+let bad = 0, badAll = 0;
 function frame(now) {
+  requestAnimationFrame(frame);
+  try { step(now); bad = 0; } catch (e) {
+    bad++; if (badAll++ < 12) { console.error("[hapuga] кадр:", e); window.pc?.note("кадр: " + (e?.stack || e)); }
+    // не рисуется совсем: ставим графику проще, пока есть куда
+    if (bad === 30 && city) { bad = 0; if (pcm.lower()) { pcm.apply(); toast("Поставил графику попроще", 2400); } }
+  }
+}
+function step(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000);
   lastT = now;
   if (mode === "run") {
@@ -1099,9 +1111,17 @@ function frame(now) {
     city.render(now);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.clearRect(0, 0, W, H);
-  } else if (mode !== "menu" || cityErr) { if (cityErr && !still.hidden) still.hidden = true; draw(now); } // в меню до готовности двора стоит его снимок
-  requestAnimationFrame(frame);
+  } else if (mode !== "menu" || cityErr) { if (cityErr && !still.hidden) { still.hidden = true; pcm.setLoad(1); } draw(now); } // в меню до готовности двора стоит его снимок
 }
+// видеокарта сбросила картинку (драйвер завис или упал): перезапускаем игру с графикой попроще, но не по кругу
+canvas.addEventListener("webglcontextlost", () => {
+  const n = +(sessionStorage.lost || 0) + 1; sessionStorage.lost = n; const low = pcm.lower(); window.pc?.note(`видеокарта сбросилась, раз ${n}, графика теперь ${save.pc?.gfx}`); persist();
+  if (n <= 4) { toast(low ? "Видеокарта не вытянула, ставлю графику попроще" : "Видеокарта сбросилась, перезапускаю", 3000); setTimeout(() => location.reload(), 1600); }
+});
+addEventListener("error", (e) => window.pc?.note(`исключение: ${e.message} ${(e.error?.stack || "").slice(0, 400)}`));
+addEventListener("unhandledrejection", (e) => window.pc?.note(`обещание: ${(e.reason?.stack || e.reason || "").toString().slice(0, 400)}`));
+// двор долго не оживает: раз в 15 секунд пишем в журнал, на чём стоим
+if (window.pc) { let k = 0; const t = setInterval(() => { const c = city, D = c?._dbg; if (mode !== "menu" || still.hidden || ++k > 12) { if (still.hidden) clearInterval(t); return; } window.pc.note("двор ещё не готов: " + JSON.stringify({ с: Math.round(performance.now() / 1000), город: !!c, ошибка: cityErr ? String(cityErr).slice(0, 200) : 0, меню: !!c?.menuOn, ждёт: D?.post.waiting, сборок: D?.post.stat, шейдеров: D?.renderer.info.programs?.length, тайлов: D?.chunks?.size, сбой: D?.renderer.getContext().isContextLost(), кадровСОшибкой: badAll })); }, 15000); }
 
 const pcm = createPcMenu({ toast, save, persist, city: () => city, toMenu, beep: () => (snd.ready ? snd.play("ui", { v: 0.5 }) : beep(520, 0.03, "triangle", 0.03)), setVolume: (v) => { volume = v; if (master) master.gain.value = v; } });
 refreshMenu();

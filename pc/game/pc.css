@@ -78,3 +78,22 @@ body.pc { cursor: default; }
 
 /* полосы прокрутки: на Windows системные белые */
 * { scrollbar-color: rgba(255, 255, 255, 0.28) transparent; scrollbar-width: thin; }
+
+/* загрузка города в меню: видно, что игра работает */
+.pcm-load { width: 300px; margin-top: 26px; }
+.pcm-load[hidden] { display: none; }
+.pcm-load b { display: block; font: 700 19px/1.2 var(--font-cond); color: #f4f4f4; }
+.pcm-load > i { display: block; position: relative; height: 5px; margin-top: 8px; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, 0.18); }
+.pcm-load > i > i { display: block; height: 100%; background: var(--sodium); transform-origin: 0 50%; transform: scaleX(0.03); transition: transform 0.4s; }
+.pcm-load > i::after, .map-wait::after { content: ""; position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.75), transparent); animation: load-run 1.3s linear infinite; will-change: transform; }
+@keyframes load-run { from { transform: translateX(-110%); } to { transform: translateX(270%); } }
+.pcm-i.busy { color: var(--sodium); }
+/* снимок двора чуть едет, пока живой не готов */
+.map-wait.still { color: transparent; background: none; overflow: hidden; text-shadow: none; }
+.map-wait.still::before { content: ""; position: absolute; inset: -2%; background: #14151a url(menu.webp) center / cover; animation: still-in 40s ease-out both; will-change: transform; }
+.map-wait.still::after { display: none; }
+@keyframes still-in { from { transform: scale(1); } to { transform: scale(1.05); } }
+/* заставка в городе: полоса под надписью */
+.map-wait:not(.still) { font-size: 26px; color: #f4f4f4; }
+.map-wait:not(.still)::after { inset: auto auto calc(5vh - 14px) max(24px, 5vw); width: 120px; height: 3px; }
+@media (prefers-reduced-motion: reduce) { .map-wait.still::before { animation: none; } }

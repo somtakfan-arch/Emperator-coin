@@ -1,5 +1,6 @@
 // Нокаут вместо мгновенной смерти: ползёшь на четвереньках, пока идёт счёт. Можно вколоть аптечку, дождаться ареста или сдаться.
 // Дальше экран «Провал»: выбираешь, где очнуться.
+import { keyOf } from "./keys.js";
 const TIME = 28, REVIVE = 2.6, CUFF = 3.2;
 
 export function createKnock(X, o) {
@@ -61,8 +62,8 @@ export function createKnock(X, o) {
   el.give.addEventListener("click", () => { if (on && !X.paused()) lose(); });
   const hs = (v) => (e) => { e.preventDefault(); healOn = v; };
   el.heal.addEventListener("pointerdown", hs(true)); for (const q of ["pointerup", "pointercancel", "pointerleave"]) el.heal.addEventListener(q, hs(false));
-  addEventListener("keydown", (e) => { const k = e.key.toLowerCase(); if (!el.fail.hidden) { if (k === "enter") rise(); return; } if (!on || X.paused()) return; if ((k === "f" || k === "а") && !e.repeat) lose(); else if (k === "h" || k === "р") healOn = true; });
-  addEventListener("keyup", (e) => { const k = e.key.toLowerCase(); if (k === "h" || k === "р") healOn = false; });
+  addEventListener("keydown", (e) => { const k = keyOf(e); if (!el.fail.hidden) { if (k === "enter") rise(); return; } if (!on || X.paused()) return; if ((k === "f" || k === "а") && !e.repeat) lose(); else if (k === "h" || k === "р") healOn = true; });
+  addEventListener("keyup", (e) => { const k = keyOf(e); if (k === "h" || k === "р") healOn = false; });
 
   // поза: на четвереньках, руки и колени по очереди
   function pose(h, phase, moving) {

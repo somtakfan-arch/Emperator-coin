@@ -1,5 +1,6 @@
 // Экран города: компас, лента событий, метка цели с расстоянием, название района, слоты оружия, круговое меню жестов.
 import { LIME } from "./mapview.js";
+import { keyOf } from "./keys.js";
 
 const R2D = 180 / Math.PI;
 const NAMES = [[0, "С"], [45, "СВ"], [90, "В"], [135, "ЮВ"], [180, "Ю"], [225, "ЮЗ"], [270, "З"], [315, "СЗ"]];
@@ -95,7 +96,7 @@ export function createHud(X, o) {
   function radial(on) { if (on === opened) return; if (on && (!X.active() || X.paused() || P.car)) return; opened = on; el.radial.hidden = !on; mark(-1); X.pause(on); if (on) document.exitPointerLock?.(); else api.resetClock?.(); }
   el.emo.addEventListener("click", () => radial(true)); el.radial.addEventListener("click", (e) => { if (e.target === el.radial) radial(false); });
   addEventListener("keydown", (e) => {
-    if (e.target instanceof HTMLInputElement || e.repeat) return; const k = e.key.toLowerCase();
+    if (e.target instanceof HTMLInputElement || e.repeat) return; const k = keyOf(e);
     if (opened) { if (k === "escape" || k === "g" || k === "п") radial(false); else if (k >= "1" && k <= "6") { radial(false); play(EMOTES[+k - 1].id); } e.stopImmediatePropagation(); return; }
     if (!X.active() || X.paused()) return;
     if (k === "g" || k === "п") radial(true); else if (k === "m" || k === "ь") o.openMap(); else if (k === "tab" || k === "i" || k === "ш") { e.preventDefault(); X.bag.open(); } else if (k === "t" || k === "е") X.openPhone();

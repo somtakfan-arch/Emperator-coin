@@ -1,6 +1,7 @@
 // Инвентарь слотами: сумка на спине, оружие в руках, багажник тачки и схрон дома. Вещи таскаются пальцем или тапом.
 import { LOOT, WEAPONS, AMMO, GEAR, BAGS, CATS, itemOf, nameOf, valueOf, stackOf } from "./items.js";
 import { ITEMS } from "./story.js";
+import { keyOf } from "./keys.js";
 
 // сколько влезает в багажник по кузову
 const TRUNK = { kopeyka: 10, diga: 10, niva: 14, solaris: 12, sedan: 12, mini: 8, camry: 14, bmw: 12, pickup: 26, tesla: 14, gelik: 22, kruzak: 26, merin: 14, porsche: 6, lambo: 4, urus: 20, ferrari: 4, rolls: 16, maybach: 16, bugatti: 3, moto: 2, scooter: 1 };
@@ -218,7 +219,7 @@ export function createBag(X) {
   function close() { if (!opened) return; opened = false; const o = other; other = null; ui.wrap.hidden = true; X.pause(false); api.persist(); o?.onClose?.(); }
   $("#inv-close").addEventListener("click", close);
   ui.wrap.addEventListener("click", (e) => { if (e.target === ui.wrap) close(); });
-  window.addEventListener("keydown", (e) => { if (opened && (e.key === "Escape" || e.key === "Tab" || e.key === "i" || e.key === "ш")) { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, true);
+  window.addEventListener("keydown", (e) => { if (opened && (["escape", "tab", "i"].includes(keyOf(e)))) { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, true);
 
   function useGear(id) {
     const g = GEAR[id]; if (!g?.use) return false;

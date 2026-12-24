@@ -55,7 +55,7 @@ jobs:
       - run: npm i --silent --no-audit --no-fund --prefix ct resedit@3.1.1 playwright-core@1.63.0
       - run: APP_ONLY=1 node pc/build.mjs out
       - name: Высокая графика
-        run: node pc/tools/firstrun.mjs "$PWD/out/Hapuga/Hapuga.exe" "NVIDIA GeForce RTX 3060" -
+        run: PROF=1 node pc/tools/firstrun.mjs "$PWD/out/Hapuga/Hapuga.exe" "NVIDIA GeForce RTX 3060" -
       - name: Ультра
         if: always()
         run: node pc/tools/firstrun.mjs "$PWD/out/Hapuga/Hapuga.exe" "NVIDIA GeForce RTX 4070" -

@@ -24,6 +24,10 @@ export function createPcMenu({ save, persist, city, setVolume, toMenu, beep, toa
   if (window.pc) nav.append(item("Выйти", () => window.pc.quit()));
   menu.querySelector(".panel").classList.add("pcm-side"); menu.append(nav);
   const note = el("p", "pcm-note"); menu.append(note);
+  // загрузка города: полоса бежит на видеокарте и не замирает, даже когда игра занята
+  const ld = el("div", "pcm-load"), ldT = el("b", "", "Загружаю город"), ldB = el("i"), ldK = el("i"); ldB.append(ldK); ld.append(ldT, ldB); ld.setAttribute("role", "status"); nav.after(ld); const go = nav.firstChild; let ldAt = performance.now();
+  function setLoad(k, t) { if (k >= 1) { if (!ld.hidden) window.pc?.note(`город готов за ${((performance.now() - ldAt) / 1000).toFixed(1)} с`); ld.hidden = true; return; } if (ld.hidden) { ld.hidden = false; ldAt = performance.now(); } ldT.textContent = `${t} ${Math.round(k * 100)}%`; ldK.style.transform = `scaleX(${Math.max(0.03, k)})`; }
+  const entering = (v) => { go.textContent = v ? "Уже захожу, ещё чуть-чуть" : "В город"; go.classList.toggle("busy", v); };
 
   // ───────── пауза ─────────
   const pause = el("section", "pcm-pause"); pause.hidden = true; const pn = el("nav", "pcm-nav"); pause.append(el("h2", "", "Пауза"), pn);
@@ -52,6 +56,8 @@ export function createPcMenu({ save, persist, city, setVolume, toMenu, beep, toa
     else { const g = el("div", "pcs-k"); for (const [n, L] of [["Клавиатура и мышь", KEYS], ["Геймпад", PAD]]) { const c = el("div"); c.append(el("h3", "", n)); for (const [k, t] of L) { const p = el("p"); p.append(el("kbd", "", k), el("span", "", t)); c.append(p); } g.append(c); } body.append(g); }
     const note2 = el("p", "pcs-n"); box.append(head, body, note2); set.append(box);
   }
+  // поставить графику на ступень ниже; false, если ниже некуда
+  function lower() { const q = { ultra: "high", high: "mid", mid: "low" }[S.gfx]; if (!q) return false; S.gfx = q; persist(); return true; }
   function openSet(t) { tab = t || "gfx"; set.hidden = false; draw(); }
   function closeSet() { set.hidden = true; persist(); }
   function apply() { persist(); setVolume(S.vol / 100); city()?.setOptions(S); fpsEl.hidden = !S.fps; }
@@ -91,5 +97,5 @@ export function createPcMenu({ save, persist, city, setVolume, toMenu, beep, toa
     const x = dz(g.axes[0] || 0), y = dz(g.axes[1] || 0); if (x || y || axis) { c.padMove(x, y); axis = !!(x || y); } const rx = dz(g.axes[2] || 0), ry = dz(g.axes[3] || 0); if (rx || ry) c.padLook(rx * Math.abs(rx) * dt * 1000, ry * Math.abs(ry) * dt * 700);
     for (const [i, code] of [[0, "e"], [2, "r"], [3, "q"], [4, "Tab"], [5, "t"], [8, "m"]]) { if (E[i]) key(code, true); if (was["u" + i]) key(code, false); } if (E[1]) c.padRun(); if (E[9]) openPause(); c.padGun(B(7), B(6));
   }
-  apply(); return { frame, openPause, resume, openSet, apply, S, note: (t) => { note.textContent = t; }, get pauseOpen() { return !pause.hidden; } };
+  apply(); return { setLoad, entering, lower, frame, openPause, resume, openSet, apply, S, note: (t) => { note.textContent = t; }, get pauseOpen() { return !pause.hidden; } };
 }

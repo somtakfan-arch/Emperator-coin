@@ -1,6 +1,7 @@
 // Карта: светлая земля, серые улицы с белой кромкой, чёрные значки с белой обводкой.
 // Одни и те же краски и значки у мини-карты и у большой карты на весь экран.
 import { shopCat } from "./shopint.js";
+import { keyOf } from "./keys.js";
 
 export const LIME = "#c6ff2e";
 const LAND = "#f5ecdf", WATER = "#62aeb8", BLD = "#d3d3d5", BLDL = "#bcbcc0", ROAD = "#8f8c84", PATH = "#d2c8b6";
@@ -238,7 +239,7 @@ export function createMapView(X, o) {
   cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", up);
   cv.addEventListener("wheel", (e) => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.18 : 1 / 1.18, e.clientX, e.clientY); }, { passive: false });
   addEventListener("resize", () => { if (opened) { size(); draw(); rebase(); } });
-  addEventListener("keydown", (e) => { if (opened && (e.key === "Escape" || e.key === "m" || e.key === "ь")) { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, true);
+  addEventListener("keydown", (e) => { if (opened && (["escape", "m"].includes(keyOf(e)))) { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, true);
 
   return { paintTiles, markerGlyph, glyph, put, arrow, goal, open, close, pick, view, get opened() { return opened; }, LAND, SHOPG, shopCat };
 }

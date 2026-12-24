@@ -1,6 +1,7 @@
 // Оружие от третьего лица: ствол в руках, прицел из-за плеча, отдача, перезарядка, здоровье и броня.
 // Стреляют все: ты, менты при высоком розыске и злые банды. Работает и на улице, и внутри магазинов.
 import { WEAPONS, AMMO } from "./items.js";
+import { keyOf } from "./keys.js";
 const grab = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch { /* мышь уже захвачена игрой */ } };
 
 const FISTS = { n: "Кулаки", cls: "melee", dmg: 15, rpm: 135, rng: 1.6 };
@@ -416,7 +417,7 @@ export function createGuns(X) {
   window.addEventListener("contextmenu", (e) => { if (X.active() && e.target instanceof HTMLCanvasElement) e.preventDefault(); });
   window.addEventListener("keydown", (e) => {
     if (!X.active() || X.paused() || e.target instanceof HTMLInputElement || e.repeat) return;
-    if (e.key === "r" || e.key === "к") startReload(); else if (e.key >= "1" && e.key <= "3") select(cur === +e.key - 1 ? -1 : +e.key - 1); else if (e.key === "4") select(cur === 3 ? -1 : 3); else if (e.key === "q" || e.key === "й") cycle();
+    const k = keyOf(e); if (k === "r") startReload(); else if (k >= "1" && k <= "3") select(cur === +k - 1 ? -1 : +k - 1); else if (k === "4") select(cur === 3 ? -1 : 3); else if (k === "q") cycle();
   });
   window.addEventListener("blur", () => { fireDown = aimHold = false; });
 

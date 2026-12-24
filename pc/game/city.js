@@ -40,6 +40,7 @@ import { createStation, stationFacade } from "./station.js";
 import { createDots } from "./dots.js";
 import { canvasTex } from "./props.js";
 import { createOnline } from "./online.js";
+import { keyOf } from "./keys.js";
 const grab = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch { /* мышь уже захвачена игрой */ } };
 
 const $ = (s) => document.querySelector(s);
@@ -181,7 +182,8 @@ export async function createCity(kit, api) {
   if (refund) { save.coins += refund; api.persist(); }
 
   // ───────── данные карты ─────────
-  const G = await loadGeo("map/");
+  const load = (k, t) => api.load?.(k, t); load(0.12, "Загружаю карту Москвы");
+  const G = await loadGeo("map/"); load(0.3, "Расставляю дома");
   patchGeo(G); // Малая Пироговская вручную: дома, ширина улицы, машины у тротуаров
   const markers = buildMarkers(G, FIXED);
   addRealPlaces(markers, DISTRICTS[DI.khamovniki], DI.khamovniki); // «Магнит», «36,6», «Кофемания» и другие — у своих дверей
@@ -518,9 +520,9 @@ export async function createCity(kit, api) {
   let mapWait = false, waitGfx = false;
   const WAIT = "Загружаю район…";
   // живая картинка готова: снимок двора в меню плавно уступает ей место
-  function reveal() { const w = ui.wait; w.classList.add("go"); setTimeout(() => { w.hidden = true; w.classList.remove("still", "go"); }, 650); }
+  function reveal() { load(1); const w = ui.wait; w.classList.add("go"); setTimeout(() => { w.hidden = true; w.classList.remove("still", "go"); }, 650); }
   post.onWait = (k, n, ms, st) => {
-    if (n) { if (ms > 250 || waitGfx) { waitGfx = true; ui.wait.hidden = false; ui.wait.textContent = `Готовлю графику: ${k} из ${n}${n > 40 ? ". Долго только в первый раз" : ""}`; } return; }
+    if (n) { load(0.66 + 0.3 * (k / n), `Готовлю графику: ${k} из ${n},`); if (ms > 250 || waitGfx) { waitGfx = true; ui.wait.hidden = false; ui.wait.textContent = `Готовлю графику: ${k} из ${n}${n > 40 ? ". Долго только в первый раз" : ""}`; } return; }
     if (waitGfx) { waitGfx = false; ui.wait.textContent = WAIT; if (!menu.on) ui.wait.hidden = true; }
     if (st && st.ms > 400) window.pc?.note(`шейдеры: ${st.n} за ${(st.ms / 1000).toFixed(1)} с, дольше всех: ${st.slow.slice(0, 4).map(([t, k2]) => (t / 1000).toFixed(1) + " " + k2).join(" | ")}`);
   };
@@ -845,7 +847,7 @@ export async function createCity(kit, api) {
     loadingMap = true; loadReady = false;
     // пока района нет, под ногами пустая вода: закрываем её заставкой, экран и карточки остаются видны
     if (!menu.on) ui.wait.hidden = chunks.has(Math.floor(x / G.T) + "," + Math.floor(z / G.T));
-    return G.ensure(x, z, 700).then(() => { loadReady = true; });
+    load(0.55, "Загружаю район"); return G.ensure(x, z, 700).then(() => { loadReady = true; load(0.62, "Строю район"); });
   }
   function finishLoad() {
     loadingMap = false;
@@ -902,9 +904,9 @@ export async function createCity(kit, api) {
   // клавиши: стрелки или W и S выбирают, E берёт, цифры сразу, Esc закрывает последним пунктом
   window.addEventListener("keydown", (e) => {
     if (ui.dlg.hidden || !ui.dlg.classList.contains("card") || e.target instanceof HTMLInputElement) return;
-    const L = [...ui.dlgOpts.children].filter((b) => !b.disabled), at = L.findIndex((b) => b.classList.contains("sel")), k = e.key.toLowerCase(), step = ["arrowdown", "s", "ы"].includes(k) ? 1 : ["arrowup", "w", "ц"].includes(k) ? -1 : 0;
+    const L = [...ui.dlgOpts.children].filter((b) => !b.disabled), at = L.findIndex((b) => b.classList.contains("sel")), k = keyOf(e), step = ["arrowdown", "s"].includes(k) ? 1 : ["arrowup", "w"].includes(k) ? -1 : 0;
     const go = (b) => { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat && b && !b.disabled) b.click(); };
-    if (step && L.length) { e.preventDefault(); dlgMark(L[(at + step + L.length) % L.length]); } else if (["e", "у", "enter"].includes(k)) go(L[at]); else if (k >= "1" && k <= "9") go(ui.dlgOpts.children[+k - 1]); else if (k === "escape" && /^(Уйти|Назад|Не сейчас|Понял|Закрыть|Ясно|Отмена|Потом|Держись|Не надо)/.test(L[L.length - 1]?.querySelector("span").textContent || "")) go(L[L.length - 1]);
+    if (step && L.length) { e.preventDefault(); dlgMark(L[(at + step + L.length) % L.length]); } else if (["e", "enter"].includes(k)) go(L[at]); else if (k >= "1" && k <= "9") go(ui.dlgOpts.children[+k - 1]); else if (k === "escape" && /^(Уйти|Назад|Не сейчас|Понял|Закрыть|Ясно|Отмена|Потом|Держись|Не надо)/.test(L[L.length - 1]?.querySelector("span").textContent || "")) go(L[L.length - 1]);
   }, true);
   function closeDialog() {
     if (dlgCleanup) { dlgCleanup(); dlgCleanup = null; }
@@ -2490,10 +2492,11 @@ export async function createCity(kit, api) {
   const keys = new Set();
   window.addEventListener("keydown", (e) => {
     if (!active || e.target instanceof HTMLInputElement) return;
-    keys.add(e.key.toLowerCase());
-    if ((e.key === "e" || e.key === "у" || e.key === "Enter") && action && !paused) { if (action.hold) hold.on = true; else if (!e.repeat) action.fn(); }
+    const k = keyOf(e); keys.add(k);
+    if ((k === "e" || k === "enter") && action && !paused) { if (action.hold) hold.on = true; else if (!e.repeat) action.fn(); }
   });
-  window.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+  window.addEventListener("keyup", (e) => { keys.delete(keyOf(e)); });
+  window.addEventListener("blur", () => { keys.clear(); hold.on = false; }); // свернул игру с зажатой клавишей
   // обычное действие — нажал, долгое (грести кассу, полку) — держишь
   let actHold = 0, lastTouch = matchMedia("(pointer: coarse)").matches;
   const hold = { on: false, t: 0, a: null };
@@ -2501,7 +2504,7 @@ export async function createCity(kit, api) {
   ui.act.addEventListener("pointerdown", (e) => { if (action?.hold && !paused) { hold.on = true; grab(ui.act, e); } });
   for (const t of ["pointerup", "pointercancel"]) ui.act.addEventListener(t, () => { hold.on = false; });
   window.addEventListener("pointerdown", (e) => { lastTouch = e.pointerType !== "mouse"; }, true);
-  window.addEventListener("keyup", (e) => { if (e.key === "e" || e.key === "у") hold.on = false; });
+  window.addEventListener("keyup", (e) => { if (["e", "enter"].includes(keyOf(e))) hold.on = false; });
   function holdUpdate(dt) {
     const a = action;
     if (!a?.hold || !hold.on) { hold.t = 0; }
@@ -2562,7 +2565,7 @@ export async function createCity(kit, api) {
     refreshHero();
   }
   ui.view.addEventListener("click", () => { if (active && !paused) setView(!fpv); });
-  window.addEventListener("keydown", (e) => { if (active && !paused && (e.key === "v" || e.key === "м") && !(e.target instanceof HTMLInputElement)) setView(!fpv); });
+  window.addEventListener("keydown", (e) => { if (active && !paused && keyOf(e) === "v" && !(e.target instanceof HTMLInputElement)) setView(!fpv); });
   // смотреть по сторонам: палец по свободной части экрана, мышь с зажатой кнопкой (или после клика — с захватом)
   const lookPtr = { id: null, x: 0, y: 0, moved: 0, t: 0 };
   const lookable = (e) => e.target instanceof HTMLCanvasElement && e.target.id !== "c-map";
@@ -2845,7 +2848,7 @@ export async function createCity(kit, api) {
   Object.assign(X, { neon, cars3d, openPhone: (a) => phone.open(a), teleport });
   const salon = createSalon(X, { RIDES, CAR_SPECS, renderer, post, buyCar, callCar, refreshOwn, trunkSize: bag.trunkSize, openWardrobe: () => openWardrobe("closet") });
   X.salon = salon;
-  try { await document.fonts.load('60px "Russo One"', "ХАПУГА"); } catch { /* нарисуем запасным шрифтом */ }
+  load(0.45, "Собираю город"); try { await Promise.race([document.fonts.load('60px "Russo One"', "ХАПУГА"), new Promise((ok) => setTimeout(ok, 4000))]); } catch { /* нарисуем запасным шрифтом */ }
   document.fonts.load('800 italic 60px "Sofia Sans Extra Condensed"', "ПОЛИЦИЯ").then(() => cars3d.relabel()).catch(() => {});
   hub = createHub(X);
   life = createLife(X);
