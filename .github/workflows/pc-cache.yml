@@ -27,5 +27,4 @@ jobs:
       - run: |
           curl -sfL -o e.zip https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-win32-x64.zip; mkdir el; /c/Windows/System32/tar.exe -xf e.zip -C el
           E="./el/electron.exe pc/tools/cachetest/main.cjs"
-          for f in "" "ignore-gpu-blocklist"; do echo "== сведения [$f]"; CT_SW="$f" CT_MODE=info CT_DIR="$PWD/p0" timeout 60 $E | grep "^·\|состояние\|строк"; done
-          for k in 1 2; do echo "== события, запуск $k"; CT_MODE=trace CT_SW="ignore-gpu-blocklist" CT_DIR="$PWD/p1" timeout 90 $E | cut -c1-3200; done
+          for k in 1 2; do echo "== события, запуск $k"; CT_MODE=trace CT_SW="ignore-gpu-blocklist" CT_DIR="$PWD/p1" timeout 60 $E | cut -c1-600; ls -la p1/trace.json; grep -o '"name":"[^"]*"' p1/trace.json | sort | uniq -c | sort -rn | grep -i "cache\|blob\|program\|link\|compile" | head -50; done

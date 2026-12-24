@@ -4,7 +4,7 @@
 
 import { createBodies } from "./carbody.js";
 import { envKit } from "./envkit.js";
-import { slimIndex } from "./slim.js";
+import { slim, slimIndex } from "./slim.js";
 
 export function createCars(THREE, renderer, TX) {
   const V3 = THREE.Vector3, M4 = THREE.Matrix4;
@@ -295,13 +295,13 @@ export function createCars(THREE, renderer, TX) {
   // ───────── колёса на ходу: крутятся по пройденному пути, передние поворачивают ─────────
   const moving = new Set(), rigs = new Map(), mw = new M4(), ml = new M4(), eul = new THREE.Euler(0, 0, 0, "YXZ"), qw = new THREE.Quaternion(), pw = new V3(), sw = new V3();
   function tick(scene, cam) {
-    let R = rigs.get(scene); if (!R) { R = [0, 1, 2, 3, 4, 5].map((s) => { const m = new THREE.InstancedMesh(wheelGeo(s), MAT.hard, 96); m.frustumCulled = false; m.count = 0; m.visible = false; scene.add(m); return m; }); rigs.set(scene, R); }
+    let R = rigs.get(scene); if (!R) { R = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((s) => { const m = new THREE.InstancedMesh(s < 6 ? wheelGeo(s) : slim(THREE, wheelGeo(s - 6), 0.12, 0.04), MAT.hard, 96); m.frustumCulled = false; m.count = 0; m.visible = false; m.userData.still = true; scene.add(m); return m; }); rigs.set(scene, R); } // последние шесть: те же колёса попроще, для машин дальше 13 метров
     for (const m of R) m.count = 0; const e = cam.matrixWorld.elements;
     for (const c of moving) {
       const g = c.g; if (g.parent !== scene || !g.visible) continue; const p = g.position, dir = g.rotation.y;
       if (c.x !== null) { const ds = -(p.x - c.x) * Math.sin(dir) - (p.z - c.z) * Math.cos(dir); if (Math.abs(ds) < 3) c.spin = (c.spin + ds / c.S.wr) % (Math.PI * 2); let da = dir - c.dir; da = Math.atan2(Math.sin(da), Math.cos(da)); const want = Math.abs(ds) > 0.006 ? Math.max(-0.55, Math.min(0.55, Math.atan((c.D.wb * da) / ds))) : c.steer; c.steer += (want - c.steer) * 0.25; }
-      c.x = p.x; c.z = p.z; c.dir = dir; if (Math.hypot(p.x - e[12], p.y - e[13], p.z - e[14]) > c.far) continue;
-      const m = R[c.st]; if (m.count > 92) continue; g.updateMatrixWorld();
+      c.x = p.x; c.z = p.z; c.dir = dir; const away = Math.hypot(p.x - e[12], p.y - e[13], p.z - e[14]); if (away > c.far) continue;
+      const m = R[c.st + (away > 13 ? 6 : 0)]; if (m.count > 92) continue; g.updateMatrixWorld();
       for (const [x, y, z, sx, rear] of c.D.wheels) { eul.set(sx < 0 ? c.spin : -c.spin, (sx < 0 ? Math.PI : 0) + (rear ? 0 : c.steer), 0); ml.compose(pw.set(x, y, z), qw.setFromEuler(eul), sw.set(wheelW(c.S), c.S.wr, c.S.wr)); m.setMatrixAt(m.count++, mw.multiplyMatrices(g.matrixWorld, ml)); }
     }
     for (const m of R) { m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = true; }

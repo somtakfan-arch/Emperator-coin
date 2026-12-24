@@ -6,12 +6,13 @@ import { slim } from "./slim.js";
 
 export function createThings(THREE, scene, G, envMap) {
   const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder); const cache = new Map();
+  // Стекло из файлов с настоящим преломлением: ради него three.js рисует весь город второй раз. Лампа у бара и бутылки того не стоят, берём простое
   // модель → список { geo, mat, m, lod, r }: положение узла внутри файла запоминаем, чтобы ставить копиями. lod: вблизи как есть, подальше четверть
   // треугольников, вдали одна шестнадцатая. Кондиционеры на стенах без этого были четвертью всей работы видеокарты
   const lods = (g) => { const n = (g.index ? g.index.count : g.attributes.position.count) / 3; return n < 300 ? [g, g, g] : [g, slim(THREE, g, 0.25, 0.02), slim(THREE, g, Math.max(0.06, 90 / n), 0.08)]; };
   function load(id) {
     if (!cache.has(id)) cache.set(id, L.loadAsync("/assets/things/" + id + ".glb").then((g) => {
-      const out = []; g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (!o.isMesh) return; const m = o.material; m.envMap = envMap; m.envMapIntensity = 0.75; if (m.transparent && m.map) { m.transparent = false; m.alphaTest = 0.5; } for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = 8; out.push({ geo: o.geometry, mat: m, m: o.matrixWorld.clone(), name: o.name }); });
+      const out = []; g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (!o.isMesh) return; const m = o.material; m.envMap = envMap; m.envMapIntensity = 0.75; if (m.transmission > 0) { m.transmission = 0; m.transparent = true; m.opacity = /wine_(red|light)/.test(m.name) ? 0.85 : 0.38; m.depthWrite = false; m.roughness = Math.min(m.roughness, 0.12); m.envMapIntensity = 1.4; m.userData.glass = 1; } if (m.transparent && m.map && !m.userData.glass) { m.transparent = false; m.alphaTest = 0.5; } for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = 8; out.push({ geo: o.geometry, mat: m, m: o.matrixWorld.clone(), name: o.name }); });
       const b = new THREE.Box3(), q = new THREE.Box3(); for (const p of out) { p.geo.computeBoundingBox(); q.copy(p.geo.boundingBox).applyMatrix4(p.m); b.union(q); p.r = q.getSize(new THREE.Vector3()).length() / 2; p.lod = lods(p.geo); } out.box = b; return out;
     }).catch((e) => { console.warn("[hapuga] предмет", id, e.message || e); return Object.assign([], { box: new THREE.Box3() }); }));
     return cache.get(id);
