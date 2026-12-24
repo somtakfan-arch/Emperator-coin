@@ -30,7 +30,7 @@
 
 ## Материалы и предметы
 
-- Poly Haven (polyhaven.com), CC0: текстуры, панорамы, предметы двора и улиц
+- Poly Haven (polyhaven.com), CC0: текстуры, панорамы, предметы двора и улиц, лошадь для конных памятников (horse_statue_01)
 - ambientCG (ambientcg.com), CC0: текстуры
 
 ## Звуки

@@ -207,7 +207,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
       // крыша
       if (slope) { const own = b.kind || b.rh < 1.2; flatRoof(own ? fac : roof, b.rings, slope, roofC, facA, own ? 0 : 1); continue; }
       if (b.kind === KIND.wall) merlonsGeo(b, fac, top, wallC, facA);
-      if (b.kind === KIND.domes) { if (b.rings.length === 1 && !b.rs && !bent(R0)) hipRoof(roof, fac, { rs: 2, rh: Math.min(2.6, b.h * 0.22), cx: b.cx, cz: b.cz }, R0, top, roofC, wallC, facA); else flatRoof(fac, b.rings, top, roofC, facA); churchDomes(b, out, wallC, facA); continue; }
+      if (b.kind === KIND.domes) { const rh = Math.min(b.rs && b.rh ? Math.max(1.6, b.rh) : 9, 2.6, b.h * 0.22), hip = b.rings.length === 1 && !bent(R0); if (hip) hipRoof(roof, fac, { rs: 2, rh, cx: b.cx, cz: b.cz }, R0, top, roofC, wallC, facA); else flatRoof(fac, b.rings, top, roofC, facA); churchDomes(b, out, wallC, facA, top, hip ? rh * 0.55 : 0); continue; }
       if (!b.rs || (!pitched && !round)) { flatRoof(fac, b.rings, top, roofC, facA); continue; }
       if (round) { domeRoof(b, top, roofC, (b.flags & 4) || b.roof[0] > 150 ? dome : roof, b.flags & 4 && !t.b.some((o) => o !== b && o.mh >= b.h - 0.6 && Math.abs(o.cx - b.cx) < 0.6 && Math.abs(o.cz - b.cz) < 0.6)); continue; }
       hipRoof(roof, fac, b, R0, top, roofC, wallC, facA);
@@ -264,12 +264,12 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     }
   }
   // у церкви в карте нет ни одной главы: ставим одну или пять на барабанах, по размеру храма
-  function churchDomes(b, out, wallC, facA) {
-    const R = b.rings[0], area = Math.abs(ringArea(R)); let x = b.cx, z = b.cz; if (!inRing(R, x, z)) return; const sd = facA[2], five = area > 260 && sd % 3 !== 0, y = b.h + Math.min(2.6, b.h * 0.22) * 0.55, r = Math.max(1.0, Math.min(3.4, Math.sqrt(area) * (five ? 0.11 : 0.14)));
+  function churchDomes(b, out, wallC, facA, top, lift) { // барабаны стоят на кровле: начинаются чуть ниже неё
+    const R = b.rings[0], area = Math.abs(ringArea(R)); let x = b.cx, z = b.cz; if (!inRing(R, x, z)) return; const sd = facA[2], five = area > 260 && sd % 3 !== 0, y = top + lift, r = Math.max(1.0, Math.min(3.4, Math.sqrt(area) * (five ? 0.11 : 0.14)));
     const e = (() => { let best = [0, 1, 0]; for (let q = 0; q < R.length; q += 2) { const k = (q + 2) % R.length, dx = R[k] - R[q], dz = R[k + 1] - R[q + 1], l = Math.hypot(dx, dz); if (l > best[0]) best = [l, dx / l, dz / l]; } return best; })(), d = r * 2.5, spots = [[0, 0, 1]]; if (five) for (const [a, c] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) spots.push([a * d, c * d, 0.62]);
     const gold = [[217, 176, 72], [58, 122, 92], [56, 88, 150], [217, 176, 72], [92, 98, 106]][sd % 5];
     for (const [a, c, k] of spots) {
-      const px = x + e[1] * a - e[2] * c, pz = z + e[2] * a + e[1] * c, rr = r * k, h = rr * 2.1, y0 = y - 1.4, y1 = y + h * 0.8, P = new Float32Array(24); if (k < 1 && !inRing(R, px, pz)) continue; for (let q = 0; q < 12; q++) { P[q * 2] = px + Math.cos((q / 12) * Math.PI * 2) * rr; P[q * 2 + 1] = pz + Math.sin((q / 12) * Math.PI * 2) * rr; }
+      const px = x + e[1] * a - e[2] * c, pz = z + e[2] * a + e[1] * c, rr = r * k, h = rr * 2.1, y0 = top - 0.4, y1 = y + h * 0.8, P = new Float32Array(24); if (k < 1 && !inRing(R, px, pz)) continue; for (let q = 0; q < 12; q++) { P[q * 2] = px + Math.cos((q / 12) * Math.PI * 2) * rr; P[q * 2 + 1] = pz + Math.sin((q / 12) * Math.PI * 2) * rr; }
       const per = 2 * Math.PI * rr, A = [23, 1 + 10 * M_PLASTER, sd, 3.2]; for (let q = 0; q < 12; q++) { const f = (q + 1) % 12, m = ((q + 0.5) / 12) * Math.PI * 2; wallQuad(out.fac, P[q * 2], P[q * 2 + 1], P[f * 2], P[f * 2 + 1], y0, y1, Math.cos(m), Math.sin(m), wallC, (q / 12) * per, (p) => [[p[3], p[4], per, y1], [A[0], A[1], A[2], A[3]]]); }
       domeRoof({ rings: [P], cx: px, cz: pz, rs: 5, rh: rr * 2.5, flags: 4 }, y1, lin(gold), out.dome, true);
     }

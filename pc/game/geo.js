@@ -3,6 +3,7 @@
 // addr.txt (адреса домов) и s_I_J.txt — куски 1,6×1,6 км, внутри тайлы по 200 м. Всё сжато gzip и записано в base64.
 // Координаты: метры от Красной площади, x на восток, z на юг.
 
+import { loadStreet } from "./street.js";
 const GZ = typeof DecompressionStream !== "undefined";
 // файлы карты лежат как gzip в base64 (.txt), так их отдаёт любой хостинг
 export async function fetchGz(url) {
@@ -29,8 +30,8 @@ export async function loadFix(url, T) {
   }
   for (let m = dv.getUint32(o, true), k = (o += 4, 0); k < m; k++) {
     const x = dv.getInt32(o, true) / 10, z = dv.getInt32(o + 4, true) / 10, b = { h: dv.getUint16(o + 8, true) / 10, mh: dv.getUint16(o + 10, true) / 10, rs: dv.getUint8(o + 12), rh: dv.getUint16(o + 13, true) / 10 }; o += 15; b.kind = u8(); b.up = up(); b.mat = u8(); b.st = u8(); b.wall = c3(); b.roof = c3();
-    const n = u8(), far = u8(), R = new Float32Array(n * 2); for (let q = 0; q < n * 2; q++) { if (far) { R[q] = dv.getInt16(o, true) / 10; o += 2; } else R[q] = dv.getInt8(o++) / 20; R[q] += q & 1 ? z : x; }
-    Object.assign(b, { rings: [R], flags: 2, fh: 3.2, lv: 0, street: 0, house: 0, name: 0, mini: true }); const key = Math.floor(x / T) + "," + Math.floor(z / T); let l = MINI.get(key); if (!l) MINI.set(key, (l = [])); l.push(b);
+    const n = u8(), far = u8(), fh = u8() / 10 || 3.2, R = new Float32Array(n * 2); for (let q = 0; q < n * 2; q++) { if (far) { R[q] = dv.getInt16(o, true) / 10; o += 2; } else R[q] = dv.getInt8(o++) / 20; R[q] += q & 1 ? z : x; }
+    Object.assign(b, { rings: [R], flags: 2, fh, lv: 0, street: 0, house: 0, name: 0, mini: true }); const key = Math.floor(x / T) + "," + Math.floor(z / T); let l = MINI.get(key); if (!l) MINI.set(key, (l = [])); l.push(b);
   }
   for (let m = dv.getUint32(o, true), k = (o += 4, 0); k < m; k++) { // высокие дома для дальнего вида
     const x = dv.getInt32(o, true) / 10, z = dv.getInt32(o + 4, true) / 10, b = { h: dv.getUint16(o + 8, true) / 10, mh: dv.getUint16(o + 10, true) / 10, rs: dv.getUint8(o + 12), rh: dv.getUint16(o + 13, true) / 10 }; o += 15; b.kind = u8(); b.up = up(); b.mat = u8(); b.st = u8(); b.wall = c3(); b.roof = c3(); b.fh = u8() / 10; b.flags = u8(); b.lv = u8();
@@ -142,7 +143,7 @@ export async function loadGeo(base) {
   const [idxBuf, graphBuf, addrBuf] = await Promise.all([fetchGz(base + "index.txt"), fetchGz(base + "graph.txt"), fetchGz(base + "addr.txt")]);
   const I = JSON.parse(new TextDecoder().decode(idxBuf));
   const T = I.tile, SUP = I.sup;
-  await loadFix("/assets/fix.bin", T).catch((e) => console.warn("fix", e));
+  const [, street] = await Promise.all([loadFix("/assets/fix.bin", T).catch((e) => console.warn("fix", e)), loadStreet("/assets/street.bin", T).catch((e) => console.warn("street", e))]);
   const STR = I.strings;
   const G = { I, T, STR, far: FAR, tiles: new Map(), sups: new Map(), pending: new Map() };
 
@@ -372,6 +373,7 @@ export async function loadGeo(base) {
   const WM = 2, WN = Math.round(T / WM);
   G.WM = WM; G.WN = WN;
   function prepTile(t) {
+    street?.(t, addSeg); // памятники, лавки, остановки
     for (const b of t.b) {
       if (b.mh > 2.2) continue; // висящие части (купола, верхние ярусы) не мешают ходить
       if (b.kind === KIND.canopy) { for (const [x, z] of (b.posts = postsOf(b.rings, (x, z) => !t.onRoad(x, z, 0.3)))) for (const [p, q, r, s] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) addSeg(x + p * 0.16, z + q * 0.16, x + r * 0.16, z + s * 0.16, b); continue; }

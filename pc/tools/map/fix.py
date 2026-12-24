@@ -1,12 +1,12 @@
 # Уточнения к домам для версии на ПК. Карту сайта не трогаем, это отдельный файл поверх неё.
-# python3 fix.py center.pkl[,rublevka.pkl] <папка map игры> ../../assets/fix.bin
+# python3 fix.py center.pkl[,rublevka.pkl] <папка map игры> ../../assets/fix.bin [more.pkl — дома за краем карты: МГУ]
 # Данные: OpenStreetMap, © участники OpenStreetMap, ODbL.
 # 1) правки: части дома берут стиль, краску и материал у своего дома, а не случайные; навесы без стен, трибуны, стройки, стены крепостей, церкви;
 # 2) мелкие части меньше 8 м², которых в карте сайта нет: колонны, капители, маленькие купола, зубцы, ступени.
 # Файл: u32 n; n раз по 27 байт: i32 x, i32 z (центр рамки, дм), u16 верх, u16 низ (дм), u8 ширина, u8 глубина (по 0,5 м), u8 вид, u8 куда поднимается скат (256 = круг, 0 — неизвестно),
 #   u8 материал, u8 стиль, u8×3 стены, u8×3 крыша, u8 высота этажа (дм, 0 — как было), u16 высота крыши (дм, 65535 — как было).
 # Потом u32 m; m частей: i32 x, i32 z (центр, дм), u16 верх, u16 низ (дм), u8 крыша, u16 её высота (дм), u8 вид, u8 скат, u8 материал, u8 стиль, u8×3 стены, u8×3 крыша,
-#   u8 точек, u8 крупная ли; точки i8×2 (по 5 см от центра) или i16×2 (дм), если часть длинная.
+#   u8 точек, u8 крупная ли, u8 высота этажа (дм, 0 — 3,2 м); точки i8×2 (по 5 см от центра) или i16×2 (дм), если часть длинная.
 # Потом u32 k; k высоких домов для дальнего вида: как часть, но после крыши ещё u8 этаж (дм), u8 флаги, u8 этажей, u8 точек и точки i16×2.
 import pickle, math, sys, struct, collections, re, os, gzip, base64, glob
 from shapely.geometry import Polygon, Point
@@ -118,6 +118,7 @@ KRB = (-420, -420, 420, 480)
 def place(j):
     t, g, oid = B[j]; nm = (t.get("name") or ""); c = g.centroid; kr = KRB[0] < c.x < KRB[2] and KRB[1] < c.y < KRB[3]
     if oid == "r3030568": return "basil"
+    if oid == "r3334755": return "bolshoi"
     if "Мавзолей" in nm: return "mauz"
     if kr and t.get("building") == "wall": return "wall"
     if kr and "башня" in nm.lower(): return "kreml"
@@ -145,7 +146,7 @@ RED, TEAL = hx("#c4654c"), hx("#2b8f74")  # собор Василия Блаже
 BRICK, GREEN, SNOW, GOLD = hx("#b9654f"), hx("#2c6350"), hx("#ece6da"), hx("#d9b048")
 BASE = proj(55.75252, 37.62312)
 # купола Василия Блаженного рисует landmarks.js, ломтики из карты не нужны: ось башни и высота, с которой начинается глава
-HEADS = ((-3.6, 3.8, 52.0), (-16.6, 10.8, 28.9), (9.3, -2.6, 26.9), (-9.3, -8.3, 26.9), (3.0, 16.3, 26.9), (-14.4, 1.2, 20.9), (0.7, -6.6, 20.9), (7.6, 6.6, 20.9), (-7.6, 14.3, 20.9), (7.6, -10.3, 1e9))
+HEADS = ((-3.6, 3.8, 56.0), (-16.6, 10.8, 28.9), (9.3, -2.6, 26.9), (-9.3, -8.3, 26.9), (3.0, 16.3, 26.9), (-14.4, 1.2, 20.9), (0.7, -6.6, 20.9), (7.6, 6.6, 20.9), (-7.6, 14.3, 20.9), (7.6, -10.3, 13.9))
 def paint_mauz(c): return {(0xd7, 0x86, 0x60): hx("#8a3d37"), (0xc1, 0x78, 0x6c): hx("#95463f"), (0x57, 0x57, 0x4f): hx("#2b282b"), (0xaf, 0xac, 0x9d): hx("#8d8884")}.get(c, c)
 near0 = lambda c, d: c is not None and max(abs(a - b) for a, b in zip(c, d)) < 26
 def church_look(j):
@@ -159,6 +160,25 @@ def far_away(g, h, mh, rs, rh, kind, up, mat, st, wall, roof, fh, fl, lv):
     if len(P) < 3 or len(P) > 120: P = list(g.minimum_rotated_rectangle.exterior.coords)[:-1]
     x0, z0, x1, z1 = min(x for x, _ in P), min(y for _, y in P), max(x for x, _ in P), max(y for _, y in P); cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
     tall.append(struct.pack("<iiHHBHBBBB3B3BBBBB", round(cx * 10), round(cz * 10), round(h * 10), round(mh * 10), rs, round(rh * 10), kind, ang(up), mat, st, *wall, *roof, min(255, int(fh)), fl, min(255, int(lv)), len(P)) + b"".join(struct.pack("<hh", round((x - cx) * 10), round((y - cz) * 10)) for x, y in P))
+def part_of(g, h, mh, rs, rh, kind, up, mat, st, wall, roof, fh=0):  # часть дома, которой в карте сайта нет
+    q = g.simplify(0.04); P = list(q.exterior.coords)[:-1]
+    if len(P) > 40: P = list(g.simplify(0.12).exterior.coords)[:-1]
+    if len(P) < 3 or len(P) > 250: return False
+    x0, z0, x1, z1 = min(x for x, _ in P), min(y for _, y in P), max(x for x, _ in P), max(y for _, y in P); cx, cz = (x0 + x1) / 2, (z0 + z1) / 2; far = max(x1 - x0, z1 - z0) / 2 > 6.2
+    extra.append(struct.pack("<iiHHBHBBBB3B3BBBB", round(cx * 10), round(cz * 10), max(0, round(h * 10)), max(0, round(mh * 10)), rs, max(0, round(rh * 10)), kind, ang(up), mat, st, *wall, *roof, len(P), int(far), min(255, int(fh))) + b"".join(struct.pack("<hh", round((x - cx) * 10), round((y - cz) * 10)) if far else struct.pack("<bb", round((x - cx) * 20), round((y - cz) * 20)) for x, y in P)); return True
+# сталинские высотки, у которых в карте нет верха, а этажи посчитаны по 3,1 м: поднимаем до настоящей высоты и достраиваем ярусы со шпилем
+# дом → (во сколько раз выше, части, которые заменит венец)
+RAISE = {"w136389429": (1.25, ()), "w32545680": (1.28, ("w992119815",)), "w130850433": (1.32, ("w992908945",))}
+def ngon(x, z, r, n=8, a=0.3927): return Polygon([(x + r * math.cos(a + 2 * math.pi * k / n), z + r * math.sin(a + 2 * math.pi * k / n)) for k in range(n)])
+STONE, METAL, GILT = hx("#ddd0b6"), hx("#a9a89c"), hx("#cfae5e"); STARS = []
+def tier(g, mh, h, rs=0, st=S_LIT, wall=None, roof=None, fh=0):
+    rh = h - mh if rs else 0; a = (g, h, mh, rs, rh, PLAIN if st == S_LIT else NONE, None, MAT["ceramic"] if st != S_LIT or wall is None else MAT["lime"], st, wall or STONE, roof or wall or STONE); part_of(*a, fh); far_away(*a, fh or 34, 2, 0)
+def crown(x, z, a, y, R, top, star=True):  # венец: ярусы, башенки по углам, фонарь, шпиль, звезда
+    a = math.radians(a) + math.pi / 4; s = (top - y) / 52; y1, y2, y3, y4 = y + 11 * s, y + 19 * s, y + 25 * s, top - 5 * s
+    for k in range(4): c = (x + R * 1.22 * math.cos(a + k * math.pi / 2), z + R * 1.22 * math.sin(a + k * math.pi / 2)); q = ngon(*c, R * 0.17, 4, a); tier(q, y - 1, y + 3.4 * s); tier(q, y + 3.4 * s, y + 7.5 * s, 3, roof=METAL)
+    tier(ngon(x, z, R * 1.02, 8, a), y - 1, y + 1.2); tier(ngon(x, z, R * 0.86, 8, a), y, y1, st=2, fh=round((y1 - y) * 5)); tier(ngon(x, z, R * 0.94, 8, a), y1 - 0.7, y1); tier(ngon(x, z, R * 0.62, 8, a), y1, y2, st=2, fh=round((y2 - y1) * 5)); tier(ngon(x, z, R * 0.70, 8, a), y2 - 0.6, y2)
+    tier(ngon(x, z, R * 0.42, 12), y2, y3); tier(ngon(x, z, R * 0.50, 12), y3 - 0.5, y3); tier(ngon(x, z, R * 0.30, 12), y3, y4, 3, wall=METAL, roof=GILT)
+    if star: STARS.append((x, top - 2.6, z, 2.4))
 for i, (t, g, oid) in enumerate(B):
     b, p, k = t.get("building"), t.get("building:part"), PK[i]; j = parent[i]; pt = B[j][0] if j is not None else {}; pk = PK[j] if j is not None else None; z = zone(i); c = g.centroid
     m = (t.get("building:material") or (pt.get("building:material") if part[i] else "") or "").split(";")[0].strip(); own, ownr = rgb(t.get("building:colour")), rgb(t.get("roof:colour")); h, mh = num(t.get("height")), num(t.get("min_height")); lv, ml = num(t.get("building:levels")), num(t.get("building:min_level"))
@@ -191,6 +211,9 @@ for i, (t, g, oid) in enumerate(B):
     elif z == "gum": st = S_PLAIN if thin or small else S_GUM; wall = hx("#eee3cd"); mat = MAT["lime"]; roof = hx("#8fa3ad") if rs else hx("#7c8a86")
     elif z == "mauz": st = S_PLAIN; mat = MAT["granite"]; wall = paint_mauz(own) if own else hx("#8a3d37"); roof = paint_mauz(ownr) if ownr else wall
     elif z == "arch": st = S_PLAIN; mat = MAT["lime"]; wall = own or SNOW; roof = ownr or wall
+    elif z == "bolshoi":  # Большой театр: персиковые стены, белый портик, зелёно-серая кровля
+        lo = mh or 0; white = thin or small or oid in ("r3334775", "w1551040507") or lo > 14 and (h or 0) < 26 or lo > 30; st = S_LIT if white else 5; kind = PLAIN if white and kind == NONE else kind
+        wall = hx("#f1e9da") if white else hx("#e9cfa6"); mat = MAT["lime"] if white else MAT["plaster"]; roof = hx("#8b9a8e") if rs or not small else wall; fh = 0 if white else 68
     elif z == "stalin": st = S_PLAIN if thin or small and rs else 2; mat = MAT["ceramic"]; wall = own if own and max(own) - min(own) < 70 else hx("#d8c9ac"); roof = ownr or hx("#b8a988"); fh = 34
     elif z == "basil":
         x, y = c.x - BASE[0], c.y - BASE[1]; lo = mh or 0; up1 = h if h is not None else 0
@@ -211,6 +234,13 @@ for i, (t, g, oid) in enumerate(B):
     if st == S_PLAIN and z: st = S_LIT
     if t.get("roof:shape") == "skillion" or kind == STAND: up = uphill(t, g, i)
     wall = wall or (0xe6, 0xe0, 0xd2); roof = roof or wall
+    up2 = RAISE.get(B[j][2]) if j is not None else None
+    if up2 and k and kind != SKIP:
+        x0, z0, x1, z1 = k["box"]; fixes.append(struct.pack("<iiHHBBBBBB3B3BBH", round((x0 + x1) * 5), round((z0 + z1) * 5), round(k["h"] * 10), round(k["mh"] * 10), min(255, round((x1 - x0) * 2)), min(255, round((z1 - z0) * 2)), SKIP, 0, 0, st, *wall, *roof, 0, 65535)); C["высотка"] += 1
+        if oid in up2[1]: continue
+        K = up2[0]; st = 2 if st == S_LIT and k["h"] - k["mh"] > 6 else st; a = (g, k["h"] * K, k["mh"] * K, k["rs"], k["rh"] * K, kind, up, mat, st, wall, roof); part_of(*a, 39)
+        if k["h"] * K > 50: far_away(*a, 39, 2, k["lv"])
+        continue
     if g.area < 8 and not k:
         if not part[i] or kind == SKIP: continue
         mh = mh if mh is not None else ml * 3.1 if ml else 0
@@ -218,16 +248,33 @@ for i, (t, g, oid) in enumerate(B):
         if h is None or h - mh < 0.04: C["без высоты"] += 1; continue
         rh = num(t.get("roof:height")); r = math.sqrt(g.area / math.pi)
         if rh is None: rh = 0 if not rs else min(h - mh, r * (2.6 if rs == 5 else 1)) if rs in (4, 5) else min(h - mh, r * 1.2)
-        rh = min(rh, h if rs == 6 else h - mh); q = g.simplify(0.04); P = list(q.exterior.coords)[:-1]
-        if len(P) > 40: q = g.simplify(0.12); P = list(q.exterior.coords)[:-1]
-        if len(P) < 3 or len(P) > 250: continue
+        rh = min(rh, h if rs == 6 else h - mh)
         if st < 20 and (h - mh < 2.6 or g.length < 9): st = S_PLAIN
+        if not part_of(g, h, mh, rs, rh, kind, up, mat, st, wall, roof): continue
         if h > 50: far_away(g, h, mh, rs, rh, kind, up, mat, st, wall, roof, 32, 2 | 4 * (z == "church" or rs in (4, 5) and st == S_LIT), 0)
-        x0, z0, x1, z1 = q.bounds; cx, cz = (x0 + x1) / 2, (z0 + z1) / 2; far = max(x1 - x0, z1 - z0) / 2 > 6.2
-        extra.append(struct.pack("<iiHHBHBBBB3B3BBB", round(cx * 10), round(cz * 10), max(0, round(h * 10)), max(0, round(mh * 10)), rs, max(0, round(rh * 10)), kind, ang(up), mat, st, *wall, *roof, len(P), int(far)) + b"".join(struct.pack("<hh", round((x - cx) * 10), round((y - cz) * 10)) if far else struct.pack("<bb", round((x - cx) * 20), round((y - cz) * 20)) for x, y in P)); C["мелочь"] += 1; continue
+        C["мелочь"] += 1; continue
     if not k: C["нет в карте"] += 1; continue
     if k["h"] > 50 and kind != SKIP and not k["fl"] & 1: far_away(g, k["h"], k["mh"], k["rs"], k["rh"] if rhx is None else rhx, kind, up, mat, st, wall, roof, fh or k["fh"], k["fl"] | (4 if st == S_CHURCH else 0), k["lv"])
     if kind == NONE and rhx is None and not mat and up is None and st == k["st"] and near0(k["wall"], wall) and near0(k["roof"], roof) and not (fh and abs(fh - k["fh"]) > 2): continue
     x0, z0, x1, z1 = k["box"]; C[("правка", "навес", "трибуна", "без окон", "стройка", "теплица", "лишний контур", "стена", "церковь без глав")[kind]] += 1; C["стиль %d" % st] += st >= 20
     fixes.append(struct.pack("<iiHHBBBBBB3B3BBH", round((x0 + x1) * 5), round((z0 + z1) * 5), round(k["h"] * 10), round(k["mh"] * 10), min(255, round((x1 - x0) * 2)), min(255, round((z1 - z0) * 2)), kind, ang(up), mat, st, *wall, *roof, min(255, int(fh)), 65535 if rhx is None else max(0, round(rhx * 10))))
+crown(1584.7, 547.0, 28.3, 124.8, 5.7, 176)  # Котельническая набережная
+for x, z, a in ((1614.6, 563.0, -59.9), (1552.9, 561.6, -122.8), (1584.9, 510.8, 1.2)): crown(x, z, a, 89.9, 4.6, 106, False)
+crown(1987.0, -1942.9, 23.4, 95.8, 3.0, 138); crown(2132.4, -2452.8, -27.4, 98.6, 3.3, 136)  # Красные Ворота и «Ленинградская»
+BRONZE = hx("#6f6046"); x, z = proj(55.731699, 37.5070085); a = (ngon(x, z, 4.4, 3, 0.4), 141.8, 2.6, 3, 139.2, PLAIN, None, MAT["granite"], S_LIT, BRONZE, BRONZE); part_of(*a); far_away(*a, 34, 2, 0); tier(ngon(x, z, 12, 24), 0, 1.3, wall=hx("#8a5a4e")); tier(ngon(x, z, 7.5, 24), 1.3, 2.6, wall=hx("#8a5a4e"))  # Монумент Победы
+# за краем карты: Останкинская башня и главное здание МГУ, только для дальнего вида
+x, z = proj(55.8197, 37.6117); CON = hx("#cfd2d3")
+for r0, y0, y1 in ((27, 0, 12), (22, 12, 26), (17, 26, 42), (12.5, 42, 63), (9, 63, 130), (7.6, 130, 220), (6.4, 220, 318), (11, 318, 326), (13, 326, 340), (9.5, 340, 352), (5, 352, 385), (3.4, 385, 430), (2.4, 430, 475), (1.4, 475, 512)): far_away(ngon(x, z, r0, 12), y1, y0, 0, 0, PLAIN, None, MAT["concrete"], S_LIT, CON, CON, 34, 2, 0)
+far_away(ngon(x, z, 1.0, 6), 540, 512, 3, 28, PLAIN, None, MAT["concrete"], S_LIT, CON, CON, 34, 2, 0)
+if len(sys.argv) > 4:
+    n0 = len(tall)
+    for kd, t, rings, oid in pickle.load(open(sys.argv[4], "rb")):
+        if kd != "a" or not ("building" in t or "building:part" in t) or len(rings[0]) < 4: continue
+        g = Polygon([proj(*p) for p in rings[0]]).buffer(0); c = g.centroid
+        if g.is_empty or math.hypot(c.x + 5428, c.y - 5457) > 330 or g.area > 9000 or g.geom_type != "Polygon": continue
+        h = num(t.get("height")) or (num(t.get("building:levels")) or 0) * 3.9; mh = num(t.get("min_height")) or 0; rs = ROOF.get(t.get("roof:shape", "flat"), 0); rh = num(t.get("roof:height")) or (min(h - mh, 8) if rs else 0)
+        if h < 45 or h - mh < 1.5: continue
+        far_away(g, h, mh, rs, min(rh, h - mh), NONE, None, MAT["ceramic"], S_LIT if h - mh < 6 or h > 190 else 2, hx("#e2d3b4"), GILT if h > 200 else hx("#cbbd9f"), 39, 2, 0)
+    print("МГУ:", len(tall) - n0, "частей")
+print("звёзды:", [tuple(round(v, 1) for v in q) for q in STARS])
 open(sys.argv[3], "wb").write(struct.pack("<I", len(fixes)) + b"".join(fixes) + struct.pack("<I", len(extra)) + b"".join(extra) + struct.pack("<I", len(tall)) + b"".join(tall)); print(len(fixes), "правок,", len(extra), "частей,", len(tall), "высоких издалека,", os.path.getsize(sys.argv[3]) // 1024, "КБ, красок по имени", CSS, dict(C)); print(collections.Counter(where.values())); print("части без дома:", sum(1 for i in range(N) if part[i] and parent[i] is None), "совпало с картой:", sum(1 for q in PK if q), "из", sum(1 for _, g, _ in B if g.area >= 7.5))

@@ -48,7 +48,7 @@ export function createThings(THREE, scene, G, envMap) {
       for (let i = 0; i < n && left > 0; i++) {
         const j = (i + 1) % n, ax = P[i * 2], az = P[i * 2 + 1], dx = P[j * 2] - ax, dz = P[j * 2 + 1] - az, l = Math.hypot(dx, dz); if (l < 7) continue; const ux = dx / l, uz = dz / l, nx = uz * sg, nz = -ux * sg, ry = Math.atan2(nx, nz), at = (s, o) => [ax + ux * s + nx * o, az + uz * s + nz * o];
         // кондиционеры на жилых домах, со второго этажа
-        if (b.lv > 1 && b.st !== 4 && b.st < 10 && R() < 0.55) for (let k = 0; k < 1 + R() * 3; k++) { const f = 1 + Math.floor(R() * Math.min(5, b.lv - 1)), [x, z] = at(1.5 + R() * (l - 3), 0.2); add("exterior_aircon_unit", mat(x, f * (b.fh || 3.1) + 0.35, z, ry)); }
+        if (b.lv > 1 && b.st !== 4 && b.st < 10 && R() < 0.55) for (let k = 0; k < 1 + R() * 3; k++) { const f = 1 + Math.floor(R() * Math.min(5, b.lv - 1)), [x, z] = at(1.5 + R() * (l - 3), 0.2); if (f * (b.fh || 3.1) + 1.5 < b.h - (b.rs ? b.rh || 0 : 0)) add("exterior_aircon_unit", mat(x, f * (b.fh || 3.1) + 0.35, z, ry)); }
         if (R() < 0.3) { const [x, z] = at(1 + R() * (l - 2), 0.12); add("security_camera_01", mat(x, 3.0, z, ry)); }
         if (R() < 0.25) { const [x, z] = at(1 + R() * (l - 2), 0.1); add("security_light", mat(x, 3.2, z, ry)); }
         if (R() < 0.35) { const [x, z] = at(1 + R() * (l - 2), 0.14); add("power_box_01", mat(x, 1.1, z, ry)); }
@@ -61,10 +61,14 @@ export function createThings(THREE, scene, G, envMap) {
     }
     // люки на проезжей части
     const S = G.T, [ti, tj] = key.split(",").map(Number); for (let k = 0; k < 9; k++) { const h = G.nearestEdge((ti + R()) * S, (tj + R()) * S, road, 60); if (h && h.e.w > 5) { const p = G.along(h.e, h.s); add("water_manhole_cover", mat(p.x + (R() - 0.5) * h.e.w * 0.4, 0.05, p.z + (R() - 0.5) * h.e.w * 0.4, R() * 6)); } }
+    for (const o of T.st?.items || []) { const id = "s" + o.k; if (KIND[id]) add(id, mat(o.x, 0, o.z, o.a)); }
     tiles.set(key, out); dirty = true;
   }
   function drop(key) { if (tiles.delete(key)) dirty = true; }
-  async function mk(id) { const K = KIND[id], L = await load(id); return L.filter((_, i) => K.part == null || K.part === i).map((p) => ({ im: [0, 1, 2, 2].map((k, i) => { const q = new THREE.InstancedMesh(p.lod[k], p.mat, K.n); q.count = 0; q.frustumCulled = false; q.castShadow = i === 3; q.receiveShadow = i < 3; if (i === 3) { q.layers.set(3); q.customDepthMaterial = DARK; } q.userData.still = true; scene.add(q); return q; }), m: p.m.clone(), y: L.box.min.y, r: p.r })); }
+  // свои модели в той же раскладке: define — из готовых частей, alias — другое имя для файла со своими пределами
+  function define(id, parts, K) { const box = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3()), L = parts.map((p) => { p.geo.computeBoundingSphere(); return { geo: p.geo, mat: p.mat, ns: p.ns, m: new THREE.Matrix4(), lod: [p.geo, p.geo, p.geo], r: Math.max(0.3, p.geo.boundingSphere.radius) }; }); L.box = box; cache.set(id, Promise.resolve(L)); KIND[id] = K; }
+  function alias(id, file, K) { KIND[id] = K; const mk0 = () => load(file); Object.defineProperty(KIND[id], "file", { value: file }); return mk0; }
+  async function mk(id) { const K = KIND[id], L = await load(K.file || id); return L.filter((_, i) => K.part == null || K.part === i).map((p) => ({ im: [0, 1, 2, 2].map((k, i) => { const q = new THREE.InstancedMesh(p.lod[k], p.mat, K.n); q.count = 0; q.frustumCulled = false; q.castShadow = i === 3; q.receiveShadow = i < 3; if (i === 3) { q.layers.set(3); q.customDepthMaterial = DARK; } q.userData.still = true; scene.add(q); return q; }), m: p.m.clone(), y: L.box.min.y, r: p.r, ns: p.ns })); }
   const DARK = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   let on = true;
   function update(P, dt) {
@@ -72,13 +76,13 @@ export function createThings(THREE, scene, G, envMap) {
     for (const A of tiles.values()) for (const o of A) { const d = Math.hypot(o.x - P.x, o.z - P.z); if (d < KIND[o.id].d) (by[o.id] ||= []).push([d, o]); }
     for (const id in KIND) {
       const l = (by[id] || []).sort((a, b) => a[0] - b[0]).slice(0, KIND[id].n); if (!ims.has(id)) { if (!l.length) continue; ims.set(id, null); mk(id).then((r) => { ims.set(id, r); dirty = true; }); continue; } const R = ims.get(id); if (!R) continue;
-      const wall = /aircon|camera|light|power_box/.test(id); for (const { im, m, y, r } of R) {
+      const wall = /aircon|camera|light|power_box/.test(id); for (const { im, m, y, r, ns } of R) {
         for (const q of im) q.count = 0;
         // камера стоит в паре метров от героя: берём с запасом
-        for (const [d0, o] of l) { const d = d0 - 3.5, k = d < r * 10 ? 0 : d < r * 38 ? 1 : 2; m4.multiplyMatrices(o.m, m); if (!wall) m4.elements[13] -= y; im[k].setMatrixAt(im[k].count++, m4); if (d < 32 && r > 0.18) im[3].setMatrixAt(im[3].count++, m4); }
+        for (const [d0, o] of l) { const d = d0 - 3.5, k = d < r * 10 ? 0 : d < r * 38 ? 1 : 2; m4.multiplyMatrices(o.m, m); if (!wall) m4.elements[13] -= y; im[k].setMatrixAt(im[k].count++, m4); if (d < 32 && r > 0.18 && !ns) im[3].setMatrixAt(im[3].count++, m4); }
         for (const q of im) if (q.count) q.instanceMatrix.needsUpdate = true;
       }
     }
   }
-  return { load, make, place, tile, drop, update, KIND, set on(v) { on = v; if (!v) for (const R of ims.values()) R?.forEach((q) => { for (const o of q.im) o.count = 0; }); dirty = true; } };
+  return { load, make, place, tile, drop, update, define, alias, KIND, set on(v) { on = v; if (!v) for (const R of ims.values()) R?.forEach((q) => { for (const o of q.im) o.count = 0; }); dirty = true; } };
 }
