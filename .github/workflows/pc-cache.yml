@@ -26,7 +26,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           curl -sfL -o e.zip https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-win32-x64.zip; mkdir el; /c/Windows/System32/tar.exe -xf e.zip -C el
-          E="./el/electron.exe pc/tools/cachetest/main.cjs"; export CT_MODE=short; n=0
-          CT_MODE=info CT_DIR="$PWD/p0" timeout 60 $E | grep "признаки" | cut -c1-9000
-          for f in "" "disable-features=GpuPersistentCache" "disable-features=ANGLEPerContextBlobCache" "disable-features=GpuPersistentCache,ANGLEPerContextBlobCache"; do n=$((n+1)); for k in 1 2; do echo "== [$f] запуск $k"; CT_DIR="$PWD/q$n" CT_SW="$f" timeout 60 $E | grep "сборка\|готово\|до:\|выход" | cut -c1-220; done; done
-          for k in 1 2; do echo "== ждём 30 с, запуск $k"; CT_WAIT=30000 CT_DIR="$PWD/q9" timeout 80 $E | grep "сборка\|готово\|до:\|выход" | cut -c1-220; done
+          E="./el/electron.exe pc/tools/cachetest/main.cjs"
+          for f in "" "ignore-gpu-blocklist"; do echo "== сведения [$f]"; CT_SW="$f" CT_MODE=info CT_DIR="$PWD/p0" timeout 60 $E | grep "^·\|состояние\|строк"; done
+          for k in 1 2; do echo "== события, запуск $k"; CT_MODE=trace CT_SW="ignore-gpu-blocklist" CT_DIR="$PWD/p1" timeout 90 $E | cut -c1-3200; done
