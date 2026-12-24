@@ -441,10 +441,17 @@ export function createMesher(THREE, art, cutAt) {
   function areasGeo(t, out) {
     const T = 200, x0 = t.i * T, z0 = t.j * T, x1 = x0 + T, z1 = z0 + T;
     const onBorder = (ax, az, bx, bz) => (Math.abs(ax - x0) < 0.2 && Math.abs(bx - x0) < 0.2) || (Math.abs(ax - x1) < 0.2 && Math.abs(bx - x1) < 0.2) || (Math.abs(az - z0) < 0.2 && Math.abs(bz - z0) < 0.2) || (Math.abs(az - z1) < 0.2 && Math.abs(bz - z1) < 0.2);
+    // Пруд внутри парка: на карте парк нарисован целиком, вместе с прудом. Вырезаем воду, иначе она под травой
+    const ponds = t.a.filter((a) => AREA[a.k] === "water").map((a) => a.rings), rim = (v, a, b) => (Math.abs(v - a) < 0.02 ? a + 0.0006 : Math.abs(v - b) < 0.02 ? b - 0.0006 : v);
+    const holed = (rings) => {
+      const holes = [], isles = []; for (const w of ponds) { const R = w[0]; let n = 0, k = 0; for (let q = 0; q < R.length; q += 2) { const edge = Math.abs(R[q] - x0) < 0.2 || Math.abs(R[q] - x1) < 0.2 || Math.abs(R[q + 1] - z0) < 0.2 || Math.abs(R[q + 1] - z1) < 0.2; if (edge) continue; k++; if (inRing(rings[0], R[q], R[q + 1])) n++; } if (!k || n < k * 0.98) continue; holes.push(R.map((v, i) => (i % 2 ? rim(v, z0, z1) : rim(v, x0, x1)))); isles.push(...w.slice(1)); }
+      return [holes, isles];
+    };
     for (const a of t.a) {
       const kind = AREA[a.k];
       if (!kind) continue;
-      flat(out[kind], a.rings, AY[kind]);
+      const [holes, isles] = kind !== "water" && ponds.length ? holed(a.rings) : [[], []];
+      flat(out[kind], holes.length ? [...a.rings, ...holes] : a.rings, AY[kind]); for (const R of isles) flat(out[kind], [R], AY[kind]);
       if (kind === "water") {
         // набережные: гранит от воды до тротуара
         for (const R of a.rings) {
@@ -549,23 +556,25 @@ export function createMesher(THREE, art, cutAt) {
       m.castShadow = k !== 2; m.receiveShadow = true; m.computeBoundingSphere(); // у решётки тень была бы сплошной
       grp.add(m);
     }
-    // деревья
-    const bySp = [[], [], [], []];
+    // деревья: здесь дальние, ближние подробные рисует forest.js
+    const bySp = [[], [], [], []], woods = [], twin = (t.i + t.j) & 1;
     for (const tr of t.tree) bySp[tr[2] & 3].push(tr);
     bySp.forEach((list, sp) => {
       if (!list.length) return;
-      const T = art.TREES[sp];
-      const tr = new THREE.InstancedMesh(T.trunk, T.tm, list.length), cr = new THREE.InstancedMesh(T.crown, T.cm, list.length);
-      const col = new THREE.Color();
+      const T = art.TREES[sp], K = T.kinds[twin], out = [], box = [1e9, 1e9, -1e9, -1e9];
+      const tr = new THREE.InstancedMesh(K.trunk[2], T.tm, list.length), cr = new THREE.InstancedMesh(K.crown[2], T.cm, list.length);
       list.forEach((p, k) => {
-        const h = Math.abs(Math.sin(p[0] * 12.9898 + p[1] * 78.233) * 43758.5453) % 1;
-        const s = 0.85 + h * 0.6;
-        o3.position.set(p[0], 0, p[1]); o3.rotation.set(0, h * 9, 0); o3.scale.set(s, s * (0.9 + h * 0.3), s); o3.updateMatrix();
-        tr.setMatrixAt(k, o3.matrix); cr.setMatrixAt(k, o3.matrix);
-        cr.setColorAt(k, col.set(T.greens[Math.floor(h * 97) % T.greens.length]));
+        const h = Math.abs(Math.sin(p[0] * 12.9898 + p[1] * 78.233) * 43758.5453) % 1, h2 = (h * 137.31) % 1;
+        const s = 0.82 + h * 0.5;
+        o3.position.set(p[0], 0, p[1]); o3.rotation.set((h2 - 0.5) * 0.05, h * 40, (h - 0.5) * 0.05); o3.scale.set(s * (0.92 + h2 * 0.18), s * (0.92 + h * 0.26), s * (1.1 - h2 * 0.18)); o3.updateMatrix();
+        const col = new THREE.Color(T.greens[Math.floor(h * 97) % T.greens.length]); out.push({ x: p[0], z: p[1], m: o3.matrix.clone(), c: col });
+        box[0] = Math.min(box[0], p[0]); box[1] = Math.min(box[1], p[1]); box[2] = Math.max(box[2], p[0]); box[3] = Math.max(box[3], p[1]);
+        tr.setMatrixAt(k, o3.matrix); cr.setMatrixAt(k, o3.matrix); cr.setColorAt(k, col);
       });
       for (const m of [tr, cr]) { m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); grp.add(m); }
+      woods.push({ sp, v: twin, list: out, crown: cr, trunk: tr, box });
     });
+    grp.userData.trees = woods;
     // фонари: из OSM и вдоль улиц через 30 м
     const lamps = t.lamp.map(([x, z]) => [x, z, 0]);
     for (const r of t.r) {

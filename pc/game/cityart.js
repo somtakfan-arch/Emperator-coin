@@ -2,6 +2,7 @@
 // Фасады рисует шейдер: окна, кирпич, карнизы и витрины считаются по метрам стены,
 // поэтому дом любого размера выглядит правильно и всё здание рисуется одним мешем на кусок.
 
+import { treeKit } from "./forest.js";
 import { REFLECT_GLSL, WALL_LAYERS } from "./textures.js";
 
 const LAYER_M = { plaster: 2.6, stucco: 1.6, peeling: 3, brick: 1.4, brickold: 3, panel: 2.71, ceramic: 1, lime: 3, granite: 1.2, plank: 2, bitumen: 2, rubble: 2.4, shutter: 1.6, concrete: 2.7 };
@@ -581,6 +582,14 @@ vec3 wallDetail(inout vec3 col, inout float rough, inout vec3 em, float u, float
     if (uSnow > 0.01) { float k = smoothstep(1.0 - uSnow, 1.25 - uSnow, 0.35 + 0.5 * nz.r); col = mix(col, vec3(0.86, 0.88, 0.92), k); rough = mix(rough, 0.8, k); }
   }
   if (uWet > 0.01 && !flatTop) { col *= 1.0 - 0.18 * uWet; rough = mix(rough, rough * 0.6, uWet); }
+  // ночная подсветка, как в центре Москвы: тёплые прожекторы у земли бьют вверх по простенкам старых домов
+  if (uNight > 0.02 && !flatTop) {
+    float us = floor(vFac.x + 0.5), hs = fract(floor(vFac.z + 0.5) * 0.3819 + 0.17), old = us == 2.0 || us == 5.0 || us == 8.0 || us >= 10.0 ? 0.30 : us == 1.0 || us == 7.0 ? 0.62 : 0.93;
+    if (hs > old) {
+      float P = 4.4 + 2.2 * fract(hs * 7.3), x = (fract(u / P) - 0.5) * P, h = max(0.0, v - 0.25), w = 0.42 + 0.30 * h, I = exp(-x * x / (w * w)) * smoothstep(0.0, 0.7, h) * (1.0 / (1.0 + 0.22 * h + 0.018 * h * h)) * (0.8 + 0.2 * dot(nrm, gWn));
+      em += col * mix(vec3(1.0, 0.55, 0.22), vec3(1.0, 0.74, 0.46), fract(hs * 13.7)) * I * 3.4 * uNight;
+    }
+  }
   return nrm;
 }
 `;
@@ -764,17 +773,17 @@ export function createArt(THREE, renderer, scene, TX) {
   const lerpC = (a, b, t) => a.clone().lerp(b, t);
   const KEYS = [
     // час, дымка у горизонта, цвет солнца, его сила, полусвет сверху, снизу, сила, запас, небо над головой
-    [0, "#1a2340", "#9fb4ff", 0.85, "#7f90cc", "#403c4c", 1.75, "#0b1018", "#070b1c"],
-    [5, "#222c4c", "#9fb4ff", 0.8, "#8494cc", "#403c4c", 1.75, "#141c28", "#0f1638"],
+    [0, "#262233", "#b6c6f2", 0.44, "#6470a0", "#5c4a3c", 1.2, "#0b1018", "#070a17"],
+    [5, "#2c2f4a", "#a9bcf4", 0.55, "#7683b6", "#54483f", 1.4, "#141c28", "#0f1636"],
     [6.4, "#cbb0b4", "#ff9c62", 1.7, "#c4c2e4", "#6e625c", 2.0, "#6a5a5a", "#5f7fc0"],
     [8.5, "#cfe4f4", "#ffeccb", 3.3, "#d4e4fa", "#8a7c6c", 1.75, "#7f9fbf", "#2f7fd6"],
     [16, "#cde2f2", "#ffe8bf", 3.3, "#d4e4fa", "#8a7c6c", 1.75, "#7f9fbf", "#3584d8"],
     [18.2, "#d8c6bc", "#ffbe80", 2.6, "#ccd0ec", "#8a7768", 2.1, "#6a5a5a", "#6389c8"],
     [19.4, "#c6a9ae", "#ff9a58", 1.9, "#bcc0ea", "#82706c", 2.45, "#6a5a5a", "#6a80bc"],
     [20.3, "#8c7690", "#ff8450", 0.8, "#a2a8de", "#685c68", 2.35, "#1a2030", "#46539a"],
-    [21.2, "#353458", "#9fb4ff", 0.5, "#8694d4", "#4a4454", 1.95, "#1a2030", "#1a2250"],
-    [22.2, "#1c2442", "#9fb4ff", 0.85, "#7f90cc", "#403c4c", 1.75, "#0b1018", "#0a1026"],
-    [24, "#1a2340", "#9fb4ff", 0.85, "#7f90cc", "#403c4c", 1.75, "#0b1018", "#070b1c"],
+    [21.2, "#3d3656", "#a9bcf4", 0.42, "#7a86c2", "#5a4c46", 1.62, "#1a2030", "#181e46"],
+    [22.2, "#282437", "#b6c6f2", 0.44, "#6470a0", "#5c4a3c", 1.2, "#0b1018", "#0a0e22"],
+    [24, "#262233", "#b6c6f2", 0.44, "#6470a0", "#5c4a3c", 1.2, "#0b1018", "#070a17"],
   ];
   let hour = 12, night = 0, dusk = 0;
   // погода поверх времени суток: небо сереет, земля намокает или белеет (копится и сходит постепенно)
@@ -823,7 +832,7 @@ export function createArt(THREE, renderer, scene, TX) {
     skyU.uSunC.value.copy(sun.color);
     renderer.toneMappingExposure = 1 + night * 0.12;
     MAT.lamp.emissiveIntensity = 0.2 + night * 5;
-    MAT.pool2.opacity = night * 0.55;
+    MAT.pool2.opacity = night * 0.16; // сам свет лежит в карте, круг только намекает на фонарь
   }
 
   // ───────── фасады ─────────
@@ -831,7 +840,7 @@ export function createArt(THREE, renderer, scene, TX) {
   const facMat = (o) => { const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0, ...o }); m.defines = { TQ: TX.q }; TX.mats.add(m); return m; };
   function facadeMaterial(cutU) {
     const m = facMat({});
-    m.customProgramCacheKey = () => "facade-v10";
+    m.customProgramCacheKey = () => "facade-v11";
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uCut: cutU, aC: walls.c, aN: walls.n, uRdy: walls.ready }, TX.U);
       sh.vertexShader = sh.vertexShader
@@ -890,7 +899,7 @@ totalEmissiveRadiance += facEm;`);
   // фасады настоящих зданий: стены из многоугольников, у каждой вершины метры вдоль стены и высота
   function facadePolyMaterial(cutU) {
     const m = facMat({ vertexColors: true });
-    m.customProgramCacheKey = () => "facade-poly-v9";
+    m.customProgramCacheKey = () => "facade-poly-v10";
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uCut: cutU, aC: walls.c, aN: walls.n, uRdy: walls.ready }, TX.U);
       sh.vertexShader = sh.vertexShader
@@ -967,79 +976,20 @@ if (cutD.z > 1.5 && abs(cutD.x) < 13.0 && vCutP.y > cutD.z * uCut.y + 0.8) disca
     }
     return out;
   }
-  const at = (g, x, y, z, s = 1, sy = s) => g.scale(s, sy, s).translate(x, y, z);
-  // листва — карточки с фотографией ветки: стоят вразнобой по кроне, свет ложится как на шар
-  const LEAF = { lime: [0, 0.5], spruce: [0.5, 0.5], birch: [0, 0], poplar: [0.5, 0] };
-  const rng = (seed) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
-  function crownGeo(cell, blobs, n, size, seed, droop = 0) {
-    const R = rng(seed), pos = [], nor = [], uv = [], idx = [];
-    const [cu, cv] = LEAF[cell], q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
-    let W = 0; for (const b of blobs) W += b[3] * b[3];
-    for (const [bx, by, bz, br, bh] of blobs) {
-      const m = Math.round((n * br * br) / W);
-      for (let k = 0; k < m; k++) {
-        // точки по сфере равномерно, часть карточек глубже — крона не пустая
-        const y = 1 - ((k + 0.5) / m) * 2, a = k * 2.39996 + seed, r = Math.sqrt(1 - y * y), d = 0.5 + 0.38 * R();
-        dir.set(Math.cos(a) * r, y, Math.sin(a) * r);
-        const px = bx + dir.x * br * d, py = by + dir.y * bh * d, pz = bz + dir.z * br * d, s = size * (0.8 + 0.45 * R());
-        // ветка растёт наружу и чуть вверх (у берёзы вниз)
-        v.copy(dir).multiplyScalar(1).add(new THREE.Vector3((R() - 0.5) * 0.9, 0.35 - droop + (R() - 0.5) * 0.5, (R() - 0.5) * 0.9)).normalize();
-        q.setFromUnitVectors(up, v);
-        q.multiply(new THREE.Quaternion().setFromEuler(e.set(0, R() * Math.PI * 2, 0)));
-        const base = pos.length / 3;
-        for (const [x, yy, uu, vv] of [[-0.5, -0.28, 0, 0], [0.5, -0.28, 1, 0], [0.5, 0.72, 1, 1], [-0.5, 0.72, 0, 1]]) {
-          const c = new THREE.Vector3(x * s, yy * s, 0).applyQuaternion(q);
-          pos.push(px + c.x, py + c.y, pz + c.z);
-          const nn = new THREE.Vector3((px + c.x - bx) / br, ((py + c.y - by) / bh) * 0.9 + 0.25, (pz + c.z - bz) / br).normalize();
-          nor.push(nn.x, nn.y, nn.z);
-          uv.push(cu + 0.004 + uu * 0.492, cv + 0.004 + vv * 0.492);
-        }
-        idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-    return g;
-  }
-  // ель: ярусы лап, каждая смотрит в сторону и вниз
-  function spruceGeo(h0, h1, r0, seed) {
-    const R = rng(seed), pos = [], nor = [], uv = [], idx = [], [cu, cv] = LEAF.spruce, tiers = 9;
-    for (let t = 0; t < tiers; t++) {
-      const f = t / (tiers - 1), y = h0 + (h1 - h0) * f, r = r0 * (1 - f * 0.88), m = Math.max(3, Math.round(8 - f * 5));
-      for (let k = 0; k < m; k++) {
-        const a = (k / m) * Math.PI * 2 + t * 0.7 + R() * 0.4, dx = Math.cos(a), dz = Math.sin(a), len = r * (0.95 + 0.25 * R()), w = len * 0.62 + 0.25, drop = len * (0.38 + 0.12 * R());
-        const base = pos.length / 3;
-        for (const [s, l, uu, vv] of [[-1, 0.02, 0, 0], [1, 0.02, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]]) {
-          const px = dx * len * l - dz * s * w * 0.5, pz = dz * len * l + dx * s * w * 0.5;
-          pos.push(px, y - drop * l - Math.abs(s) * 0.1, pz);
-          const n = new THREE.Vector3(dx * 0.8, 0.75, dz * 0.8).normalize(); nor.push(n.x, n.y, n.z);
-          uv.push(cu + 0.004 + uu * 0.492, cv + 0.004 + vv * 0.492);
-        }
-        idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-      }
-    }
-    for (let k = 0; k < 2; k++) { // макушка
-      const base = pos.length / 3, c = Math.cos(k * 1.57), sn = Math.sin(k * 1.57);
-      for (const [s, l, uu, vv] of [[-1, 0, 0, 0], [1, 0, 1, 0], [1, 1, 1, 1], [-1, 1, 0, 1]]) { pos.push(c * s * 0.35, h1 - 0.5 + l * 1.3, sn * s * 0.35); nor.push(0, 1, 0); uv.push(cu + 0.004 + uu * 0.492, cv + 0.004 + vv * 0.492); }
-      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
-    return g;
-  }
   const leafM = new THREE.MeshStandardMaterial({ roughness: 0.72, side: THREE.DoubleSide, alphaTest: 0.38, alphaToCoverage: true });
   TX.onCard("leaves", (t) => { leafM.map = t; leafM.needsUpdate = true; });
   const leafCut = { value: new THREE.Vector3(0, 1e6, 0) };
-  leafM.customProgramCacheKey = () => "leaf2";
+  leafM.customProgramCacheKey = () => "leaf4";
   leafM.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, TX.U, { uCut: leafCut });
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime; varying vec3 vLP; varying vec3 vLN;").replace("#include <begin_vertex>", `#include <begin_vertex>
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 aC; uniform float uTime; varying vec3 vLP; varying vec3 vLN; varying vec2 vC;").replace("#include <begin_vertex>", `#include <begin_vertex>
 #ifdef USE_INSTANCING
-{ vec3 o = instanceMatrix[3].xyz; float w = uTime * 1.3 + o.x * 0.7 + o.z * 0.4; transformed.xz += vec2(sin(w + position.y), cos(w * 0.8 + position.x)) * 0.012 * position.y; vLP = (instanceMatrix * vec4(transformed, 1.0)).xyz; vLN = mat3(instanceMatrix) * normal; }
+vC = aC; { vec3 o = instanceMatrix[3].xyz; float w = uTime * 1.3 + o.x * 0.7 + o.z * 0.4, f = uTime * 4.1 + aC.y * 40.0; transformed.xz += vec2(sin(w + position.y * 0.5), cos(w * 0.8 + position.y * 0.4)) * 0.010 * position.y; transformed += vec3(sin(f), cos(f * 1.3), sin(f * 0.7 + 1.0)) * 0.012 * aC.x * step(0.5, position.y); // ствол качается, веточки дрожат каждая сама
+ vLP = (instanceMatrix * vec4(transformed, 1.0)).xyz; vLN = mat3(instanceMatrix) * normal; }
 #endif`);
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vLP; varying vec3 vLN; uniform vec3 uCut; uniform vec3 uSun; uniform float uSnow; uniform float uNight; uniform vec3 uHor; vec3 leafEm;")
-      .replace("#include <map_fragment>", `#include <map_fragment>
+      .replace("#include <common>", "#include <common>\nvarying vec3 vLP; varying vec3 vLN; varying vec2 vC; uniform vec3 uCut; uniform vec3 uSun; uniform float uSnow; uniform float uNight; uniform vec3 uHor; vec3 leafEm;")
+      .replace("#include <map_fragment>", `diffuseColor *= texture2D(map, vMapUv, -0.8); // чётче: дрожь мелких листьев убирает сглаживание по времени
 {
   // издали мелкие листья тают в мипах: поднимаем прозрачность, чтобы крона не редела
   vec2 px = vMapUv * 1024.0; float lod = 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))) + 1e-6);
@@ -1048,43 +998,17 @@ if (cutD.z > 1.5 && abs(cutD.x) < 13.0 && vCutP.y > cutD.z * uCut.y + 0.8) disca
   vec3 cd = vLP - uCut;
   if (cd.z > 0.5 && abs(cd.x) < 7.0 && vLP.y > cd.z * uCut.y - 0.5) { if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < 0.72) discard; }
   vec3 n = (vLN / max(length(vLN), 1e-4));
-  diffuseColor.rgb *= 0.62 + 0.5 * smoothstep(-0.6, 0.9, n.y);
+  diffuseColor.rgb *= (0.30 + 0.70 * vC.x) * (0.84 + 0.32 * vC.y) * mix(vec3(1.0), vec3(1.10, 1.02, 0.80), vC.y * 0.6) * (0.82 + 0.26 * smoothstep(-0.6, 0.9, n.y)); // внутри кроны темно, веточки разного тона
   vec3 vd = normalize(vLP - cameraPosition);
-  leafEm = diffuseColor.rgb * uHor * 0.16 * (1.0 - uNight) + diffuseColor.rgb * vec3(1.0, 1.05, 0.45) * pow(max(dot(vd, uSun), 0.0), 3.0) * 0.55 * (1.0 - uNight) * max(0.0, uSun.y);
+  leafEm = diffuseColor.rgb * uHor * 0.14 * (1.0 - uNight) + diffuseColor.rgb * vec3(1.05, 1.15, 0.42) * (pow(max(dot(vd, uSun), 0.0), 3.0) * 0.75 + 0.16 * max(0.0, -dot(n, uSun))) * vC.x * (1.0 - uNight) * smoothstep(0.0, 0.2, uSun.y); // солнце сквозь лист
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.93), uSnow * smoothstep(0.1, 0.7, n.y) * 0.85);
 }`)
       .replace("#include <normal_fragment_begin>", "float faceDirection = 1.0;\nvec3 normal = (vNormal / max(length(vNormal), 1e-4));\nvec3 nonPerturbedNormal = normal;")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += leafEm;");
   };
-  // ствол с ветками: координаты текстуры в метрах, чтобы кора не тянулась
-  function trunkGeo(h, r0, r1, branches, seed) {
-    const R = rng(seed), parts = [];
-    const cyl = (len, a, b, seg) => { const g = new THREE.CylinderGeometry(b, a, len, seg, 1, true).translate(0, len / 2, 0), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.max(0.4, a * 6.28), uv.getY(i) * len); return g; };
-    parts.push(cyl(h, r0, r1, 8));
-    for (let k = 0; k < branches; k++) {
-      const len = h * (0.35 + 0.25 * R()), g = cyl(len, r1 * 0.75, r1 * 0.2, 5);
-      g.rotateZ(0.5 + 0.5 * R()).rotateY((k / branches) * 6.28 + R()).translate(0, h * (0.62 + 0.36 * R()), 0);
-      parts.push(g);
-    }
-    return mergeUv(parts);
-  }
-  function mergeUv(list) {
-    const P = [], N = [], U = [], I = [];
-    for (const g of list) { const b = P.length / 3; P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); U.push(...g.attributes.uv.array); for (const i of g.index.array) I.push(i + b); }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
-    return g;
-  }
+  const KINDS = treeKit(THREE);
   const TINT = ["#ffffff", "#e6f2d4", "#d2e2c4", "#f4f0cc", "#dcead8"];
-  const TREES = [
-    { trunk: trunkGeo(3.6, 0.2, 0.13, 5, 11), tm: MAT.trunk, cm: leafM, greens: TINT,
-      crown: crownGeo("lime", [[0, 4.6, 0, 1.9, 1.7], [0.9, 5.6, 0.4, 1.4, 1.3], [-0.8, 5.4, -0.6, 1.3, 1.3], [0, 6.6, 0, 1.2, 1.2]], 64, 1.6, 21) },
-    { trunk: trunkGeo(6.4, 0.17, 0.05, 0, 12), tm: MAT.trunk, cm: leafM, greens: TINT, crown: spruceGeo(1.5, 7.4, 1.9, 22) },
-    { trunk: trunkGeo(5.2, 0.13, 0.07, 5, 13), tm: MAT.birch, cm: leafM, greens: ["#ffffff", "#f4f6d0", "#e4f0cc", "#fff0b0"],
-      crown: crownGeo("birch", [[0, 4.6, 0, 1.4, 1.9], [0.5, 6.2, 0.2, 1.1, 1.5], [-0.4, 5.6, -0.4, 1.1, 1.4]], 38, 1.8, 23, 0.75) },
-    { trunk: trunkGeo(4.4, 0.2, 0.12, 4, 14), tm: MAT.trunk, cm: leafM, greens: TINT,
-      crown: crownGeo("poplar", [[0, 4.4, 0, 1.2, 1.9], [0, 6.6, 0, 1.15, 1.9], [0, 8.6, 0, 0.8, 1.5]], 40, 1.75, 24, -0.4) },
-  ];
+  const TREES = [{ tm: MAT.trunk, greens: TINT }, { tm: MAT.trunk, greens: TINT }, { tm: MAT.birch, greens: ["#ffffff", "#f4f6d0", "#e4f0cc", "#fff0b0"] }, { tm: MAT.trunk, greens: TINT }].map((t, i) => ({ ...t, cm: leafM, kinds: KINDS[i] }));
 
   return { MAT, setTime, facadeMaterial, facadePolyMaterial, cutMaterial, TREES, leafCut, TX, dome, setWeather, get night() { return night; }, get dusk() { return dusk; }, skyU, get hour() { return hour; }, sun, hemi, uNight };
 }

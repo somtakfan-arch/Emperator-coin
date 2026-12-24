@@ -49,7 +49,7 @@ mat4 bC(vec4 a) { float f = floor(a.z); int r = int(a.x + 0.5) + int(mod(f, a.y)
  int r1 = int(a.x + 0.5) + int(mod(f + 1.0, a.y)); float k = a.z - f; return bS(r) * (1.0 - k) + bS(r1) * k;
 #endif
 }
-mat4 PM; vec3 hexC(float h) { vec3 c = vec3(floor(h / 65536.0), floor(mod(h, 65536.0) / 256.0), mod(h, 256.0)) / 255.0; return c * (0.35 + 0.65 * c); }
+mat4 PM; vec3 hexC(float h) { vec3 c = vec3(floor(h / 65536.0), floor(mod(h, 65536.0) / 256.0), mod(h, 256.0)) / 255.0; return pow(c, vec3(1.1)); } // корень из яркости: в нём лежат и остальные цвета
 void crowdM() { PM = bC(iA); if (iB.w > 0.02) PM = PM * (1.0 - iB.w) + bC(iB) * iB.w; }
 vec3 crowdV(vec3 p, float j) { vec3 q = (PM * vec4(p, j)).xyz; q *= mix(vec3(1.0), vec3(iS.x, iS.y, iS.x), j); float c = cos(iP.w), s = sin(iP.w); return vec3(q.x * c + q.z * s, q.y, -q.x * s + q.z * c) + iP.xyz * j; }`;
   const wire = (sh) => { Object.assign(sh.uniforms, U); sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>" + ATT); };

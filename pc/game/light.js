@@ -51,6 +51,19 @@ export function installShadows(THREE) {
 		if ( directLight.visible ) RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
 	}
 #elif ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )`);
+  // Карта ночного света (nightmap.js) приезжает картинкой прожектора фар. Сами фары она не раскрашивает: это свет всех фонарей района.
+  // Направление на свет берём по тому, в какую сторону карта ярче
+  { const cutLine = (a) => { if (!S.lights_fragment_begin.includes(a)) console.warn("[hapuga] свет: строка шейдера изменилась"); S.lights_fragment_begin = S.lights_fragment_begin.replace(a, ""); };
+    cutLine("spotColor = texture2D( spotLightMap[ SPOT_LIGHT_MAP_INDEX ], spotLightCoord.xy );"); cutLine("directLight.color = inSpotLightMap ? directLight.color * spotColor.rgb : directLight.color;"); cutLine("inSpotLightMap = all( lessThan( abs( spotLightCoord * 2. - 1. ), vec3( 1.0 ) ) );"); cutLine("spotLightCoord = vSpotLightCoord[ i ].xyz / vSpotLightCoord[ i ].w;");
+    S.lights_fragment_begin = S.lights_fragment_begin.replace("	SpotLight spotLight;", `	SpotLight spotLight;
+	#if NUM_SPOT_LIGHT_MAPS > 0
+	{ vec4 nq = vSpotLightCoord[ 0 ];
+	if ( nq.w > 0.01 && nq.z < 14.0 && max( abs( nq.x - 0.5 ), abs( nq.y - 0.5 ) ) < 0.49 ) {
+		vec3 nc = textureLod( spotLightMap[ 0 ], nq.xy, 0.0 ).rgb, nx = textureLod( spotLightMap[ 0 ], nq.xy + vec2( 0.0078, 0.0 ), 0.0 ).rgb, nz = textureLod( spotLightMap[ 0 ], nq.xy + vec2( 0.0, 0.0078 ), 0.0 ).rgb; float ng = nc.g + 0.02;
+		vec3 nd = normalize( vec3( clamp( ( nx.g - nc.g ) / ng * 3.0, - 2.0, 2.0 ), 1.0, clamp( ( nz.g - nc.g ) / ng * 3.0, - 2.0, 2.0 ) ) ), nn = inverseTransformDirection( geometryNormal, viewMatrix ); float nl = 0.5 + 0.5 * dot( nn, nd );
+		reflectedLight.directDiffuse += nc * nc * 4.0 * nl * nl * nq.w * ( 1.0 - smoothstep( 4.5, 13.0, nq.z ) ) * BRDF_Lambert( material.diffuseColor );
+	} }
+	#endif`); }
   // лампы, которые сюда не достают или выключены, не считаем
   { const i = S.lights_fragment_begin.lastIndexOf("NUM_DIR_LIGHT_SHADOWS == 3"); const RE = "\t\tRE_Direct( directLight,"; S.lights_fragment_begin = S.lights_fragment_begin.slice(0, i).split(RE).join("\t\tif ( directLight.visible ) RE_Direct( directLight,") + S.lights_fragment_begin.slice(i); }
 }

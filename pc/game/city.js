@@ -41,6 +41,8 @@ import { createDots } from "./dots.js";
 import { canvasTex } from "./props.js";
 import { createOnline } from "./online.js";
 import { keyOf } from "./keys.js";
+import { createForest } from "./forest.js";
+import { createNightMap } from "./nightmap.js";
 const grab = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch { /* мышь уже захвачена игрой */ } };
 
 const $ = (s) => document.querySelector(s);
@@ -210,10 +212,17 @@ export async function createCity(kit, api) {
   }
   const headL = new THREE.SpotLight(0xfff1d8, 0, 60, 0.55, 0.45, 1);
   scene.add(headL, headL.target);
+  // свет всех фонарей, вывесок и гирлянд района одной картой: см. nightmap.js
+  const glowMap = createNightMap(THREE, headL), glowFrom = (P, R) => {
+    const L = [], R2 = R * R; for (const ch of chunks.values()) for (const l of ch?.grp?.userData.lamps || []) if ((l[0] - P.x) ** 2 + (l[1] - P.z) ** 2 < R2 * 2) L.push([l[0], l[1], 2.7, 1.78, 0.92, 6.4, 21]);
+    for (const l of hub?.lights || []) L.push([l[0], l[1], l[3][0] * 1.4, l[3][1] * 1.4, l[3][2] * 1.4, Math.max(2, l[2]), 11]);
+    for (const s of signs.nearby(P.x, P.z, R)) { const c = neonOf(s), k = c ? neon.COL[c] : null; if (k) L.push([s.x + Math.sin(s.a) * 1.6, s.z + Math.cos(s.a) * 1.6, k[0] * 0.8, k[1] * 0.8, k[2] * 0.8, 2.9, 8]); }
+    return L;
+  };
   let lampScan = 0;
   function nightLights() {
     const n = Math.max(art.night, neon.lit * 0.75);
-    csm.lamps = n < 0.05 ? 0 : LAMP_N; if (n < 0.05) { for (const L of lampLights) L.intensity = 0; headL.intensity = 0; return; }
+    glowMap.update(P, real3d ? 0 : n, glowFrom); csm.lamps = n < 0.05 ? 0 : LAMP_N; if (n < 0.05) { for (const L of lampLights) L.intensity = 0; headL.intensity = 0; return; }
     if (--lampScan <= 0) {
       lampScan = 12;
       const best = [];
@@ -235,7 +244,7 @@ export async function createCity(kit, api) {
       lampLights.forEach((L, i) => {
         const b = i < nc ? null : best[i - nc];
         if (i < nc) { const l = col[i][1]; L.position.set(l[0], l[2], l[1]); L.color.setRGB(...l[3]); L.userData.k = l[4]; L.distance = l[5]; L.decay = l[7] ? 1.6 : 1.3; L.userData.fire = l[6]; L.userData.src = l[7]; }
-        else if (b) { L.position.set(b[1][0], 6.4, b[1][1]); L.color.set(0xffc27a); L.userData.k = 14; L.distance = 26; L.decay = 1.1; L.userData.fire = 0; L.userData.src = null; }
+        else if (b) { L.position.set(b[1][0], 6.4, b[1][1]); L.color.set(0xffc27a); L.userData.k = 5; L.distance = 26; L.decay = 1.1; L.userData.fire = 0; L.userData.src = null; }
         else L.position.set(0, -50, 0);
       });
     }
@@ -338,7 +347,7 @@ export async function createCity(kit, api) {
   const g3dAttr = document.getElementById("c-g3d");
   async function setReal3d(v) {
     v = !!v && !!GOOGLE_KEY;
-    real3d = v;
+    real3d = v; forest.root.visible = !v;
     for (const ch of chunks.values()) if (ch) ch.grp.visible = !v;
     if (sky.mesh) sky.mesh.visible = !v;
     under.visible = !v;
@@ -497,7 +506,7 @@ export async function createCity(kit, api) {
   }
   const probe = createProbe(THREE, renderer, scene, TX.U), probeAt = new THREE.Vector3(1e9, 0, 0); let probeN = 0;
   const q3 = () => post.mode === "high" || post.mode === "ultra";
-  const things = createThings(THREE, scene, G, cars3d.envMap), anyRoad = (e) => e.cl <= 9;
+  const things = createThings(THREE, scene, G, cars3d.envMap), anyRoad = (e) => e.cl <= 9, forest = createForest(THREE, scene, art.TREES, probe.mark);
   function buildTile(t) {
     const ch = mesher.build(t, true);
     decorate(t, ch.grp, ch.own);
@@ -516,7 +525,7 @@ export async function createCity(kit, api) {
   const place = () => { for (const o of scene.children) if (o.visible && !o.userData.still) o.updateMatrixWorld(); };
   function dropChunk(key) {
     const ch = chunks.get(key);
-    chunks.delete(key); things.drop(key);
+    chunks.delete(key); things.drop(key); forest.drop(key);
     if (!ch) return;
     scene.remove(ch.grp);
     ch.grp.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
@@ -551,7 +560,7 @@ export async function createCity(kit, api) {
       if (!G.loaded(i * T + 1, j * T + 1)) { if (d <= 2) mapWait = true; continue; }
       if (budget <= 0) break;
       const t = G.tile(i, j);
-      chunks.set(key, t ? buildTile(t) : null); if (t) things.tile(key, t, anyRoad);
+      chunks.set(key, t ? buildTile(t) : null); if (t) { things.tile(key, t, anyRoad); forest.tile(key, chunks.get(key).grp); glowMap.refresh(); }
       if (t) budget--;
     }
     for (const key of [...chunks.keys()]) {
@@ -742,8 +751,8 @@ export async function createCity(kit, api) {
   ];
   const BLOGGER = [{ top: "#cfc9bd", pants: "#9a6f80" }, { top: "#a87488", pants: "#cfc9bd" }, { top: "#1b1b1f", pants: "#a8a294" }, { top: "#b39c6c", pants: "#2b2e36" }];
   const RICH = [{ top: "#1b1b1f", pants: "#1b1b1f", bag: "#c9a227" }, { top: "#e9e4d8", pants: "#3d4a6b", bag: "#8a6430" }];
-  const SKINS = ["#e8c4a8", "#d9a882", "#c08a64", "#8a5a3c", "#f0d2b8", "#5a3a28"];
-  const HAIRS = ["#1b1410", "#3a2516", "#6b4426", "#b98a4a", "#d9c08a", "#8a8a8a", "#2a1a10"];
+  const SKINS = ["#e8c4a8", "#e8c4a8", "#e8c4a8", "#e8c4a8", "#e8c4a8", "#d9a882", "#d9a882", "#d9a882", "#d9a882", "#f0d2b8", "#f0d2b8", "#f0d2b8", "#f0d2b8", "#e3b896", "#e3b896", "#e3b896", "#e3b896", "#dcb08e", "#dcb08e", "#c08a64", "#8a5a3c"];
+  const HAIRS = ["#15100c", "#15100c", "#1f1610", "#1f1610", "#1f1610", "#1f1610", "#2a1c13", "#2a1c13", "#2a1c13", "#2a1c13", "#2a1c13", "#3a2618", "#3a2618", "#3a2618", "#3a2618", "#3a2618", "#4a3220", "#4a3220", "#4a3220", "#4a3220", "#5e4229", "#5e4229", "#5e4229", "#7a5a38", "#7a5a38", "#a07e50", "#c2a472", "#6a3319", "#8a8a88"];
   const handbagGeo = new THREE.BoxGeometry(0.34, 0.28, 0.14);
   const phoneGeo = new THREE.BoxGeometry(0.09, 0.17, 0.02);
   const camGeo = new THREE.BoxGeometry(0.22, 0.15, 0.12);
@@ -3084,7 +3093,7 @@ export async function createCity(kit, api) {
     if (keys.has("d") || keys.has("arrowright") || keys.has("в")) mx += 1;
     if (keys.has("w") || keys.has("arrowup") || keys.has("ц")) mz -= 1;
     if (keys.has("s") || keys.has("arrowdown") || keys.has("ы")) mz += 1;
-    lastDt = dt; things.update(P, dt);
+    lastDt = dt; things.update(P, dt); forest.update(P, post.mode);
     if (loadingMap) { if (loadReady) finishLoad(); else return; }
     // джойстик вперёд-назад и вбок — относительно того, куда смотрит камера
     if (P.car) { driveUpdate(dt); mx = mz = 0; }
@@ -3737,7 +3746,7 @@ export async function createCity(kit, api) {
     if (v) { ui.wait.classList.remove("go"); ui.wait.classList.add("still"); ui.wait.textContent = WAIT; ui.wait.hidden = false; menu.keep = [P.x, P.z, P.dir]; const [x, z] = hub.W(2.95, 12.1); P.x = x; P.z = z; P.dir = hub.HUB.a + Math.PI + 0.5; tp.dist = 3; refreshHero(); applyGfx(); loadAround(x, z); }
     else { ui.wait.classList.remove("still", "go"); [P.x, P.z, P.dir] = menu.keep; camera.fov = baseFov; tp.fov = 0; camera.updateProjectionMatrix(); ui.wait.hidden = true; loadAround(P.x, P.z); }
   }
-  function menuTick(dt, now) { lastDt = dt; if (loadingMap) { if (!loadReady) return false; finishLoad(); } if (post.waiting) return true; menu.t += dt; things.update(P, dt); crowd.update(dt, () => {}, now); menu.ok = true; return true; }
+  function menuTick(dt, now) { lastDt = dt; if (loadingMap) { if (!loadReady) return false; finishLoad(); } if (post.waiting) return true; menu.t += dt; things.update(P, dt); forest.update(P, post.mode); crowd.update(dt, () => {}, now); menu.ok = true; return true; }
   function menuCam() {
     const a = hub.HUB.a, s = Math.sin(menu.t * 0.11), [x, z] = hub.W(2.3 + s * 0.35, 15.9 + Math.cos(menu.t * 0.09) * 0.25), [lx, lz] = hub.W(2.1, 6); camera.position.set(x, 1.42 + Math.sin(menu.t * 0.17) * 0.05, z); camera.fov = 36; camera.lookAt(lx, 2.15, lz); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); return a;
   }
@@ -3761,6 +3770,6 @@ export async function createCity(kit, api) {
     prepare: () => (chunks.size ? Promise.resolve() : G.ensure(P.x, P.z, 700)),
     get active() { return active; }, get busy() { return post.waiting || mapWait; }, get paused() { return paused; }, setPause: (v) => { paused = v; if (!v) api.resetClock(); }, menuView, menuTick, get menuOn() { return menu.on; }, setOptions, setScale: (k) => { if (Math.abs(post.scaleK - k) > 0.02) post.scaleK = k; }, padMove, padLook, padRun, padGun,
     resetHero: refreshHero,
-    _dbg: { probe, items2: () => ITEM_BY_ID.values(), dots, hero, get ownCar() { return ownCar; }, look, tp, post, neon, hud, knock, salon, get mapv() { return mapv; }, get hub() { return hub; }, kit, setBag, items, X, get guns() { return guns; }, get bag() { return bag; }, get shops() { return shops; }, get market() { return market; }, get ownCar() { return ownCar; }, hot: (k, v) => { X[k] = v; if (k === "shops") shops = v; else if (k === "market") market = v; }, get paused() { return paused; }, camera, openWardrobe, crowdKit, cars3d, makeHuman, pose, CAR_SPECS, TX, art, scene, applyGfx, setView, signs, life, online, crowd, extras, econ, stopped, exitCar, openBiz, openShop, openPrivate, ALLBIZ, get dlg() { return ui.dlg.hidden ? null : ui.dlgTitle.textContent; }, get inside() { return inside; }, get hero() { return hero; }, enterInterior, leaveInterior, useSpot, G, traffic, get fpv() { return fpv; }, renderer, phone, get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
+    _dbg: { probe, forest, glowMap, glowFrom, items2: () => ITEM_BY_ID.values(), dots, hero, get ownCar() { return ownCar; }, look, tp, post, neon, hud, knock, salon, get mapv() { return mapv; }, get hub() { return hub; }, kit, setBag, items, X, get guns() { return guns; }, get bag() { return bag; }, get shops() { return shops; }, get market() { return market; }, get ownCar() { return ownCar; }, hot: (k, v) => { X[k] = v; if (k === "shops") shops = v; else if (k === "market") market = v; }, get paused() { return paused; }, camera, openWardrobe, crowdKit, cars3d, makeHuman, pose, CAR_SPECS, TX, art, scene, applyGfx, setView, signs, life, online, crowd, extras, econ, stopped, exitCar, openBiz, openShop, openPrivate, ALLBIZ, get dlg() { return ui.dlg.hidden ? null : ui.dlgTitle.textContent; }, get inside() { return inside; }, get hero() { return hero; }, enterInterior, leaveInterior, useSpot, G, traffic, get fpv() { return fpv; }, renderer, phone, get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
   };
 }

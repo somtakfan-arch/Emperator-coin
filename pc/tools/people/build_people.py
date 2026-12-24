@@ -215,6 +215,6 @@ def finish(J_ALL):
             if src is ns: out[py:py + h, px:px + w, 0] = 1 - a[..., 1] if r else a[..., 0]; out[py:py + h, px:px + w, 1] = a[..., 0] if r else a[..., 1]
             else: out[py:py + h, px:px + w, 2] = a[..., 0]
     save(out, f'{OUT}/skinn.webp', 93, True)
-    open(f'{OUT}/people.bin', 'wb').write(BLOB); json.dump(dict(bones=NAMES, par=PAR, skel=J_ALL, layers=LAY, parts=PARTS), open(f'{OUT}/people.json', 'w'), ensure_ascii=False, separators=(',', ':')); import reshape; reshape.apply(OUT)  # посадка: плечи, капюшон, рукава, подолы
+    open(f'{OUT}/people.bin', 'wb').write(BLOB); json.dump(dict(bones=NAMES, par=PAR, skel=J_ALL, layers=LAY, parts=PARTS), open(f'{OUT}/people.json', 'w'), ensure_ascii=False, separators=(',', ':')); import reshape, hair; reshape.apply(OUT); hair.apply(OUT)  # посадка: плечи, капюшон, рукава, подолы; потом волосы прядями
     log('готово', len(PARTS), 'частей', round(len(BLOB) / 1e6, 1), 'МБ', {k: len(v) for k, v in LAY.items()})
 if __name__ == '__main__': main()
