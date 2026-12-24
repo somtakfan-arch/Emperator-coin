@@ -8,6 +8,7 @@
 // Качество: "high" — всё, "mid" — вдвое меньше картинки, "low" — только цвет, без рельефа.
 
 import { envKit } from "./envkit.js";
+import { pool } from "./pool.js";
 const DIR = "./tex/";
 const METRES = {
   asphalt: 2.4, asphalt2: 3, slab: 2, foot: 1.825, ped: 2, cobble: 2.5, gravel: 2, ballast: 2, lawn: 1.8, meadow: 2, forest: 2.6, soil: 2, rubber: 1.6, step: 1.8, snow: 2,
@@ -99,6 +100,7 @@ export function createTextures(THREE, renderer) {
   // очередь: разбираем картинки не дольше 9 мс подряд, потом отдаём ход кадру, чтобы игра не дёргалась
   const queue = (fn) => { const p = chain.then(fn).then(async (r) => { await pause(); return r; }); chain = p.catch(() => {}); return p; };
 
+  const turn = pool(4); // картинок, раскрытых в памяти одновременно
   const sets = new Map(); // имя → { c, n } с готовыми или временными текстурами
   const neutralN = () => { const t = new THREE.DataTexture(pix(1, 1, [128, 128, 218, 128]), 1, 1); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; };
   function setup(t, srgb) {
@@ -127,14 +129,15 @@ export function createTextures(THREE, renderer) {
     if (s.q === Q) return s.job;
     s.q = Q;
     const q = Q, [cs, ns] = sizes();
-    s.job = (async () => {
+    s.job = turn(async () => {
+      if (s.q !== q) return;
       const [cb, nb] = await Promise.all([get(s.name, cs), ns && s.name !== "birch" ? get(s.name + "_n", ns, 2) : null]);
       await queue(() => {
         if (s.q !== q) return;
         if (cb) { const t = setup(new THREE.CanvasTexture(draw(cb)), !s.gray); renderer.initTexture(t); release(t); swap(s.c, t); }
         if (nb) { const u = unquad(draw(nb)); const t = setup(new THREE.DataTexture(u.data, u.w, u.h), false); renderer.initTexture(t); release(t); swap(s.n, t); }
       });
-    })();
+    });
     return s.job;
   }
   function swap(u, t) { const old = u.value; u.value = t; if (old && old !== t && !old.userData.keep) old.dispose(); }
@@ -156,14 +159,14 @@ export function createTextures(THREE, renderer) {
     A.job = (async () => {
       const cd = new Uint8Array(n * n * 4 * N.length), nd = new Uint8Array(n * n * 4 * N.length);
       for (let i = 0; i < N.length; i++) cd.fill(128, i * n * n * 4, (i + 1) * n * n * 4);
-      await Promise.all(N.map(async (name, i) => {
+      await Promise.all(N.map((name, i) => turn(async () => {
         const [cb, nb] = await Promise.all([bitmap(name, n).catch(() => null), bitmap(name + "_n", n, 2).catch(() => null)]);
         await queue(() => {
           if (cb) { cb.w = cb.h = n; const c = draw(cb); cd.set(c.getContext("2d").getImageData(0, 0, n, n).data, i * n * n * 4); }
           if (nb) { nb.w = nb.h = n * 2; nd.set(unquad(draw(nb)).data, i * n * n * 4); }
           else for (let k = 0; k < n * n; k++) nd.set([128, 128, 218, 128], (i * n * n + k) * 4);
         });
-      }));
+      })));
       if (A.q !== q) return;
       for (const [u, d] of [[A.c, cd], [A.n, nd]]) {
         await queue(() => {
@@ -468,7 +471,7 @@ ${REFLECT_GLSL}`)
     }
     return u;
   }
-  async function fillCard(u) {
+  const fillCard = (u) => turn(async () => {
     const b = await get(u.name, 0);
     if (!b) return;
     await queue(() => {
@@ -478,7 +481,7 @@ ${REFLECT_GLSL}`)
       renderer.initTexture(t); swap(u, t);
       for (const f of u.on || []) f(t);
     });
-  }
+  });
   // для материалов three.js, которым нужен map напрямую
   const onCard = (name, fn) => { const u = card(name); (u.on || (u.on = [])).push(fn); fn(u.value); };
 
