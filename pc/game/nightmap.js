@@ -24,5 +24,5 @@ export function createNightMap(THREE, spot) {
     if (!job && (far > 22 || age > 900)) begin(P, sources(P, M / 2 + 18)); if (job) work(cx > 1e8 || far > 90 ? 40 : 1.2);
     k0 = k; if (cx < 1e8) place(cx, cz, k);
   }
-  return { update, tex, refresh() { age = Math.max(age, cx > 1e8 ? 1e6 : 880); } /* район достроился: пересчитать через треть секунды */ };
+  return { update, tex, mat, refresh() { age = Math.max(age, cx > 1e8 ? 1e6 : 880); } /* район достроился: пересчитать через треть секунды */ };
 }

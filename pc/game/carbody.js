@@ -315,7 +315,7 @@ float rc(float a, float b, float r) { return a < r && b < r ? r - length(vec2(r 
   // грязь понизу и за колёсами, снег сверху
   vec4 nz = texture2D(tNoise, p.zy * vec2(0.55, 1.1) + p.x * 0.3); float dirt = clamp(smoothstep(gc + 0.36, gc + 0.02, p.y) * (0.12 + 0.6 * nz.r) * (0.5 + 0.5 * uWet) + 0.03 * nz.b, 0.0, 0.7);
   col = mix(col, vec3(0.17, 0.15, 0.13), dirt * 0.8); cR = max(cR, dirt * 0.8); cM *= 1.0 - dirt; cK *= 1.0 - dirt * 0.8;
-  float sn = uSnow * smoothstep(0.55, 0.85, n.y) * smoothstep(0.25, 0.5, nz.r + 0.3 * uSnow) * (1.0 - glass * 0.7);
+  float own = vCL.w, sn = min(1.0, uSnow * mix(1.75, 0.9, own)) * smoothstep(mix(0.42, 0.62, own), mix(0.62, 0.88, own), n.y + 0.12 * (nz.g - 0.5)) * smoothstep(0.25, 0.5, nz.r + mix(0.55, 0.25, own) * uSnow) * (1.0 - glass * mix(0.15, 0.92, own)); // у припаркованных снег лежит шапкой и на стёклах, у едущих его сдуло
   col = mix(col, vec3(0.88, 0.90, 0.94), sn); cR = max(cR, sn * 0.8); cM *= 1.0 - sn; cK *= 1.0 - sn;
   cE += inC * (1.0 - sn) * (1.0 - dirt); diffuseColor.rgb = col;
 }`)

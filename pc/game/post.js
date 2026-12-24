@@ -104,6 +104,7 @@ void main() {
   vec3 res = iY(mix(hc, yc, a)); gl_FragColor = vec4(okc(res) ? min(res, vec3(500.0)) : cur, 1.0);
 }`, { d: T(), t: T(), tH: T(), cam: { value: new THREE.Vector4() }, px: V2(), iVP: M4(), pVP: M4(), uReset: F(1), uLock: F(9) });
 
+  const mCopy = pass(`uniform sampler2D t; void main() { gl_FragColor = vec4(tx(t, vUv).rgb, 1.0); }`, { t: T() });
   // ───────── свечение ─────────
   const mBright = pass(`uniform sampler2D t; uniform vec2 px; uniform float thr;
 vec3 S(vec2 o) { return min(tx(t, vUv + o * px).rgb, vec3(24.0)); }
@@ -150,7 +151,8 @@ void main() {
   let asked = null, dirty = true, wait = null, shadowRT = null; const depthM = {}, stat = [], known = new WeakSet();
   function compileAll(scene, cam) {
     const tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; cam.updateMatrixWorld(); renderer.setRenderTarget(main); renderer.compile(scene, cam);
-    for (const m of [mComb, mBright, mDown, mUp, ...(Q.ao ? [mGI, mBlur] : []), ...(Q.ssr ? [mSSR] : []), ...(Q.vol ? [mVol] : []), ...(Q.taa ? [mTAA] : [])]) { quad.material = m; renderer.compile(qs, qc); }
+    for (const m of [mComb, mBright, mDown, mUp, ...(Q.ao ? [mGI, mBlur] : []), ...(Q.ssr ? [mSSR] : []), ...(Q.vol ? [mVol] : []), ...(Q.taa ? [mTAA, mCopy] : [])]) { quad.material = m; renderer.compile(qs, qc); }
+    if (api.fx) { renderer.setRenderTarget(comb); renderer.compile(api.fx.scene, cam); }
     renderer.setRenderTarget(null); quad.material = mOut; renderer.compile(qs, qc);
     // карты теней рисуются своими шейдерами: собираем и их, по одному на каждый вид предмета
     const seen = new Set(), was = [], sideOf = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
@@ -194,6 +196,8 @@ void main() {
     const csm = look.csm, vOn = Q.vol && csm?.on && csm.L[1].shadow.map && look.dens > 0; if (vOn) { set(mVol, { d: D, cam: C, uF: n, s1: csm.L[1].shadow.map.texture, s2: csm.L[2].shadow.map?.texture || csm.L[1].shadow.map.texture, dens: look.dens }); mVol.uniforms.m1.value.copy(csm.L[1].shadow.matrix); mVol.uniforms.m2.value.copy(csm.L[2].shadow.matrix); mVol.uniforms.iv.value.copy(cam.matrixWorld); mVol.uniforms.eye.value.setFromMatrixPosition(cam.matrixWorld); mVol.uniforms.sunV.value.copy(look.sunV); mVol.uniforms.sunC.value.copy(look.sunCol); run(mVol, vol); set(mBlur, { d: D, t: vol.texture, cam: C, px: [1 / vol.width, 1 / vol.height], dir: [1, 0] }); run(mBlur, vol2); set(mBlur, { t: vol2.texture, dir: [0, 1] }); run(mBlur, vol); } else if (vol) { renderer.setRenderTarget(vol); renderer.setClearColor(0, 1); renderer.clear(); }
     set(mComb, { t: main.texture, tG: gi?.texture || null, tR: ssr?.texture || null, tV: vol?.texture || null, uAO: look.ao ?? 0.95, uGI: look.gi ?? 1 }); run(mComb, comb); let img = comb;
     if (Q.taa) { const a = hist[fr & 1], b = hist[(fr + 1) & 1]; set(mTAA, { d: D, t: comb.texture, tH: b.texture, cam: C, px: [1 / w, 1 / h], uReset: cut || fr === 0 ? 1 : 0, uLock: look.lock ?? 9 }); mTAA.uniforms.iVP.value.copy(ivp); mTAA.uniforms.pVP.value.copy(pvp); run(mTAA, a); img = a; } pvp.copy(vp);
+    // снег и дождь кладём после сглаживания: за кадр они успевают улететь, и оно размазало бы их
+    if (look.fx?.scene.visible) { if (Q.taa) { set(mCopy, { t: img.texture }); run(mCopy, comb); img = comb; } look.fx.wire(D, cam, w, h); const ac = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(comb); renderer.render(look.fx.scene, cam); renderer.autoClear = ac; }
     set(mBright, { t: img.texture, px: [1 / w, 1 / h], thr: look.thr ?? 1 }); run(mBright, down[0]); for (let i = 1; i < LEV; i++) { set(mDown, { t: down[i - 1].texture, px: [1 / down[i - 1].width, 1 / down[i - 1].height] }); run(mDown, down[i]); }
     let last = down[LEV - 1]; for (let i = LEV - 2; i >= 0; i--) { set(mUp, { t: last.texture, t2: down[i].texture, px: [0.5 / last.width, 0.5 / last.height], k: 0.9 }); run(mUp, up[i]); last = up[i]; }
     set(mOut, { t: img.texture, tB: last.texture, d: D, cam: C, px: [1 / w, 1 / h], uExp: look.exposure, uBloom: look.bloom * 0.92, uDusk: look.dusk, uNight: look.night, uSat: look.sat ?? 1, uAsp: W / H, uDof: look.dof || [0, 0, 0], uSharp: Q.taa ? 0.62 : 0.2 }); U.uT.value = (U.uT.value + 1.37) % 97;
@@ -203,6 +207,6 @@ void main() {
   const late = () => { const L = renderer.info.programs.filter((p) => !known.has(p)); return L.map((p) => p.name + " " + String(p.cacheKey).slice(-70).replace(/\s+/g, " ")); };
   // карты теней видят ещё слой 3: там упрощённые копии людей и предметов, сами они в кадр не попадают
   { const SM = renderer.shadowMap, f = SM.render; SM.render = function (l, s, c) { const m = c.layers.mask; c.layers.enable(3); try { f.call(this, l, s, c); } finally { c.layers.mask = m; } }; }
-  const api = { late, get main() { return main; }, PRE, set pre(v) { pre = v; }, set maxK(v) { maxK = v; }, render, gate: (scene, cam) => { alloc(); return ready(scene, cam); }, setMode, drop, info, PRESETS, stat, onWait: null, grain: null, mark() { dirty = true; }, get waiting() { return !!wait; }, get mode() { return mode; }, get q() { return Q; }, set scaleK(v) { scaleK = v; }, get scaleK() { return scaleK; }, reset() { fr = 0; } };
+  const api = { late, get main() { return main; }, PRE, set pre(v) { pre = v; }, set maxK(v) { maxK = v; }, render, gate: (scene, cam) => { alloc(); return ready(scene, cam); }, setMode, drop, info, PRESETS, stat, onWait: null, grain: null, fx: null, mark() { dirty = true; }, get waiting() { return !!wait; }, get mode() { return mode; }, get q() { return Q; }, set scaleK(v) { scaleK = v; }, get scaleK() { return scaleK; }, reset() { fr = 0; } };
   return api;
 }

@@ -663,7 +663,7 @@ vec3 wallDetail(inout vec3 col, inout float rough, inout vec3 em, float u, float
   } else {
     col *= 0.86 + 0.3 * nz.r;
     if (uWet > 0.01) { float pud = smoothstep(0.62, 0.7, nz.r) * uWet; col *= 1.0 - 0.4 * uWet; rough = mix(rough, 0.06, pud); }
-    if (uSnow > 0.01) { float k = smoothstep(1.0 - uSnow, 1.25 - uSnow, 0.35 + 0.5 * nz.r); col = mix(col, vec3(0.86, 0.88, 0.92), k); rough = mix(rough, 0.8, k); }
+    if (uSnow > 0.01) { float k = smoothstep(1.0 - uSnow * 1.7, 1.25 - uSnow * 1.7, 0.35 + 0.5 * nz.r); col = mix(col, vec3(0.86, 0.88, 0.92), k); rough = mix(rough, 0.8, k); }
   }
   if (uWet > 0.01 && !flatTop) { col *= 1.0 - 0.18 * uWet; rough = mix(rough, rough * 0.6, uWet); }
   // ночная подсветка, как в центре Москвы: тёплые прожекторы у земли бьют вверх по простенкам старых домов
@@ -824,7 +824,7 @@ export function createArt(THREE, renderer, scene, TX) {
     bronze: std({ color: "#6b5a3a", metalness: 0.7, roughness: 0.45 }),
     white: TX.mat("stucco", { color: "#f1ece2", nk: 0.6 }), bench: wood("#a86f48"), fence: wood("#8f6a4c"),
     iron: metal("#2b2d32"), hedge: TX.mat("lawn", { color: "#b8d8a8", stoch: true, nk: 1.6, snow: 0.8 }),
-    door: wood("#6a4630"), trunk: TX.mat("bark", { uv: true, size: 1.2, color: "#fff4e6", nk: 1.3, macro: 0.2 }), birch: TX.mat("birch", { uv: true, size: 1, nk: 0, macro: 0.2 }),
+    door: wood("#6a4630"), trunk: TX.mat("bark", { uv: true, size: 1.2, color: "#fff4e6", nk: 1.3, macro: 0.2, snow: 0.82 }), birch: TX.mat("birch", { uv: true, size: 1, nk: 0, macro: 0.2, snow: 0.82 }),
     crown: std({ color: "#ffffff", flatShading: true }), booth: metal("#33363d"),
     fountain: TX.water({ color: "#3f8fa8", scale: 0.35, wave: 0.8, speed: 2.4 }),
     pool: TX.water({ color: "#35a9c8", scale: 0.3, wave: 0.5, speed: 1.6, city: 0.3 }),
@@ -859,8 +859,8 @@ export function createArt(THREE, renderer, scene, TX) {
   const lerpC = (a, b, t) => a.clone().lerp(b, t);
   const KEYS = [
     // час, дымка у горизонта, цвет солнца, его сила, полусвет сверху, снизу, сила, запас, небо над головой
-    [0, "#262233", "#b6c6f2", 0.44, "#6470a0", "#5c4a3c", 1.2, "#0b1018", "#070a17"],
-    [5, "#2c2f4a", "#a9bcf4", 0.55, "#7683b6", "#54483f", 1.4, "#141c28", "#0f1636"],
+    [0, "#242831", "#b6c8e6", 0.44, "#6c7f98", "#5c5043", 1.3, "#0b1118", "#070b17"],
+    [5, "#2c2f4a", "#adbdea", 0.55, "#7d87ae", "#564a42", 1.45, "#141c28", "#0f1636"],
     [6.4, "#cbb0b4", "#ff9c62", 1.7, "#c4c2e4", "#6e625c", 2.0, "#6a5a5a", "#5f7fc0"],
     [8.5, "#cfe4f4", "#ffeccb", 3.3, "#d4e4fa", "#8a7c6c", 1.75, "#7f9fbf", "#2f7fd6"],
     [16, "#cde2f2", "#ffe8bf", 3.3, "#d4e4fa", "#8a7c6c", 1.75, "#7f9fbf", "#3584d8"],
@@ -868,20 +868,22 @@ export function createArt(THREE, renderer, scene, TX) {
     [19.4, "#c6a9ae", "#ff9a58", 1.9, "#bcc0ea", "#82706c", 2.45, "#6a5a5a", "#6a80bc"],
     [20.3, "#8c7690", "#ff8450", 0.8, "#a2a8de", "#685c68", 2.35, "#1a2030", "#46539a"],
     [21.2, "#3d3656", "#a9bcf4", 0.42, "#7a86c2", "#5a4c46", 1.62, "#1a2030", "#181e46"],
-    [22.2, "#282437", "#b6c6f2", 0.44, "#6470a0", "#5c4a3c", 1.2, "#0b1018", "#0a0e22"],
-    [24, "#262233", "#b6c6f2", 0.44, "#6470a0", "#5c4a3c", 1.2, "#0b1018", "#070a17"],
+    [22.2, "#262a35", "#b6c8e6", 0.44, "#6c7f98", "#5c5043", 1.3, "#0b1118", "#0a0f22"],
+    [24, "#242831", "#b6c8e6", 0.44, "#6c7f98", "#5c5043", 1.3, "#0b1118", "#070b17"],
   ];
   let hour = 12, night = 0, dusk = 0;
   // погода поверх времени суток: небо сереет, земля намокает или белеет (копится и сходит постепенно)
-  function setWeather(W, dt, horizon) {
+  let winter0 = null; const GZ = new THREE.Color(), GN = new THREE.Color("#332d29");
+  function setWeather(W, dt, horizon, winter = false) {
     cloud += (Math.max(0, W.cloud || 0) - cloud) * Math.min(1, dt * 0.5);
     skyU.uCloud.value = 0.22 + cloud * 0.75;
     TX.U.uHor.value.copy(horizon);
     const z = TX.U.uZen.value, g = z.r * 0.3 + z.g * 0.55 + z.b * 0.15;
-    z.lerp(new THREE.Color(g, g * 1.03, g * 1.08), cloud * 0.85);
-    const wet = W.rain ? 1 : 0, snow = W.snow ? 1 : 0;
+    z.lerp(GZ.setRGB(g, g * 1.03, g * 1.08), cloud * 0.85); z.lerp(GN, cloud * night * 0.8); // ночью низкие тучи светятся от города
+    const wet = W.rain ? 1 : 0, snow = W.snow ? 1 : 0, want = snow ? (W.snow > 1 ? 1 : 0.85) : winter ? (W.rain ? 0.34 : 0.5) : 0, S = TX.U.uSnow; // зимой снег лежит и в ясный день
+    if (winter !== winter0) { winter0 = winter; S.value = want; TX.U.uIce.value = winter ? 1 : 0; }
     TX.U.uWet.value += (wet - TX.U.uWet.value) * Math.min(1, dt * (wet ? 0.12 : 0.03));
-    TX.U.uSnow.value += (snow * (W.snow > 1 ? 1 : 0.85) - TX.U.uSnow.value) * Math.min(1, dt * (snow ? 0.06 : 0.02));
+    S.value += (want - S.value) * Math.min(1, dt * (want > S.value ? 0.06 : 0.02));
   }
   function setTime(hr, cx, cz) {
     hour = ((hr % 24) + 24) % 24;
@@ -1063,38 +1065,55 @@ if (cutD.z > 1.5 && abs(cutD.x) < 13.0 && vCutP.y > cutD.z * uCut.y + 0.8) disca
     return out;
   }
   const leafM = new THREE.MeshStandardMaterial({ roughness: 0.72, side: THREE.DoubleSide, alphaTest: 0.38, alphaToCoverage: true });
-  TX.onCard("leaves", (t) => { leafM.map = t; leafM.needsUpdate = true; });
+  let leafName = ""; const leafAsk = new Set(); // какая картинка сейчас на ветках: листья или голые прутья
+  const leafMap = (name) => { leafName = name; if (leafAsk.has(name)) { leafM.map = TX.card(name).value; leafM.needsUpdate = true; return; } leafAsk.add(name); TX.onCard(name, (t) => { if (leafName === name) { leafM.map = t; leafM.needsUpdate = true; } }); };
+  let bare = null;
   const leafCut = { value: new THREE.Vector3(0, 1e6, 0) };
-  leafM.customProgramCacheKey = () => "leaf4";
+  leafM.customProgramCacheKey = () => "leaf5" + (leafM.defines?.BARE || 0);
   leafM.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, TX.U, { uCut: leafCut });
+    Object.assign(sh.uniforms, TX.U, { uCut: leafCut }, bare ? { tTwS: TX.card("twigsnow") } : {});
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 aC; uniform float uTime; varying vec3 vLP; varying vec3 vLN; varying vec2 vC;").replace("#include <begin_vertex>", `#include <begin_vertex>
 #ifdef USE_INSTANCING
 vC = aC; { vec3 o = instanceMatrix[3].xyz; float w = uTime * 1.3 + o.x * 0.7 + o.z * 0.4, f = uTime * 4.1 + aC.y * 40.0; transformed.xz += vec2(sin(w + position.y * 0.5), cos(w * 0.8 + position.y * 0.4)) * 0.010 * position.y; transformed += vec3(sin(f), cos(f * 1.3), sin(f * 0.7 + 1.0)) * 0.012 * aC.x * step(0.5, position.y); // ствол качается, веточки дрожат каждая сама
  vLP = (instanceMatrix * vec4(transformed, 1.0)).xyz; vLN = mat3(instanceMatrix) * normal; }
 #endif`);
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vLP; varying vec3 vLN; varying vec2 vC; uniform vec3 uCut; uniform vec3 uSun; uniform float uSnow; uniform float uNight; uniform vec3 uHor; vec3 leafEm;")
-      .replace("#include <map_fragment>", `diffuseColor *= texture2D(map, vMapUv, -0.8); // чётче: дрожь мелких листьев убирает сглаживание по времени
+      .replace("#include <common>", "#include <common>\nvarying vec3 vLP; varying vec3 vLN; varying vec2 vC; uniform vec3 uCut; uniform vec3 uSun; uniform float uSnow; uniform float uNight; uniform vec3 uHor; vec3 leafEm;\n#ifdef BARE\nuniform sampler2D tTwS;\n#endif")
+      .replace("#include <map_fragment>", `
+#ifdef BARE
+float spr = step(0.5, vMapUv.x) * step(0.5, vMapUv.y); // ель зимой остаётся с хвоёй
+// снег ложится на ветки по одной: сначала на еловые лапы, в снегопад на все
+diffuseColor *= mix(texture2D(map, vMapUv, -0.6), texture2D(tTwS, vMapUv, -0.6), step(mix(vC.y * 0.50 + 0.46, vC.y * 0.42 + 0.16, spr), uSnow));
+#else
+diffuseColor *= texture2D(map, vMapUv, -0.8); // чётче: дрожь мелких листьев убирает сглаживание по времени
+#endif
 {
+#ifndef BARE
   // издали мелкие листья тают в мипах: поднимаем прозрачность, чтобы крона не редела
   vec2 px = vMapUv * 1024.0; float lod = 0.5 * log2(max(dot(dFdx(px), dFdx(px)), dot(dFdy(px), dFdy(px))) + 1e-6);
   diffuseColor.a *= 1.0 + max(0.0, lod) * 0.28;
+#endif
   // дерево между камерой и игроком делаем сквозным
   vec3 cd = vLP - uCut;
   if (cd.z > 0.5 && abs(cd.x) < 7.0 && vLP.y > cd.z * uCut.y - 0.5) { if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < 0.72) discard; }
   vec3 n = (vLN / max(length(vLN), 1e-4));
+#ifdef BARE
+  diffuseColor.rgb *= mix(vC.x, 0.36 + 0.64 * vC.x, spr) * (0.90 + 0.18 * vC.y); leafEm = diffuseColor.rgb * uHor * 0.12 * (1.0 - uNight);
+#else
   diffuseColor.rgb *= (0.30 + 0.70 * vC.x) * (0.84 + 0.32 * vC.y) * mix(vec3(1.0), vec3(1.10, 1.02, 0.80), vC.y * 0.6) * (0.82 + 0.26 * smoothstep(-0.6, 0.9, n.y)); // внутри кроны темно, веточки разного тона
   vec3 vd = normalize(vLP - cameraPosition);
   leafEm = diffuseColor.rgb * uHor * 0.14 * (1.0 - uNight) + diffuseColor.rgb * vec3(1.05, 1.15, 0.42) * (pow(max(dot(vd, uSun), 0.0), 3.0) * 0.75 + 0.16 * max(0.0, -dot(n, uSun))) * vC.x * (1.0 - uNight) * smoothstep(0.0, 0.2, uSun.y); // солнце сквозь лист
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.93), uSnow * smoothstep(0.1, 0.7, n.y) * 0.85);
+#endif
 }`)
       .replace("#include <normal_fragment_begin>", "float faceDirection = 1.0;\nvec3 normal = (vNormal / max(length(vNormal), 1e-4));\nvec3 nonPerturbedNormal = normal;")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += leafEm;");
   };
-  const KINDS = treeKit(THREE);
   const TINT = ["#ffffff", "#e6f2d4", "#d2e2c4", "#f4f0cc", "#dcead8"];
-  const TREES = [{ tm: MAT.trunk, greens: TINT }, { tm: MAT.trunk, greens: TINT }, { tm: MAT.birch, greens: ["#ffffff", "#f4f6d0", "#e4f0cc", "#fff0b0"] }, { tm: MAT.trunk, greens: TINT }].map((t, i) => ({ ...t, cm: leafM, kinds: KINDS[i] }));
+  const TREES = [{ tm: MAT.trunk, greens: TINT }, { tm: MAT.trunk, greens: TINT }, { tm: MAT.birch, greens: ["#ffffff", "#f4f6d0", "#e4f0cc", "#fff0b0"] }, { tm: MAT.trunk, greens: TINT }].map((t) => ({ ...t, summer: t.greens, cm: leafM, kinds: null }));
+  // листва или голые ветки; город после смены перестраивает кварталы
+  const DULL = ["#ffffff", "#f2efec", "#e6e4e4", "#f6f0ea"];
+  function setSeason(s) { if (s.bare === bare) return false; bare = s.bare; const K = treeKit(THREE, bare); TREES.forEach((t, i) => { t.kinds = K[i]; t.greens = bare ? DULL : t.summer; }); leafM.defines = bare ? { BARE: 1 } : {}; leafM.needsUpdate = true; leafMap(bare ? "twigs" : "leaves"); return true; }
 
-  return { MAT, setTime, facadeMaterial, facadePolyMaterial, cutMaterial, TREES, leafCut, TX, dome, setWeather, get night() { return night; }, get dusk() { return dusk; }, skyU, get hour() { return hour; }, sun, hemi, uNight };
+  return { MAT, setTime, setSeason, facadeMaterial, facadePolyMaterial, cutMaterial, TREES, leafCut, TX, dome, setWeather, get cloud() { return cloud; }, get night() { return night; }, get dusk() { return dusk; }, skyU, get hour() { return hour; }, sun, hemi, uNight };
 }

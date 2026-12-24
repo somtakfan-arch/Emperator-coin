@@ -823,7 +823,9 @@ export function createPhone(x) {
       body.append(chips([["auto", "Как в городе"], ["day", "День"], ["evening", "Вечер"], ["night", "Ночь"]], S.time, (v) => { S.time = v; x.api.persist(); refresh(); }));
       body.append(note("В городе сутки идут 24 минуты: минута равна часу."));
       body.append(el("h4", "ph-h", "Погода"));
-      body.append(chips([["auto", "Как в Москве"], ["clear", "Ясно"], ["rain", "Дождь"], ["snow", "Снег"], ["hot", "Жара"]], S.weather || "auto", (v) => { S.weather = v; x.api.persist(); refresh(); }));
+      body.append(chips([["auto", "Как в Москве"], ["clear", "Ясно"], ["rain", "Дождь"], ["snow", "Снег"], ["hot", "Жара"]], S.weather || "auto", (v) => { S.weather = v; x.api.persist(); x.syncSeason(); refresh(); }));
+      body.append(el("h4", "ph-h", "Время года"));
+      body.append(chips([["auto", "По календарю"], ["winter", "Зима"], ["summer", "Лето"]], S.season || "auto", (v) => { S.season = v; x.api.persist(); x.syncSeason(); refresh(); }));
       body.append(el("h4", "ph-h", "Звук"));
       body.append(chips([[false, "Включён"], [true, "Выключен"]], !!x.save.muted, (v) => { x.save.muted = v; x.api.persist(); refresh(); }));
     },

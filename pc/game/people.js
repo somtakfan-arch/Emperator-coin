@@ -122,7 +122,7 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     const P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), T = new Uint16Array(nv * 2), SI = new Uint8Array(nv * 4), SW = new Uint8Array(nv * 4), C = new Uint8Array(nv * 4), A = new Uint8Array(nv * 4), IX = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let v = 0, i = 0, solid = 0; const V = [0, 0, 0];
     for (const q of ord) {
       const [o, n0, k0, big] = q.l, use = q.s?.use, n = use ? use.length : n0, k = use ? q.s.ix.length : k0, p = new Int16Array(BIN, o, n0 * 4), nr = new Int8Array(BIN, o + n0 * 8, n0 * 4), uv = new Uint16Array(BIN, o + n0 * 12, n0 * 2), si = new Uint8Array(BIN, o + n0 * 16, n0 * 4), sw = new Uint8Array(BIN, o + n0 * 20, n0 * 4), ix = use ? q.s.ix : big ? new Uint32Array(BIN, o + n0 * 24, k) : new Uint16Array(BIN, o + n0 * 24, k);
-      const t = q.tint || WHITE, sc = q.scalp, r = enc(t[0]), g = enc(t[1]), b = enc(t[2]), ty = TYPE[q.m.mat], ly = q.layer ?? q.m.layer, x = q.xf, uo = q.uv ? [q.uv[0] * 65535, q.uv[1] * 65535] : [0, 0], gr = q.grow || 0, cov = q.cover, hid = cov || q.cut || (nk && q.m.slot === "head") ? new Uint8Array(n) : null, sl = slots && !q.fix ? { top: 1, over: 1, full: 1, legs: 2, hair: 4, beard: 4, brows: 4, feet: 5 }[q.m.slot] || 0 : 0;
+      const t = q.tint || WHITE, sc = q.scalp, r = enc(t[0]), g = enc(t[1]), b = enc(t[2]), ty = TYPE[q.mat || q.m.mat], ly = q.layer ?? q.m.layer, x = q.xf, uo = q.uv ? [q.uv[0] * 65535, q.uv[1] * 65535] : [0, 0], gr = q.grow || 0, cov = q.cover, hid = cov || q.cut || (nk && q.m.slot === "head") ? new Uint8Array(n) : null, sl = slots && !q.fix ? { top: 1, over: 1, full: 1, legs: 2, hair: 4, beard: 4, brows: 4, feet: 5 }[q.m.slot] || 0 : 0;
       for (let i0 = 0; i0 < n; i0++) {
         const j = use ? use[i0] : i0; let X = p[j * 4] / 16000, Y = p[j * 4 + 1] / 16000, Z = p[j * 4 + 2] / 16000; if (x) { V[0] = X; V[1] = Y; V[2] = Z; seat(x, V); X = V[0]; Y = V[1]; Z = V[2]; if (cov) hid[i0] = atT < cov(atA); }
         if (gr) { X += nr[j * 4] / 127 * gr; Y += nr[j * 4 + 1] / 127 * gr; Z += nr[j * 4 + 2] / 127 * gr; }
@@ -157,7 +157,7 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     const sk = lum(o.skin || "#d9a882"), hl = lum(o.hair || "#2a1a10"), grey = o.old || (hl > 0.28 && Math.abs(new THREE.Color(o.hair).r - new THREE.Color(o.hair).b) < 0.12); let f = o.face;
     if (f == null) f = s === "m" ? (sk < 0.13 ? 7 : grey ? 4 : o.beard ? (sk < 0.36 ? 6 : 3) : sk < 0.34 ? pick([5, 6, 6]) : pick([1, 2, 8, 1, 5, 8])) : sk < 0.13 ? 5 : grey ? 3 : sk < 0.36 ? pick([4, 0]) : pick([0, 1, 2, 0, 1]);
     const H = PART[`${s}_head${f}`], xf = { f: H, b: PART[`${s}_head0`] };
-    add(`head${f}`, { tint: o.tan ? lin(o.tan) : [1, 1, 1] }); add("hands", { layer: H.layer }); add(`eyes${f}`, { uv: [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5]][o.eyeN ?? (sk < 0.36 ? 0 : pick([0, 1, 2, 3], 1))] });
+    add(`head${f}`, { tint: o.tan ? lin(o.tan) : [1, 1, 1] }); add("hands", o.gloves ? { layer: H.layer, tint: o.gloves === 1 ? [0.022, 0.02, 0.019] : lin(o.gloves), fix: 1, rough: 0.62, mat: "cloth" } : { layer: H.layer }); add(`eyes${f}`, { uv: [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5]][o.eyeN ?? (sk < 0.36 ? 0 : pick([0, 1, 2, 3], 1))] });
     const hc = lin(!o.hero && !o.pup && sk < 0.13 && hl > 0.03 ? "#0f0c0a" : o.hair || "#2a1a10"), brow = hc.map((x) => x * 0.55 + 0.004); add(`brows${f}`, { tint: brow }); add(`lashes${f}`, { tint: [0.006, 0.005, 0.004], rough: 1 });
     // верх и низ
     const look = o.look || (o.cop ? "uniform" : "hoodie"), top = lin(o.top || "#5a5f6a"), pants = lin(o.pants || "#2b2e36"), white = [0.72, 0.72, 0.7]; let full = false, bare = false, leg = false;
@@ -168,6 +168,7 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     else if (look === "coat") { T("under", lin(pick(["#d8d2c6", "#2b2d33", "#6a2f2f", "#8a8d92"], 2)), { fix: 1 }); T("coat", top, { grow: s === "m" ? 0.012 : 0.004 }); }
     else if (look === "puffer") T("puffer", top, { rough: 0.42 });
     else if (look === "suit") { full = true; T(I.top || (s === "m" ? pick(["suit", "suit2"]) : "suit"), top); }
+    else if (look === "uniform" && o.cold) { T("puffer", [0.012, 0.018, 0.042], { rough: 0.5 }); if (s === "m") T("vest", [0.018, 0.022, 0.032], { grow: 0.03 }); }
     else if (look === "uniform") { T(s === "m" ? "copshirt" : "blouse", top); if (o.vest !== false && s === "m") T("vest", [0.018, 0.022, 0.032], {}); }
     else if (look === "work") { full = true; T("work", WHITE); }
     else T(I.top || (s === "m" ? pick(["sweater", "knit", "shirt"]) : pick(["sweater", "knit", "lace"])), top);

@@ -7,12 +7,20 @@ export const PUPS = [
   { look: "coat", female: true, ids: { hair: "bob", legs: "tight" }, face: 0, boots: true }, { look: "hoodie", female: true, ids: { hair: "pony", legs: "tight" }, face: 1 }, { look: "tee", female: true, ids: { hair: "long", legs: "ripped" }, face: 4 }, { look: "puffer", female: true, ids: { hair: "bun", legs: "tight" }, face: 0, boots: true }, { look: "knit", female: true, ids: { top: "knit", hair: "wave", legs: "jeans1" }, face: 2 },
   { look: "coat", female: true, hat: "beanie", ids: { hair: "low", legs: "skirt" }, face: 2, boots: true }, { look: "puffer", female: true, hat: "beanie", ids: { legs: "tight" }, face: 3, old: 1, boots: true }, { look: "suit", female: true, ids: { hair: "bun" }, face: 1, shoeLook: "shoes" }, { look: "tee", female: true, ids: { hair: "bob", legs: "skirt" }, face: 0 }, { look: "hoodie", female: true, ids: { hair: "curly", legs: "jeans1" }, face: 5 },
 ];
+// Зимой те же люди одеты теплее: номера, лица и пол совпадают с летними
+const WINTER = [
+  { look: "puffer", hat: "beanie", ids: { legs: "jeans" }, boots: true, gloves: 1 }, { look: "jacket", hat: "beanie", ids: { top: "jacket", legs: "jeans5" }, gloves: 1 }, { look: "puffer", ids: { hair: "slick", legs: "cargo" }, boots: true }, { look: "coat", ids: { hair: "part" }, gloves: 1 }, { look: "coat", ids: { hair: "slick" }, shoeLook: "shoes", gloves: 1 },
+  { look: "puffer", hat: "beanie", ids: { legs: "jeans" }, gloves: 1 }, { look: "coat", hat: "beanie", ids: { legs: "jeans" }, boots: true }, { look: "puffer", hat: "cap", ids: { legs: "track" }, boots: true }, { look: "coat", hat: "beanie", ids: { legs: "trousers" }, boots: true, gloves: 1 }, { look: "jacket", hat: "cap", ids: { top: "jacket", legs: "cargo" }, boots: true },
+  { look: "puffer", hat: "beanie", ids: { legs: "jeans" }, boots: true, gloves: 1 }, { look: "coat", ids: { hair: "messy", legs: "jeans5" }, gloves: 1 },
+  { look: "coat", ids: { hair: "bob", legs: "tight" }, boots: true, gloves: 1 }, { look: "puffer", hat: "beanie", ids: { legs: "tight" }, boots: true }, { look: "coat", hat: "beanie", ids: { legs: "jeans1" }, boots: true, gloves: 1 }, { look: "puffer", ids: { hair: "bun", legs: "tight" }, boots: true, gloves: 1 }, { look: "puffer", ids: { hair: "pony", legs: "jeans1" }, boots: true },
+  { look: "coat", hat: "beanie", ids: { hair: "low", legs: "skirt" }, boots: true, gloves: 1 }, { look: "puffer", hat: "beanie", ids: { legs: "tight" }, boots: true, gloves: 1 }, { look: "coat", ids: { hair: "bun", legs: "tight" }, boots: true, gloves: 1 }, { look: "coat", ids: { hair: "bob", legs: "tight" }, boots: true }, { look: "puffer", hat: "beanie", ids: { legs: "jeans1" }, boots: true, gloves: 1 },
+].map((w, i) => ({ face: PUPS[i].face, old: PUPS[i].old, female: PUPS[i].female, beard: PUPS[i].beard, ...w }));
 const WALK = [["walkFast", "walkFast", "walk", "walkPocket", "walkHeavy", "walkSwing", "walkProud", "walkPhone"], ["walkHips", "walkFast", "walkHips", "walkHips", "walkPhone", "walk"]];
 const IDLE = [["idle", "idlePocket", "idleFold", "smoke", "idleProud", "idleHeavy"], ["idle", "idleHips", "idleFold", "idlePocket", "idleLook"]];
 const USED = [...new Set([...WALK.flat(), ...IDLE.flat(), "walkSad", "idleOld", "jog", "sprint", "idlePhone", "argue", "laugh", "cheer", "idleWave", "dance", "dance2", "box", "traffic", "cold", "walkDrunk", "film", "walkHappy", "eat", "drink", "sit", "sitPhone", "sitTalk", "sitLaugh", "sitFold", "sitSmoke", "sitEat"])];
 
 export function createMob(THREE, K) {
-  const { META, NAMES, SK, motion, weld, dress, bodyMat } = K, NB = NAMES.length, W = 2046, { CLIPS, JOINTS } = motion, ROWS = {}, JI = NAMES.map((n) => JOINTS.indexOf(n)); let tex = null, hands = null, total = 0;
+  const { META, NAMES, SK, motion, weld, dress, bodyMat } = K, NB = NAMES.length, W = 2046, { CLIPS, JOINTS } = motion, ROWS = {}, JI = NAMES.map((n) => JOINTS.indexOf(n)); let tex = null, hands = null, total = 0, now0 = PUPS;
   for (const s of "mf") for (const n of USED) { ROWS[s + n] = total; total += CLIPS[n].n; }
   function bake() {
     const D = new Float32Array(W * Math.ceil((total * NB * 3) / W) * 4), q = new THREE.Quaternion(), G = NAMES.map(() => new THREE.Matrix4()), m = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(); hands = new Float32Array(total * 3);
@@ -61,7 +69,7 @@ vec3 crowdV(vec3 p, float j) { vec3 q = (PM * vec4(p, j)).xyz; q *= mix(vec3(1.0
 
   // dark: копия только для карт теней
   function mesh(i, lod, cap, dark = false) {
-    if (!tex) bake(); const o = PUPS[i], g0 = weld(dress({ ...o, uid: "pup" + i, top: "#ffffff", pants: "#ffffff", hair: "#ffffff", shoes: "#ffffff", hatColor: ["#23262c", "#3a4a5a", "#5a2a2a", "#2f3a2c"][i % 4], pup: 1 }), lod, true), g = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const [k, a] of Object.entries(g0.attributes)) g.setAttribute(k, a); g.groups = g0.groups;
+    if (!tex) bake(); const o = now0[i], g0 = weld(dress({ ...o, uid: "pup" + i, top: "#ffffff", pants: "#ffffff", hair: "#ffffff", shoes: "#ffffff", hatColor: ["#23262c", "#3a4a5a", "#5a2a2a", "#2f3a2c"][i % 4], pup: 1 }), lod, true), g = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const [k, a] of Object.entries(g0.attributes)) g.setAttribute(k, a); g.groups = g0.groups;
     const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * 28), 28, 1); buf.setUsage(THREE.DynamicDrawUsage); ["iP", "iS", "iA", "iB", "iD", "iC"].forEach((n, k) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(buf, 4, k * 4))); g.setAttribute("iE", new THREE.InterleavedBufferAttribute(buf, 1, 24)); g.instanceCount = 0;
     const L = Math.min(lod, 2); if (dark) g.groups = []; const m = new THREE.Mesh(g, dark ? matOf(L)[0] : matOf(L)); m.customDepthMaterial = depthOf(L); if (dark) { m.castShadow = true; m.layers.set(3); } m.frustumCulled = false; m.visible = false;
     return { m, a: buf.array, n: 0, cap, begin() { this.n = 0; }, end() { g.instanceCount = this.n; m.visible = this.n > 0; if (this.n) { buf.clearUpdateRanges(); buf.addUpdateRange(0, this.n * 28); buf.needsUpdate = true; } } };
@@ -69,7 +77,7 @@ vec3 crowdV(vec3 p, float j) { vec3 q = (PM * vec4(p, j)).xyz; q *= mix(vec3(1.0
   const pick = (a, r) => a[r % a.length], LEG = { m: META.skel.m.J[0][1], f: META.skel.f.J[0][1] };
   // какое движение у прохожего сейчас: имя клипа и доля; фаза ходьбы — по пройденному пути
   function act(p, now) {
-    const s = p.female ? "f" : "m", k = p.female ? 1 : 0, r = (p.seed ??= Math.floor(Math.random() * 1e6)), old = PUPS[p.va].old; let n; const hold = p.prop && p.prop !== "light";
+    const s = p.female ? "f" : "m", k = p.female ? 1 : 0, r = (p.seed ??= Math.floor(Math.random() * 1e6)), old = now0[p.va].old; let n; const hold = p.prop && p.prop !== "light";
     switch (p.mode) {
       case "walk": n = hold ? "walkPhone" : old ? "walkSad" : pick(WALK[k], r); break;
       case "run": case "flee": n = r % 3 ? "jog" : "sprint"; break; case "march": case "drum": n = "walkProud"; break;
@@ -84,5 +92,5 @@ vec3 crowdV(vec3 p, float j) { vec3 q = (PM * vec4(p, j)).xyz; q *= mix(vec3(1.0
   const row = (p, n) => ROWS[(p.female ? "f" : "m") + n], H = [0, 0, 0];
   function hand(p) { const c = CLIPS[p.clip], o = (row(p, p.clip) + Math.floor(p.ct * c.n) % c.n) * 3; H[0] = hands ? hands[o] : 0.2; H[1] = hands ? hands[o + 1] : 0.9; H[2] = hands ? hands[o + 2] : 0; return H; }
   function write(a, o, p, now) { const c = CLIPS[p.clip], w = Math.max(0, 1 - (now - p.fade) / 260); a[o] = row(p, p.clip); a[o + 1] = c.n; a[o + 2] = p.ct * c.n; a[o + 3] = 0; if (w > 0.02 && p.was) { const q = CLIPS[p.was]; a[o + 4] = row(p, p.was); a[o + 5] = q.n; a[o + 6] = p.wasT * q.n; a[o + 7] = w; } else a[o + 7] = 0; }
-  return { PUPS, FAB: PUPS.map(() => [0]), MARCH: [4, 19], mesh, act, hand, write, pc: true };
+  return { get PUPS() { return now0; }, setWinter(on) { now0 = on ? WINTER : PUPS; }, FAB: PUPS.map(() => [0]), MARCH: [4, 19], mesh, act, hand, write, pc: true };
 }

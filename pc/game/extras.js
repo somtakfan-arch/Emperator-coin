@@ -2,6 +2,8 @@
 // для папарацци, мотоцикл и самокат, новые работы (эвакуатор, курьер еды,
 // охрана концерта, перекуп билетов) и стрим.
 
+import { seasonOf } from "./season.js";
+
 const TAU = Math.PI * 2;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const rndi = (a, b) => Math.floor(rnd(a, b + 1));
@@ -15,8 +17,8 @@ export const WEATHER = {
   cloudy: { name: "Пасмурно", cloud: 0.45, crowd: 0.95, grip: 1 },
   rain: { name: "Дождь", cloud: 0.72, crowd: 0.5, grip: 0.8, rain: 1, fog: 0.75, umb: 0.6 },
   storm: { name: "Гроза", cloud: 0.88, crowd: 0.35, grip: 0.7, rain: 1.6, fog: 0.6, umb: 0.7, flash: true },
-  snow: { name: "Снег", cloud: 0.55, crowd: 0.75, grip: 0.65, snow: 1, fog: 0.8 },
-  blizzard: { name: "Метель", cloud: 0.8, crowd: 0.45, grip: 0.55, snow: 2, fog: 0.5, wind: 6 },
+  snow: { name: "Снег", cloud: 0.86, crowd: 0.75, grip: 0.65, snow: 1, fog: 0.8 },
+  blizzard: { name: "Метель", cloud: 1, crowd: 0.45, grip: 0.55, snow: 2, fog: 0.5, wind: 6 },
   hot: { name: "Жара", cloud: -0.1, crowd: 0.9, grip: 1 },
 };
 const SEASONS = {
@@ -56,7 +58,7 @@ export function createExtras(X) {
   const at = (lat, lon) => { const [x, z] = G.fromLatLon(lat, lon); return { x, z }; };
 
   // ═════════ погода ═════════
-  function seasonKey() { const m = new Date().getMonth(); return m === 11 || m <= 2 ? "winter" : m >= 5 && m <= 7 ? "summer" : "mid"; }
+  const seasonKey = () => seasonOf(C.settings).key; // сами дождь и снег рисует fall.js
   function weatherNow() {
     const forced = C.settings?.weather;
     if (forced && forced !== "auto" && WEATHER[forced]) return forced;
@@ -69,28 +71,6 @@ export function createExtras(X) {
   }
   let wk = weatherNow(), wMix = 0; // плавный переход
   let W = WEATHER[wk];
-  // осадки: отрезки дождя и точки снега вокруг героя
-  const RAIN_N = 1400, SNOW_N = 2200, BOX = 36, TOP = 26;
-  const rainGeo = new THREE.BufferGeometry();
-  const rainPos = new Float32Array(RAIN_N * 6);
-  rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
-  const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0xaab8c8, transparent: true, opacity: 0.45 }));
-  rain.frustumCulled = false; rain.visible = false; scene.add(rain);
-  const snowGeo = new THREE.BufferGeometry();
-  const snowPos = new Float32Array(SNOW_N * 3);
-  snowGeo.setAttribute("position", new THREE.BufferAttribute(snowPos, 3));
-  const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.3, transparent: true, opacity: 0.95, depthWrite: false }));
-  snow.frustumCulled = false; snow.visible = false; scene.add(snow);
-  const rainV = new Float32Array(RAIN_N), snowPh = new Float32Array(SNOW_N);
-  for (let i = 0; i < RAIN_N; i++) { rainV[i] = rnd(18, 26); rainPos[i * 6] = rnd(-BOX, BOX); rainPos[i * 6 + 1] = rnd(0, TOP); rainPos[i * 6 + 2] = rnd(-BOX, BOX); }
-  for (let i = 0; i < SNOW_N; i++) { snowPh[i] = rnd(0, TAU); snowPos[i * 3] = rnd(-BOX, BOX); snowPos[i * 3 + 1] = rnd(0, TOP); snowPos[i * 3 + 2] = rnd(-BOX, BOX); }
-  // под крышей своей машины осадков нет: всё, что ближе r к глазам, не рисуется
-  const uDry = { value: 0 }; for (const m of [rain.material, snow.material]) m.onBeforeCompile = (sh) => {
-    sh.uniforms.uDry = uDry; sh.vertexShader = "varying vec3 vDry;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\n vDry = mvPosition.xyz;");
-    sh.fragmentShader = "varying vec3 vDry; uniform float uDry;\n" + sh.fragmentShader.replace("#include <clipping_planes_fragment>", "if (length(vDry * vec3(1.0, 0.8, 1.0)) < uDry) discard;\n#include <clipping_planes_fragment>");
-  };
-  let rx0 = 0, rz0 = 0; // центр, вокруг которого крутятся осадки
-  function wrap(v, c) { const d = v - c; return d > BOX ? v - BOX * 2 : d < -BOX ? v + BOX * 2 : v; }
   let flashT = 0, flashCool = 8;
   function updWeather(dt, now) {
     const k = weatherNow();
@@ -101,37 +81,6 @@ export function createExtras(X) {
     }
     K()?.setMul(() => W.crowd * (newYear() && X.districtAt(P.x, P.z).id === "kremlin" ? 1.25 : 1));
     K()?.setUmbrella?.(W.umb || 0);
-    const cx = P.x, cz = P.z;
-    rx0 = cx; rz0 = cz;
-    const wind = W.wind || 1.5;
-    rain.visible = !!W.rain;
-    if (W.rain) {
-      const n = Math.floor(RAIN_N * Math.min(1, W.rain * 0.7));
-      for (let i = 0; i < RAIN_N; i++) {
-        const o = i * 6;
-        if (i >= n) { rainPos[o + 1] = rainPos[o + 4] = -50; continue; }
-        let x = rainPos[o], y = rainPos[o + 1] - rainV[i] * dt, z = rainPos[o + 2];
-        x += wind * 0.3 * dt;
-        if (y < 0) { y = TOP; x = cx + rnd(-BOX, BOX); z = cz + rnd(-BOX, BOX); }
-        x = wrap(x, cx); z = wrap(z, cz);
-        rainPos[o] = x; rainPos[o + 1] = y; rainPos[o + 2] = z;
-        rainPos[o + 3] = x - wind * 0.03; rainPos[o + 4] = y + 0.75; rainPos[o + 5] = z;
-      }
-      rainGeo.attributes.position.needsUpdate = true;
-    }
-    snow.visible = !!W.snow;
-    if (W.snow) {
-      const n = Math.floor(SNOW_N * Math.min(1, W.snow * 0.55));
-      const t = now / 1000;
-      for (let i = 0; i < SNOW_N; i++) {
-        const o = i * 3;
-        if (i >= n) { snowPos[o + 1] = -50; continue; }
-        let x = snowPos[o] + (Math.sin(t + snowPh[i]) * 0.5 + wind * 0.4) * dt, y = snowPos[o + 1] - (1.1 + (i % 7) * 0.12) * dt * (W.snow > 1 ? 1.6 : 1), z = snowPos[o + 2] + Math.cos(t * 0.7 + snowPh[i]) * 0.4 * dt;
-        if (y < 0) { y = TOP; x = cx + rnd(-BOX, BOX); z = cz + rnd(-BOX, BOX); }
-        snowPos[o] = wrap(x, cx); snowPos[o + 1] = y; snowPos[o + 2] = wrap(z, cz);
-      }
-      snowGeo.attributes.position.needsUpdate = true;
-    }
     // молния
     if (W.flash) {
       flashCool -= dt;
@@ -139,19 +88,20 @@ export function createExtras(X) {
     }
     flashT = Math.max(0, flashT - dt);
   }
-  // свет: после того как город выставил время суток, затягиваем небо тучами
-  const grey = new THREE.Color();
+  // Свет: после того как город выставил время суток, затягиваем небо тучами. Днём под тучами солнце гаснет, а рассеянный свет, наоборот,
+  // сильнее. Ночью тучи подсвечены городом снизу, и снег на земле тоже отдаёт свет: зимняя ночь светлее летней
+  const grey = new THREE.Color(), GLOW = new THREE.Color("#584d44"), WARM = new THREE.Color("#b0a899"), BOUNCE = new THREE.Color("#c6cedb"), BOUNCEN = new THREE.Color("#86807a");
   function applyLight(art, fogFar) {
-    const c = W.cloud;
-    if (c > 0) {
-      const bg = scene.background;
-      const l = (bg.r * 0.3 + bg.g * 0.55 + bg.b * 0.15) * 0.85;
-      grey.setRGB(l, l * 1.02, l * 1.06);
-      bg.lerp(grey, c * 0.75); scene.fog.color.copy(bg);
-      art.sun.intensity *= 1 - c * 0.7;
-      art.hemi.intensity *= 1 - c * 0.15;
-    } else if (c < 0) { art.sun.intensity *= 1.15; }
-    if (flashT > 0) { art.hemi.intensity += 3; scene.background.offsetHSL(0, 0, 0.25); }
+    const c = art.cloud, n = art.night, S = Math.min(1, X.TX.U.uSnow.value * 1.6), bg = scene.background, H = art.hemi;
+    if (c > 0.01) {
+      const l = (bg.r * 0.3 + bg.g * 0.55 + bg.b * 0.15) * 0.92;
+      grey.setRGB(l, l * 1.02, l * 1.06); bg.lerp(grey, c * 0.8 * (1 - n)); bg.lerp(GLOW, c * n * 0.75);
+      art.sun.intensity *= 1 - c * (0.84 - 0.3 * n); H.intensity *= 1 + c * (0.42 * (1 - n) + 0.3 * n); H.color.lerp(WARM, c * n * 0.6);
+    }
+    if (S > 0.01) { H.groundColor.lerp(n > 0.5 ? BOUNCEN : BOUNCE, S * (0.6 - 0.15 * n)); H.intensity *= 1 + S * (0.08 + 0.42 * n); bg.lerp(GLOW, S * n * 0.16); }
+    if (W.cloud < 0) art.sun.intensity *= 1.15;
+    scene.fog.color.copy(bg);
+    if (flashT > 0) { H.intensity += 3; bg.offsetHSL(0, 0, 0.25); }
     if (fogFar) scene.fog.far = fogFar * (W.fog || 1);
   }
   const grip = () => W.grip;
@@ -791,7 +741,7 @@ export function createExtras(X) {
     return null;
   }
 
-  return { dry: (v) => { uDry.value = v; },
+  return { dry: (v) => { X.fall.dry.value = v; }, get flash() { return flashT > 0 ? 1.6 : 0; },
     update, applyLight, drawMap, hud, target, onEvent, grip, trafficWant, trafficMul, rush, newYear,
     get weather() { return { key: wk, ...W }; }, WEATHER,
     rideBike, buyMoto, BIKE,

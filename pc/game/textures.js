@@ -18,6 +18,7 @@ const METRES = {
 };
 // у этих цвет — множитель к цвету из игры, а не готовая краска
 const GRAY = new Set(["rubber", "plaster", "stucco", "peeling", "brick", "brickold", "panel", "ceramic", "lime", "granite", "plank", "seam", "bitumen", "claytile", "rubble", "shutter", "concrete", "jersey", "denim", "leather", "knit", "nylon", "wool", "fleece", "teddy", "skin", "hair", "wallpaper", "wallpaper2", "carpet"]);
+import { coverMips } from "./mips.js";
 export const WALL_LAYERS = ["plaster", "stucco", "peeling", "brick", "brickold", "panel", "ceramic", "lime", "granite", "plank", "bitumen", "rubble", "shutter", "concrete"];
 // средний цвет цветных текстур: им закрашено всё, пока картинка едет
 const AVG = { asphalt: "4b4b4b", asphalt2: "474746", ballast: "535351", bark: "524e45", birch: "d4d1c9", blades: "527327", checker: "79716d", cobble: "62605c", deck: "785838", env_day: "414249", env_night: "1b130c", foot: "807e7b", forest: "5b5c3e", garage: "545552", gravel: "84827a", laminate: "95714d", lawn: "4b5b33", leaves: "4b6c23", marble: "acadb6", marbledark: "3e403f", meadow: "64613f", oak: "a17e57", parquet: "906f4f", ped: "757575", ply: "7b5e3e", rust: "a2885c", sky: "7f7f7f", slab: "87827d", snow: "dbdbdb", soil: "55482f", step: "7c7873", tilewhite: "f8f8f8", walnut: "5d2b18" };
@@ -56,7 +57,7 @@ export function createTextures(THREE, renderer) {
   const pause = async () => { if (performance.now() - busy > 9) { await new Promise((r) => setTimeout(r, 0)); busy = performance.now(); } };
   // картинка в холст нужного размера, строки перевёрнуты: v = 0 внизу, как привык three.js
   async function bitmap(name, size, wide = 1) {
-    const res = await fetch(DIR + name + ".webp");
+    const res = await fetch((name.startsWith("twig") ? "/assets/" : DIR) + name + ".webp");
     if (!res.ok) throw new Error(name + " " + res.status);
     const blob = await res.blob();
     let img;
@@ -184,7 +185,7 @@ export function createTextures(THREE, renderer) {
   const noise = set("noise");
   noise.c = noise.n; // у шума цвета нет, только лист
   const U = {
-    tPr: { value: null }, uPr: { value: 0 }, uTime: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uNight: { value: 0 }, uFlat: { value: 0 },
+    tPr: { value: null }, uPr: { value: 0 }, uTime: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uIce: { value: 0 }, uNight: { value: 0 }, uFlat: { value: 0 },
     uHor: { value: new THREE.Color("#bcd6ee") }, uZen: { value: new THREE.Color("#4f86c6") },
     uSun: { value: new THREE.Vector3(0.3, 0.8, 0.3) }, tNoise: noise.n, tSnow: set("snow").c,
   };
@@ -392,7 +393,7 @@ if (uCut.z > -9e8 && cutD.z > 1.5 && abs(cutD.x) < 13.0 && vWP.y > cutD.z * uCut
 #endif
 #ifdef W_SNOW
   if (uSnow > 0.01) {
-    float cover = uSnow * uW2.y;
+    float cover = uW2.y > 0.85 ? min(1.35, uSnow * 2.6 * uW2.y) : uSnow * uW2.y * 1.25; // газоны, крыши и клумбы белые всю зиму, дорожки чистят
     float k = smoothstep(1.0 - cover, 1.28 - cover, nz.r * 0.45 + nf.r * 0.35 + (1.0 - aux.a) * 0.3) * smoothstep(0.35, 0.75, gN.y);
     vec3 sn = texture2D(tSnow, vWP.xz * 0.4).rgb;
     diffuseColor.rgb = mix(diffuseColor.rgb, sn * 0.95, k);
@@ -423,7 +424,7 @@ normal = normalize((viewMatrix * vec4(wN3, 0.0)).xyz);
   function water(o = {}) {
     const m = new THREE.MeshStandardMaterial({ color: o.color || "#2c4644", roughness: 0.09, metalness: 0, ...(o.base || {}) });
     m.defines = { TQ: Q };
-    m.customProgramCacheKey = () => "water6";
+    m.customProgramCacheKey = () => "water7";
     const own = { tW: waterSet.n, uK: { value: new THREE.Vector4(o.scale || 0.07, o.wave ?? 0.42, o.speed ?? 1, o.city ?? 0.85) } };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, own, U);
@@ -435,7 +436,7 @@ wp = instanceMatrix * wp;
 vWP = (modelMatrix * wp).xyz; }`);
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", `#include <common>
-varying vec3 vWP; uniform sampler2D tW; uniform vec4 uK; uniform float uTime; uniform float uFlat; vec3 wN3; vec3 wEm;
+varying vec3 vWP; uniform sampler2D tW; uniform vec4 uK; uniform float uTime; uniform float uFlat; uniform float uIce; uniform float uSnow; uniform sampler2D tSnow; float iceK = 0.0; vec3 wN3; vec3 wEm;
 ${REFLECT_GLSL}
 // без живых отражений берег рисуем сами: тёмные кроны и дома, над ними небо
 vec3 bankRef(vec3 R, float city) {
@@ -456,11 +457,18 @@ vec3 bankRef(vec3 R, float city) {
   float crest = smoothstep(0.55, 0.95, a.a * 0.6 + b.a * 0.5);
   diffuseColor.rgb *= (0.75 + 0.5 * crest) * (1.0 - F);
   wEm = bankRef(R, uK.w) * F * 0.9;
+  if (uIce > 0.01) { // зимой вода подо льдом: где-то его замело, где-то он тёмный и гладкий, с трещинами
+    vec4 q = texture2D(tNoise, vWP.xz * 0.017), q2 = texture2D(tNoise, vWP.xz * 0.13 + 0.37), q3 = texture2D(tNoise, vWP.xz * 0.045 + 0.7); float drift = smoothstep(0.30, 0.56, q.r * 0.55 + q2.g * 0.25 + q3.b * 0.2 + (uSnow - 0.55) * 0.45);
+    float wd = 0.012 + dist * 0.0006, crack = smoothstep(wd, 0.0, abs(q3.r - 0.5)) * 0.7 + smoothstep(wd * 0.7, 0.0, abs(q2.r - 0.52)) * 0.35; vec3 bare = mix(vec3(0.115, 0.150, 0.165), vec3(0.24, 0.29, 0.31), q2.b) + crack * 0.22, snowC = texture2D(tSnow, vWP.xz * 0.4).rgb * 0.95;
+    vec2 g = (q2.rg - 0.5) * mix(0.02, 0.16, drift); vec3 iN = normalize(vec3(g.x, 1.0, g.y)); float iF = (0.04 + 0.5 * pow(1.0 - clamp(dot(vd, iN), 0.0, 1.0), 5.0)) * (1.0 - drift); vec3 iR = reflect(-vd, iN); iR.y = abs(iR.y);
+    iceK = uIce; diffuseColor.rgb = mix(diffuseColor.rgb, mix(bare, snowC, drift), iceK); wEm = mix(wEm, bankRef(iR, uK.w) * iF * 0.8, iceK); wN3 = normalize(mix(wN3, iN, iceK));
+  }
 }`)
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(roughness, 0.62, iceK);")
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(wN3, 0.0)).xyz);")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += wEm;")
         // альфа 0.05 — вода: экранные отражения кладут на неё берег с рябью
-        .replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.a = mix(0.05, 1.0, uFlat);");
+        .replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.a = mix(0.05, 1.0, max(uFlat, step(0.5, iceK)));");
     };
     mats.add(m);
     return m;
@@ -485,11 +493,12 @@ vec3 bankRef(vec3 R, float city) {
         await queue(() => { const t = setup(new THREE.Texture(b), false); t.format = THREE.RedFormat; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; renderer.initTexture(t); b.close?.(); swap(u, t); }); return;
       } catch (e) { console.warn("[hapuga] облака", e.message || e); }
     }
-    const b = await get(u.name, 0);
+    const twig = u.name.startsWith("twig"), b = await get(u.name, 0);
     if (!b) return;
     await queue(() => {
       const c = draw(b), id = c.getContext("2d").getImageData(0, 0, c.width, c.height);
       const t = setup(new THREE.DataTexture(new Uint8Array(id.data.buffer), c.width, c.height), true);
+      if (twig) { t.mipmaps = coverMips(new Uint8Array(id.data.buffer), c.width, c.height); t.generateMipmaps = false; }
       t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
       renderer.initTexture(t); swap(u, t);
       for (const f of u.on || []) f(t);
