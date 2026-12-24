@@ -35,21 +35,34 @@ export function installShadows(THREE) {
 		RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
 	}
 #elif ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )`);
-  // лампы, которые сюда не достают или выключены, не считаем: днём это все восемь
-  { const i = S.lights_fragment_begin.indexOf("NUM_DIR_LIGHT_SHADOWS == 3"); const RE = "\t\tRE_Direct( directLight,"; S.lights_fragment_begin = S.lights_fragment_begin.slice(0, i).split(RE).join("\t\tif ( directLight.visible ) RE_Direct( directLight,") + S.lights_fragment_begin.slice(i); }
+  // Лампы считает настоящий цикл. three.js разворачивал его на шесть копий, и они были половиной кода каждого материала: DirectX собирал их
+  // минутами. Сколько ламп горит, лежит в радиусе тени третьего слоя: днём ноль, и цикл не крутится вообще
+  S.lights_fragment_begin = S.lights_fragment_begin.replace("#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )", `#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct ) && ! ( defined( USE_SHADOWMAP ) && NUM_POINT_LIGHT_SHADOWS > 0 )
+	#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS == 3
+	int lampN = min( NUM_POINT_LIGHTS, int( directionalLightShadows[ 2 ].shadowRadius + 0.5 ) );
+	#else
+	int lampN = pointLights[ 0 ].decay < - 5.0 ? 0 : NUM_POINT_LIGHTS;
+	#endif
+	for ( int li = 0; li < lampN; li ++ ) {
+		getPointLightInfo( pointLights[ li ], geometryPosition, directLight );
+		if ( directLight.visible ) RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+	}
+#elif ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )`);
+  // лампы, которые сюда не достают или выключены, не считаем
+  { const i = S.lights_fragment_begin.lastIndexOf("NUM_DIR_LIGHT_SHADOWS == 3"); const RE = "\t\tRE_Direct( directLight,"; S.lights_fragment_begin = S.lights_fragment_begin.slice(0, i).split(RE).join("\t\tif ( directLight.visible ) RE_Direct( directLight,") + S.lights_fragment_begin.slice(i); }
 }
 
 // три источника с одним направлением; в шейдере светит только первый, остальные дают карты теней
 export function createSun(THREE, scene, sun) {
   const L = [sun, new THREE.DirectionalLight(0xffffff, 0), new THREE.DirectionalLight(0xffffff, 0)], dir = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), c = new THREE.Vector3(), f = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0); let n = 0, size = 0, on = true;
   L.forEach((l, k) => { l.castShadow = true; Object.assign(l.shadow.camera, { left: -EXT[k], right: EXT[k], top: EXT[k], bottom: -EXT[k], near: 1, far: 1 + RANGE }); l.shadow.camera.updateProjectionMatrix(); l.shadow.bias = [-0.00022, -0.0004, -0.0009][k]; l.shadow.normalBias = [0.018, 0.045, 0.16][k]; l.shadow.autoUpdate = false; if (k) scene.add(l, l.target); });
-  let qual = 1;
+  let qual = 1, lamps = 0;
   function setSize(s) { if (s === size) return; size = s; L.forEach((l, k) => { const q = k === 0 ? s : Math.min(s, k === 1 ? 4096 : 2048); l.shadow.mapSize.set(q, q); l.shadow.map?.dispose(); l.shadow.map = null; }); n = 0; }
   // d — направление на солнце; слой едет за камерой ровными шагами, чтобы края теней не дрожали
   function update(cam, d) {
     if (!on) return; dir.copy(d).normalize(); right.crossVectors(Y, dir).normalize(); up.crossVectors(dir, right); cam.getWorldDirection(f); f.y *= 0.3; f.normalize();
     L.forEach((l, k) => {
-      l.shadow.radius = k === 1 ? qual : n % 64; if (k && n % (k === 1 ? 2 : 4) !== k - 1 && n > 4) { l.shadow.needsUpdate = false; return; }
+      l.shadow.radius = k === 1 ? qual : k === 2 ? lamps : n % 64; if (k && n % (k === 1 ? 2 : 4) !== k - 1 && n > 4) { l.shadow.needsUpdate = false; return; }
       const e = EXT[k], t = (e * 2) / l.shadow.mapSize.x; c.copy(cam.position).addScaledVector(f, e * [0.62, 0.7, 0.72][k]); const a = Math.round(c.dot(right) / t) * t, b = Math.round(c.dot(up) / t) * t, z = c.dot(dir); c.copy(right).multiplyScalar(a).addScaledVector(up, b).addScaledVector(dir, z);
       l.target.position.copy(c); l.position.copy(c).addScaledVector(dir, RANGE * 0.62); l.target.updateMatrixWorld(); l.updateMatrixWorld(); l.shadow.needsUpdate = true;
     }); n++;
@@ -57,5 +70,5 @@ export function createSun(THREE, scene, sun) {
   // сколько проб на точку тени: 1 — все, меньше — дешевле, зерно сглаживает накопление кадров
   const setQuality = (v) => { qual = v; };
   function enable(v) { on = v; L.forEach((l, k) => { l.castShadow = v; if (k) l.visible = v; }); }
-  return { L, update, setSize, setQuality, enable, get on() { return on; } };
+  return { L, update, setSize, setQuality, enable, set lamps(v) { lamps = v; }, get on() { return on; } };
 }

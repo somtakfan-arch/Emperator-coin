@@ -213,7 +213,7 @@ export async function createCity(kit, api) {
   let lampScan = 0;
   function nightLights() {
     const n = Math.max(art.night, neon.lit * 0.75);
-    if (n < 0.05) { for (const L of lampLights) L.intensity = 0; headL.intensity = 0; return; }
+    csm.lamps = n < 0.05 ? 0 : LAMP_N; if (n < 0.05) { for (const L of lampLights) L.intensity = 0; headL.intensity = 0; return; }
     if (--lampScan <= 0) {
       lampScan = 12;
       const best = [];
