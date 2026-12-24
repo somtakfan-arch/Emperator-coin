@@ -42,6 +42,7 @@ import { canvasTex } from "./props.js";
 import { createOnline } from "./online.js";
 import { keyOf } from "./keys.js";
 import { createForest } from "./forest.js";
+import { createLandmarks } from "./landmarks.js";
 import { createNightMap } from "./nightmap.js";
 import { createGrass } from "./grass.js";
 import { createSignals } from "./signals.js";
@@ -343,7 +344,7 @@ export async function createCity(kit, api) {
   const signals = createSignals(THREE, G, TX.U), mesher = createMesher(THREE, art, cutAt, { signals });
   const piro = createPirogovka(THREE, art, G, cutAt, cars3d, CAR_SPECS);
   TX.start(["asphalt", "asphalt2", "slab", "foot", "granite", "ped", "lawn", "meadow"]);
-  const sky = mesher.skyline(G.I.tall || []);
+  const sky = mesher.skyline(G.far);
   if (sky.mesh) { sky.mesh.castShadow = false; scene.add(sky.mesh); }
   const chunks = new Map(); // "i,j" → { grp, own } или null для пустого тайла
   // ───────── настоящие дома Google 3D ─────────
@@ -351,7 +352,7 @@ export async function createCity(kit, api) {
   const g3dAttr = document.getElementById("c-g3d");
   async function setReal3d(v) {
     v = !!v && !!GOOGLE_KEY;
-    real3d = v; forest.root.visible = !v;
+    real3d = v; forest.root.visible = !v; marks.root.visible = !v;
     for (const ch of chunks.values()) if (ch) ch.grp.visible = !v;
     if (sky.mesh) sky.mesh.visible = !v;
     under.visible = !v;
@@ -510,7 +511,7 @@ export async function createCity(kit, api) {
   }
   const probe = createProbe(THREE, renderer, scene, TX.U), probeAt = new THREE.Vector3(1e9, 0, 0); let probeN = 0;
   const q3 = () => post.mode === "high" || post.mode === "ultra";
-  const things = createThings(THREE, scene, G, cars3d.envMap), anyRoad = (e) => e.cl <= 9, forest = createForest(THREE, scene, art.TREES, probe.mark), grass = createGrass(THREE, scene, G, TX.U);
+  const things = createThings(THREE, scene, G, cars3d.envMap), anyRoad = (e) => e.cl <= 9, forest = createForest(THREE, scene, art.TREES, probe.mark), grass = createGrass(THREE, scene, G, TX.U), marks = createLandmarks(THREE, G, TX, scene, () => gameHour());
   function buildTile(t) {
     const ch = mesher.build(t, true);
     decorate(t, ch.grp, ch.own);
@@ -529,7 +530,7 @@ export async function createCity(kit, api) {
   const place = () => { for (const o of scene.children) if (o.visible && !o.userData.still) o.updateMatrixWorld(); };
   function dropChunk(key) {
     const ch = chunks.get(key);
-    chunks.delete(key); things.drop(key); forest.drop(key);
+    chunks.delete(key); things.drop(key); forest.drop(key); marks.dropTile(key); sky.mark(key, false);
     if (!ch) return;
     scene.remove(ch.grp);
     ch.grp.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
@@ -564,7 +565,7 @@ export async function createCity(kit, api) {
       if (!G.loaded(i * T + 1, j * T + 1)) { if (d <= 2) mapWait = true; continue; }
       if (budget <= 0) break;
       const t = G.tile(i, j);
-      chunks.set(key, t ? buildTile(t) : null); if (t) { things.tile(key, t, anyRoad); forest.tile(key, chunks.get(key).grp); glowMap.refresh(); }
+      chunks.set(key, t ? buildTile(t) : null); if (t) { things.tile(key, t, anyRoad); forest.tile(key, chunks.get(key).grp); marks.tileCranes(key, t); glowMap.refresh(); } sky.mark(key, true);
       if (t) budget--;
     }
     for (const key of [...chunks.keys()]) {
@@ -3128,7 +3129,7 @@ export async function createCity(kit, api) {
     if (keys.has("d") || keys.has("arrowright") || keys.has("в")) mx += 1;
     if (keys.has("w") || keys.has("arrowup") || keys.has("ц")) mz -= 1;
     if (keys.has("s") || keys.has("arrowdown") || keys.has("ы")) mz += 1;
-    lastDt = dt; things.update(P, dt); forest.update(P, post.mode); grass.update(P, real3d ? "low" : post.mode);
+    lastDt = dt; things.update(P, dt); marks.update(P); forest.update(P, post.mode); grass.update(P, real3d ? "low" : post.mode);
     if (loadingMap) { if (loadReady) finishLoad(); else return; }
     // джойстик вперёд-назад и вбок — относительно того, куда смотрит камера
     if (P.car) { driveUpdate(dt); mx = mz = 0; }
@@ -3737,7 +3738,7 @@ export async function createCity(kit, api) {
     if (v) { ui.wait.classList.remove("go"); ui.wait.classList.add("still"); ui.wait.textContent = WAIT; ui.wait.hidden = false; menu.keep = [P.x, P.z, P.dir]; const [x, z] = hub.W(2.95, 12.1); P.x = x; P.z = z; P.dir = hub.HUB.a + Math.PI + 0.5; tp.dist = 3; refreshHero(); applyGfx(); loadAround(x, z); }
     else { ui.wait.classList.remove("still", "go"); [P.x, P.z, P.dir] = menu.keep; camera.fov = baseFov; tp.fov = 0; camera.updateProjectionMatrix(); ui.wait.hidden = true; loadAround(P.x, P.z); }
   }
-  function menuTick(dt, now) { lastDt = dt; if (loadingMap) { if (!loadReady) return false; finishLoad(); } if (post.waiting) return true; menu.t += dt; things.update(P, dt); forest.update(P, post.mode); grass.update(P, post.mode); crowd.update(dt, () => {}, now); menu.ok = true; return true; }
+  function menuTick(dt, now) { lastDt = dt; if (loadingMap) { if (!loadReady) return false; finishLoad(); } if (post.waiting) return true; menu.t += dt; things.update(P, dt); marks.update(P); forest.update(P, post.mode); grass.update(P, post.mode); crowd.update(dt, () => {}, now); menu.ok = true; return true; }
   function menuCam() {
     const a = hub.HUB.a, s = Math.sin(menu.t * 0.11), [x, z] = hub.W(2.3 + s * 0.35, 15.9 + Math.cos(menu.t * 0.09) * 0.25), [lx, lz] = hub.W(2.1, 6); camera.position.set(x, 1.42 + Math.sin(menu.t * 0.17) * 0.05, z); camera.fov = 36; camera.lookAt(lx, 2.15, lz); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); return a;
   }

@@ -17,6 +17,40 @@ export async function fetchGz(url) {
   return await new Response(ds).arrayBuffer();
 }
 
+// ───────── уточнения к домам (tools/map/fix.py) ─────────
+// Части дома берут стиль и краску у своего дома, навесы стоят на столбах, у крепостей зубцы; плюс колонны и купола, которых в карте не было
+export const KIND = { canopy: 1, stand: 2, plain: 3, site: 4, glass: 5, skip: 6, wall: 7, domes: 8 };
+const FIX = new Map(), MINI = new Map(), FAR = [], fixKey = (i, j) => (i + 40000) * 80000 + j + 40000;
+export async function loadFix(url, T) {
+  const res = await fetch(url); if (!res.ok) return; const dv = new DataView(await res.arrayBuffer()); let o = 0; const u8 = () => dv.getUint8(o++), c3 = () => [u8(), u8(), u8()], up = () => { const v = u8(); return v ? (v / 256) * Math.PI * 2 : null; };
+  for (let n = dv.getUint32(0, true), k = (o = 4, 0); k < n; k++) {
+    const f = { x: dv.getInt32(o, true) / 10, z: dv.getInt32(o + 4, true) / 10, h: dv.getUint16(o + 8, true) / 10, mh: dv.getUint16(o + 10, true) / 10 }; o += 12; f.w = u8() / 2; f.d = u8() / 2; f.kind = u8(); f.up = up(); f.mat = u8(); f.st = u8(); f.wall = c3(); f.roof = c3(); f.fh = u8() / 10; f.rh = dv.getUint16(o, true); o += 2;
+    const q = fixKey(Math.floor(f.x / 4), Math.floor(f.z / 4)); let l = FIX.get(q); if (!l) FIX.set(q, (l = [])); l.push(f);
+  }
+  for (let m = dv.getUint32(o, true), k = (o += 4, 0); k < m; k++) {
+    const x = dv.getInt32(o, true) / 10, z = dv.getInt32(o + 4, true) / 10, b = { h: dv.getUint16(o + 8, true) / 10, mh: dv.getUint16(o + 10, true) / 10, rs: dv.getUint8(o + 12), rh: dv.getUint16(o + 13, true) / 10 }; o += 15; b.kind = u8(); b.up = up(); b.mat = u8(); b.st = u8(); b.wall = c3(); b.roof = c3();
+    const n = u8(), far = u8(), R = new Float32Array(n * 2); for (let q = 0; q < n * 2; q++) { if (far) { R[q] = dv.getInt16(o, true) / 10; o += 2; } else R[q] = dv.getInt8(o++) / 20; R[q] += q & 1 ? z : x; }
+    Object.assign(b, { rings: [R], flags: 2, fh: 3.2, lv: 0, street: 0, house: 0, name: 0, mini: true }); const key = Math.floor(x / T) + "," + Math.floor(z / T); let l = MINI.get(key); if (!l) MINI.set(key, (l = [])); l.push(b);
+  }
+  for (let m = dv.getUint32(o, true), k = (o += 4, 0); k < m; k++) { // высокие дома для дальнего вида
+    const x = dv.getInt32(o, true) / 10, z = dv.getInt32(o + 4, true) / 10, b = { h: dv.getUint16(o + 8, true) / 10, mh: dv.getUint16(o + 10, true) / 10, rs: dv.getUint8(o + 12), rh: dv.getUint16(o + 13, true) / 10 }; o += 15; b.kind = u8(); b.up = up(); b.mat = u8(); b.st = u8(); b.wall = c3(); b.roof = c3(); b.fh = u8() / 10; b.flags = u8(); b.lv = u8();
+    const n = u8(), R = new Float32Array(n * 2); for (let q = 0; q < n * 2; q++) { R[q] = dv.getInt16(o, true) / 10 + (q & 1 ? z : x); o += 2; } b.rings = [R]; box(b); FAR.push(b);
+  }
+}
+function applyFix(t) {
+  for (const b of t.b) {
+    const x = (b.box[0] + b.box[2]) / 2, z = (b.box[1] + b.box[3]) / 2, w = b.box[2] - b.box[0], d = b.box[3] - b.box[1], i = Math.floor(x / 4), j = Math.floor(z / 4); let f = null, best = 1e9;
+    for (let a = -1; a < 2; a++) for (let c = -1; c < 2; c++) for (const q of FIX.get(fixKey(i + a, j + c)) || []) { const e = Math.abs(q.x - x) + Math.abs(q.z - z); if (e > 0.5 || Math.abs(Math.min(127, w) - q.w) > 0.6 || Math.abs(Math.min(127, d) - q.d) > 0.6) continue; const s = e + Math.abs(q.h - b.h0) + Math.abs(q.mh - b.mh); if (s < best && s < 1) { best = s; f = q; } }
+    if (!f) continue; b.kind = f.kind; b.up = f.up; b.mat = f.mat; b.st = f.st; b.wall = f.wall; b.roof = f.roof; if (f.fh) b.fh = f.fh; if (f.rh < 65535) b.rh = f.rh / 10; if (f.kind === KIND.skip) b.flags |= 1; if (f.st === 23) b.flags |= 4;
+  }
+  for (const b of MINI.get(t.i + "," + t.j) || []) { box(b); if (b.st === 23 || ((b.rs === 5 || b.rs === 4) && b.st === 20)) b.flags |= 4; b.tile = t; b.idx = t.b.length; t.b.push(b); }
+}
+function box(b) {
+  const R = b.rings[0]; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, sx = 0, sz = 0;
+  for (let q = 0; q < R.length; q += 2) { const x = R[q], z = R[q + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; sx += x; sz += z; }
+  b.box = [x0, z0, x1, z1]; b.cx = sx / (R.length / 2); b.cz = sz / (R.length / 2);
+}
+
 // ───────── разбор тайла ─────────
 function readTile(dv, o, i, j, T) {
   const cx = (i + 0.5) * T, cz = (j + 0.5) * T;
@@ -33,15 +67,12 @@ function readTile(dv, o, i, j, T) {
   for (let k = 0; k < n; k++) {
     const nr = u8(), rings = [];
     for (let q = 0; q < nr; q++) rings.push(pts());
-    const b = { rings, h: u16() / 10, mh: u16() / 10, st: u8(), flags: u8(), rs: u8(), rh: u16() / 10 };
+    const b = { rings, h: u16() / 10, mh: u16() / 10, st: u8(), flags: u8(), rs: u8(), rh: u16() / 10 }; b.h0 = b.h;
     b.wall = [u8(), u8(), u8()]; b.roof = [u8(), u8(), u8()]; b.fh = u8() / 10; b.lv = u8();
     // высота по этажам, крыша скатная: этажи считаются до карниза, а крыша стоит сверху, а не вместо них
     if (b.rs && b.rh && b.lv && Math.abs(b.h - (b.lv * 3.1 + (b.lv > 1 ? 0.6 : 0.2))) < 0.07) { const w = b.h - b.mh; b.rh = Math.min(b.rh, 3.4, w * 0.45); b.fh = Math.max(2.6, w / b.lv); b.h += b.rh; }
     b.street = u32(); b.house = u32(); b.name = u32();
-    const R = rings[0];
-    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, sx = 0, sz = 0;
-    for (let q = 0; q < R.length; q += 2) { const x = R[q], z = R[q + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; sx += x; sz += z; }
-    b.box = [x0, z0, x1, z1]; b.cx = sx / (R.length / 2); b.cz = sz / (R.length / 2);
+    box(b);
     b.tile = t; b.idx = k;
     t.b.push(b);
   }
@@ -59,6 +90,23 @@ function readTile(dv, o, i, j, T) {
   for (let k = 0; k < n; k++) { t.lamp.push([cx + dv.getInt16(o, true) / 10, cz + dv.getInt16(o + 2, true) / 10]); o += 4; }
   n = u16();
   for (let k = 0; k < n; k++) { t.sig.push([cx + dv.getInt16(o, true) / 10, cz + dv.getInt16(o + 2, true) / 10]); o += 4; }
+  return tidy(t);
+}
+// дерево не растёт в пруду, на дороге и в доме, фонарь стоит у края дороги, а не на полосе
+const boxOf = (P, m = 0) => { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let q = 0; q < P.length; q += 2) { a = Math.min(a, P[q]); c = Math.max(c, P[q]); b = Math.min(b, P[q + 1]); d = Math.max(d, P[q + 1]); } return [a - m, b - m, c + m, d + m]; };
+const inBox = (B, x, z) => x > B[0] && z > B[1] && x < B[2] && z < B[3];
+// ближайшая точка оси дороги: [расстояние, x, z, вдоль x, вдоль z]
+function toAxis(P, x, z) {
+  let best = [1e9, 0, 0, 1, 0]; for (let q = 2; q < P.length; q += 2) { const ax = P[q - 2], az = P[q - 1], dx = P[q] - ax, dz = P[q + 1] - az, l = dx * dx + dz * dz; if (l < 1e-4) continue; const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l)), px = ax + dx * u, pz = az + dz * u, d = Math.hypot(x - px, z - pz); if (d < best[0]) { const k = Math.sqrt(l); best = [d, px, pz, dx / k, dz / k]; } }
+  return best;
+}
+function tidy(t) {
+  applyFix(t);
+  const W = t.a.filter((a) => a.k === 1).map((a) => [boxOf(a.rings[0]), a.rings]), R = t.r.filter((r) => r.cl <= 9 && !(r.flags & 4)).map((r) => [boxOf(r.pts, r.w / 2 + 1), r]), B = t.b.filter((b) => b.kind !== KIND.canopy && !(b.mh > 2.2)).map((b) => [boxOf(b.rings[0], 0.6), b.rings]);
+  const wet = (x, z) => W.some(([b, g]) => inBox(b, x, z) && inPoly(g, x, z)), road = (x, z, m) => { for (const [b, r] of R) if (inBox(b, x, z)) { const a = toAxis(r.pts, x, z); if (a[0] < r.w / 2 + m) return [a, r]; } return null; };
+  t.tree = t.tree.filter(([x, z]) => !wet(x, z) && !road(x, z, 0.35) && !B.some(([b, g]) => inBox(b, x, z) && inPoly(g, x, z)));
+  t.onRoad = (x, z, m = 0.2) => !!road(x, z, m);
+  t.lamp = t.lamp.map((p) => { let [x, z] = p; for (let k = 0; k < 3; k++) { const h = road(x, z, 0.25); if (!h) return [x, z]; const [[d, px, pz, ux, uz], r] = h, s = (x - px) * -uz + (z - pz) * ux >= 0 ? 1 : -1, e = r.w / 2 + 0.7; x = px - uz * s * e; z = pz + ux * s * e; } return null; }).filter(Boolean);
   return t;
 }
 
@@ -78,12 +126,25 @@ export function inPoly(rings, x, z) {
 }
 export const ringArea = (R) => { let s = 0; for (let a = 0, b = R.length - 2; a < R.length; b = a, a += 2) s += R[b] * R[a + 1] - R[a] * R[b + 1]; return s / 2; };
 
+// столбы навеса: вдоль края через 6 м, у широких ещё и рядами внутри
+export function postsOf(rings, ok) {
+  const out = [], R = rings[0], n = R.length / 2, sg = ringArea(R) > 0 ? 1 : -1, put = (x, z) => { if (inPoly(rings, x, z) && ok(x, z) && !out.some((p) => Math.hypot(p[0] - x, p[1] - z) < 2.6)) out.push([x, z]); }; let best = [0, 1, 0];
+  for (const P of rings) for (let q = 0, m = P.length / 2; q < m; q++) {
+    const e = (q + 1) % m, ax = P[q * 2], az = P[q * 2 + 1], dx = P[e * 2] - ax, dz = P[e * 2 + 1] - az, l = Math.hypot(dx, dz); if (l < 0.6) continue; const ux = dx / l, uz = dz / l, k = Math.max(1, Math.round(l / 6)); if (P === R && l > best[0]) best = [l, ux, uz];
+    for (const s of [1, -1]) for (let i = 0; i <= k; i++) { const a = Math.max(0.45, Math.min(l - 0.45, (i / k) * l)); put(ax + ux * a - uz * 0.45 * s, az + uz * a + ux * 0.45 * s); }
+  }
+  const [, ux, uz] = best, b = [1e9, 1e9, -1e9, -1e9]; for (let q = 0; q < n; q++) { const s = R[q * 2] * ux + R[q * 2 + 1] * uz, t = -R[q * 2] * uz + R[q * 2 + 1] * ux; b[0] = Math.min(b[0], s); b[2] = Math.max(b[2], s); b[1] = Math.min(b[1], t); b[3] = Math.max(b[3], t); }
+  const edge = (x, z) => { let d = 1e9; for (const P of rings) d = Math.min(d, toAxis([...P, P[0], P[1]], x, z)[0]); return d; };
+  if (b[3] - b[1] > 13 && b[2] - b[0] > 13) for (let s = b[0] + 7; s < b[2]; s += 8) for (let t = b[1] + 7; t < b[3]; t += 8) { const x = s * ux - t * uz, z = s * uz + t * ux; if (inPoly(rings, x, z) && edge(x, z) > 4.5) put(x, z); }
+  return out.slice(0, 160);
+}
 export async function loadGeo(base) {
   const [idxBuf, graphBuf, addrBuf] = await Promise.all([fetchGz(base + "index.txt"), fetchGz(base + "graph.txt"), fetchGz(base + "addr.txt")]);
   const I = JSON.parse(new TextDecoder().decode(idxBuf));
   const T = I.tile, SUP = I.sup;
+  await loadFix("/assets/fix.bin", T).catch((e) => console.warn("fix", e));
   const STR = I.strings;
-  const G = { I, T, STR, tiles: new Map(), sups: new Map(), pending: new Map() };
+  const G = { I, T, STR, far: FAR, tiles: new Map(), sups: new Map(), pending: new Map() };
 
   // ───────── районы: взвешенный Вороной ─────────
   G.districtIdx = (x, z) => {
@@ -313,6 +374,7 @@ export async function loadGeo(base) {
   function prepTile(t) {
     for (const b of t.b) {
       if (b.mh > 2.2) continue; // висящие части (купола, верхние ярусы) не мешают ходить
+      if (b.kind === KIND.canopy) { for (const [x, z] of (b.posts = postsOf(b.rings, (x, z) => !t.onRoad(x, z, 0.3)))) for (const [p, q, r, s] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) addSeg(x + p * 0.16, z + q * 0.16, x + r * 0.16, z + s * 0.16, b); continue; }
       for (const R of b.rings) for (let a = 0, p = R.length - 2; a < R.length; p = a, a += 2) addSeg(R[p], R[p + 1], R[a], R[a + 1], b);
     }
     for (const r of t.bar) {

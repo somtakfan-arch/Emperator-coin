@@ -76,14 +76,17 @@ void glassX(inout vec3 col, inout vec3 em, inout float gl, float bi, float fi, f
 void glassW(inout vec3 col, inout vec3 em, inout float gl, float bi, float fi, float sd, float v, float H) { glassX(col, em, gl, bi, fi, sd, 0.16, vec3(0.95, 0.98, 1.0)); }
 void glassShop(inout vec3 col, inout vec3 em, inout float gl, float h) { gGm = 2; gGa = vec3(h, 0.0, 0.0); gGf = 0.10; gGt = vec3(1.0); col = vec3(1.0); em = vec3(1.0); gl = 0.85; gK = 0.0; gRel = -0.1; }
 // сквозь стекло видно комнату и шторы, поверх лежит отражение неба и домов напротив. Витрина: светлый зал с полками
+void glassDim(inout vec3 col, inout vec3 em, inout float gl, float h) { gGm = 3; gGa = vec3(h, 0.0, 0.0); gGf = 0.12; gGt = vec3(1.0); col = vec3(1.0); em = vec3(1.0); gl = 0.7; gK = 0.0; gRel = -0.16; }
 void glassDo(inout vec3 col, inout vec3 em) {
+  if (gGm == 3) { float F3 = gGf + (1.0 - gGf) * pow(1.0 - clamp(-dot(gVd, gWn), 0.0, 1.0), 4.0); col *= 0.02; em *= vec3(1.0, 0.62, 0.30) * (0.012 + uNight * 0.22 * step(0.35, gGa.x)) + skyRef(reflect(gVd, gWn), 1.0) * F3; return; }
   bool shop = gGm == 2; float bi = gGa.x, fi = gGa.y, sd = gGa.z, h = shop ? gGa.x : fh1(vec2(bi + sd * 3.1, fi + sd)), h2 = shop ? gGa.x : fh1(vec2(fi * 1.7 + sd, bi + 5.0));
   vec3 inside = shop ? vec3(0.6) : vec3(0.55, 0.48, 0.4);
 #if TQ > 0
   if (gDist < 110.0) inside = room(shop ? vec2(mod(gP.x, gPs.x), gP.y) : gP, gPs, h2, shop ? 1.0 : 0.0);
 #endif
   // стёкла стоят чуть вразнобой, поэтому отражение в каждом окне своё
-  vec3 n = normalize(gWn + gTn * (h - 0.5) * (shop ? 0.02 : 0.05) + vec3(0.0, shop ? 0.0 : (h2 - 0.5) * 0.045, 0.0));
+  float tower = step(0.3, gGf);
+  vec3 n = normalize(gWn + (gTn * (h - 0.5) * (shop ? 0.02 : 0.05) + vec3(0.0, shop ? 0.0 : (h2 - 0.5) * 0.045, 0.0)) * (1.0 - 0.8 * tower));
   float F = gGf + (1.0 - gGf) * pow(1.0 - clamp(-dot(gVd, n), 0.0, 1.0), 4.0);
   vec3 ref = skyRef(reflect(gVd, n), 1.0) * F * gGt;
   if (shop) {
@@ -98,8 +101,8 @@ void glassDo(inout vec3 col, inout vec3 em) {
   float cw = gPs.x * (0.16 + 0.24 * fract(h2 * 5.3)) , ex = min(gP.x, gPs.x - gP.x) - gPs.x * 0.18;
   float fold = 0.78 + 0.22 * sin(gP.x * 46.0 + sin(gP.x * 9.0) * 2.0);
   vec3 cc = mix(mix(vec3(0.80, 0.77, 0.71), vec3(0.62, 0.55, 0.45), fract(h * 17.0)), 0.5 + 0.4 * cos(6.283 * (vec3(0.02, 0.36, 0.64) + h * 3.0)), fract(h * 23.0) < 0.16 ? 0.5 : 0.06);
-  float cur = fract(h2 * 3.7) < 0.42 ? 1.0 - smoothstep(cw * 0.5 - 0.02, cw * 0.5 + 0.02, ex) : 0.0;
-  float tul = fract(h2 * 11.0) < 0.40 ? 0.6 : 0.0;
+  float cur = tower < 0.5 && fract(h2 * 3.7) < 0.42 ? 1.0 - smoothstep(cw * 0.5 - 0.02, cw * 0.5 + 0.02, ex) : 0.0;
+  float tul = tower > 0.5 ? 0.22 * step(0.72, fract(h2 * 11.0)) : fract(h2 * 11.0) < 0.40 ? 0.6 : 0.0;
   vec3 dayC = inside * 0.17 * (1.0 - uNight * 0.9);
   dayC = mix(dayC, vec3(0.62, 0.62, 0.6) * fold * 0.24, tul * (1.0 - uNight * 0.92));
   dayC = mix(dayC, cc * fold * 0.24, cur * (1.0 - uNight * 0.94));
@@ -363,6 +366,84 @@ void facadeX(inout vec3 col, inout vec3 em, inout float gl, float u, float vv, f
   if (edge && st >= 13 && st != 15) c *= 0.94;
   col = c;
 }
+// арочный проём: q в метрах от середины низа, hw — полуширина, ht — высота до начала арки. Меньше нуля — внутри
+float archD(vec2 q, float hw, float ht) { return q.y > ht ? length(vec2(q.x, q.y - ht)) - hw : max(abs(q.x) - hw, -q.y); }
+// то, что нельзя рисовать обычным домом: 20 и 27 глухая стена (27 подсвечена ночью), 21 стройка, 22 кирпич Кремля, 23 церковь,
+// 24 храм Василия Блаженного, 25 Исторический музей, 26 ГУМ. alt: у Кремля это стена, у церкви барабан купола
+void facadeL(inout vec3 col, inout vec3 em, inout float gl, float u, float v, float Wd, float H, float base, float fh, int st, float sd, bool alt, int mt) {
+  vec3 wall = col, white = vec3(0.90, 0.88, 0.83), c = wall;
+  gLay = mt > 0 ? mt - 1 : L_PLASTER; gK = 1.0; gDirt = 0.5;
+  if (st == 20 || st == 27) return;
+  float d = H - v;
+  if (st == 21) {
+    fh = fh > 0.5 ? fh : 3.3;
+    float fl = floor(v / fh), f = v - fl * fh, nb = max(1.0, floor(Wd / 6.0 + 0.3)), bw = Wd / nb, x = abs(fract(u / bw + 0.5) - 0.5) * bw, k = fh1(vec2(floor(u / (bw * 2.0)) + sd, floor(fl * 0.5)));
+    gLay = L_CONCRETE; c = vec3(0.50, 0.49, 0.47);
+    if (k < 0.40) { // сетка на лесах
+      c = mix(vec3(0.07, 0.24, 0.13), vec3(0.13, 0.38, 0.21), vn1(vec2(u * 0.8, v * 0.3) + sd)) * (0.85 + 0.15 * sin(u * 5.0 + sin(v * 1.3) * 1.5)); gK = 0.12; gRel = 0.25;
+      if (abs(fract(u / 2.5) - 0.5) > 0.486 || abs(fract(v / 2.0) - 0.5) > 0.486) c *= 0.55;
+    } else if (f > 0.3 && x > 0.25 && d > 0.4) {
+      if (k > 0.72 && f < fh - 0.5) { c = vec3(0.60, 0.58, 0.54) * (0.9 + 0.14 * fh1(vec2(floor(u / 0.6 + 0.5 * mod(floor(f / 0.3), 2.0)), floor(v / 0.3)))); gRel = -0.1; } // кладка из блоков
+      else { c = vec3(0.03) + 0.05 * f / fh; gK = 0.0; gDirt = 0.0; gRel = -0.6; }
+    }
+    col = c; return;
+  }
+  // ярусы и пролёты, окно посередине ячейки
+  float foot = base < 0.1 ? 0.9 : 0.12, head = st == 26 ? 1.3 : st == 23 ? 1.0 : 0.9;
+  float bay = st == 22 ? 6.5 : st == 23 ? (alt ? 1.7 : 4.4) : st == 24 ? 3.4 : st == 25 ? 3.2 : 4.6, tall = st == 22 ? 9.0 : st == 23 ? (alt ? 90.0 : 6.6) : st == 24 ? 90.0 : st == 25 ? 5.4 : 6.4;
+  float nb = max(1.0, floor(Wd / bay + 0.4)), bw = Wd / nb, bi = floor(u / bw), x = (fract(u / bw) - 0.5) * bw, hb = bw * 0.5 - abs(x);
+  float body = max(0.5, H - foot - head), nt = max(1.0, floor(body / tall + 0.45)), th = body / nt, y = v - foot, ti = clamp(floor(y / th), 0.0, nt - 1.0); y -= ti * th;
+  float hw = st == 22 ? 0.34 : st == 23 ? (alt ? min(0.32, bw * 0.2) : clamp(bw * 0.13, 0.4, 0.72)) : st == 24 ? 0.24 : st == 25 ? 0.62 : ti < 0.5 && base < 0.1 ? bw * 0.35 : bw * 0.2;
+  float sill = st == 22 ? th * 0.42 : st == 23 ? th * (alt ? 0.16 : 0.27) : st == 24 ? th * 0.16 : st == 25 ? 0.95 : ti < 0.5 && base < 0.1 ? 0.0 : 1.2;
+  float sp = st == 22 ? min(1.5, th * 0.3) : st == 23 ? th * (alt ? 0.54 : 0.40) : st == 24 ? th * 0.2 : max(0.3, th - sill - hw - 1.0);
+  bool win = !(st == 22 && alt) && bw > hw * 2.0 + 0.5 && sp > 0.3 && th > sill + sp + hw + 0.2 && Wd > 1.3;
+  float e = win ? archD(vec2(x, y - sill), hw, sp) : 9.0; vec3 trim = st == 25 ? wall * 1.32 : st == 26 ? wall * 1.10 : dot(wall, vec3(0.333)) > 0.62 ? wall * 1.05 : white;
+  bool inBody = v > foot && d > head;
+  if (inBody && e < 0.0) {
+    float h = fh1(vec2(bi + sd, ti * 7.0 + 3.0)), my = y - sill;
+    if (st == 26) { gP = vec2(x + bw * 0.5, y); gPs = vec2(bw, th); if (ti < 0.5) glassShop(col, em, gl, h); else glassX(col, em, gl, bi, ti, sd, 0.14, vec3(0.95, 0.98, 1.0)); } else glassDim(col, em, gl, h);
+    bool fr = e > -0.06 || abs(x) < 0.03 || (st != 22 && abs(my - sp) < 0.035) || (st == 23 && fract(my / 0.55) < 0.07);
+    if (fr) { col = st == 26 ? vec3(0.22, 0.17, 0.13) : vec3(0.12, 0.11, 0.10); em = vec3(0.0); gl = 0.0; gRel = -0.12; gK = 0.0; }
+    float rs = recess(x + hw, hw * 2.0, my, sp + hw, 0.25); col *= rs; em *= mix(1.0, 0.75 + 0.25 * rs, 1.0 - uNight);
+  } else {
+    if (st == 22) {
+      if (inBody && e < 0.2 && !alt) { c = white; gLay = L_PLASTER; gRel = 0.08; }
+      if (d < head) { // машикули: ряд кирпичных арочек, над ними пояс
+        float ax = (fract(u / 0.95) - 0.5) * 0.95; c = wall * 1.04; gRel = 0.22;
+        if (!alt && archD(vec2(ax, head - d), 0.33, 0.12) < 0.0) { c = wall * 0.62; gRel = 0.0; }
+        if (d < 0.16) { c = alt ? wall * 1.05 : white; gLay = alt ? L_BRICK : L_PLASTER; }
+      } else c *= under(d - head, 0.22);
+      if (base < 0.1 && v < foot) { c = vec3(0.70, 0.67, 0.61); gLay = L_LIME; gRel = 0.1; }
+    } else if (st == 24) {
+      float ln = y - th * 0.94 + abs(x) * (th * 0.52) / max(0.3, bw * 0.5 - 0.3), sl = 1.0 / sqrt(1.0 + pow((th * 0.52) / max(0.3, bw * 0.5 - 0.3), 2.0));
+      if (inBody && th > 2.6 && Wd > 1.6) { if (hb < 0.2 || abs(ln * sl) < 0.07 || abs(ln * sl + 0.3) < 0.05) { c = white; gLay = L_PLASTER; gRel = 0.08; } else if (e < 0.13) { c = white; gLay = L_PLASTER; gRel = 0.06; } }
+      if (d < head) { float k = fract(u / 0.34); c = d < 0.16 || d > 0.74 ? white : k < 0.5 ? wall * 1.05 : white * 0.96; gRel = d < 0.16 ? 0.24 : k < 0.5 ? 0.05 : 0.14; gLay = L_PLASTER; } else c *= under(d - head, 0.16);
+    } else {
+      float pw = st == 23 ? (alt ? 0.12 : 0.26) : st == 25 ? 0.24 : 0.36; bool pil = hb < pw && inBody && (bw > pw * 5.0);
+      if (pil) { c = st == 25 ? wall * (fract(y / 1.1) < 0.12 ? 1.35 : 1.1) : trim; gRel = 0.12; if (st != 25) gLay = mt == L_BRICK + 1 ? L_PLASTER : gLay; } else if (inBody) c *= mix(0.82, 1.0, smoothstep(0.0, 0.16, hb - pw));
+      if (inBody && win) {
+        float tw = st == 23 ? (alt ? 0.09 : 0.2) : st == 25 ? 0.18 : 0.24;
+        if (e < tw || (!alt && y > sill + sp && e > tw + 0.13 && e < tw + 0.24)) { c = trim; gRel = 0.1; if (st == 23) gLay = L_PLASTER; }
+        if (!alt && abs(x) < hw + 0.34 && y < sill && y > sill - 0.16) { c = trim; gRel = 0.14; } else if (!alt && abs(x) < hw + 0.34 && y < sill - 0.16) c *= under(sill - 0.16 - y, 0.14);
+      }
+      if (inBody && st != 23 && nt > 1.5) { // пояс между этажами
+        if (y < 0.55) { float k = fract(u / 0.62); c = y < 0.1 || y > 0.45 ? trim : st == 25 && k > 0.2 && k < 0.8 ? wall * 0.62 : wall * 1.02; gRel = y < 0.1 || y > 0.45 ? 0.16 : 0.04; }
+        c *= under(th - y, 0.16);
+      }
+      if (d < head) { // карниз и поясок из маленьких арок
+        float ax = (fract(u / 0.62) - 0.5) * 0.62, bot = head - d; c = trim; gRel = 0.2; if (st == 23) gLay = L_PLASTER;
+        if (d < 0.18) gRel = 0.32; else if (archD(vec2(ax, bot), 0.2, max(0.02, head - 0.68)) < 0.0) { c = wall * 0.86; gRel = 0.04; } else if (d < 0.3) c *= 0.82;
+      } else c *= under(d - head, 0.2);
+      if (base < 0.1 && v < foot) { c = st == 25 ? wall * 0.72 : mix(wall, vec3(0.5, 0.48, 0.45), 0.7); gRel = 0.1; if (v > foot - 0.1) c *= 1.15; }
+    }
+    col = c;
+  }
+  // гирлянды ГУМа: лампочки вдоль карнизов и арок. Издали сливаются в ровную линию
+  if (st == 26 && uNight > 0.02) {
+    float px = fwidth(u) + 1e-4, ar = y > sill + sp ? atan(x, y - sill - sp) * (hw + 0.12) : y - sill, l1 = min(abs(y - 0.3), abs(d - 0.25)), l2 = abs(e - 0.12), s = l1 < l2 ? u : ar, l = min(l1, l2);
+    float dot1 = smoothstep(0.075, 0.03, length(vec2((fract(s / 0.42) - 0.5) * 0.42, l))), avg = 0.10 * smoothstep(0.10 + px, 0.0, l); em += vec3(1.0, 0.72, 0.36) * mix(dot1 * 5.0, avg * 6.0, smoothstep(0.05, 0.16, px)) * uNight * step(0.0, v - foot * 0.5);
+  }
+}
 // оси стены: куда по ней растёт u, где солнце и откуда смотрим
 void facAxes(vec3 n, vec3 wp, vec3 uv) {
   gWn = n;
@@ -377,7 +458,7 @@ void facAxes(vec3 n, vec3 wp, vec3 uv) {
 // u — метры вдоль стены, v — высота над землёй, Wd — длина стены, Hs — верх здания, base — низ, fhO — высота этажа (0 — по стилю)
 void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, float vabs, float Wd, float Hs, vec2 rp, float re, float base, float fhO, bool poly) {
   int st = int(vFac.x + 0.5);
-  float gfl = floor(vFac.y + 0.5), sd = floor(vFac.z + 0.5);
+  float gfl = floor(vFac.y + 0.5), sd = floor(vFac.z + 0.5); int mt = int(gfl / 10.0); gfl -= float(mt) * 10.0; // десятки — материал из карты
   vec3 wall = col;
   if (n.y > 0.5) {
     gLay = L_BITUMEN; gK = 0.8; gDirt = 0.4;
@@ -387,6 +468,7 @@ void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, floa
     return;
   }
   if (n.y < -0.5) { col *= 0.4; return; }
+  if (st >= 20) { facadeL(col, em, gl, u, vabs - base, Wd, Hs - base, base, fhO, st, sd, gfl > 0.5, mt); col *= 0.80 + 0.20 * smoothstep(0.0, 1.2, vabs); return; }
   if (st >= 10) { facadeX(col, em, gl, u, vabs, Wd, Hs, fhO, st, sd, wall, gfl > 0.5 && gfl < 1.5 && base < 0.1); col *= 0.80 + 0.20 * smoothstep(0.0, 1.2, vabs); return; }
   float H = Hs - base;
   float v = vabs - base;
@@ -407,6 +489,7 @@ void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, floa
   if (st != 4) { bay *= 0.90 + 0.24 * v1; if (st != 3 && st != 7) { wx = clamp(wx + (v2 - 0.5) * 0.07, 0.05, 0.36); wy0 += (v3 - 0.5) * 0.05; wy1 += (v1 - 0.5) * 0.05; } }
   gLay = st == 0 ? (v2 < 0.38 ? L_CERAMIC : v2 < 0.7 ? L_PANEL : L_CONCRETE) : st == 1 ? (v2 < 0.12 ? L_BRICKOLD : L_BRICK) : st == 6 ? (v2 < 0.35 ? L_BRICKOLD : L_BRICK)
     : st == 2 ? (v2 < 0.7 ? L_PLASTER : L_STUCCO) : st == 3 ? (v2 < 0.5 ? L_CERAMIC : L_STUCCO) : st == 5 ? (v2 < 0.16 ? L_LIME : v2 < 0.5 ? L_STUCCO : L_PLASTER) : st == 7 ? L_LIME : st == 8 ? L_STUCCO : L_PLANK;
+  if (mt > 0) gLay = mt - 1;
   gK = st == 4 ? 0.0 : gLay == L_BRICKOLD ? 0.55 : gLay == L_BRICK ? 0.8 : 1.0; gDirt = st == 4 || st == 7 ? 0.25 : st == 3 ? 0.5 : 0.7 + 0.6 * v3;
   float nb = max(1.0, floor(Wd / bay + 0.3));
   float bw = Wd / nb;
@@ -456,6 +539,7 @@ void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, floa
   if (dark) { b0 = 0.45; b1 = 0.8; }
   bool inW = !edge && fu > a0 && fu < a1 && fv > b0 && fv < b1 && v < topBand;
   if (st == 4) inW = v < topBand && v > 0.3;
+  else if (st != 7 && fi > 0.5 && (fi + b1) * fh - base > topBand - (ornate ? 0.6 : 0.05)) inW = false;
   if (inW && (st == 5 || st == 8) && !shop) {
     float dx = (fu - 0.5) / (0.5 - a0), dy = (fv - (b1 - 0.1)) / 0.1;
     if (fv > b1 - 0.1 && dx * dx + dy * dy > 1.0) inW = false;
@@ -585,7 +669,8 @@ vec3 wallDetail(inout vec3 col, inout float rough, inout vec3 em, float u, float
   // ночная подсветка, как в центре Москвы: тёплые прожекторы у земли бьют вверх по простенкам старых домов
   if (uNight > 0.02 && !flatTop) {
     float us = floor(vFac.x + 0.5), hs = fract(floor(vFac.z + 0.5) * 0.3819 + 0.17), old = us == 2.0 || us == 5.0 || us == 8.0 || us >= 10.0 ? 0.30 : us == 1.0 || us == 7.0 ? 0.62 : 0.93;
-    if (hs > old) {
+    if (us >= 22.0) em += col * vec3(1.0, 0.72, 0.42) * (0.55 + 0.45 * exp(-v * 0.09)) * (0.80 + 0.35 * nz.r) * (0.7 + 0.3 * dot(nrm, gWn)) * (us == 26.0 ? 0.18 : 0.34) * uNight;
+    else if (us == 20.0 || us == 21.0) {} else if (hs > old) {
       float P = 4.4 + 2.2 * fract(hs * 7.3), x = (fract(u / P) - 0.5) * P, h = max(0.0, v - 0.25), w = 0.42 + 0.30 * h, I = exp(-x * x / (w * w)) * smoothstep(0.0, 0.7, h) * (1.0 / (1.0 + 0.22 * h + 0.018 * h * h)) * (0.8 + 0.2 * dot(nrm, gWn));
       em += col * mix(vec3(1.0, 0.55, 0.22), vec3(1.0, 0.74, 0.46), fract(hs * 13.7)) * I * 3.4 * uNight;
     }
@@ -634,9 +719,10 @@ void main() {
   q.x = clamp(q.x, 0.001, 0.499);
   float den = textureGrad(tSky, q + vec2(0.0, 0.5), ddx, ddy).r, lit = textureGrad(tSky, q + vec2(0.5, 0.5), ddx, ddy).r, ov = textureGrad(tSky, q, ddx, ddy).r;
   float day = 1.0 - uNight;
-  vec3 cl = mix(mix(uHor, uZen, 0.55) * 0.75, uSunC * 0.35 + uHor * 0.85, lit) * mix(0.35, 1.0, day);
+  // тень внутри облака серая, а не голубая: иначе в нём видна дыра
+  vec3 cl = mix(mix(vec3(dot(uHor, vec3(0.3, 0.5, 0.2))), uHor, 0.4) * 0.80, uSunC * 0.38 + uHor * 0.86, lit) * mix(0.35, 1.0, day);
   c = mix(c, cl, den * smoothstep(0.0, 0.06, h) * clamp(uCloud * 2.2, 0.25, 1.0) * (0.9 - 0.45 * uNight));
-  vec3 oc = uHor * mix(0.62, 1.12, ov) * mix(1.0, 0.9, h);
+  vec3 oc = uHor * mix(0.62, 1.12, ov * ov) * mix(1.0, 0.9, h);
   c = mix(c, oc, smoothstep(0.35, 0.8, uCloud));
   // подсвеченные снизу облака
   c += vec3(1.3, 0.55, 0.28) * den * (1.0 - lit * 0.6) * uDusk * wa * exp(-h * 3.0) * 0.55 * (1.0 - smoothstep(0.35, 0.8, uCloud));
@@ -840,7 +926,7 @@ export function createArt(THREE, renderer, scene, TX) {
   const facMat = (o) => { const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0, ...o }); m.defines = { TQ: TX.q }; TX.mats.add(m); return m; };
   function facadeMaterial(cutU) {
     const m = facMat({});
-    m.customProgramCacheKey = () => "facade-v11";
+    m.customProgramCacheKey = () => "facade-v12";
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uCut: cutU, aC: walls.c, aN: walls.n, uRdy: walls.ready }, TX.U);
       sh.vertexShader = sh.vertexShader
@@ -899,7 +985,7 @@ totalEmissiveRadiance += facEm;`);
   // фасады настоящих зданий: стены из многоугольников, у каждой вершины метры вдоль стены и высота
   function facadePolyMaterial(cutU) {
     const m = facMat({ vertexColors: true });
-    m.customProgramCacheKey = () => "facade-poly-v10";
+    m.customProgramCacheKey = () => "facade-poly-v12";
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uCut: cutU, aC: walls.c, aN: walls.n, uRdy: walls.ready }, TX.U);
       sh.vertexShader = sh.vertexShader

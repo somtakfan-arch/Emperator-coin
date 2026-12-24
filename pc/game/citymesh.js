@@ -1,7 +1,7 @@
 // 3D настоящей Москвы: из тайла карты (geo.js) собираются меши зданий, крыш, куполов, дорог с разметкой,
 // зебр, трамвайных путей, парков, воды с набережными, мостов, заборов, деревьев, фонарей и светофоров.
 // Всё одного вида в тайле склеивается в один меш, чтобы телефон тянул.
-import { ringArea, inRing } from "./geo.js";
+import { ringArea, inRing, KIND, postsOf } from "./geo.js";
 
 export function createMesher(THREE, art, cutAt, opt = {}) {
   const MAT = art.MAT;
@@ -38,7 +38,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     pitch: TX.mat("rubber", { offset: 2, color: "#3f7a4a", stoch: true, wet: true, snow: 0.8 }),
     parking: TX.mat("asphalt", { ...ROAD, offset: 2, color: "#dcdfe2" }),
     flower: TX.mat("soil", { offset: 2, stoch: true, snow: 0.9 }),
-    dirt: TX.mat("soil", { offset: 1.5, stoch: true, two: "meadow", snow: 0.9, wet: true }),
+    dirt: TX.mat("soil", { offset: 1.5, stoch: true, two: "meadow", color: "#afe2ff", gain: 1.5, snow: 0.9, wet: true }),
     deck: TX.mat("deck", { offset: 2, wet: true, snow: 0.8 }),
     square: TX.mat("cobble", { offset: 1.5, color: "#dbe2ee", wet: true, snow: 0.7, plax: 0.03 }),
     shrub: TX.mat("lawn", { offset: 1.5, stoch: true, two: "forest", color: "#c2d2b0", snow: 1 }),
@@ -136,9 +136,9 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     }
   }
   // вертикальная стенка от y0 до y1 вдоль отрезка, нормаль (nx, nz)
-  function wallQuad(g, ax, az, bx, bz, y0, y1, nx, nz, col, uv0 = 0, ex) {
+  function wallQuad(g, ax, az, bx, bz, y0, y1, nx, nz, col, uv0 = 0, ex, y2 = y1) {
     const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
-    const A = [ax, y0, az, uv0, y0], B = [bx, y0, bz, uv0 + L, y0], Cc = [bx, y1, bz, uv0 + L, y1], D = [ax, y1, az, uv0, y1];
+    const A = [ax, y0, az, uv0, y0], B = [bx, y0, bz, uv0 + L, y0], Cc = [bx, y2, bz, uv0 + L, y2], D = [ax, y1, az, uv0, y1];
     const face = -dz * nx + dx * nz > 0; // ABC смотрит в (-dz, dx)
     const order = face ? [A, B, Cc, A, Cc, D] : [A, Cc, B, A, D, Cc];
     for (const p of order) g.v(p[0], p[1], p[2], nx, 0, nz, col, p[3], p[4], ex ? ex(p) : null);
@@ -151,18 +151,24 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
       if (b.flags & 1) continue; // контур, у которого есть части: рисуем части
       const R0 = b.rings[0];
       if (R0.length < 6) continue;
-      const wallC = lin(b.st === 4 || b.st >= 10 ? b.wall : paintOf(b.wall)), roofC = lin(paintOf(b.roof));
+      const wallC = lin(b.st === 4 || b.st >= 10 ? b.wall : paintOf(b.wall)), roofC = lin(b.st >= 20 ? b.roof : paintOf(b.roof));
       const pitched = b.rs && b.rs !== 4 && b.rs !== 5 && b.rings.length === 1;
       const round = b.rs === 4 || b.rs === 5;
       const top = b.h - (b.rs && b.rh ? b.rh : 0);
       const y0 = b.mh;
-      if (top - y0 < 0.3 && !round) continue;
+      const bare = top - y0 < 0.04; // шатёр или купол без стен под ним
+      if (bare && !b.rs) continue;
       const sd = ((b.cx * 13.7 + b.cz * 7.3) % 97 + 97) % 97;
       // у домов, сделанных вручную (стиль 10 и выше), в сиде ещё и число этажей: окна только на них
       const gfl = b.gfl ?? (b.mh > 0.1 ? 0 : (b.flags & 4 ? 0 : (b.st === 0 && sd % 2 ? 2 : (b.st === 2 || b.st === 3 || b.st === 5 || b.st === 7) && sd % 3 === 0 ? 1 : 0)));
-      const facA = [b.st, gfl, b.st >= 10 ? Math.floor(sd) + (b.lv || 0) * 100 : sd, b.fh || 3.2];
+      const drum = b.st === 23 && (round || (y0 > 3 && Math.max(b.box[2] - b.box[0], b.box[3] - b.box[1]) < 13)), special = b.st >= 20;
+      const facA = [b.st, (special ? (drum || b.kind === KIND.wall ? 1 : 0) : gfl) + (b.mat || 0) * 10, special ? Math.floor(sd) : b.st >= 10 ? Math.floor(sd) + (b.lv || 0) * 100 : sd, b.fh || 3.2];
+      if (t.far) { facA[2] = Math.floor(b.cx / 200); facA[3] = Math.floor(b.cz / 200); } out.cur = facA;
+      if (b.kind === KIND.canopy) { canopyGeo(t, b, out, wallC, roofC); continue; }
+      if (b.kind === KIND.stand) { standGeo(b, fac, wallC, facA); continue; }
+      const slope = b.rs === 6 && b.up != null && b.rh > 0.05 ? slopeOf(b, top) : null;
       // стены: соседние почти прямые рёбра — одна стена, окна по всей её длине
-      for (let ri = 0; ri < b.rings.length; ri++) {
+      for (let ri = 0; ri < b.rings.length && !(bare && !slope); ri++) {
         const R = b.rings[ri];
         const n = R.length / 2;
         const outer = ri === 0, ccw = ringArea(R) > 0;
@@ -191,18 +197,85 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
             const ax = R[e * 2], az = R[e * 2 + 1], bx = R[f * 2], bz = R[f * 2 + 1];
             const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
             const nx = (dz / l) * sgn, nz = (-dx / l) * sgn;
-            wallQuad(fac, ax, az, bx, bz, y0, top, nx, nz, wallC, u, (p) => [[p[3], p[4], len, top], facA]);
+            if (slope) wallQuad(fac, ax, az, bx, bz, y0, slope(ax, az), nx, nz, wallC, u, (p) => [[p[3], p[4], len, b.h], facA], slope(bx, bz));
+            else wallQuad(fac, ax, az, bx, bz, y0, top, nx, nz, wallC, u, (p) => [[p[3], p[4], len, top], facA]);
             u += l;
           }
         }
       }
+      if (y0 > 2 && !bare && !(b.mini && b.box[2] - b.box[0] < 1.5)) flatRoof(fac, b.rings, y0, wallC, facA, 0, true);
       // крыша
+      if (slope) { const own = b.kind || b.rh < 1.2; flatRoof(own ? fac : roof, b.rings, slope, roofC, facA, own ? 0 : 1); continue; }
+      if (b.kind === KIND.wall) merlonsGeo(b, fac, top, wallC, facA);
+      if (b.kind === KIND.domes) { if (b.rings.length === 1 && !b.rs && !bent(R0)) hipRoof(roof, fac, { rs: 2, rh: Math.min(2.6, b.h * 0.22), cx: b.cx, cz: b.cz }, R0, top, roofC, wallC, facA); else flatRoof(fac, b.rings, top, roofC, facA); churchDomes(b, out, wallC, facA); continue; }
       if (!b.rs || (!pitched && !round)) { flatRoof(fac, b.rings, top, roofC, facA); continue; }
-      if (round) { domeRoof(b, top, roofC, (b.flags & 4) || b.roof[0] > 150 ? dome : roof); continue; }
+      if (round) { domeRoof(b, top, roofC, (b.flags & 4) || b.roof[0] > 150 ? dome : roof, b.flags & 4 && !t.b.some((o) => o !== b && o.mh >= b.h - 0.6 && Math.abs(o.cx - b.cx) < 0.6 && Math.abs(o.cz - b.cz) < 0.6)); continue; }
       hipRoof(roof, fac, b, R0, top, roofC, wallC, facA);
     }
   }
-  function flatRoof(g, rings, y, c, facA) {
+  // уклон односкатной крыши: высота в точке. up — куда поднимается
+  function slopeOf(b, top) {
+    const ux = Math.cos(b.up), uz = Math.sin(b.up), R = b.rings[0]; let lo = 1e9, hi = -1e9; for (let q = 0; q < R.length; q += 2) { const s = R[q] * ux + R[q + 1] * uz; lo = Math.min(lo, s); hi = Math.max(hi, s); }
+    const f = (x, z) => Math.max(b.mh, top + b.rh * Math.max(0, Math.min(1, (x * ux + z * uz - lo) / (hi - lo || 1)))), k = b.rh / (hi - lo || 1), l = Math.hypot(1, k); f.n = [(-ux * k) / l, 1 / l, (-uz * k) / l]; return f;
+  }
+  const PLAIN = (mat, seed = 0, lit = false) => [lit ? 27 : 20, mat * 10, seed, 3.2], M_PLASTER = 1, M_BRICK = 4, M_CERAMIC = 7, M_LIME = 8, M_GRANITE = 9, M_SHUTTER = 13, M_CONCRETE = 14;
+  function boxGeo(g, x0, y0, z0, x1, y1, z1, c, facA, ry = 0, lid = true) { // ящик с поворотом ry вокруг своей середины
+    const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, hx = (x1 - x0) / 2, hz = (z1 - z0) / 2, cs = Math.cos(ry), sn = Math.sin(ry), P = [[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]].map(([a, b]) => [mx + a * cs - b * sn, mz + a * sn + b * cs]);
+    for (let q = 0; q < 4; q++) { const a = P[q], b = P[(q + 1) % 4], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; wallQuad(g, a[0], a[1], b[0], b[1], y0, y1, (b[1] - a[1]) / l, -(b[0] - a[0]) / l, c, 0, (p) => [[p[3], p[4], l, y1], facA]); }
+    if (lid) flatRoof(g, [new Float32Array(P.flat())], y1, c, facA);
+  }
+  // навес: тонкая плита на столбах, под ней можно ходить
+  function canopyGeo(t, b, out, wallC, roofC) {
+    const rh = b.rs && b.rs !== 4 && b.rs !== 5 ? b.rh : 0, top = b.h - rh, th = Math.min(0.42, top * 0.12), fac = out.fac, A = PLAIN(M_SHUTTER), edge = lin([206, 208, 210]), pole = lin([112, 116, 122]);
+    for (const R of b.rings) { const n = R.length / 2, s = (ringArea(R) > 0) === (R === b.rings[0]) ? 1 : -1; for (let q = 0; q < n; q++) { const e = (q + 1) % n, ax = R[q * 2], az = R[q * 2 + 1], bx = R[e * 2], bz = R[e * 2 + 1], l = Math.hypot(bx - ax, bz - az) || 1; wallQuad(fac, ax, az, bx, bz, top - th, top, ((bz - az) / l) * s, (-(bx - ax) / l) * s, edge, 0, (p) => [[p[3], p[4], l, top], A]); } }
+    flatRoof(fac, b.rings, top - th, lin([226, 226, 222]), A, 0, true);
+    if (rh > 0.3 && b.rings.length === 1) hipRoof(out.roof, fac, b, b.rings[0], top, roofC, wallC, A); else flatRoof(fac, b.rings, top, roofC, A);
+    for (const [x, z] of b.posts || (b.posts = postsOf(b.rings, () => true))) boxGeo(fac, x - 0.14, 0, z - 0.14, x + 0.14, top - th, z + 0.14, pole, A, 0, false);
+  }
+  // часть многоугольника между двумя параллельными линиями
+  function strip(R, ux, uz, lo, hi) {
+    let P = []; for (let q = 0; q < R.length; q += 2) P.push([R[q], R[q + 1]]);
+    for (const [s, k] of [[1, lo], [-1, -hi]]) { const O = []; P.forEach((a, q) => { const b = P[(q + 1) % P.length], da = (a[0] * ux + a[1] * uz) * s - k, db = (b[0] * ux + b[1] * uz) * s - k; if (da >= 0) O.push(a); if (da >= 0 !== db >= 0) { const m = da / (da - db); O.push([a[0] + (b[0] - a[0]) * m, a[1] + (b[1] - a[1]) * m]); } }); P = O; if (P.length < 3) return null; }
+    return new Float32Array(P.flat());
+  }
+  // трибуна: ряды ступенями вверх
+  function standGeo(b, g, c, facA) {
+    const R = b.rings[0], ux = Math.cos(b.up || 0), uz = Math.sin(b.up || 0); let lo = 1e9, hi = -1e9; for (let q = 0; q < R.length; q += 2) { const s = R[q] * ux + R[q + 1] * uz; lo = Math.min(lo, s); hi = Math.max(hi, s); }
+    const n = Math.max(2, Math.min(40, Math.round((hi - lo) / 0.85)));
+    for (let k = 0; k < n; k++) {
+      const P = strip(R, ux, uz, lo + ((hi - lo) * k) / n, lo + ((hi - lo) * (k + 1)) / n); if (!P) continue; const y0 = b.mh, y1 = b.mh + ((b.h - b.mh) * (k + 1)) / n, m = P.length / 2, s = ringArea(P) > 0 ? 1 : -1;
+      for (let q = 0; q < m; q++) { const e = (q + 1) % m, ax = P[q * 2], az = P[q * 2 + 1], bx = P[e * 2], bz = P[e * 2 + 1], l = Math.hypot(bx - ax, bz - az); if (l < 0.05) continue; const nx = ((bz - az) / l) * s, nz = (-(bx - ax) / l) * s, in1 = nx * ux + nz * uz > 0.95 && k < n - 1; if (in1) continue; wallQuad(g, ax, az, bx, bz, nx * ux + nz * uz < -0.95 && k ? b.mh + ((b.h - b.mh) * k) / n : y0, y1, nx, nz, c, 0, (p) => [[p[3], p[4], l, y1], facA]); }
+      flatRoof(g, [P], y1, c, facA);
+    }
+  }
+  // зубцы кремлёвской стены: «ласточкин хвост», через 2,1 м, с белым камнем в вырезе. Стоят по наружному краю
+  function merlonsGeo(b, g, y, c, facA) {
+    const R = b.rings[0], n = R.length / 2, s = ringArea(R) > 0 ? 1 : -1, F = PLAIN(M_BRICK, facA[2], true), W = PLAIN(M_LIME, facA[2], true), white = lin([222, 214, 200]), w = 0.72, H = 2.3, notch = 0.62, th = 0.7;
+    for (let q = 0; q < n; q++) {
+      const e = (q + 1) % n, ax = R[q * 2], az = R[q * 2 + 1], dx = R[e * 2] - ax, dz = R[e * 2 + 1] - az, l = Math.hypot(dx, dz); if (l < 2.4) continue; const ux = dx / l, uz = dz / l, nx = uz * s, nz = -ux * s; if (nx * ((ax + dx / 2) + 20) + nz * ((az + dz / 2) - 40) < 0) continue;
+      const k = Math.max(1, Math.floor(l / 2.12)), st = l / k;
+      for (let i = 0; i < k; i++) {
+        const m = (i + 0.5) * st, P = (a, h, o) => [ax + ux * (m + a) - nx * o, y + h, az + uz * (m + a) - nz * o, m + a, y + h];
+        const face = (pts, NX, NY, NZ, col, A) => { const [p0, p1, p2] = pts, x = (p1[1] - p0[1]) * (p2[2] - p0[2]) - (p1[2] - p0[2]) * (p2[1] - p0[1]), yy = (p1[2] - p0[2]) * (p2[0] - p0[0]) - (p1[0] - p0[0]) * (p2[2] - p0[2]), z = (p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0]), Q = x * NX + yy * NY + z * NZ > 0 ? pts : [...pts].reverse(); for (let v = 2; v < Q.length; v++) for (const p of [Q[0], Q[v - 1], Q[v]]) g.v(p[0], p[1], p[2], NX, NY, NZ, col, p[3], p[4], [[p[3], p[4], 99, y + H], A]); };
+        for (const [o, sg] of [[0, 1], [th, -1]]) { face([P(0, H - notch, o), P(-w, H, o), P(-w, 0, o), P(0, 0, o)], nx * sg, 0, nz * sg, c, F); face([P(0, H - notch, o), P(w, H, o), P(w, 0, o), P(0, 0, o)], nx * sg, 0, nz * sg, c, F); }
+        for (const a of [-w, w]) face([P(a, 0, 0), P(a, 0, th), P(a, H, th), P(a, H, 0)], ux * Math.sign(a), 0, uz * Math.sign(a), c, F);
+        const kk = Math.hypot(w, notch); for (const a of [-w, w]) face([P(a, H, 0), P(a, H, th), P(0, H - notch, th), P(0, H - notch, 0)], (-ux * Math.sign(a) * notch) / kk, w / kk, (-uz * Math.sign(a) * notch) / kk, white, W);
+      }
+    }
+  }
+  // у церкви в карте нет ни одной главы: ставим одну или пять на барабанах, по размеру храма
+  function churchDomes(b, out, wallC, facA) {
+    const R = b.rings[0], area = Math.abs(ringArea(R)); let x = b.cx, z = b.cz; if (!inRing(R, x, z)) return; const sd = facA[2], five = area > 260 && sd % 3 !== 0, y = b.h + Math.min(2.6, b.h * 0.22) * 0.55, r = Math.max(1.0, Math.min(3.4, Math.sqrt(area) * (five ? 0.11 : 0.14)));
+    const e = (() => { let best = [0, 1, 0]; for (let q = 0; q < R.length; q += 2) { const k = (q + 2) % R.length, dx = R[k] - R[q], dz = R[k + 1] - R[q + 1], l = Math.hypot(dx, dz); if (l > best[0]) best = [l, dx / l, dz / l]; } return best; })(), d = r * 2.5, spots = [[0, 0, 1]]; if (five) for (const [a, c] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) spots.push([a * d, c * d, 0.62]);
+    const gold = [[217, 176, 72], [58, 122, 92], [56, 88, 150], [217, 176, 72], [92, 98, 106]][sd % 5];
+    for (const [a, c, k] of spots) {
+      const px = x + e[1] * a - e[2] * c, pz = z + e[2] * a + e[1] * c, rr = r * k, h = rr * 2.1, y0 = y - 1.4, y1 = y + h * 0.8, P = new Float32Array(24); if (k < 1 && !inRing(R, px, pz)) continue; for (let q = 0; q < 12; q++) { P[q * 2] = px + Math.cos((q / 12) * Math.PI * 2) * rr; P[q * 2 + 1] = pz + Math.sin((q / 12) * Math.PI * 2) * rr; }
+      const per = 2 * Math.PI * rr, A = [23, 1 + 10 * M_PLASTER, sd, 3.2]; for (let q = 0; q < 12; q++) { const f = (q + 1) % 12, m = ((q + 0.5) / 12) * Math.PI * 2; wallQuad(out.fac, P[q * 2], P[q * 2 + 1], P[f * 2], P[f * 2 + 1], y0, y1, Math.cos(m), Math.sin(m), wallC, (q / 12) * per, (p) => [[p[3], p[4], per, y1], [A[0], A[1], A[2], A[3]]]); }
+      domeRoof({ rings: [P], cx: px, cz: pz, rs: 5, rh: rr * 2.5, flags: 4 }, y1, lin(gold), out.dome, true);
+    }
+  }
+  // y — высота или функция от точки. bare 1: обычная скатная кровля без данных фасада; down: потолок навеса
+  function flatRoof(g, rings, y, c, facA, bare = 0, down = false) {
     const toV = (R) => { const a = []; for (let q = 0; q < R.length; q += 2) a.push(new THREE.Vector2(R[q], R[q + 1])); return a; };
     const contour = toV(rings[0]), holes = rings.slice(1).map(toV).filter((h) => h.length >= 3);
     let tris;
@@ -211,7 +284,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     for (const t of tris) {
       const a = all[t[0]], b = all[t[1]], d = all[t[2]];
       const cr = (b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x);
-      for (const p of cr < 0 ? [a, b, d] : [a, d, b]) g.v(p.x, y, p.y, 0, 1, 0, c, p.x, p.y, [[p.x, p.y, 99, y], facA]);
+      const N = y.n || [0, down ? -1 : 1, 0]; for (const p of cr < 0 !== down ? [a, b, d] : [a, d, b]) { const h = y.n ? y(p.x, p.y) : y; g.v(p.x, h, p.y, N[0], N[1], N[2], c, p.x, p.y, bare ? null : [[p.x, p.y, 99, h], facA]); }
     }
   }
   // скатная крыша: кольцо сжимается к центру; у прямоугольных домов — двускатная с фронтонами
@@ -239,7 +312,8 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     let cx = 0, cz = 0;
     for (let q = 0; q < n; q++) { cx += R[q * 2]; cz += R[q * 2 + 1]; }
     cx /= n; cz /= n;
-    const rh = Math.max(0.6, b.rh);
+    const rh = b.mini || b.st >= 20 ? Math.max(0.05, b.rh) : Math.max(0.6, b.rh);
+    if (b.rs === 7 && n === 4) { vaultRoof(g, fac, b, R, y, rh, c, wallC, facA); return; }
     // двускатная: прямоугольник 4 вершины
     if ((b.rs === 1 || b.rs === 6) && n === 4) {
       const e = (q) => Math.hypot(R[((q + 1) % 4) * 2] - R[q * 2], R[((q + 1) % 4) * 2 + 1] - R[q * 2 + 1]);
@@ -310,41 +384,43 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
       flat(g, [ring], yt, c);
     }
   }
+  // свод: полукруглая крыша вдоль длинной стороны. Так сделаны кокошники и стеклянные крыши пассажей
+  function vaultRoof(g, fac, b, R, y, rh, c, wallC, facA) {
+    const P = (q) => [R[(q % 4) * 2], R[(q % 4) * 2 + 1]], len = (q) => Math.hypot(P(q + 1)[0] - P(q)[0], P(q + 1)[1] - P(q)[1]), a = len(0) + len(2) >= len(1) + len(3) ? 0 : 1, p0 = P(a), p1 = P(a + 1), p2 = P(a + 2), p3 = P(a + 3), K = 10, small = b.st >= 20 && len(a + 1) < 7;
+    const at = (s, k) => { const A = s ? p1 : p0, D = s ? p2 : p3, t = (1 - Math.cos((k / K) * Math.PI)) / 2; return [A[0] + (D[0] - A[0]) * t, y + rh * Math.sin((k / K) * Math.PI), A[1] + (D[1] - A[1]) * t]; }, wx = p3[0] - p0[0], wz = p3[1] - p0[1], W = Math.hypot(wx, wz) || 1, vx = wx / W, vz = wz / W, lx = p1[0] - p0[0], lz = p1[1] - p0[1], L = Math.hypot(lx, lz) || 1;
+    const N = (k) => { const an = (k / K) * Math.PI, ax = -Math.cos(an) / (W / 2), ay = Math.sin(an) / rh, l = Math.hypot(ax, ay) || 1; return [(vx * ax) / l, ay / l, (vz * ax) / l]; }, put = (p, q, r, np, nq, nr) => { const cx = (q[1] - p[1]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[1] - p[1]), cy = (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]), cz = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]), T = cx * np[0] + cy * np[1] + cz * np[2] > 0 ? [[p, np], [q, nq], [r, nr]] : [[p, np], [r, nr], [q, nq]]; for (const [v, m] of T) g.v(v[0], v[1], v[2], m[0], m[1], m[2], c, v[0], v[2]); };
+    for (let k = 0; k < K; k++) { const A = at(0, k), B = at(1, k), C = at(1, k + 1), D = at(0, k + 1), n0 = N(k), n1 = N(k + 1); put(A, B, C, n0, n0, n1); put(A, C, D, n0, n1, n1); }
+    const end = (s, scale, off, col, A) => { const o = s ? 1 : -1, nx = (lx / L) * o, nz = (lz / L) * o, mx = (at(s, 0)[0] + at(s, K)[0]) / 2, mz = (at(s, 0)[2] + at(s, K)[2]) / 2, Q = (k) => { const p = at(s, k); return [mx + (p[0] - mx) * scale + nx * off, y + (p[1] - y) * scale, mz + (p[2] - mz) * scale + nz * off]; }, C0 = [mx + nx * off, y, mz + nz * off]; for (let k = 0; k < K; k++) { const p = Q(k), q = Q(k + 1), cr = ((p[1] - C0[1]) * (q[2] - C0[2]) - (p[2] - C0[2]) * (q[1] - C0[1])) * nx + ((p[0] - C0[0]) * (q[1] - C0[1]) - (p[1] - C0[1]) * (q[0] - C0[0])) * nz; for (const v of cr > 0 ? [C0, p, q] : [C0, q, p]) fac.v(v[0], v[1], v[2], nx, 0, nz, col, v[0], v[2], [[Math.hypot(v[0] - p0[0], v[2] - p0[1]), v[1], W, y + rh], A]); } };
+    for (const s of [0, 1]) { if (small) { end(s, 1, 0, lin([232, 224, 208]), PLAIN(M_PLASTER, 0, true)); end(s, 0.8, 0.04, wallC, PLAIN(M_PLASTER, 0, true)); } else end(s, 1, 0, wallC, facA); }
+  }
+  // крест: столб, большая и малая перекладины, косая внизу; в основании шар
+  function crossGeo(g, x, y, z, h) {
+    const gold = lin([226, 184, 78]), w = Math.max(0.05, h * 0.028), box = (x0, y0, x1, y1, tilt = 0) => { const P = [[x0, y0 + tilt, z - w], [x1, y0 - tilt, z - w], [x1, y1 - tilt, z - w], [x0, y1 + tilt, z - w], [x0, y0 + tilt, z + w], [x1, y0 - tilt, z + w], [x1, y1 - tilt, z + w], [x0, y1 + tilt, z + w]]; for (const f of [[0, 1, 2, 3, 0, 0, -1], [5, 4, 7, 6, 0, 0, 1], [4, 0, 3, 7, -1, 0, 0], [1, 5, 6, 2, 1, 0, 0], [3, 2, 6, 7, 0, 1, 0], [4, 5, 1, 0, 0, -1, 0]]) for (const i of [f[0], f[2], f[1], f[0], f[3], f[2]]) g.v(P[i][0], P[i][1], P[i][2], f[4], f[5], f[6], gold, 0, 0); };
+    box(x - w, y, x + w, y + h); box(x - h * 0.27, y + h * 0.62, x + h * 0.27, y + h * 0.62 + w * 2); box(x - h * 0.13, y + h * 0.80, x + h * 0.13, y + h * 0.80 + w * 2); box(x - h * 0.15, y + h * 0.32, x + h * 0.15, y + h * 0.32 + w * 2, h * 0.045);
+    const r = h * 0.085, S = 8, T = 5, V = (i, j) => { const a = (i / S) * Math.PI * 2, e = (j / T - 0.5) * Math.PI; return [Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)]; }; for (let i = 0; i < S; i++) for (let j = 0; j < T; j++) for (const v of [V(i, j), V(i, j + 1), V(i + 1, j + 1), V(i, j), V(i + 1, j + 1), V(i + 1, j)]) g.v(x + v[0] * r, y + r * 0.6 + v[1] * r, z + v[2] * r, v[0], v[1], v[2], gold, 0, 0);
+  }
   // купол или луковка над барабаном
-  function domeRoof(b, y, c, g) {
+  function domeRoof(b, y, c, g, cross) {
     const R = b.rings[0];
     const area = Math.abs(ringArea(R));
     const r = Math.sqrt(area / Math.PI) * 0.98;
     const h = Math.max(r * 0.8, b.rh);
     const onion = b.rs === 5;
     const prof = onion
-      ? [[1, 0], [1.08, 0.1], [1.18, 0.25], [1.15, 0.4], [0.95, 0.55], [0.6, 0.72], [0.28, 0.86], [0.1, 0.95], [0, 1]]
-      : [[1, 0], [0.98, 0.18], [0.92, 0.36], [0.81, 0.54], [0.64, 0.71], [0.43, 0.85], [0.2, 0.96], [0, 1]];
-    const seg = 16;
+      ? [[0.96, 0], [1.10, 0.07], [1.19, 0.16], [1.22, 0.25], [1.18, 0.34], [1.07, 0.43], [0.90, 0.52], [0.70, 0.61], [0.50, 0.69], [0.33, 0.77], [0.20, 0.85], [0.10, 0.93], [0.03, 1]]
+      : [[1, 0], [0.99, 0.12], [0.95, 0.27], [0.88, 0.42], [0.78, 0.57], [0.65, 0.71], [0.48, 0.84], [0.27, 0.95], [0, 1]];
+    const seg = r > 5 ? 32 : r > 1.6 ? 20 : 12, nm = (s) => { const a = prof[Math.max(0, s - 1)], d = prof[Math.min(prof.length - 1, s + 1)]; let x = ((d[1] - a[1]) * h) / r, yy = -(d[0] - a[0]); const l = Math.hypot(x, yy) || 1; return [x / l, yy / l]; };
     for (let s = 0; s < prof.length - 1; s++) {
       const [r0, h0] = prof[s], [r1, h1] = prof[s + 1];
       for (let k = 0; k < seg; k++) {
         const a0 = (k / seg) * Math.PI * 2, a1 = ((k + 1) / seg) * Math.PI * 2;
         const P = (rr, hh, a) => [b.cx + Math.cos(a) * rr * r, y + hh * h, b.cz + Math.sin(a) * rr * r];
         const p00 = P(r0, h0, a0), p01 = P(r0, h0, a1), p10 = P(r1, h1, a0), p11 = P(r1, h1, a1);
-        const dn = (a, rr, hh, rr2, hh2) => { const dr = rr2 - rr, dh = (hh2 - hh) * h / r; const nx = Math.cos(a) * dh, ny = -dr, nz = Math.sin(a) * dh; const l = Math.hypot(nx, ny, nz) || 1; return [nx / l, ny / l, nz / l]; };
-        const n0 = dn(a0, r0, h0, r1, h1), n1 = dn(a1, r0, h0, r1, h1);
-        for (const [p, nn] of [[p00, n0], [p10, n0], [p11, n1], [p00, n0], [p11, n1], [p01, n1]]) g.v(p[0], p[1], p[2], nn[0], nn[1], nn[2], c, p[0], p[2]);
+        const m0 = nm(s), m1 = nm(s + 1), N = (a, m) => [Math.cos(a) * m[0], m[1], Math.sin(a) * m[0]];
+        for (const [p, nn] of [[p00, N(a0, m0)], [p10, N(a0, m1)], [p11, N(a1, m1)], [p00, N(a0, m0)], [p11, N(a1, m1)], [p01, N(a1, m0)]]) g.v(p[0], p[1], p[2], nn[0], nn[1], nn[2], c, p[0], p[2]);
       }
     }
-    // крест или шпиль
-    if (b.flags & 4) {
-      const gold = lin([217, 176, 72]);
-      const yt = y + h;
-      const bar = (x0, y0, z0, x1, y1, z1) => {
-        const pts = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
-        const F = [[0, 1, 2, 3, 0, 0, -1], [5, 4, 7, 6, 0, 0, 1], [4, 0, 3, 7, -1, 0, 0], [1, 5, 6, 2, 1, 0, 0], [3, 2, 6, 7, 0, 1, 0]];
-        for (const f of F) for (const i of [f[0], f[1], f[2], f[0], f[2], f[3]]) g.v(pts[i][0], pts[i][1], pts[i][2], f[4], f[5], f[6], gold, 0, 0);
-      };
-      const s = Math.max(0.06, r * 0.05);
-      bar(b.cx - s, yt, b.cz - s, b.cx + s, yt + r * 0.9 + 1, b.cz + s);
-      bar(b.cx - r * 0.3, yt + r * 0.55, b.cz - s, b.cx + r * 0.3, yt + r * 0.55 + s * 2, b.cz + s);
-    }
+    if (cross && r > 0.35) crossGeo(g, b.cx, y + h * (onion ? 0.985 : 1), b.cz, Math.max(1.1, Math.min(5, r * 1.35)));
   }
 
   // ───────── дороги ─────────
@@ -593,8 +669,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
         const dx = (bx - ax) / L, dz = (bz - az) / L;
         while (acc < L) {
           const x = ax + dx * acc, z = az + dz * acc;
-          lamps.push([x - dz * hw * side, z + dx * hw * side, Math.atan2(-dz * side, dx * side)]);
-          if (r.cl <= 4) lamps.push([x + dz * hw * side, z - dx * hw * side, Math.atan2(dz * side, -dx * side)]);
+          for (const s of r.cl <= 4 ? [side, -side] : [side]) { const lx = x - dz * hw * s, lz = z + dx * hw * s; if (!t.onRoad(lx, lz)) lamps.push([lx, lz, Math.atan2(-dz * s, dx * s)]); }
           acc += 30; side = -side;
         }
         acc -= L;
@@ -621,46 +696,37 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     return { grp, own };
   }
 
-  // дальние высотки (Сити видно с любой точки)
+  // дальние высотки: Сити, сталинские дома и башни Кремля видно с любой точки. Одна сетка на весь город; где кусок города
+  // уже загружен, его дальние копии прячет маленькая карта отметок
   function skyline(list) {
-    const fac = Geo([["aW", 4], ["aFac", 4]]);
-    const items = [];
-    for (let [cx, cz, h, ring, wall] of list) {
-      // чуть меньше настоящего здания: когда его кусок загружен, дальняя копия прячется внутри
-      const R = new Float32Array(ring.flat());
-      for (let q = 0; q < R.length; q += 2) { const dx = R[q] - cx, dz = R[q + 1] - cz, l = Math.hypot(dx, dz) || 1, k = Math.max(0, l - 0.6) / l; R[q] = cx + dx * k; R[q + 1] = cz + dz * k; }
-      h -= 0.4;
-      const n = R.length / 2, ccw = ringArea(R) > 0, c = lin([parseInt(wall.slice(1, 3), 16), parseInt(wall.slice(3, 5), 16), parseInt(wall.slice(5, 7), 16)]);
-      const facA = [h > 70 ? 4 : 7, 0, (cx * 3) % 97, 3.6];
-      let u = 0, per = 0;
-      for (let q = 0; q < n; q++) { const f = (q + 1) % n; per += Math.hypot(R[f * 2] - R[q * 2], R[f * 2 + 1] - R[q * 2 + 1]); }
-      for (let q = 0; q < n; q++) {
-        const f = (q + 1) % n, ax = R[q * 2], az = R[q * 2 + 1], bx = R[f * 2], bz = R[f * 2 + 1];
-        const l = Math.hypot(bx - ax, bz - az) || 1, s = ccw ? 1 : -1;
-        wallQuad(fac, ax, az, bx, bz, 0, h, ((bz - az) / l) * s, (-(bx - ax) / l) * s, c, u, (p) => [[p[3], p[4], per, h], facA]);
-        u += l;
-      }
-      flatRoof(fac, [R], h, lin([85, 87, 92]), facA);
-      items.push({ cx, cz });
-    }
-    const geo = fac.build();
+    const fac = Geo([["aW", 4], ["aFac", 4]]), out = {}, put = (x, y, z, nx, ny, nz, c, u, v, ex) => fac.v(x, y, z, nx, ny, nz, c, u, v, [ex ? ex[0] : [0, 0, 0, 0], [ex ? ex[1][0] : 99, 0, out.cur[2], out.cur[3]]]);
+    out.fac = out.roof = out.dome = { v: put }; buildingGeo({ b: list, far: true }, out);
+    const N = 256, seen = new Uint8Array(N * N), tSeen = new THREE.DataTexture(seen, N, N, THREE.RedFormat); tSeen.needsUpdate = true;
     const m = new THREE.ShaderMaterial({
-      uniforms: { uHor: TX.U.uHor, uZen: TX.U.uZen, uNight: TX.U.uNight, uSun: TX.U.uSun }, fog: false, vertexColors: true,
-      vertexShader: "attribute vec4 aW; varying vec3 vC; varying vec3 vN; varying vec4 vW; varying float vD; void main() { vC = color; vN = normal; vW = aW; vec4 p = modelViewMatrix * vec4(position, 1.0); vD = -p.z; gl_Position = projectionMatrix * p; }",
-      fragmentShader: `varying vec3 vC; varying vec3 vN; varying vec4 vW; varying float vD; uniform vec3 uHor; uniform vec3 uZen; uniform vec3 uSun; uniform float uNight;
+      uniforms: { uHor: TX.U.uHor, uZen: TX.U.uZen, uNight: TX.U.uNight, uSun: TX.U.uSun, tSeen: { value: tSeen } }, fog: false, vertexColors: true,
+      vertexShader: "attribute vec4 aW; attribute vec4 aFac; uniform sampler2D tSeen; varying vec3 vC; varying vec3 vN; varying vec4 vW; varying float vD; varying float vS; varying vec3 vP; void main() { vC = color; vN = normal; vW = aW; vS = aFac.x; vP = position; vec4 p = modelViewMatrix * vec4(position, 1.0); vD = -p.z; gl_Position = projectionMatrix * p; if (texture2D(tSeen, (aFac.zw + 128.5) / 256.0).r > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }",
+      fragmentShader: `varying vec3 vC; varying vec3 vN; varying vec4 vW; varying float vD; varying float vS; varying vec3 vP; uniform vec3 uHor; uniform vec3 uZen; uniform vec3 uSun; uniform float uNight;
+float band(float x, float a, float b, float w) { float f = fract(x); return mix(smoothstep(a - w, a + w, f) * (1.0 - smoothstep(b - w, b + w, f)), b - a, clamp(w * 2.2, 0.0, 1.0)); }
 void main() {
   // башня в дымке: чем дальше, тем ближе к небу у горизонта, но всегда чуть темнее его
-  vec3 n = (vN / max(length(vN), 1e-4));
-  float l = 0.35 + 0.65 * max(0.0, dot(n, uSun));
-  float fl = step(0.3, fract(vW.y / 3.8)), h = fract(sin(dot(floor(vec2(vW.x / 3.0, vW.y / 3.8)), vec2(12.98, 78.23))) * 43758.5);
-  vec3 c = mix(vC, uZen, 0.35) * l * (0.75 + 0.25 * fl) * mix(1.0, 0.12, uNight);
-  c += vec3(1.0, 0.75, 0.45) * fl * step(0.72, h) * uNight * 0.6;
-  float hz = 1.0 - exp(-vD * 0.00055);
-  gl_FragColor = vec4(mix(c, mix(uHor, uZen, 0.3) * 0.96, hz * 0.8), 1.0);
+  vec3 n = (vN / max(length(vN), 1e-4)), vd = normalize(vP - cameraPosition); float st = floor(vS + 0.5);
+  float sun = max(0.0, dot(n, uSun)) * smoothstep(-0.02, 0.15, uSun.y); vec3 amb = mix(uHor, uZen, 0.45 + 0.3 * n.y) * 0.52;
+  vec3 c = vC * (amb + vec3(1.0, 0.92, 0.80) * sun * 0.42 * (1.0 - uNight));
+  bool wall = vW.z > 0.5 && abs(n.y) < 0.5, glass = st == 4.0 || st == 7.0, win = wall && (st < 19.5 || st == 25.0 || st == 26.0);
+  float px = fwidth(vW.x), py = fwidth(vW.y), h = fract(sin(dot(floor(vec2(vW.x / 3.0, vW.y / 3.6)), vec2(12.98, 78.23))) * 43758.5);
+  vec3 r = reflect(vd, n), sky = mix(uHor, uZen, smoothstep(0.0, 0.5, r.y)) * mix(1.0, 0.62, smoothstep(0.05, -0.1, r.y));
+  if (win) {
+    float f = glass ? band(vW.y / 3.8, 0.2, 1.0, py / 3.8) * (0.86 + 0.14 * band(vW.x / 1.6, 0.06, 1.0, px / 1.6)) : band(vW.y / 3.3, 0.26, 0.8, py / 3.3) * band(vW.x / 3.0, 0.27, 0.73, px / 3.0);
+    float F = 0.16 + 0.7 * pow(1.0 - clamp(-dot(vd, n), 0.0, 1.0), 3.0); vec3 g = glass ? mix(vC * 0.42 * amb, sky * mix(vec3(0.80), vC * 1.25, 0.55), 0.30 + 0.45 * F) : mix(vec3(0.035, 0.04, 0.05), sky, F * 0.8);
+    c = mix(c, g, f); c += mix(vec3(1.0, 0.72, 0.42), vec3(0.85, 0.92, 1.0), step(0.8, fract(h * 7.0))) * f * step(glass ? 0.62 : 0.55, h) * uNight * (glass ? 0.42 : 0.6);
+  } else if (st >= 22.0) c += vC * vec3(1.0, 0.74, 0.46) * 0.34 * uNight;
+  c = min(c, uHor * 0.90 + uNight); float hz = 1.0 - exp(-vD * 0.00042);
+  gl_FragColor = vec4(mix(c, mix(uHor, uZen, 0.3) * 0.97, hz * 0.86), 1.0);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }` });
-    return { mesh: geo ? new THREE.Mesh(geo, m) : null, items };
+    const geo = fac.build(), mesh = geo ? new THREE.Mesh(geo, m) : null; if (mesh) mesh.frustumCulled = false;
+    return { mesh, mark: (key, on) => { const [i, j] = key.split(",").map(Number); seen[(i + 128) + (j + 128) * N] = on ? 255 : 0; tSeen.needsUpdate = true; } };
   }
 
   return { build, skyline, facadeM };

@@ -423,7 +423,7 @@ normal = normalize((viewMatrix * vec4(wN3, 0.0)).xyz);
   function water(o = {}) {
     const m = new THREE.MeshStandardMaterial({ color: o.color || "#2c4644", roughness: 0.09, metalness: 0, ...(o.base || {}) });
     m.defines = { TQ: Q };
-    m.customProgramCacheKey = () => "water5";
+    m.customProgramCacheKey = () => "water6";
     const own = { tW: waterSet.n, uK: { value: new THREE.Vector4(o.scale || 0.07, o.wave ?? 0.42, o.speed ?? 1, o.city ?? 0.85) } };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, own, U);
@@ -435,8 +435,13 @@ wp = instanceMatrix * wp;
 vWP = (modelMatrix * wp).xyz; }`);
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", `#include <common>
-varying vec3 vWP; uniform sampler2D tW; uniform vec4 uK; uniform float uTime; vec3 wN3; vec3 wEm;
-${REFLECT_GLSL}`)
+varying vec3 vWP; uniform sampler2D tW; uniform vec4 uK; uniform float uTime; uniform float uFlat; vec3 wN3; vec3 wEm;
+${REFLECT_GLSL}
+// без живых отражений берег рисуем сами: тёмные кроны и дома, над ними небо
+vec3 bankRef(vec3 R, float city) {
+  vec3 s = skyRef(R, city); if (uPr > 0.5) return s; float az = atan(R.z, R.x), t = texture2D(tNoise, vec2(az * 0.9, 0.71)).r, leaf = texture2D(tNoise, vec2(az * 5.0, R.y * 3.0)).r, top = 0.11 + 0.24 * t;
+  return mix(s, uHor * vec3(0.12, 0.16, 0.075) * (0.55 + leaf), smoothstep(top + 0.05, top - 0.03, R.y + leaf * 0.08) * smoothstep(0.30, 0.44, t) * min(1.0, city * 1.2));
+}`)
         .replace("#include <color_fragment>", `#include <color_fragment>
 {
   vec3 vd = cameraPosition - vWP; float dist = length(vd); vd /= dist;
@@ -446,14 +451,16 @@ ${REFLECT_GLSL}`)
   vec2 n = (a.xy + b.xy - 1.0) * uK.y + (c.xy - 0.5) * uK.y * 0.6 * smoothstep(60.0, 8.0, dist);
   n *= 1.0 / (1.0 + dist * 0.03);
   wN3 = normalize(vec3(n.x, 1.0, n.y));
-  float F = 0.03 + 0.97 * pow(1.0 - clamp(dot(vd, wN3), 0.0, 1.0), 5.0);
+  float F = 0.03 + 0.97 * pow(1.0 - clamp(dot(vd, wN3), 0.09, 1.0), 5.0);
   vec3 R = reflect(-vd, wN3); R.y = abs(R.y);
   float crest = smoothstep(0.55, 0.95, a.a * 0.6 + b.a * 0.5);
   diffuseColor.rgb *= (0.75 + 0.5 * crest) * (1.0 - F);
-  wEm = skyRef(R, uK.w) * F * 0.9;
+  wEm = bankRef(R, uK.w) * F * 0.9;
 }`)
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(wN3, 0.0)).xyz);")
-        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += wEm;");
+        .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += wEm;")
+        // альфа 0.05 — вода: экранные отражения кладут на неё берег с рябью
+        .replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.a = mix(0.05, 1.0, uFlat);");
     };
     mats.add(m);
     return m;
@@ -472,6 +479,12 @@ ${REFLECT_GLSL}`)
     return u;
   }
   const fillCard = (u) => turn(async () => {
+    if (u.name === "sky") { // облака снимаем покрупнее и одним каналом: 8 тысяч точек по кругу
+      try {
+        const b = await createImageBitmap(await (await fetch("/assets/sky.webp")).blob(), Q ? { imageOrientation: "flipY" } : { imageOrientation: "flipY", resizeWidth: 4096, resizeHeight: 1024, resizeQuality: "high" });
+        await queue(() => { const t = setup(new THREE.Texture(b), false); t.format = THREE.RedFormat; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; renderer.initTexture(t); b.close?.(); swap(u, t); }); return;
+      } catch (e) { console.warn("[hapuga] облака", e.message || e); }
+    }
     const b = await get(u.name, 0);
     if (!b) return;
     await queue(() => {
@@ -522,5 +535,5 @@ ${REFLECT_GLSL}`)
 
   // снимок для карточки или иконки: непрозрачное остаётся непрозрачным
   const flat = (f) => { U.uFlat.value = 1; try { return f(); } finally { U.uFlat.value = 0; } };
-  return { U, flat, mat, water, set, array, card, onCard, envMap, start, setQuality, mats, METRES, get q() { return Q; }, get started() { return started; }, get ready() { return ready; }, onDone(f) { doneCb = f; }, set hold(f) { hold = f; } };
+  return { U, flat, waterN: waterSet.n, mat, water, set, array, card, onCard, envMap, start, setQuality, mats, METRES, get q() { return Q; }, get started() { return started; }, get ready() { return ready; }, onDone(f) { doneCb = f; }, set hold(f) { hold = f; } };
 }
