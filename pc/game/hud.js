@@ -26,7 +26,7 @@ export function createHud(X, o) {
     const head = ((-yaw * R2D) % 360 + 360) % 360, t = o.currentTarget(), tb = t ? ((Math.atan2(t.x - P.x, -(t.z - P.z)) * R2D) % 360 + 360) % 360 : -1;
     const dpr = Math.min(2, devicePixelRatio || 1), w = el.comp.clientWidth, h = el.comp.clientHeight; if (!w) return;
     const key = Math.round(head * 4) + "|" + tb.toFixed(0) + "|" + w; if (key === ck) return; ck = key;
-    if (el.comp.width !== Math.round(w * dpr)) { el.comp.width = Math.round(w * dpr); el.comp.height = Math.round(h * dpr); }
+    if (el.comp.width !== Math.round(w * dpr) || el.comp.height !== Math.round(h * dpr)) { el.comp.width = Math.round(w * dpr); el.comp.height = Math.round(h * dpr); }
     const g = cg, span = Math.max(100, Math.min(170, w / 2.7)), px = w / span; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
     g.textAlign = "center"; g.textBaseline = "middle"; g.shadowColor = "rgba(0,0,0,0.75)"; g.shadowBlur = 3;
     const fade = (x) => Math.max(0, Math.min(1, (Math.min(x, w - x) / w) * 5));

@@ -6,6 +6,10 @@ import { slim } from "./slim.js";
 const NAMES = ["bench", "bin", "stop", "boll", "post", "flag", "bar", "phone", "clock"];
 // постамент под фигуру: половина ширины и длины, чтобы не проходить сквозь камень
 const SCALE = (f, H) => H / (/^bust/.test(f) ? 0.70 : /^marx/.test(f) ? 0.92 : /vladimir/.test(f) ? 3.12 : /@/.test(f) ? 2.72 : /ostrov|chaik|tolst|dost|cello/.test(f) ? 1.45 : 1.86);
+// большие памятники строит monuments.js, здесь только камень под ногами и место без деревьев: x, z, радиус, высота, без деревьев
+const OWN = [[857.4, -520.8, 4.6, 13, 13], [-575, 1488.2, 11.6, 98, 40]];
+// Триумфальную арку рисуем сами: формы карты остаются только стенами
+const HIDE = [[-6102.1, 1692.35, 13]];
 const foot = (m) => { const [, , , f, H, , t, , w] = m, s = f ? SCALE(f, H) : 1; return t === "long" ? [s * 0.52 + 0.25, s * 1.42 + 0.2] : t === "stele" ? [0.5, 0.2] : t === "obelisk" ? [0.6, 0.6] : t === "bust" ? [0.46, 0.46] : t === "rock" ? [s * 0.62, s * 0.55] : [(s * 0.47 + 0.16) * w, s * 0.47 + 0.16]; };
 
 export async function loadStreet(url, T) {
@@ -18,6 +22,8 @@ export async function loadStreet(url, T) {
     const solid = (x, z, w, d, a, h, only) => { const c = Math.cos(a), s = Math.sin(a), P = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([p, q]) => [x + p * c + q * s, z - p * s + q * c]), o = { h, mh: 0, rh: 0, street: 1 }; for (let k = 0; k < 4; k++) if (!only || only.includes(k)) addSeg(...P[k], ...P[(k + 1) % 4], o); };
     for (const m of H.mon[key] || []) { const [x, z, a, f, , p] = m, [w, d] = foot(m); if (!f && (t.onRoad(x, z, 0.4) || inside(x, z))) continue; out.mon.push(m); solid(x, z, w, d, a, p + 1); const all = p + (f ? m[4] : 0), r0 = Math.hypot(w, d) + 1.4; gone.push([x, z, all > 4 ? Math.max(r0, all * 0.75) : r0]); if (all > 4) for (const k of [0.9, 1.5, 2.1]) gone.push([x + Math.sin(a) * all * k, z + Math.cos(a) * all * k, all * (0.25 + k * 0.22)]);
       if (green(x, z)) { const e = Math.min(5, 0.7 + all * 0.32), W = (m[6] === "round" ? w * 2.1 : w * 1.6) + e, L = (m[6] === "round" ? w * 2.1 : d * 1.6) + e, c = Math.cos(a), s = Math.sin(a), n = m[6] === "round" ? 28 : 4, R = []; for (let k = 0; k < n; k++) { const b = ((k + 0.5) / n) * Math.PI * 2, q = n === 4 ? 1.41421356 : 1, p = Math.cos(b) * q * W, o = Math.sin(b) * q * L; R.push(x + p * c + o * s, z - p * s + o * c); } out.pads.push(new Float32Array(R)); } }
+    for (const [x, z, r] of HIDE) for (const b of t.b) if (Math.hypot((b.box[0] + b.box[2]) / 2 - x, (b.box[1] + b.box[3]) / 2 - z) < r) b.flags |= 1;
+    for (const [x, z, r, h, far] of OWN) { if (Math.floor(x / T) !== t.i || Math.floor(z / T) !== t.j) continue; for (const a of [0, Math.PI / 4]) solid(x, z, r * 0.76, r * 0.76, a, h); gone.push([x, z, far]); }
     for (const f of H.fount[key] || []) {
       const [x, z, R] = f; if (inside(x, z) || t.onRoad(x, z, 0.5)) continue; const ring = Array.isArray(R) ? R : Array.from({ length: 16 }, (_, k) => [x + Math.cos((k / 16) * Math.PI * 2) * R, z + Math.sin((k / 16) * Math.PI * 2) * R]), o = { h: 0.55, mh: 0, rh: 0, street: 1 };
       let r = 1e9, far = 0; for (let k = 0; k < ring.length; k++) { const p = ring[k], q = ring[(k + 1) % ring.length], dx = q[0] - p[0], dz = q[1] - p[1], u = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / (dx * dx + dz * dz || 1))); r = Math.min(r, Math.hypot(x - p[0] - dx * u, z - p[1] - dz * u)); far = Math.max(far, Math.hypot(p[0] - x, p[1] - z)); addSeg(...p, ...q, o); }

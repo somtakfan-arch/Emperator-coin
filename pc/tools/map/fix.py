@@ -214,6 +214,7 @@ for i, (t, g, oid) in enumerate(B):
     elif z == "bolshoi":  # Большой театр: персиковые стены, белый портик, зелёно-серая кровля
         lo = mh or 0; white = thin or small or oid in ("r3334775", "w1551040507") or lo > 14 and (h or 0) < 26 or lo > 30; st = S_LIT if white else 5; kind = PLAIN if white and kind == NONE else kind
         wall = hx("#f1e9da") if white else hx("#e9cfa6"); mat = MAT["lime"] if white else MAT["plaster"]; roof = hx("#8b9a8e") if rs or not small else wall; fh = 0 if white else 68
+        if rs == 1 and 14 < lo and (h or 0) < 26: q = list(g.minimum_rotated_rectangle.exterior.coords); i0 = 0 if math.dist(q[0], q[1]) < math.dist(q[1], q[2]) else 1; up = math.atan2(q[i0 + 1][1] - q[i0][1], q[i0 + 1][0] - q[i0][0])  # портик: конёк от фасада вглубь, фронтон к площади
     elif z == "stalin": st = S_PLAIN if thin or small and rs else 2; mat = MAT["ceramic"]; wall = own if own and max(own) - min(own) < 70 else hx("#d8c9ac"); roof = ownr or hx("#b8a988"); fh = 34
     elif z == "basil":
         x, y = c.x - BASE[0], c.y - BASE[1]; lo = mh or 0; up1 = h if h is not None else 0

@@ -1,10 +1,12 @@
 // Главные места Москвы, которых нет в карте как форм: купола Василия Блаженного, рубиновые звёзды и куранты, надпись на Мавзолее, краны на стройках.
 import { inPoly, KIND } from "./geo.js";
+// краска, которая ночью чуть светится сама: прожекторы достают до самых глав
+export const litMat = (THREE, TX, o, k = 0.3) => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, ...o }); m.customProgramCacheKey = () => "lit" + k; m.onBeforeCompile = (sh) => { sh.uniforms.uNight = TX.U.uNight; sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uNight;").replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.80, 0.56) * uNight * ${k.toFixed(2)};`); }; return m; };
+
 export function createLandmarks(THREE, G, TX, scene, hour) {
   const root = new THREE.Group(); scene.add(root);
   const lin = (c) => { const v = new THREE.Color(c); return [v.r, v.g, v.b]; };
-  // краска, которая ночью чуть светится сама: прожекторы достают до самых глав
-  const lit = (o, k = 0.3) => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, ...o }); m.customProgramCacheKey = () => "lit" + k; m.onBeforeCompile = (sh) => { sh.uniforms.uNight = TX.U.uNight; sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uNight;").replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.80, 0.56) * uNight * ${k.toFixed(2)};`); }; return m; };
+  const lit = (o, k = 0.3) => litMat(THREE, TX, o, k);
   const paint = lit({ roughness: 0.42, metalness: 0.05 }), gilt = lit({ roughness: 0.24, metalness: 0.85 }, 0.42);
   const Buf = () => { const g = { p: [], n: [], c: [] }; g.tri = (a, b, d, c, na, nb, nd) => { if (!na) { const x = (b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), y = (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]), z = (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]), l = Math.hypot(x, y, z) || 1; na = nb = nd = [x / l, y / l, z / l]; } g.p.push(...a, ...b, ...d); g.n.push(...na, ...nb, ...nd); g.c.push(...c, ...c, ...c); }; g.mesh = (m) => { const q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.Float32BufferAttribute(g.p, 3)); q.setAttribute("normal", new THREE.Float32BufferAttribute(g.n, 3)); q.setAttribute("color", new THREE.Float32BufferAttribute(g.c, 3)); q.computeBoundingSphere(); const o = new THREE.Mesh(q, m); o.castShadow = o.receiveShadow = true; return o; }; return g; };
 

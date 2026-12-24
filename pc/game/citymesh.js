@@ -317,7 +317,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     // двускатная: прямоугольник 4 вершины
     if ((b.rs === 1 || b.rs === 6) && n === 4) {
       const e = (q) => Math.hypot(R[((q + 1) % 4) * 2] - R[q * 2], R[((q + 1) % 4) * 2 + 1] - R[q * 2 + 1]);
-      const longA = e(0) + e(2) >= e(1) + e(3) ? 0 : 1; // рёбра longA и longA+2 — длинные, конёк вдоль них
+      const lie = (q) => Math.abs((R[((q + 1) % 4) * 2] - R[q * 2]) * Math.cos(b.up) + (R[((q + 1) % 4) * 2 + 1] - R[q * 2 + 1]) * Math.sin(b.up)) / (e(q) || 1), longA = b.up != null ? (lie(0) >= lie(1) ? 0 : 1) : e(0) + e(2) >= e(1) + e(3) ? 0 : 1; // рёбра longA и longA+2 — длинные, конёк вдоль них; up — направление конька, если оно известно
       const P = (q) => [R[(q % 4) * 2], R[(q % 4) * 2 + 1]];
       const p0 = P(longA), p1 = P(longA + 1), p2 = P(longA + 2), p3 = P(longA + 3);
       const m03 = [(p0[0] + p3[0]) / 2, (p0[1] + p3[1]) / 2], m12 = [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2];

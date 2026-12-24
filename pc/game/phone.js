@@ -3,6 +3,7 @@
 
 import { WEAPONS, AMMO, GEAR, CATS } from "./items.js";
 import { BRANDS, ITEM_BY_ID, SLOTS, TIERS, STYLE_WORDS, styleScore } from "./fashion.js";
+import { keyOf } from "./keys.js";
 
 const ICONS = {
   estate: "M12 3 2 11h3v9h5v-6h4v6h5v-9h3z",
@@ -114,6 +115,13 @@ export function createPhone(x) {
   $("#ph-close").addEventListener("click", close);
   $("#ph-home").addEventListener("click", home);
   root.addEventListener("click", (e) => { if (e.target === root) close(); });
+  // Esc и Backspace: на шаг назад, с главного экрана телефон убирается; T (чем и достал) убирает сразу
+  window.addEventListener("keydown", (e) => {
+    if (root.hidden) return; const k = keyOf(e), typing = e.target instanceof HTMLInputElement && e.target.type !== "range" || e.target instanceof HTMLTextAreaElement;
+    if (typing && k !== "escape") return; const dlg = document.querySelector("#dlg"); if (dlg && !dlg.hidden) return;
+    if (typing) { e.preventDefault(); e.stopImmediatePropagation(); e.target.blur(); return; }
+    if (k === "escape" || k === "backspace") { e.preventDefault(); e.stopImmediatePropagation(); if (app) back(); else close(); } else if (k === "t" && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); close(); }
+  }, true);
   const leaveTo = (fn) => { close(); fn(); };
 
   const VIEWS = {
