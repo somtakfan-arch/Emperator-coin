@@ -1,6 +1,6 @@
 # Посадка одежды после сборки: вещи ближе к телу, капюшон лежит на плечах, а не торчит крыльями, рукава тоньше, пояс не протыкают штаны.
 # Меняет только места и нормали точек (и кости капюшона), порядок и развёртка те же. Запуск: python reshape.py <папка с people.bin и people.json> [куда]
-import sys, os, json, numpy as np
+import sys, os, json, numpy as np, bpy
 from scipy.spatial import cKDTree
 from scipy import ndimage
 
@@ -54,6 +54,13 @@ def hem(q, p, lo, hi, sel):
     """низ ровный: по кругу ищем нижнюю кромку, сглаживаем её и сдвигаем полосу под ней"""
     n = 72; k = ((np.arctan2(q[:, 0], q[:, 2] + 0.03) / (2 * np.pi) + 0.5) * n); m = sel & (p[:, 1] < hi); Y = np.full(n, 9.0); np.minimum.at(Y, k[m].astype(int) % n, q[m, 1]); ok = Y < 8; Y = np.interp(np.arange(n), np.arange(n)[ok], Y[ok], period=n); T = ndimage.gaussian_filter1d(ndimage.median_filter(Y, 9, mode='wrap'), 3, mode='wrap')
     d = np.interp(k - 0.5, np.arange(n), T - Y, period=n); q = q.copy(); q[:, 1] += d * st(hi, lo, q[:, 1]) * sel; return q
+def edge(y, hit, up):
+    """сверху вниз по шее: где кожа ушла под ткань и дальше уже не выходит хотя бы сантиметр"""
+    if not len(y): return up
+    for t in np.arange(y.max(), y.min(), -0.003):
+        m = (y <= t) & (y > t - 0.012)
+        if m.sum() > 2 and hit[m].mean() > 0.93: return t
+    return y.min()
 def belt(p, lim=None, n=60, m=14, y0=0.965, y1=1.09):
     """шлёвки и бирки на поясе не торчат дальше 3 мм от самих штанов"""
     A = (np.arctan2(p[:, 0], p[:, 2] + 0.03) / (2 * np.pi) + 0.5) * n; H = (p[:, 1] - y0) / (y1 - y0) * m; r = np.hypot(p[:, 0], p[:, 2] + 0.03); on = (H >= 0) & (H < m)
@@ -201,6 +208,12 @@ def apply(src, dst=None):
                     was = far.sum(); far[w[g['ix'][far[w[g['ix']]].any(1)]]] = True
                     if far.sum() == was: break
                 k = far[w]; p[k] = [0, up + 0.07, -0.01]; g['si'][k] = [b.N.index('neck'), 0, 0, 0]; g['sw'][k] = [255, 0, 0, 0]; assert k.mean() < 0.3, (pid, lod, k.mean()); g['p'] = p; b.put(g)
+    # ворот: для каждой вещи по кругу шеи записываем, ниже какой высоты кожа спрятана под тканью. Игра эти треугольники не рисует
+    from mathutils.bvhtree import BVHTree; from mathutils import Vector
+    for sx in 'mf':
+        S = b.joints(sx); up = S['armL'][1]; r = b0.get(f'{sx}_head0'); (tr, sp, sn) = cloud([(r['p'], normals(r['p'], r['ix']), r['ix'][(r['p'][r['ix']][:, :, 1] < up + 0.12).all(1)])], 0.004); m = (sp[:, 1] < up + 0.11) & (sp[:, 1] > up - 0.17) & (np.abs(sp[:, 0]) < 0.2); sp, sn = sp[m], sn[m]; k = ((np.arctan2(sp[:, 0], -(sp[:, 2] + 0.02)) / (2 * np.pi) + 0.5) * 48).astype(int) % 48
+        for pid in [k2 for k2 in b.P if k2.startswith(sx + '_') and b.P[k2]['slot'] in ('top', 'full')]:
+            g = b.get(pid); T = BVHTree.FromPolygons(g['p'].tolist(), g['ix'].tolist(), all_triangles=True); hit = np.array([T.ray_cast(Vector(p - n * 0.012), Vector(n), 0.075)[0] is not None for p, n in zip(sp, sn)]); L = np.array([edge(sp[k == q, 1], hit[k == q], up) for q in range(48)]); b.P[pid]['neck'] = [int(round(v * 1000)) for v in ndimage.minimum_filter1d(L, 3, mode='wrap')]
     # мужскому пальто бант ни к чему: оставляем только само пальто
     for lod in range(3):
         g = b.get('m_coat', lod); w = weld(b0.get('m_coat', lod)['p']); L = np.arange(w.max() + 1)

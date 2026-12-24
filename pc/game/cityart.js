@@ -601,7 +601,7 @@ void main() {
   vec3 c = mix(uHor, uZen, 1.0 - exp(-h * 4.6));
   float sd = max(dot(d, uSun), 0.0);
   // закат: у солнца горит полоса от жёлтого к розовому, напротив небо уходит в сирень
-  float az0 = dot(normalize(d.xz + 1e-5), normalize(uSun.xz + 1e-5)) * 0.5 + 0.5, wa = az0 * az0 * az0;
+  float az0 = max(0.0, dot(normalize(d.xz + 1e-5), normalize(uSun.xz + 1e-5)) * 0.5 + 0.5), wa = az0 * az0 * az0;
   if (uDusk > 0.01) {
     vec3 band = mix(vec3(2.6, 1.35, 0.42), vec3(1.05, 0.42, 0.34), smoothstep(0.0, 0.20, h));
     c = mix(c, band, uDusk * wa * exp(-h * 5.5) * 0.92);
@@ -912,7 +912,7 @@ if (uCut.z > -9e8 && cutD.z > 1.5 && abs(cutD.x) < 13.0 && vCutP.y > cutD.z * uC
 vec3 facEm = vec3(0.0); float facGlass = 0.0; vec3 facN = vec3(0.0, 1.0, 0.0); float facR = 0.88;`)
         .replace("#include <color_fragment>", `#include <color_fragment>
 {
-  vec3 n = normalize(vFN);
+  vec3 n = (vFN / max(length(vFN), 1e-4));
   facAxes(n, vCutP, vec3(vW.x, vW.y, 0.0));
   facadeAA(diffuseColor.rgb, facEm, facGlass, n, vW.x, vW.y, vW.z, vW.w, vCutP.xz, 99.0, 0.0, vFac.w, true);
   facN = wallDetail(diffuseColor.rgb, facR, facEm, vW.x, vW.y, vCutP, n.y > 0.5);
@@ -1047,13 +1047,13 @@ if (cutD.z > 1.5 && abs(cutD.x) < 13.0 && vCutP.y > cutD.z * uCut.y + 0.8) disca
   // дерево между камерой и игроком делаем сквозным
   vec3 cd = vLP - uCut;
   if (cd.z > 0.5 && abs(cd.x) < 7.0 && vLP.y > cd.z * uCut.y - 0.5) { if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) < 0.72) discard; }
-  vec3 n = normalize(vLN);
+  vec3 n = (vLN / max(length(vLN), 1e-4));
   diffuseColor.rgb *= 0.62 + 0.5 * smoothstep(-0.6, 0.9, n.y);
   vec3 vd = normalize(vLP - cameraPosition);
   leafEm = diffuseColor.rgb * uHor * 0.16 * (1.0 - uNight) + diffuseColor.rgb * vec3(1.0, 1.05, 0.45) * pow(max(dot(vd, uSun), 0.0), 3.0) * 0.55 * (1.0 - uNight) * max(0.0, uSun.y);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.89, 0.93), uSnow * smoothstep(0.1, 0.7, n.y) * 0.85);
 }`)
-      .replace("#include <normal_fragment_begin>", "float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;")
+      .replace("#include <normal_fragment_begin>", "float faceDirection = 1.0;\nvec3 normal = (vNormal / max(length(vNormal), 1e-4));\nvec3 nonPerturbedNormal = normal;")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += leafEm;");
   };
   // ствол с ветками: координаты текстуры в метрах, чтобы кора не тянулась

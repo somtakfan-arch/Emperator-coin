@@ -7,7 +7,7 @@ import { BRANDS, ITEM_BY_ID, SLOTS, TIERS, styleScore } from "./fashion.js";
 
 const SKINS = ["#f0d2b8", "#e2b48f", "#d9a882", "#c08a64", "#8a5a3c", "#5a3a28"];
 const HAIRS = ["#1b1410", "#3a2516", "#5f3420", "#6b4426", "#b98a4a", "#d9c08a", "#8a8a8a", "#c8352e", "#2a5fb0", "#e8609a"];
-const STYLES = [["knot", "Пучок, бритые виски"], ["short", "Коротко"], ["buzz", "Ёжик"], ["side", "Набок"], ["curly", "Кудри"], ["bald", "Лысый"], ["long", "Длинные"], ["bun", "Пучок"], ["bob", "Каре"], ["pony", "Хвост"]];
+const STYLES = { m: [["knot", "Пучок, бритые виски"], ["short", "Коротко"], ["slick", "Назад"], ["side", "Набок"], ["messy", "Растрёпанные"], ["curly", "Кудри"], ["buzz", "Ёжик"], ["bald", "Лысый"]], f: [["long", "Длинные"], ["wave", "Волнистые"], ["pony", "Хвост"], ["bun", "Пучок"], ["bob", "Каре"], ["short", "Короткие"], ["curly", "Кудри"], ["buzz", "Ёжик"], ["bald", "Лысая"]] };
 // куда смотреть: высота, сколько метров в кадре по высоте. Первое для большого вида, второе для картинки вещи
 const VIEW = { top: [[1.2, 1.15], [1.2, 0.82, -0.35]], pants: [[0.62, 1.45], [0.53, 1.12, -0.4]], shoes: [[0.2, 0.75], [0.075, 0.42, -0.95]], hat: [[1.62, 0.72], [1.66, 0.4, -0.5]], glasses: [[1.62, 0.56], [1.625, 0.3, -0.45]], chain: [[1.42, 0.72], [1.4, 0.4, -0.18]], body: [[1.55, 0.8], [1.62, 0.42, -0.45]] };
 const FULL = [0.91, 2.2];
@@ -95,7 +95,7 @@ export function openFitting(o) {
   }
   function drawBody() {
     const sw = (name, A, key) => { const g = grid(name, A.map((c) => { const b = el("button", "fitr-sw" + (body[key] === c ? " on" : "")); b.style.background = c; b.setAttribute("aria-label", `${name} ${c}`); b.addEventListener("click", () => { body[key] = c; changed(); }); return b; })); g.className = "fitr-sws"; };
-    sw("Кожа", SKINS, "skin"); sw("Волосы", HAIRS, "hair"); grid("Причёска", STYLES.map(([k, n]) => tile(body.hairStyle === k, pic("body", {}, { ...body, hairStyle: k }), n, "", false, () => { body.hairStyle = k; changed(); })));
+    sw("Кожа", SKINS, "skin"); sw("Волосы", HAIRS, "hair"); grid("Причёска", STYLES[body.female ? "f" : "m"].map(([k, n]) => tile(body.hairStyle === k, pic("body", {}, { ...body, hairStyle: k }), n, "", false, () => { body.hairStyle = k; changed(); })));
     list.append(el("h3", "", "Ещё")); const r = el("div", "map-row"); r.append(btn("Мужская фигура", () => { body.female = false; changed(); }, !body.female), btn("Женская фигура", () => { body.female = true; changed(); }, !!body.female)); if (!body.female) r.append(btn(body.beard ? "Сбрить бороду" : "Отрастить бороду", () => { body.beard = !body.beard; changed(); })); list.append(r, el("p", "s-note", "Внешность меняется бесплатно."));
   }
   function changed() { rebuild(); drawCard(); drawList(); }

@@ -5,6 +5,9 @@ export const EXT = [13, 44, 150], RANGE = 260; // полуширина слоё�
 let done = false;
 export function installShadows(THREE) {
   if (done) return; done = true; const S = THREE.ShaderChunk;
+  // На стыке граней сглаженная нормаль бывает нулевой, и деление на её длину даёт «не число»: чёрную точку, которая потом
+  // расползается по отражениям и всему кадру. Делим осторожно, а совсем пустую нормаль разворачиваем к глазу
+  { const a = "vec3 normal = normalize( vNormal );"; if (!S.normal_fragment_begin.includes(a)) console.warn("[hapuga] нормали: строка шейдера изменилась"); S.normal_fragment_begin = S.normal_fragment_begin.replace(a, "vec3 normal = vNormal / max( length( vNormal ), 1e-5 ); if ( dot( normal, normal ) < 0.25 ) normal = normalize( vViewPosition );"); }
   S.shadowmap_pars_fragment = S.shadowmap_pars_fragment.replace(/#endif\s*$/, `
 	#if NUM_DIR_LIGHT_SHADOWS == 3
 	float csN( float k ) { return fract( 52.9829189 * fract( dot( gl_FragCoord.xy + k * 5.588238, vec2( 0.06711056, 0.00583715 ) ) ) ); }

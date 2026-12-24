@@ -186,7 +186,8 @@ void main() {
     alloc(); if (!ready(scene, cam)) return false; const shadow = renderer.shadowMap.autoUpdate, tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; cam.updateMatrixWorld(); cam.updateProjectionMatrix();
     vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse.copy(cam.matrixWorld).invert()); ivp.copy(vp).invert(); const cut = scene !== lastScene; lastScene = scene;
     if (Q.taa) { const i = (fr % 12) + 1, jx = hal(i, 2) - 0.5, jy = hal(i, 3) - 0.5; cam.projectionMatrix.elements[8] += (jx * 2) / w; cam.projectionMatrix.elements[9] += (jy * 2) / h; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); }
-    renderer.setRenderTarget(main); renderer.setClearAlpha(1); renderer.clear(); renderer.autoClearDepth = !depthFirst(scene, cam); renderer.render(scene, cam); renderer.autoClearDepth = true; info.calls = renderer.info.render.calls; info.tris = renderer.info.render.triangles; renderer.shadowMap.autoUpdate = false; if (Q.taa) cam.updateProjectionMatrix();
+    api.grain?.(Q.taa ? (fr % 61) + 1 : 0); // край волос: узор точек на этот кадр
+    renderer.setRenderTarget(main); renderer.setClearAlpha(1); renderer.clear(); renderer.autoClearDepth = !depthFirst(scene, cam); renderer.render(scene, cam); renderer.autoClearDepth = true; info.calls = renderer.info.render.calls; info.tris = renderer.info.render.triangles; api.grain?.(0); renderer.shadowMap.autoUpdate = false; if (Q.taa) cam.updateProjectionMatrix();
     const t = Math.tan((cam.fov * Math.PI) / 360) / (cam.zoom || 1), C = [cam.near, cam.far, t * cam.aspect, t], D = main.depthTexture, set = (m, o) => { for (const k in o) { const u = m.uniforms[k]; Array.isArray(o[k]) ? u.value.set(...o[k]) : (u.value = o[k]); } }; const n = fr % 64;
     if (Q.ao) { set(mGI, { d: D, t: main.texture, cam: C, px: [1 / w, 1 / h], uF: n }); run(mGI, gi); set(mBlur, { d: D, t: gi.texture, cam: C, px: [1 / gi.width, 1 / gi.height], dir: [1, 0] }); run(mBlur, gi2); set(mBlur, { t: gi2.texture, dir: [0, 1] }); run(mBlur, gi); }
     if (Q.ssr) { set(mSSR, { d: D, t: main.texture, cam: C, px: [1 / w, 1 / h], uF: n }); run(mSSR, ssr); }
@@ -202,6 +203,6 @@ void main() {
   const late = () => { const L = renderer.info.programs.filter((p) => !known.has(p)); return L.map((p) => p.name + " " + String(p.cacheKey).slice(-70).replace(/\s+/g, " ")); };
   // карты теней видят ещё слой 3: там упрощённые копии людей и предметов, сами они в кадр не попадают
   { const SM = renderer.shadowMap, f = SM.render; SM.render = function (l, s, c) { const m = c.layers.mask; c.layers.enable(3); try { f.call(this, l, s, c); } finally { c.layers.mask = m; } }; }
-  const api = { late, get main() { return main; }, PRE, set pre(v) { pre = v; }, set maxK(v) { maxK = v; }, render, gate: (scene, cam) => { alloc(); return ready(scene, cam); }, setMode, drop, info, PRESETS, stat, onWait: null, mark() { dirty = true; }, get waiting() { return !!wait; }, get mode() { return mode; }, get q() { return Q; }, set scaleK(v) { scaleK = v; }, get scaleK() { return scaleK; }, reset() { fr = 0; } };
+  const api = { late, get main() { return main; }, PRE, set pre(v) { pre = v; }, set maxK(v) { maxK = v; }, render, gate: (scene, cam) => { alloc(); return ready(scene, cam); }, setMode, drop, info, PRESETS, stat, onWait: null, grain: null, mark() { dirty = true; }, get waiting() { return !!wait; }, get mode() { return mode; }, get q() { return Q; }, set scaleK(v) { scaleK = v; }, get scaleK() { return scaleK; }, reset() { fr = 0; } };
   return api;
 }

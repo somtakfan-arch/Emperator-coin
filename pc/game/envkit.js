@@ -7,7 +7,7 @@ void main() {
   vec3 d = normalize(vOutputDirection), a = normalize(abs(d.y) < 0.9 ? cross(d, vec3(0.0, 1.0, 0.0)) : cross(d, vec3(1.0, 0.0, 0.0))), b = cross(d, a);
   vec3 c = textureLod(t, d, lod).rgb;
   if (sp > 0.0) c = c * 0.24 + (textureLod(t, d + a * sp, lod).rgb + textureLod(t, d - a * sp, lod).rgb + textureLod(t, d + b * sp, lod).rgb + textureLod(t, d - b * sp, lod).rgb) * 0.19;
-  gl_FragColor = vec4(min(c, vec3(60.0)), 1.0);
+  gl_FragColor = vec4(c.r > -999.0 && c.g > -999.0 && c.b > -999.0 ? min(c, vec3(60.0)) : vec3(0.0), 1.0);
 }`;
 export function envKit(THREE, renderer) {
   let K = KITS.get(renderer); if (K) return K; const SIG = [0.125, 0.215, 0.35, 0.446, 0.526, 0.582], pm = new Map(), cam = new THREE.OrthographicCamera(); let mat = null;

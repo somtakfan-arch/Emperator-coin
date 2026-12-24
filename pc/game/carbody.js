@@ -238,7 +238,7 @@ float gap(float d, float w) { return clamp((w - abs(d)) / cPx + 0.5, 0.0, 1.0) *
 float rc(float a, float b, float r) { return a < r && b < r ? r - length(vec2(r - a, r - b)) : min(a, b); }`)
         .replace("#include <color_fragment>", `#include <color_fragment>
 {
-  vec3 p = vCP, n = normalize(vCN); float dist = length(vViewPosition), q = vQ.x, yB = vQ.y, E = vQ.z, xE = vQ.w, ax = abs(p.x), arc = p.z > 0.0 ? -vT.z : vT.z;
+  vec3 p = vCP, n = (vCN / max(length(vCN), 1e-4)); float dist = length(vViewPosition), q = vQ.x, yB = vQ.y, E = vQ.z, xE = vQ.w, ax = abs(p.x), arc = p.z > 0.0 ? -vT.z : vT.z;
   cPx = max(max(length(dFdx(p)), length(dFdy(p))), 1e-5); cR = roughness; cM = metalness; cK = 1.0; cE = vec3(0.0);
   float L2 = vD2.x, hw = vD2.y, gc = vD2.z, wr = vD2.w, Ra = wr * 1.1 + 0.025, lag = vD5.w; int fl = int(vD3.z + 0.5);
   vec3 col = diffuseColor.rgb; float black = 0.0, gloss = 0.0, chr = 0.0, glass = 0.0, line = 0.0, s = xE > 0.01 ? ax / xE : 1.0;

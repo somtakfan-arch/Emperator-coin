@@ -650,7 +650,7 @@ export function createMesher(THREE, art, cutAt) {
       fragmentShader: `varying vec3 vC; varying vec3 vN; varying vec4 vW; varying float vD; uniform vec3 uHor; uniform vec3 uZen; uniform vec3 uSun; uniform float uNight;
 void main() {
   // башня в дымке: чем дальше, тем ближе к небу у горизонта, но всегда чуть темнее его
-  vec3 n = normalize(vN);
+  vec3 n = (vN / max(length(vN), 1e-4));
   float l = 0.35 + 0.65 * max(0.0, dot(n, uSun));
   float fl = step(0.3, fract(vW.y / 3.8)), h = fract(sin(dot(floor(vec2(vW.x / 3.0, vW.y / 3.8)), vec2(12.98, 78.23))) * 43758.5);
   vec3 c = mix(vC, uZen, 0.35) * l * (0.75 + 0.25 * fl) * mix(1.0, 0.12, uNight);

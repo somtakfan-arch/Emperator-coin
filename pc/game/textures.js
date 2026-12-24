@@ -300,7 +300,7 @@ if (uCut.z > -9e8 && cutD.z > 1.5 && abs(cutD.x) < 13.0 && vWP.y > cutD.z * uCut
 #ifdef W_BARS
 {
   // решётка: прутья через 13 см, две перекладины и столбы. Издали прутья сливаются в полупрозрачную сетку
-  vec3 bn = normalize(vWN);
+  vec3 bn = (vWN / max(length(vWN), 1e-4));
   if (abs(bn.y) < 0.7) {
     float bu = dot(vWP, normalize(vec3(bn.z, 0.0, -bn.x))), bf = max(fwidth(bu), 0.0001);
     float d1 = abs(fract(bu / 0.13) - 0.5) * 0.13, bar = clamp((0.012 - d1) / bf + 0.5, 0.0, 1.0);
@@ -314,7 +314,7 @@ if (uCut.z > -9e8 && cutD.z > 1.5 && abs(cutD.x) < 13.0 && vWP.y > cutD.z * uCut
 }
 #endif
 {
-  vec3 gN = normalize(vWN) * (gl_FrontFacing ? 1.0 : -1.0), gT, gB; vec2 uv0;
+  vec3 gN = (vWN / max(length(vWN), 1e-4)) * (gl_FrontFacing ? 1.0 : -1.0), gT, gB; vec2 uv0;
   float dist = length(vWP - cameraPosition);
 #ifdef W_UV
   uv0 = vWUv; vec2 uv = vWUv * uW.x; gT = normalize(vec3(gN.z, 0.0001, -gN.x)); gB = cross(gN, gT);
