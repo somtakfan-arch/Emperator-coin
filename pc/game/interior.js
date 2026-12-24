@@ -815,10 +815,10 @@ export function createInteriors(THREE, deps) {
     if (R.walls && R.ext) {
       const { W, D, H } = R.size, L = 2.6, [fm, wm, cm] = R.ext;
       for (const w of R.walls) {
-        const g = new THREE.Group(), z = w.ax === "z", A = z ? W : D, c = w.lim + L / 2 + 0.07; R.root.add(g);
+        const g = new THREE.Group(), z = w.ax === "z", A = z ? W : D, c = w.lim + L / 2; R.root.add(g);
         const put = (mat, u, y, rx, ry, a, b) => { const m = new THREE.Mesh(G.plane, mat); m.scale.set(a, b, 1); m.position.set(z ? u : w.s * c, y, z ? w.s * c : u); m.rotation.set(rx, ry, 0, "YXZ"); g.add(m); };
         put(fm, 0, 0, -Math.PI / 2, 0, z ? A : L, z ? L : A); put(cm, 0, H, Math.PI / 2, 0, z ? A : L, z ? L : A);
-        for (const q of [-1, 1]) put(wm, q * A / 2, H / 2, 0, z ? -q * Math.PI / 2 : q > 0 ? Math.PI : 0, L, H);
+        for (const q of [-1, 1]) put(wm, q * (A / 2 - 0.0755), H / 2, 0, z ? -q * Math.PI / 2 : q > 0 ? Math.PI : 0, L, H);
         g.visible = false; w.ext = g;
       }
     }

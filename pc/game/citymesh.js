@@ -3,7 +3,7 @@
 // Всё одного вида в тайле склеивается в один меш, чтобы телефон тянул.
 import { ringArea, inRing } from "./geo.js";
 
-export function createMesher(THREE, art, cutAt) {
+export function createMesher(THREE, art, cutAt, opt = {}) {
   const MAT = art.MAT;
   const SRGB = THREE.SRGBColorSpace;
   const tmpC = new THREE.Color();
@@ -504,12 +504,9 @@ export function createMesher(THREE, art, cutAt) {
   // ───────── сборка тайла ─────────
   const G1 = new THREE.BoxGeometry(1, 1, 1);
   const discGeo = new THREE.CircleGeometry(1, 12).rotateX(-Math.PI / 2);
-  const signalGeo = new THREE.BoxGeometry(0.34, 1, 0.3);
   // столб фонаря: чугунное основание, сужается кверху; плафон снизу шире
   const poleGeo = new THREE.LatheGeometry([[0.95, -0.5], [0.95, -0.44], [0.62, -0.42], [0.6, -0.34], [0.5, -0.33], [0.28, 0.5], [0, 0.5]].map(([x, y]) => new THREE.Vector2(x, y)), 8);
   const headGeo = new THREE.CylinderGeometry(0.36, 0.5, 1, 4, 1).rotateY(Math.PI / 4);
-  const redM = new THREE.MeshStandardMaterial({ color: "#300", emissive: "#ff2a1a", emissiveIntensity: 1.6 });
-  const greenM = new THREE.MeshStandardMaterial({ color: "#030", emissive: "#2aff5a", emissiveIntensity: 1.2 });
   const o3 = new THREE.Object3D();
   function build(t, lampsOn = true) {
     const grp = new THREE.Group();
@@ -611,22 +608,7 @@ export function createMesher(THREE, art, cutAt) {
       for (const m of [pole, arm, head, pool]) { m.computeBoundingSphere(); grp.add(m); }
     }
     // светофоры
-    if (t.sig.length) {
-      const n = t.sig.length;
-      const pole = new THREE.InstancedMesh(G1, MAT.pole, n), box = new THREE.InstancedMesh(signalGeo, MAT.iron, n), red = new THREE.InstancedMesh(G1, redM, n), green = new THREE.InstancedMesh(G1, greenM, n);
-      t.sig.forEach(([x, z], k) => {
-        const h = Math.abs(Math.sin(x * 3.1 + z * 7.7) * 1000) % 1;
-        const ry = h * Math.PI * 2, dx = Math.sin(ry), dz = Math.cos(ry);
-        o3.rotation.set(0, ry, 0);
-        o3.position.set(x, 1.8, z); o3.scale.set(0.12, 3.6, 0.12); o3.updateMatrix(); pole.setMatrixAt(k, o3.matrix);
-        o3.position.set(x, 3.9, z); o3.scale.set(1, 1, 1); o3.updateMatrix(); box.setMatrixAt(k, o3.matrix);
-        const on = h < 0.5;
-        o3.position.set(x + dx * 0.16, on ? 4.2 : 3.6, z + dz * 0.16); o3.scale.set(0.18, 0.18, 0.04); o3.updateMatrix(); red.setMatrixAt(k, o3.matrix);
-        o3.position.set(x + dx * 0.16, on ? 3.6 : 4.2, z + dz * 0.16); o3.updateMatrix(); green.setMatrixAt(k, o3.matrix);
-        if (on) { o3.scale.set(0.001, 0.001, 0.001); o3.updateMatrix(); green.setMatrixAt(k, o3.matrix); } else { o3.position.set(x, 4.2, z); o3.scale.set(0.001, 0.001, 0.001); o3.updateMatrix(); red.setMatrixAt(k, o3.matrix); }
-      });
-      for (const m of [pole, box, red, green]) { m.computeBoundingSphere(); grp.add(m); }
-    }
+    if (t.sig.length && opt.signals) for (const m of opt.signals.tile(t)) { grp.add(m); own.push(m.geometry); }
     return { grp, own };
   }
 
