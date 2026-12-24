@@ -523,8 +523,8 @@ export function createMesher(THREE, art, cutAt) {
       grp.add(m); own.push(geo);
       return m;
     };
-    add(fac.build(), facadeM, true);
-    add(out.roof.build(), roofM, true);
+    // стены и крыши идут и в первый проход, где рисуется только глубина (post.js)
+    for (const m of [add(fac.build(), facadeM, true), add(out.roof.build(), roofM, true)]) m?.layers.enable(2);
     add(out.dome.build(), domeM, true);
     for (const k of ["ground", "curb", "road", "road2", "ped", "foot", "path", "steps", "park", "grass", "wood", "play", "pitch", "parking", "flower", "dirt", "square", "shrub", "water", "ballast"]) add(out[k].build(), GM[k]);
     add(out.mark.build(), GM.mark);

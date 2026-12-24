@@ -3,10 +3,10 @@
 import { EXT } from "./light.js";
 
 export const PRESETS = {
-  low: { scale: 0.75, msaa: 0, taa: false, ao: 0, gi: false, ssr: 0, vol: 0, shadow: 1024 },
-  mid: { scale: 0.85, msaa: 0, taa: true, ao: 6, gi: false, ssr: 0, vol: 0, shadow: 2048 },
-  high: { scale: 1, msaa: 0, taa: true, ao: 9, gi: true, ssr: 18, vol: 14, shadow: 2048 },
-  ultra: { scale: 1, msaa: 0, taa: true, ao: 16, gi: true, ssr: 32, vol: 24, shadow: 4096 },
+  low: { scale: 0.75, msaa: 0, taa: false, ao: 0, gi: false, ssr: 0, vol: 0, shadow: 1024, taps: 0.5, maxPx: 1.1e6 },
+  mid: { scale: 0.85, msaa: 0, taa: true, ao: 6, gi: false, ssr: 0, vol: 0, shadow: 2048, taps: 0.45, maxPx: 1.5e6 },
+  high: { scale: 1, msaa: 0, taa: true, ao: 9, gi: true, ssr: 18, vol: 14, shadow: 2048, taps: 0.58, maxPx: 2.2e6 },
+  ultra: { scale: 1, msaa: 0, taa: true, ao: 16, gi: true, ssr: 32, vol: 24, shadow: 4096, taps: 1, maxPx: 4e6 },
 };
 
 export function createPost(THREE, renderer) {
@@ -16,7 +16,7 @@ export function createPost(THREE, renderer) {
   const V2 = () => ({ value: new THREE.Vector2() }), T = () => ({ value: null }), F = (v = 0) => ({ value: v }), M4 = () => ({ value: new THREE.Matrix4() });
   const pass = (fs, u, o = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: "varying vec2 vUv;\n#define tx(s, u) textureLod(s, u, 0.0)\n" + fs, uniforms: u, depthTest: false, depthWrite: false, toneMapped: false, ...o });
   const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
-  const LEV = 6; let mode = "off", Q = PRESETS.high, W = 0, H = 0, w = 0, h = 0, main = null, gi = null, gi2 = null, ssr = null, vol = null, vol2 = null, comb = null, hist = [], down = [], up = [], fr = 0, lastScene = null, scaleK = 1;
+  const LEV = 6; let mode = "off", Q = PRESETS.high, W = 0, H = 0, w = 0, h = 0, main = null, gi = null, gi2 = null, ssr = null, vol = null, vol2 = null, comb = null, hist = [], down = [], up = [], fr = 0, lastScene = null, scaleK = 1, maxK = 1, pre = true;
 
   const NOISE = "uniform float uF; float ign(float k) { return fract(52.9829189 * fract(dot(gl_FragCoord.xy + (uF + k) * 5.588238, vec2(0.06711056, 0.00583715)))); }";
   const DEP = `uniform highp sampler2D d; uniform vec4 cam; // near, far, tan(fov/2)*aspect, tan(fov/2)
@@ -134,7 +134,7 @@ void main() {
 
   function drop() { for (const r of [main, gi, gi2, ssr, vol, vol2, comb, ...hist, ...down, ...up]) { r?.depthTexture?.dispose(); r?.dispose(); } main = gi = gi2 = ssr = vol = vol2 = comb = null; hist = []; down = []; up = []; W = H = 0; }
   function alloc() {
-    const s = renderer.getDrawingBufferSize(new THREE.Vector2()), k = Q.scale * scaleK; if (s.x === W && s.y === H && main && Math.abs(main.width - Math.round(s.x * k)) < 2) return; drop(); W = s.x; H = s.y; w = Math.round(W * k); h = Math.round(H * k);
+    const s = renderer.getDrawingBufferSize(new THREE.Vector2()), k = Math.min(Q.scale, Math.sqrt((Q.maxPx * maxK) / Math.max(1, s.x * s.y))) * scaleK; if (s.x === W && s.y === H && main && Math.abs(main.width - Math.round(s.x * k)) < 2) return; drop(); W = s.x; H = s.y; w = Math.round(W * k); h = Math.round(H * k);
     main = rt(w, h, { depthBuffer: true, samples: Q.msaa }); main.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); comb = rt(w, h); hist = [rt(w, h), rt(w, h)];
     if (Q.ao) { const d = mode === "ultra" ? 1.5 : 2; gi = rt(w / d, h / d); gi2 = rt(w / d, h / d); } if (Q.ssr) { const d = mode === "ultra" ? 1 : 2; ssr = rt(w / d, h / d); } if (Q.vol) { vol = rt(w / 3, h / 3); vol2 = rt(w / 3, h / 3); }
     let a = w / 2, b = h / 2; for (let i = 0; i < LEV; i++) { down.push(rt(a, b)); if (i < LEV - 1) up.push(rt(a, b)); a /= 2; b /= 2; } fr = 0; lastScene = null;
@@ -162,6 +162,12 @@ void main() {
     if (wait.L.length && ms < 90000) { api.onWait?.(wait.n - wait.L.length, wait.n, ms); return false; }
     stat.push({ n: wait.n, ms, slow: wait.slow.sort((a, b) => b[0] - a[0]).slice(0, 6) }); if (stat.length > 40) stat.shift(); wait = null; api.onWait?.(0, 0, ms, stat[stat.length - 1]); return true;
   }
+  // Сначала только глубина стен, крыш и дорог, без раскраски: закрытое ими потом не считается вообще. Чуть отодвигаем, чтобы сама стена прошла проверку
+  const PRE = 2, preM = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+  function depthFirst(scene, cam) {
+    if (!pre || !scene.userData.pre) return false; const mask = cam.layers.mask, au = renderer.shadowMap.autoUpdate, ac = renderer.autoClear; cam.layers.set(PRE); renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; const bg = scene.background; scene.background = null;
+    scene.overrideMaterial = preM; renderer.render(scene, cam); scene.overrideMaterial = null; scene.background = bg; cam.layers.mask = mask; renderer.shadowMap.autoUpdate = au; renderer.autoClear = ac; return true;
+  }
   const run = (m, to) => { quad.material = m; renderer.setRenderTarget(to); renderer.render(qs, qc); };
   function setMode(q) { const m = PRESETS[q] ? q : "high"; if (m !== mode) { mode = m; Q = PRESETS[m]; drop(); } }
   const hal = (i, b) => { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
@@ -172,7 +178,7 @@ void main() {
     alloc(); if (!ready(scene, cam)) return false; const shadow = renderer.shadowMap.autoUpdate, tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; cam.updateMatrixWorld(); cam.updateProjectionMatrix();
     vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse.copy(cam.matrixWorld).invert()); ivp.copy(vp).invert(); const cut = scene !== lastScene; lastScene = scene;
     if (Q.taa) { const i = (fr % 12) + 1, jx = hal(i, 2) - 0.5, jy = hal(i, 3) - 0.5; cam.projectionMatrix.elements[8] += (jx * 2) / w; cam.projectionMatrix.elements[9] += (jy * 2) / h; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); }
-    renderer.setRenderTarget(main); renderer.setClearAlpha(1); renderer.clear(); renderer.render(scene, cam); info.calls = renderer.info.render.calls; info.tris = renderer.info.render.triangles; renderer.shadowMap.autoUpdate = false; if (Q.taa) cam.updateProjectionMatrix();
+    renderer.setRenderTarget(main); renderer.setClearAlpha(1); renderer.clear(); renderer.autoClearDepth = !depthFirst(scene, cam); renderer.render(scene, cam); renderer.autoClearDepth = true; info.calls = renderer.info.render.calls; info.tris = renderer.info.render.triangles; renderer.shadowMap.autoUpdate = false; if (Q.taa) cam.updateProjectionMatrix();
     const t = Math.tan((cam.fov * Math.PI) / 360) / (cam.zoom || 1), C = [cam.near, cam.far, t * cam.aspect, t], D = main.depthTexture, set = (m, o) => { for (const k in o) { const u = m.uniforms[k]; Array.isArray(o[k]) ? u.value.set(...o[k]) : (u.value = o[k]); } }; const n = fr % 64;
     if (Q.ao) { set(mGI, { d: D, t: main.texture, cam: C, px: [1 / w, 1 / h], uF: n }); run(mGI, gi); set(mBlur, { d: D, t: gi.texture, cam: C, px: [1 / gi.width, 1 / gi.height], dir: [1, 0] }); run(mBlur, gi2); set(mBlur, { t: gi2.texture, dir: [0, 1] }); run(mBlur, gi); }
     if (Q.ssr) { set(mSSR, { d: D, t: main.texture, cam: C, px: [1 / w, 1 / h], uF: n }); run(mSSR, ssr); }
@@ -185,6 +191,6 @@ void main() {
     if (look.sun) { U.uSunP.value.set(look.sun.x, look.sun.y, look.sun.k); U.uSunC.value.copy(look.sunC); } else U.uSunP.value.z = 0; run(mOut, null); renderer.toneMapping = tm; renderer.shadowMap.autoUpdate = shadow; fr++; return true;
   }
   // разрешение внутри кадра можно менять на ходу, если видеокарта не успевает
-  const api = { render, gate: (scene, cam) => { alloc(); return ready(scene, cam); }, setMode, drop, info, PRESETS, stat, onWait: null, mark() { dirty = true; }, get waiting() { return !!wait; }, get mode() { return mode; }, get q() { return Q; }, set scaleK(v) { scaleK = v; }, get scaleK() { return scaleK; }, reset() { fr = 0; } };
+  const api = { PRE, set pre(v) { pre = v; }, set maxK(v) { maxK = v; }, render, gate: (scene, cam) => { alloc(); return ready(scene, cam); }, setMode, drop, info, PRESETS, stat, onWait: null, mark() { dirty = true; }, get waiting() { return !!wait; }, get mode() { return mode; }, get q() { return Q; }, set scaleK(v) { scaleK = v; }, get scaleK() { return scaleK; }, reset() { fr = 0; } };
   return api;
 }

@@ -1,5 +1,6 @@
 // Меню ПК-версии: главный экран поверх живого двора, пауза на Esc, настройки, геймпад.
 // Старые кнопки меню остаются на странице и делают всю работу, здесь новый вид и новые возможности.
+import { decide } from "./tune.js";
 const $ = (s) => document.querySelector(s), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 export const DEF = { gfx: "high", res: 100, auto: true, fov: 52, sens: 100, invert: false, vol: 80, fps: false };
 
@@ -13,7 +14,7 @@ function guess() {
   if (/SwiftShader|llvmpipe|Microsoft Basic/i.test(n)) return "low"; if (/RTX\s?(30[7-9]0|[45]0[6-9]0)|RX\s?(6[7-9]\d\d|7[7-9]\d\d|90\d\d)/i.test(n)) return "ultra";
   if (/Intel|UHD|Iris|Vega \d\b|Radeon\(TM\) Graphics|Radeon Graphics|GT\s?\d{3,4}M?\b|MX\s?\d{3}|GTX\s?([678]\d\d|950|960|1050)|RX\s?[45][56]0/i.test(n) && !/Arc/i.test(n)) return "mid"; return "high";
 }
-export function createPcMenu({ save, persist, city, setVolume, toMenu, beep, toast }) {
+export function createPcMenu({ tuner, save, persist, city, setVolume, toMenu, beep, toast }) {
   const g0 = guess(); if (!save.pc) save.pc = { gfx: g0 }; window.pc?.note(`видеокарта: ${cardName}; графика по ней: ${g0}, стоит: ${save.pc.gfx}; экран ${screen.width}×${screen.height} x${devicePixelRatio}`);
   const S = (save.pc = Object.assign({}, DEF, save.pc)); document.body.classList.add("pc");
   // ───────── главный экран ─────────
@@ -66,9 +67,12 @@ export function createPcMenu({ save, persist, city, setVolume, toMenu, beep, toa
   const fpsEl = el("div", "pcm-fps"); fpsEl.hidden = true; document.body.append(fpsEl); let n = 0, t0 = performance.now(), last = t0, slow = 0, k = 1, noteN = 0;
   function frame(now) {
     n++; const dt = now - last; last = now; pad(Math.min(0.05, dt / 1000));
-    if (now - t0 < 1000) return; const f = (n * 1000) / (now - t0); n = 0; t0 = now; if (S.fps) fpsEl.textContent = Math.round(f) + " к/с"; const c = city(); if (!c || document.hidden || !(c.active || c.menuOn)) return;
-    if (S.auto) { if (f < 50 && f > 3) slow = Math.min(4, slow + 1); else if (f > 57) slow = Math.max(-12, slow - 1); if (slow >= 3 && k > 0.6) { k = Math.max(0.6, k - 0.1); slow = 0; } else if (slow >= 4 && S.gfx !== "low") { S.gfx = { ultra: "high", high: "mid", mid: "low" }[S.gfx]; k = 1; slow = -4; apply(); toast?.("Поставил графику попроще, чтобы не дёргалось. Вернуть можно в настройках", 3600); } else if (slow <= -12 && k < 1) { k = Math.min(1, k + 0.05); slow = -4; } } else k = 1;
-    c.setScale(k * (S.res / 100)); if (window.pc && ++noteN % 30 === 5) window.pc.note(`кадров ${Math.round(f)}, графика ${S.gfx}, чёткость ${Math.round(k * S.res)}%, ${c.active ? "город" : "меню"}`);
+    if (now - t0 < 1000) return; const f = (n * 1000) / (now - t0); n = 0; t0 = now; if (S.fps) fpsEl.textContent = `${Math.round(f)} к/с${tuner?.ms ? `, карта ${tuner.ms.toFixed(1)} мс` : ""}`; const c = city(); if (!c || document.hidden || !(c.active || c.menuOn)) return;
+    if (S.auto && tuner?.has) {
+      // карта сама говорит, сколько занял кадр: одного-двух замеров хватает, чтобы попасть в чёткость с первого раза
+      if (tuner.ok && !c.busy) { const g = decide(tuner.ms, k); if (g?.k) { k = Math.round(g.k * 20) / 20; tuner.reset(); slow = 0; } else if (g?.lower && ++slow >= 3 && S.gfx !== "low") { slow = 0; lower(); k = 0.85; apply(); tuner.reset(); toast?.("Поставил графику попроще, чтобы не дёргалось. Вернуть можно в настройках", 3600); } else if (!g) slow = 0; }
+    } else if (S.auto) { if (f < 50 && f > 3) slow = Math.min(4, slow + 1); else if (f > 57) slow = Math.max(-12, slow - 1); if (slow >= 3 && k > 0.6) { k = Math.max(0.6, k - 0.1); slow = 0; } else if (slow >= 4 && lower()) { k = 1; slow = -4; apply(); toast?.("Поставил графику попроще, чтобы не дёргалось. Вернуть можно в настройках", 3600); } else if (slow <= -12 && k < 1) { k = Math.min(1, k + 0.1); slow = 0; } } else k = 1;
+    c.setScale(k * (S.res / 100)); if (window.pc && ++noteN % 30 === 5) window.pc.note(`кадров ${Math.round(f)}, карта ${tuner?.ms ? tuner.ms.toFixed(1) + " мс" : "?"}, графика ${S.gfx}, чёткость ${Math.round(k * S.res)}%, ${c.active ? "город" : "меню"}`);
   }
 
   // ───────── мышь: в игре курсор спрятан, обзор без зажатой кнопки ─────────

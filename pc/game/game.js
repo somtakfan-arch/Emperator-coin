@@ -1,4 +1,5 @@
 import { createPcMenu } from "./pcmenu.js";
+import { createTuner } from "./tune.js";
 import { createSound } from "./sound.js";
 import * as net from "./net.js";
 import * as acc from "./account.js";
@@ -1092,6 +1093,7 @@ function frame(now) {
     if (bad === 30 && city) { bad = 0; if (pcm.lower()) { pcm.apply(); toast("Поставил графику попроще", 2400); } }
   }
 }
+const shoot = (now) => { let ok; tuner.begin(); try { ok = city.render(now); } finally { tuner.end(); if (ok === false) tuner.reset(); } }; // пока собираются шейдеры, кадр пустой и не в счёт
 function step(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000);
   lastT = now;
@@ -1105,10 +1107,10 @@ function step(now) {
     demoDist += dt * 9; demoPhase += dt * 9;
   }
   pcm.frame(now);
-  if (mode === "menu" && city?.menuOn && city.menuTick(dt, now)) { city.render(now); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H); }
+  if (mode === "menu" && city?.menuOn && city.menuTick(dt, now)) { shoot(now); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H); }
   else if (mode === "city" && city) {
     if ($("#shop").hidden) city.update(dt);
-    city.render(now);
+    shoot(now);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.clearRect(0, 0, W, H);
   } else if (mode !== "menu" || cityErr) { if (cityErr && !still.hidden) { still.hidden = true; pcm.setLoad(1); } draw(now); } // в меню до готовности двора стоит его снимок
@@ -1123,7 +1125,8 @@ addEventListener("unhandledrejection", (e) => window.pc?.note(`обещание:
 // двор долго не оживает: раз в 15 секунд пишем в журнал, на чём стоим
 if (window.pc) { let k = 0; const t = setInterval(() => { const c = city, D = c?._dbg; if (mode !== "menu" || still.hidden || ++k > 12) { if (still.hidden) clearInterval(t); return; } window.pc.note("двор ещё не готов: " + JSON.stringify({ с: Math.round(performance.now() / 1000), город: !!c, ошибка: cityErr ? String(cityErr).slice(0, 200) : 0, меню: !!c?.menuOn, ждёт: D?.post.waiting, сборок: D?.post.stat, шейдеров: D?.renderer.info.programs?.length, тайлов: D?.chunks?.size, сбой: D?.renderer.getContext().isContextLost(), кадровСОшибкой: badAll })); }, 15000); }
 
-const pcm = createPcMenu({ toast, save, persist, city: () => city, toMenu, beep: () => (snd.ready ? snd.play("ui", { v: 0.5 }) : beep(520, 0.03, "triangle", 0.03)), setVolume: (v) => { volume = v; if (master) master.gain.value = v; } });
+const tuner = createTuner(R.kit.renderer.getContext());
+const pcm = createPcMenu({ tuner, toast, save, persist, city: () => city, toMenu, beep: () => (snd.ready ? snd.play("ui", { v: 0.5 }) : beep(520, 0.03, "triangle", 0.03)), setVolume: (v) => { volume = v; if (master) master.gain.value = v; } });
 refreshMenu();
 show("menu");
 booted.then(() => { refreshMenu(); if (cloudNote) toast(cloudNote); });

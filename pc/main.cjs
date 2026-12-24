@@ -21,6 +21,9 @@ log(`Хапуга ${app.getVersion()}, Electron ${process.versions.electron}, ${
 
 app.commandLine.appendSwitch("force_high_performance_gpu"); // ноутбук с двумя видеокартами: берём мощную
 app.commandLine.appendSwitch("ignore-gpu-blocklist");
+// собранные шейдеры храним на диске: по умолчанию места 6 МБ, наши не помещались и собирались при каждом запуске
+app.commandLine.appendSwitch("gpu-program-cache-size-kb", "196608");
+app.commandLine.appendSwitch("gpu-disk-cache-size-kb", "393216");
 app.commandLine.appendSwitch("autoplay-policy", "no-user-gesture-required");
 if (!cfg.vsync) { app.commandLine.appendSwitch("disable-frame-rate-limit"); app.commandLine.appendSwitch("disable-gpu-vsync"); }
 

@@ -504,7 +504,7 @@ export async function createCity(kit, api) {
     piro.decorate(t, ch.grp, ch.own);
     const str = neon.street(ch.grp.userData.lamps || []); if (str) { ch.grp.add(str); ch.own.push(str.geometry); }
     ch.grp.visible = !real3d;
-    probe.mark(ch.grp); scene.add(ch.grp);
+    probe.mark(ch.grp); scene.add(ch.grp); scene.userData.pre = true;
     return ch;
   }
   function dropChunk(key) {
@@ -2608,7 +2608,7 @@ export async function createCity(kit, api) {
   let g3dAttrT = 0;
   function applyGfx() {
     const q = C.settings.gfx;
-    const pq = PRESETS[q] || PRESETS.high; renderer.shadowMap.enabled = true; csm.setSize(pq.shadow);
+    const pq = PRESETS[q] || PRESETS.high; renderer.shadowMap.enabled = true; csm.setSize(pq.shadow); csm.setQuality(pq.taps);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     scene.fog.near = 50;
     scene.fog.far = q === "low" ? 420 : q === "mid" ? 700 : 1100;

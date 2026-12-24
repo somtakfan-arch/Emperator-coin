@@ -545,23 +545,14 @@ void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, floa
 // та же стена, посчитанная в двух точках пикселя: тонкие рамы и карнизы не рвутся на ступеньки.
 // Заодно видно, где перепад глубины, и кромка ловит свет ровной линией
 vec2 gEd = vec2(0.0);
+// Дом считаем один раз на точку: края сглаживает накопление кадров (post.js). Два прохода ради сглаживания DirectX превращал
+// в тройной код, и этот шейдер собирался больше минуты. Фаска на рамах и карнизах берётся из перепада выступа между соседними точками.
 void facadeAA(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, float v, float Wd, float Hs, vec2 rp, float re, float base, float fhO, bool poly) {
-#if TQ > 1
-  vec2 dx = dFdx(vec2(u, v)), dy = dFdy(vec2(u, v)), o = (dx + dy) * 0.25;
-  float px = max(length(dx), length(dy));
-  if (n.y < 0.5 && px < 0.7) {
-    vec3 c2 = col, e2 = em; float g2 = gl;
-    facade(c2, e2, g2, n, u + o.x, v + o.y, Wd, Hs, rp, re, base, fhO, poly);
-    float r2 = gRel, k2 = gK;
-    gLay = 0; gK = 1.0; gRel = 0.0; gDirt = 1.0;
-    facade(col, em, gl, n, u - o.x, v - o.y, Wd, Hs, rp, re, base, fhO, poly);
-    col = (col + c2) * 0.5; em = (em + e2) * 0.5; gl = (gl + g2) * 0.5; gK = (gK + k2) * 0.5;
-    float ld = max(length(o) * 2.0, 1e-4);
-    gEd = o * 2.0 / ld * clamp((r2 - gRel) / ld, -1.0, 1.0) * 0.6 * (1.0 - smoothstep(0.03, 0.12, px));
-    return;
-  }
-#endif
+  vec2 uv = vec2(u, v), o = dFdx(uv) + dFdy(uv); float px = max(length(dFdx(uv)), length(dFdy(uv)));
   facade(col, em, gl, n, u, v, Wd, Hs, rp, re, base, fhO, poly);
+#if TQ > 1
+  float ld = max(length(o), 1e-4); gEd = o / ld * clamp((dFdx(gRel) + dFdy(gRel)) / ld, -1.0, 1.0) * 0.6 * (1.0 - smoothstep(0.03, 0.12, px));
+#endif
 }
 vec3 wallDetail(inout vec3 col, inout float rough, inout vec3 em, float u, float v, vec3 wp, bool flatTop) {
   vec2 uvm = flatTop ? wp.xz : vec2(u, v);
@@ -846,7 +837,7 @@ export function createArt(THREE, renderer, scene, TX) {
   const facMat = (o) => { const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0, ...o }); m.defines = { TQ: TX.q }; TX.mats.add(m); return m; };
   function facadeMaterial(cutU) {
     const m = facMat({});
-    m.customProgramCacheKey = () => "facade-v8";
+    m.customProgramCacheKey = () => "facade-v9";
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uCut: cutU, aC: walls.c, aN: walls.n, uRdy: walls.ready }, TX.U);
       sh.vertexShader = sh.vertexShader
@@ -905,7 +896,7 @@ totalEmissiveRadiance += facEm;`);
   // фасады настоящих зданий: стены из многоугольников, у каждой вершины метры вдоль стены и высота
   function facadePolyMaterial(cutU) {
     const m = facMat({ vertexColors: true });
-    m.customProgramCacheKey = () => "facade-poly-v7";
+    m.customProgramCacheKey = () => "facade-poly-v8";
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uCut: cutU, aC: walls.c, aN: walls.n, uRdy: walls.ready }, TX.U);
       sh.vertexShader = sh.vertexShader
