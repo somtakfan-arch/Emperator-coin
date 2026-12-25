@@ -130,7 +130,14 @@ function tidy(t) {
   const W = t.a.filter((a) => a.k === 1).map((a) => [boxOf(a.rings[0]), a.rings]), R = t.r.filter((r) => r.cl <= 9 && !(r.flags & 4)).map((r) => [boxOf(r.pts, r.w / 2 + 1), r]), B = t.b.filter((b) => b.kind !== KIND.canopy && !(b.mh > 2.2)).map((b) => [boxOf(b.rings[0], 0.6), b.rings]);
   const wet = (x, z) => W.some(([b, g]) => inBox(b, x, z) && inPoly(g, x, z)), road = (x, z, m) => { for (const [b, r] of R) if (inBox(b, x, z)) { const a = toAxis(r.pts, x, z); if (a[0] < r.w / 2 + m) return [a, r]; } return null; };
   t.tree = t.tree.filter(([x, z]) => !wet(x, z) && !road(x, z, 0.35) && !B.some(([b, g]) => inBox(b, x, z) && inPoly(g, x, z)));
-  t.onRoad = (x, z, m = 0.2) => !!road(x, z, m);
+  // то же без временных массивов: спрашивают тысячи раз в секунду
+  t.onRoad = (x, z, m = 0.2) => {
+    for (let k = 0; k < R.length; k++) {
+      const b = R[k][0]; if (x < b[0] || x > b[2] || z < b[1] || z > b[3]) continue; const r = R[k][1], P = r.pts, w = r.w / 2 + m, w2 = w * w;
+      for (let q = 2; q < P.length; q += 2) { const ax = P[q - 2], az = P[q - 1], dx = P[q] - ax, dz = P[q + 1] - az, l = dx * dx + dz * dz; if (l < 1e-4) continue; let u = ((x - ax) * dx + (z - az) * dz) / l; u = u < 0 ? 0 : u > 1 ? 1 : u; const ex = x - ax - dx * u, ez = z - az - dz * u; if (ex * ex + ez * ez < w2) return true; }
+    }
+    return false;
+  };
   t.lamp = t.lamp.map((p) => { let [x, z] = p; for (let k = 0; k < 3; k++) { const h = road(x, z, 0.25); if (!h) return [x, z]; const [[d, px, pz, ux, uz], r] = h, s = (x - px) * -uz + (z - pz) * ux >= 0 ? 1 : -1, e = r.w / 2 + 0.7; x = px - uz * s * e; z = pz + ux * s * e; } return null; }).filter(Boolean);
   return t;
 }

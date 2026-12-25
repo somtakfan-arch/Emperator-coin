@@ -10,6 +10,9 @@ export const M = { plaster: 1, stucco: 2, peeling: 3, brick: 4, brickold: 5, pan
 // что за поверхность: камень, окно, витрина, мелкий переплёт, арочное окно, позолота, стеклянная стена, дверь, решётка, рельеф
 export const K = { stone: 0, win: 1, shop: 2, grid: 3, arch: 4, gold: 5, glass: 6, door: 7, rail: 8, relief: 9 };
 
+// рабочие массивы одной грани: заводить их заново на каждый кирпичик слишком дорого
+const QP = new Float64Array(12), QN = new Float64Array(12), QX = [[0, 0, 0, 0], null], TRI = [0, 1, 2], TRIB = [0, 2, 1], QUAD = [0, 1, 2, 0, 2, 3], QUADB = [0, 2, 1, 0, 3, 2];
+
 export function facadeKit(THREE, fac, ring, H, sd = 1, detail = 2) {
   const c3 = new THREE.Color(), memo = new Map(), lin = (h) => { if (Array.isArray(h)) return h; let v = memo.get(h); if (!v) { c3.set(h); memo.set(h, (v = [c3.r, c3.g, c3.b])); } return v; };
   let seed = Math.floor(sd * 7) % 89; const next = () => (seed = (seed + 37) % 997);
@@ -25,9 +28,12 @@ export function facadeKit(THREE, fac, ring, H, sd = 1, detail = 2) {
     const at = (s, y, o) => [F.ax + F.rx * s + F.nx * o, y, F.az + F.rz * s + F.nz * o], dirW = (a) => [F.rx * a[0] + F.nx * a[2], a[1], F.rz * a[0] + F.nz * a[2]];
     // четырёхугольник: точки [s, y, o] по кругу, нормаль в осях стены (одна или своя у каждой точки), uv — для стёкол
     function quad(P, N, col, A, uv, W) {
-      const Q = P.map((p) => at(...p)), many = Array.isArray(N[0]), NN = many ? N.map(dirW) : [dirW(N)], n0 = NN[0], ux = Q[1][0] - Q[0][0], uy = Q[1][1] - Q[0][1], uz = Q[1][2] - Q[0][2], vx = Q[2][0] - Q[0][0], vy = Q[2][1] - Q[0][1], vz = Q[2][2] - Q[0][2];
-      const up = (uy * vz - uz * vy) * n0[0] + (uz * vx - ux * vz) * n0[1] + (ux * vy - uy * vx) * n0[2] > 0, C = lin(col), O = P.length === 3 ? (up ? [0, 1, 2] : [0, 2, 1]) : up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
-      for (const k of O) { const p = P[k], q = Q[k], m = many ? NN[k] : n0, u = uv ? uv[k][0] : p[0] + p[2], v = uv ? uv[k][1] : p[1]; fac.v(q[0], q[1], q[2], m[0], m[1], m[2], C, u, v, [W ? [u, v, W[0], W[1]] : [u, v, F.L, H], A]); }
+      const cnt = P.length, { rx, rz, nx, nz, ax, az } = F, many = Array.isArray(N[0]); let o = 0;
+      for (let i = 0; i < cnt; i++, o += 3) { const p = P[i]; QP[o] = ax + rx * p[0] + nx * p[2]; QP[o + 1] = p[1]; QP[o + 2] = az + rz * p[0] + nz * p[2]; if (!i || many) { const a = many ? N[i] : N; QN[o] = rx * a[0] + nx * a[2]; QN[o + 1] = a[1]; QN[o + 2] = rz * a[0] + nz * a[2]; } }
+      const ux = QP[3] - QP[0], uy = QP[4] - QP[1], uz = QP[5] - QP[2], vx = QP[6] - QP[0], vy = QP[7] - QP[1], vz = QP[8] - QP[2];
+      const up = (uy * vz - uz * vy) * QN[0] + (uz * vx - ux * vz) * QN[1] + (ux * vy - uy * vx) * QN[2] > 0, C = lin(col), O = cnt === 3 ? (up ? TRI : TRIB) : up ? QUAD : QUADB, W4 = QX[0];
+      W4[2] = W ? W[0] : F.L; W4[3] = W ? W[1] : H; QX[1] = A;
+      for (let t = 0; t < O.length; t++) { const k = O[t], p = P[k], q = k * 3, m = many ? q : 0, u = uv ? uv[k][0] : p[0] + p[2], v = uv ? uv[k][1] : p[1]; W4[0] = u; W4[1] = v; fac.v(QP[q], QP[q + 1], QP[q + 2], QN[m], QN[m + 1], QN[m + 2], C, u, v, QX); }
     }
     const skin = (mt, ex = 0) => [29, mt * 10, 1, ex], glass = (kind, ex = 0) => [29, kind, next(), ex];
     // прямоугольный выступ. skip: какие грани не нужны (l, r, t, b, f)

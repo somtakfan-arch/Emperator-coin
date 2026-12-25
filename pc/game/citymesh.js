@@ -3,6 +3,7 @@
 // Всё одного вида в тайле склеивается в один меш, чтобы телефон тянул.
 import { ringArea, inRing, inPoly, KIND, postsOf } from "./geo.js";
 import { iconBuild } from "./iconic.js";
+import { Buf } from "./buf.js";
 import { cutPits } from "./under.js";
 
 export function createMesher(THREE, art, cutAt, opt = {}) {
@@ -67,22 +68,25 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
   const domeM = art.cutMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.75 }), cutAt);
 
   // ───────── построитель геометрии ─────────
+  // буферы остаются на следующий квартал: обычные массивы давали полтора гигабайта мусора на переезд
+  const attr = (b, n) => new THREE.BufferAttribute(b.take(), n);
+  // attrs: добавочные атрибуты, у каждого по четыре числа на вершину
   function Geo(attrs) {
-    const g = { pos: [], nor: [], col: [], uv: [], extra: attrs ? attrs.map(() => []) : [] };
+    const g = { pos: new Buf(), nor: new Buf(), col: new Buf(), uv: new Buf(), extra: attrs ? attrs.map(() => new Buf()) : [] }, { pos, nor, col, uv, extra } = g, E = extra.length;
     g.v = (x, y, z, nx, ny, nz, c, u, v, ex) => {
-      g.pos.push(x, y, z); g.nor.push(nx, ny, nz);
-      if (c) g.col.push(c[0], c[1], c[2]);
-      if (u !== undefined) g.uv.push(u, v);
-      if (ex) ex.forEach((a, k) => g.extra[k].push(...a));
+      pos.push3(x, y, z); nor.push3(nx, ny, nz);
+      if (c) col.push3(c[0], c[1], c[2]);
+      if (u !== undefined) uv.push2(u, v);
+      if (ex) for (let k = 0; k < E; k++) extra[k].push4(ex[k]);
     };
+    g.reset = () => { pos.n = nor.n = col.n = uv.n = 0; for (const e of extra) e.n = 0; };
     g.build = () => {
-      if (!g.pos.length) return null;
+      if (!pos.n) return null;
       const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.Float32BufferAttribute(g.pos, 3));
-      geo.setAttribute("normal", new THREE.Float32BufferAttribute(g.nor, 3));
-      if (g.col.length) geo.setAttribute("color", new THREE.Float32BufferAttribute(g.col, 3));
-      if (g.uv.length) geo.setAttribute("uv", new THREE.Float32BufferAttribute(g.uv, 2));
-      if (attrs) attrs.forEach((a, k) => geo.setAttribute(a[0], new THREE.Float32BufferAttribute(g.extra[k], a[1])));
+      geo.setAttribute("position", attr(pos, 3)); geo.setAttribute("normal", attr(nor, 3));
+      if (col.n) geo.setAttribute("color", attr(col, 3));
+      if (uv.n) geo.setAttribute("uv", attr(uv, 2));
+      if (attrs) attrs.forEach((a, k) => geo.setAttribute(a[0], attr(extra[k], a[1])));
       geo.computeBoundingSphere();
       return geo;
     };
@@ -131,14 +135,14 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
   function quadUp(g, a, b, c, d, y, col) {
     // a, b, c, d по кругу; нормаль вверх
     const cr = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-    const tri = (p, q, r) => { for (const v of cr < 0 ? [p, q, r] : [p, r, q]) g.v(v[0], y, v[1], 0, 1, 0, col, v[0], v[1]); };
-    tri(a, b, c); tri(a, c, d);
+    const at = (p) => g.v(p[0], y, p[1], 0, 1, 0, col, p[0], p[1]);
+    if (cr < 0) { at(a); at(b); at(c); at(a); at(c); at(d); } else { at(a); at(c); at(b); at(a); at(d); at(c); }
   }
   function disc(g, x, z, r, y, seg = 12) {
     for (let k = 0; k < seg; k++) {
       const a0 = (k / seg) * Math.PI * 2, a1 = ((k + 1) / seg) * Math.PI * 2;
-      const p1 = [x + Math.cos(a0) * r, z + Math.sin(a0) * r], p2 = [x + Math.cos(a1) * r, z + Math.sin(a1) * r];
-      for (const v of [[x, z], p2, p1]) g.v(v[0], y, v[1], 0, 1, 0, null, v[0], v[1]);
+      const x1 = x + Math.cos(a0) * r, z1 = z + Math.sin(a0) * r, x2 = x + Math.cos(a1) * r, z2 = z + Math.sin(a1) * r;
+      g.v(x, y, z, 0, 1, 0, null, x, z); g.v(x2, y, z2, 0, 1, 0, null, x2, z2); g.v(x1, y, z1, 0, 1, 0, null, x1, z1);
     }
   }
   // вертикальная стенка от y0 до y1 вдоль отрезка, нормаль (nx, nz)
@@ -627,15 +631,12 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return g;
   }
   const ballGeo = [lantern(true), lantern(false)];
-  const o3 = new THREE.Object3D();
+  const o3 = new THREE.Object3D(), KIT = { fac: Geo([["aW", 4], ["aFac", 4]]) }; // буферы одни на все кварталы
+  for (const k of "ground curb roof dome road road2 ped foot path steps mark rail ballast gran rails water park grass wood play pitch parking flower dirt square shrub deck".split(" ")) KIT[k] = Geo();
   function build(t, lampsOn = true) {
     const grp = new THREE.Group();
     const own = [];
-    const fac = Geo([["aW", 4], ["aFac", 4]]);
-    const out = {
-      fac, ground: Geo(), curb: Geo(), roof: Geo(), dome: Geo(), road: Geo(), road2: Geo(), ped: Geo(), foot: Geo(), path: Geo(), steps: Geo(), mark: Geo(), rail: Geo(), ballast: Geo(),
-      gran: Geo(), rails: Geo(), water: Geo(), park: Geo(), grass: Geo(), wood: Geo(), play: Geo(), pitch: Geo(), parking: Geo(), flower: Geo(), dirt: Geo(), square: Geo(), shrub: Geo(), deck: Geo(),
-    };
+    const out = { ...KIT }, { fac } = out; for (const k in KIT) KIT[k].reset();
     groundGeo(t, out.ground);
     buildingGeo(t, out); grp.userData.walls = out.walls;
     roadsGeo(t, out);

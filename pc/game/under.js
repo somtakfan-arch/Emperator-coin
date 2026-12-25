@@ -36,20 +36,19 @@ export async function loadUnder(url, T) {
 // ───────── вырез в земле ─────────
 // каждый треугольник, который задевает яму, режется по её сторонам; остаётся всё, что снаружи
 export function cutPits(g, pits) {
-  const n = g.pos.length / 9; if (!n) return; const C = g.col.length > 0, U = g.uv.length > 0, S = 6 + (C ? 3 : 0) + (U ? 2 : 0), hit = new Map();
+  const n = g.pos.n / 9; if (!n) return; const pos = g.pos.a, nor = g.nor.a, col = g.col.a, uv = g.uv.a, C = g.col.n > 0, U = g.uv.n > 0, S = 6 + (C ? 3 : 0) + (U ? 2 : 0), hit = new Map();
   const box = pits.map((q) => { const P = [[0, -1], [0, 1], [q.len, -1], [q.len, 1]].map(([s, e]) => q.at(s, (e * q.W) / 2)); return [Math.min(...P.map((p) => p[0])), Math.min(...P.map((p) => p[1])), Math.max(...P.map((p) => p[0])), Math.max(...P.map((p) => p[1]))]; });
-  for (let i = 0; i < n; i++) { const o = i * 9, a = g.pos[o], b = g.pos[o + 3], c = g.pos[o + 6], e = g.pos[o + 2], f = g.pos[o + 5], h = g.pos[o + 8]; for (let k = 0; k < pits.length; k++) { const B = box[k]; if ((a < B[0] && b < B[0] && c < B[0]) || (a > B[2] && b > B[2] && c > B[2]) || (e < B[1] && f < B[1] && h < B[1]) || (e > B[3] && f > B[3] && h > B[3])) continue; (hit.get(i) || hit.set(i, []).get(i)).push(pits[k]); } }
+  for (let i = 0; i < n; i++) { const o = i * 9, a = pos[o], b = pos[o + 3], c = pos[o + 6], e = pos[o + 2], f = pos[o + 5], h = pos[o + 8]; for (let k = 0; k < pits.length; k++) { const B = box[k]; if ((a < B[0] && b < B[0] && c < B[0]) || (a > B[2] && b > B[2] && c > B[2]) || (e < B[1] && f < B[1] && h < B[1]) || (e > B[3] && f > B[3] && h > B[3])) continue; (hit.get(i) || hit.set(i, []).get(i)).push(pits[k]); } }
   if (!hit.size) return; const out = { pos: [], nor: [], col: [], uv: [] };
-  const take = (i) => { const o = i * 3, v = [g.pos[o], g.pos[o + 1], g.pos[o + 2], g.nor[o], g.nor[o + 1], g.nor[o + 2]]; if (C) v.push(g.col[o], g.col[o + 1], g.col[o + 2]); if (U) v.push(g.uv[i * 2], g.uv[i * 2 + 1]); return v; };
+  const take = (i) => { const o = i * 3, v = [pos[o], pos[o + 1], pos[o + 2], nor[o], nor[o + 1], nor[o + 2]]; if (C) v.push(col[o], col[o + 1], col[o + 2]); if (U) v.push(uv[i * 2], uv[i * 2 + 1]); return v; };
   const half = (P, d) => { const A = [], B = []; for (let i = 0; i < P.length; i++) { const p = P[i], q = P[(i + 1) % P.length], a = d(p), b = d(q); if (a >= 0) A.push(p); if (a <= 0) B.push(p); if ((a > 0 && b < 0) || (a < 0 && b > 0)) { const t = a / (a - b), m = new Array(S); for (let k = 0; k < S; k++) m[k] = p[k] + (q[k] - p[k]) * t; A.push(m); B.push(m); } } return [A, B]; };
   for (const [i, Q] of hit) {
     let polys = [[take(i * 3), take(i * 3 + 1), take(i * 3 + 2)]];
     for (const q of Q) { const next = [], h = q.W / 2; for (let R of polys) { for (const d of [(v) => -((v[0] - q.x) * q.ux + (v[2] - q.z) * q.uz), (v) => (v[0] - q.x) * q.ux + (v[2] - q.z) * q.uz - q.len, (v) => -((v[0] - q.x) * q.uz - (v[2] - q.z) * q.ux) - h, (v) => (v[0] - q.x) * q.uz - (v[2] - q.z) * q.ux - h]) { const [A, B] = half(R, d); if (A.length > 2) next.push(A); R = B; if (R.length < 3) break; } } polys = next; }
     for (const P of polys) for (let k = 2; k < P.length; k++) for (const v of [P[0], P[k - 1], P[k]]) { out.pos.push(v[0], v[1], v[2]); out.nor.push(v[3], v[4], v[5]); if (C) out.col.push(v[6], v[7], v[8]); if (U) out.uv.push(v[S - 2], v[S - 1]); }
   }
-  const strip = (A, k) => { const R = []; for (let i = 0; i < n; i++) if (!hit.has(i)) for (let q = 0; q < k; q++) R.push(A[i * k + q]); return R; };
-  g.pos = strip(g.pos, 9); g.nor = strip(g.nor, 9); if (C) g.col = strip(g.col, 9); if (U) g.uv = strip(g.uv, 6);
-  for (const k of ["pos", "nor", "col", "uv"]) for (const v of out[k]) g[k].push(v);
+  g.pos.strip(hit, 9); g.nor.strip(hit, 9); if (C) g.col.strip(hit, 9); if (U) g.uv.strip(hit, 6);
+  for (const k of ["pos", "nor", "col", "uv"]) { const v = out[k]; g[k].room(v.length).set(v, g[k].n); g[k].n += v.length; }
 }
 
 // ───────── лестницы, борта, стелы ─────────

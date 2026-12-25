@@ -9,12 +9,13 @@ const U = [0, 0.13, 0.36, 0.6, 0.82, 1], H = [0, 0.66, 1, 0.8, 0.36, 0], NU = U.
 // вид дороги → высота, ширина, какая доля края под снегом, грязь
 const KIND = (cl) => (cl <= 2 ? [0.17, 0.62, 0.42, 1] : cl <= 4 ? [0.24, 0.7, 0.58, 1] : cl <= 8 ? [0.36, 0.84, 0.8, 0.85] : cl === 9 ? [0.27, 0.72, 0.6, 0.7] : cl === 10 || cl === 14 ? null : [0.13, 0.62, 0.92, 0]);
 
+import { Buf } from "./buf.js";
 export function createDrifts(THREE, scene, G, TX) {
-  const T = 200, tiles = new Map(), root = new THREE.Group(); root.name = "drifts"; scene.add(root); let job = null, live = false;
+  const T = 200, tiles = new Map(), root = new THREE.Group(); root.name = "drifts"; scene.add(root); let job = null, live = false; const P = new Buf(), C = new Buf(), I = new Buf(Uint32Array);
   const mat = TX.mat("snow", { size: 1.7, nk: 1.3, rough: 1, macro: 0.15, base: { vertexColors: true } });
 
   function* make(t) {
-    const P = [], N = [], C = [], I = [], cuts = []; let n = 0;
+    const cuts = []; let n = 0; P.reset(); C.reset(); I.reset();
     for (const r of t.r) if (r.flags & 4 || r.cl >= 10) for (let q = 2, p = r.pts; q < p.length; q += 2) cuts.push([p[q - 2], p[q - 1], p[q], p[q + 1], r.flags & 4 ? Math.max(2.5, r.w) / 2 + 0.7 : r.w / 2 + 0.35, r]);
     const open = (x, z, own) => { for (const [ax, az, bx, bz, w, r] of cuts) { if (r === own) continue; const dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz || 1e-6, k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l)), ex = r.flags & 4 ? 1.6 / Math.sqrt(l) : 0, k2 = ex ? Math.max(-ex, Math.min(1 + ex, ((x - ax) * dx + (z - az) * dz) / l)) : k; if ((x - ax - dx * k2) ** 2 + (z - az - dz * k2) ** 2 < w * w) return true; } return false; };
     for (const r of t.r) {
@@ -34,15 +35,15 @@ export function createDrifts(THREE, scene, G, TX) {
         for (let k = 0; k < rows.length; k++) {
           const R = rows[k], near = R.h > 0.012 || rows[k - 1]?.h > 0.012 || rows[k + 1]?.h > 0.012; if (!near) { run = false; continue; }
           for (let u = 0; u < NU; u++) {
-            const o = hw + R.w * U[u], X = R.x + R.nx * o, Z = R.z + R.nz * o, g = R.h * H[u] * (u && u < NU - 1 ? 0.78 + 0.5 * noise(X / 0.52, Z / 0.52) : 1), c = dirt ? 1 - dirt * 0.62 * (1 - sm(0.02, 0.75, H[u] * (u < 2 ? 0.45 : 1) + 0.25 * noise(X / 0.4, Z / 0.4) - 0.12)) * sm(1.05, 0.3, U[u]) : 1; P.push(X, 0.045 + g, Z); N.push(0, 1, 0); C.push(c * 0.98, c * 0.985, c);
+            const o = hw + R.w * U[u], X = R.x + R.nx * o, Z = R.z + R.nz * o, g = R.h * H[u] * (u && u < NU - 1 ? 0.78 + 0.5 * noise(X / 0.52, Z / 0.52) : 1), c = dirt ? 1 - dirt * 0.62 * (1 - sm(0.02, 0.75, H[u] * (u < 2 ? 0.45 : 1) + 0.25 * noise(X / 0.4, Z / 0.4) - 0.12)) * sm(1.05, 0.3, U[u]) : 1; P.push3(X, 0.045 + g, Z); C.push3(c * 0.98, c * 0.985, c);
           }
-          if (run) for (let u = 0; u < NU - 1; u++) { const b = n - NU + u, d = n + u; if (sd > 0) I.push(b, d, b + 1, b + 1, d, d + 1); else I.push(b, b + 1, d, b + 1, d + 1, d); }
+          if (run) for (let u = 0; u < NU - 1; u++) { const b = n - NU + u, d = n + u; if (sd > 0) { I.push3(b, d, b + 1); I.push3(b + 1, d, d + 1); } else { I.push3(b, b + 1, d); I.push3(b + 1, d + 1, d); } }
           n += NU; run = true;
         }
       }
       yield;
     }
-    if (!I.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(I, 1) : new THREE.Uint16BufferAttribute(I, 1)); yield; g.computeVertexNormals();
+    if (!I.n) return null; const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P.take(), 3)); g.setAttribute("color", new THREE.BufferAttribute(C.take(), 3)); g.setIndex(new THREE.BufferAttribute(n > 65535 ? I.take() : Uint16Array.from(I.a.subarray(0, I.n)), 1)); yield; g.computeVertexNormals();
     // внешняя кромка лежит на земле: смотрит вверх, чтобы не было тёмной нитки
     const A = g.attributes.normal; for (let i = 0; i < n; i++) { const e = i % NU; if (e === 0 || e === NU - 1) { const x = A.getX(i) * 0.4, y = 1, z = A.getZ(i) * 0.4, l = Math.hypot(x, y, z); A.setXYZ(i, x / l, y / l, z / l); } }
     g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; return m;
