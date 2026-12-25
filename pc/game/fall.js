@@ -49,12 +49,12 @@ void main() { vec2 q = (gl_PointCoord - 0.5) * 2.0; float r = length(q), a = smo
   // on — под открытым небом ли камера; осадки начинаются и кончаются не разом
   function update(dt, now, cam, W, on, mode = "high") {
     amount += ((W.snow ? Math.min(1, 0.35 + W.snow * 0.33) : 0) - amount) * Math.min(1, dt * 0.6); wet += ((W.rain ? Math.min(1, W.rain * 0.62) : 0) - wet) * Math.min(1, dt * 0.8); const k = LIM[mode] || 1, wind = W.wind || 1.2;
-    snow.visible = on && amount > 0.02; rain.visible = on && wet > 0.02; clock = (now / 1000) % 3600; if (until - clock > 60) until = 0; puffs.visible = clock < until; scene.visible = snow.visible || rain.visible || puffs.visible; if (!scene.visible) return; common.uT.value = clock; const c = common.uC.value.setFromMatrixPosition(cam.matrixWorld); common.uM.value.set(c.x % BOX[0], c.y % BOX[1], c.z % BOX[2]);
+    snow.visible = on && amount > 0.02; rain.visible = on && wet > 0.02; clock = (now / 1000) % 3600; if (until - clock > 60) until = 0; puffs.visible = clock < until; common.uT.value = clock; scene.visible = snow.visible || rain.visible || puffs.visible || !!api.also?.(); if (!scene.visible) return; common.uT.value = clock; const c = common.uC.value.setFromMatrixPosition(cam.matrixWorld); common.uM.value.set(c.x % BOX[0], c.y % BOX[1], c.z % BOX[2]);
     const gust = 0.75 + 0.35 * Math.sin(now / 2300) + 0.2 * Math.sin(now / 910), fast = W.snow > 1 ? 1.7 : 1;
     if (snow.visible) { sg.setDrawRange(0, Math.floor(NS * k * amount)); us.uGust.value = W.snow > 1 ? 0.8 : 0; offS.forEach((o, i) => { o.x = (o.x + wind * (0.55 + i * 0.2) * gust * dt) % BOX[0]; o.z = (o.z + wind * 0.35 * gust * dt) % BOX[2]; o.y = (o.y - (0.75 + i * 0.28) * fast * dt) % BOX[1]; }); }
     if (rain.visible) { rg.instanceCount = Math.floor(NR * k * wet); v.set(wind * 0.055, -1, wind * 0.02).normalize(); ur.uV.value.copy(v); offR.forEach((o, i) => { const s = 7.5 + i * 0.9; o.x = (o.x + v.x * s * dt) % BOX[0]; o.y = (o.y + v.y * s * dt) % BOX[1]; o.z = (o.z + v.z * s * dt) % BOX[2]; }); }
   }
   // post.js перед рисованием: глубина кадра, размер, угол камеры
   function wire(depth, cam, w, h) { common.tD.value = depth; common.uCam.value.set(cam.near, cam.far, 1, 1); common.uPx.value.set(1 / w, 1 / h); const t = Math.tan((cam.fov * Math.PI) / 360) / (cam.zoom || 1); us.uH.value = h / (2 * t); ur.uW.value = (1.1 * 2 * t) / h; }
-  return { scene, update, wire, puff, dry: common.uDry, flash: common.uFlash, set(k, w) { amount = k; wet = w; } };
+  const api = { scene, update, wire, puff, common, LIGHT, FRAG, uT: common.uT, uH: us.uH, also: null, dry: common.uDry, flash: common.uFlash, set(k, w) { amount = k; wet = w; } }; return api;
 }

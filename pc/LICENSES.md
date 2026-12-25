@@ -50,8 +50,16 @@
 - zer0_sol, SpringySpringo: перезарядка
 - Vinrax: монета
 - Spring Spring: касса
+- rubberduck: 75 CC0 breaking / falling / hit sfx (аварии, обломки)
+- bmaczero: удары по металлу
+- bart: напильник по железу (скрежет)
+- ezwa: всплески
+- joth, NenadSimic: взрывы
+- WuxiaScrub, nocturnalvanguard: женские крики
+- haeldb, qubodup: мужские крики и вскрики
+- Reactorcore: ругань
 
-Музыка из бара и треск огня посчитаны кодом игры.
+Музыка из бара и треск огня посчитаны кодом игры, визг шин и гудки машин — `tools/sound/build_crash.py`.
 
 ## Шрифты
 

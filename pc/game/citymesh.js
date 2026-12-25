@@ -740,7 +740,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
         acc -= L;
       }
     }
-    for (const k of [1, 2]) { const L = balls.filter((l) => l[3] === k); if (!L.length) continue; const m = new THREE.InstancedMesh(ballGeo[k - 1], MAT.globe, L.length); L.forEach(([x, z, ry], i) => { o3.position.set(x, 0, z); o3.rotation.set(0, ry + (k === 1 ? Math.PI / 2 : 0), 0); o3.scale.set(1, 1, 1); o3.updateMatrix(); m.setMatrixAt(i, o3.matrix); }); m.castShadow = k === 1; m.receiveShadow = true; m.computeBoundingSphere(); grp.add(m); }
+    for (const k of [1, 2]) { const L = balls.filter((l) => l[3] === k); if (!L.length) continue; const m = new THREE.InstancedMesh(ballGeo[k - 1], MAT.globe, L.length); L.forEach(([x, z, ry], i) => { o3.position.set(x, 0, z); o3.rotation.set(0, ry + (k === 1 ? Math.PI / 2 : 0), 0); o3.scale.set(1, 1, 1); o3.updateMatrix(); m.setMatrixAt(i, o3.matrix); }); m.castShadow = k === 1; m.receiveShadow = true; m.computeBoundingSphere(); grp.add(m); (grp.userData.ballSets ||= []).push({ k, mesh: m, list: L }); }
     yield;
     if (lamps.length && lampsOn) {
       const n = lamps.length;
@@ -757,8 +757,9 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
       grp.userData.lamps = lamps.map(([x, z, ry]) => [x - Math.sin(ry) * 1.5, z - Math.cos(ry) * 1.5]);
       pole.castShadow = true;
       for (const m of [pole, arm, head, pool]) { m.computeBoundingSphere(); grp.add(m); }
+      grp.userData.lampSet = { list: lamps, set: [pole, arm, head, pool] }; // smash.js роняет столбы по одному
     }
-    if (balls.length) grp.userData.lamps = [...(grp.userData.lamps || []), ...balls.map(([x, z, , k]) => [x, z, k])]; // третье число: какой фонарь
+    if (balls.length) grp.userData.lamps = [...(grp.userData.lamps || []), ...balls.map((q) => (q.light = [q[0], q[1], q[3]]))]; // третье число: какой фонарь
     // светофоры
     if (t.sig.length && opt.signals) for (const m of opt.signals.tile(t)) { grp.add(m); own.push(m.geometry); }
     return { grp, own };

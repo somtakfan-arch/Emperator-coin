@@ -17,12 +17,13 @@ export function createSignals(THREE, G, U, MAT) {
   }
   const low = make([[cyl(0.06, 3.5, 0, 1.75, 0), 4], [cyl(0.10, 0.5, 0, 0.25, 0), 4], ...head(0, 3.0, 0.17)]), arm = 4.9;
   const mast = make([[cyl(0.085, 6.1, 0, 3.05, 0), 4], [cyl(0.15, 0.7, 0, 0.35, 0), 4], [new THREE.CylinderGeometry(0.045, 0.07, arm, 8, 1, true).rotateZ(Math.PI / 2).translate(-arm / 2, 5.95, 0), 4], ...head(0, 3.0, 0.20), ...head(-arm + 0.3, 5.55, 0.12)]);
-  const m = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.6, metalness: 0.1, side: THREE.DoubleSide }); m.customProgramCacheKey = () => "signal1";
+  const m = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.6, metalness: 0.1, side: THREE.DoubleSide }); m.customProgramCacheKey = () => "signal2";
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uTime: U.uTime, uNight: U.uNight });
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aL; attribute float aPh; flat varying float vL; flat varying float vPh;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvL = aL; vPh = aPh;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nflat varying float vL; flat varying float vPh; uniform float uTime; uniform float uNight; vec3 sgE = vec3(0.0);").replace("#include <color_fragment>", `
 { float p = mod(uTime + vPh, ${CYCLE.toFixed(1)}), on = vL < 0.5 || vL > 3.5 ? 0.0 : vL < 1.5 ? step(${YELLOW.toFixed(1)}, p) : vL < 2.5 ? step(${GREEN.toFixed(1)}, p) * step(p, ${YELLOW.toFixed(1)}) + step(${(CYCLE - 1.5).toFixed(1)}, p) : step(p, ${GREEN.toFixed(1)}) * (p > ${(GREEN - 3).toFixed(1)} ? step(0.45, fract(p * 1.4)) : 1.0);
+on *= step(vPh, 900.0); // сбитый не горит
 vec3 c = vL < 1.5 ? vec3(1.0, 0.045, 0.02) : vL < 2.5 ? vec3(1.0, 0.42, 0.02) : vec3(0.03, 1.0, 0.36);
 diffuseColor.rgb = vL < 0.5 ? vec3(0.018, 0.019, 0.021) : vL > 3.5 ? vec3(0.055, 0.058, 0.062) : c * 0.05 + 0.01; sgE = c * on * mix(5.0, 3.2, uNight); }`).replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += sgE;");
   };
@@ -41,7 +42,7 @@ diffuseColor.rgb = vL < 0.5 ? vec3(0.018, 0.019, 0.021) : vL > 3.5 ? vec3(0.055,
     }
     const o = new THREE.Object3D(); return out.map((L, k) => {
       if (!L.length) return null; const S = k ? mast : low, g = new THREE.BufferGeometry(); g.setAttribute("position", S.position); g.setAttribute("normal", S.normal); g.setAttribute("aL", S.aL); g.setIndex(S.index); g.setAttribute("aPh", new THREE.InstancedBufferAttribute(new Float32Array(L.map((q) => q[3])), 1));
-      const q = new THREE.InstancedMesh(g, m, L.length); L.forEach(([x, z, r], i) => { o.position.set(x, 0, z); o.rotation.set(0, r, 0); o.updateMatrix(); q.setMatrixAt(i, o.matrix); }); q.castShadow = q.receiveShadow = true; q.computeBoundingSphere(); return q;
+      const q = new THREE.InstancedMesh(g, m, L.length); L.forEach(([x, z, r], i) => { o.position.set(x, 0, z); o.rotation.set(0, r, 0); o.updateMatrix(); q.setMatrixAt(i, o.matrix); }); q.castShadow = q.receiveShadow = true; q.computeBoundingSphere(); q.userData.sig = L; q.userData.mast = k === 1; return q;
     }).filter(Boolean);
   }
   // красный ли впереди: машина смотрит туда же, куда едет эта сторона, и до линии от двух до четырнадцати метров

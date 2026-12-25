@@ -15,12 +15,12 @@ void main() {
   const COL = { warm: [1.25, 0.66, 0.2], cyan: [0.02, 0.5, 1], white: [1.5, 1.15, 0.75], pink: [1, 0.05, 0.3], red: [1, 0.035, 0.03], green: [0.08, 0.9, 0.2], blue: [0.04, 0.2, 1], violet: [0.42, 0.08, 1], orange: [1.1, 0.26, 0.02] };
   // набор лампочек; координаты — как у того, к чему он приделан
   function strings() {
-    const p = [], c = [], ph = [];
+    const p = [], c = [], ph = [], spans = [];
     const dot = (x, y, z, col, s = 0.055, f = Math.random()) => { p.push(x, y, z); c.push(col[0], col[1], col[2], s); ph.push(f); };
     return {
       dot,
       // провод между точками с провисом
-      line(a, b, o = {}) { const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(1, Math.round(L / (o.step || 0.22))), col = COL[o.c || "warm"]; for (let i = 0; i <= n; i++) { const t = i / n; dot(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * (o.sag || 0), a[2] + (b[2] - a[2]) * t, o.mix && i % 2 ? COL[o.mix] : col, o.s, o.still ? -1 : undefined); } },
+      line(a, b, o = {}) { const i0 = ph.length, L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(1, Math.round(L / (o.step || 0.22))), col = COL[o.c || "warm"]; for (let i = 0; i <= n; i++) { const t = i / n; dot(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(t * Math.PI) * (o.sag || 0), a[2] + (b[2] - a[2]) * t, o.mix && i % 2 ? COL[o.mix] : col, o.s, o.still ? -1 : undefined); } spans.push({ a, b, i: i0, n: n + 1 }); },
       // бахрома: вниз свисают нитки разной длины
       fringe(a, b, o = {}) { const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(1, Math.round(L / (o.step || 0.24))), col = COL[o.c || "cyan"]; for (let i = 0; i <= n; i++) { const t = i / n, m = 1 + ((i * 7 + 3) % 5) + (i % 3 === 0 ? 2 : 0); for (let k = 0; k <= m; k++) dot(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - k * (o.dy || 0.13), a[2] + (b[2] - a[2]) * t, col, o.s || 0.05); } },
       // обмотка столба
@@ -29,7 +29,7 @@ void main() {
       build() {
         if (!ph.length) return null;
         const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); g.setAttribute("aCol", new THREE.Float32BufferAttribute(c, 4)); g.setAttribute("aPh", new THREE.Float32BufferAttribute(ph, 1)); g.computeBoundingSphere();
-        const m = new THREE.Points(g, bulbM); m.renderOrder = 1001; m.userData.bulbs = true; return m;
+        const m = new THREE.Points(g, bulbM); m.renderOrder = 1001; m.userData.bulbs = true; m.userData.spans = spans; return m;
       },
     };
   }

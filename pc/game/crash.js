@@ -13,7 +13,7 @@ export function createCrash(THREE, Q) {
   const { P, G, api, cars3d } = Q, rnd = (a, b) => a + Math.random() * (b - a);
   const spec = (c) => Q.CAR_SPECS[c.g?.userData.shape] || Q.CAR_SPECS.sedan;
   const live = new Set(), extra = new Set(), loose = []; // с телом; чужие списки (гонщики, кортежи); настоящие вместо нарисованных у тротуара
-  let list = [], listT = 0, fx = null, ped = null, props = null, T = 0;
+  let skid = 0, list = [], listT = 0, fx = null, ped = null, props = null, T = 0;
 
   // ───────── деревья и фонари: по сетке 16 м, собираем, когда кто-то подъехал ─────────
   const CELL = 16;
@@ -84,21 +84,22 @@ export function createCrash(THREE, Q) {
 
   // ───────── кадр ─────────
   function step(dt) {
-    T += dt; if ((listT -= dt) <= 0) { listT = 0.2; gather(); } if (!live.size) return; if (P.car && !P.car.body) take(P.car);
+    T += dt; if ((listT -= dt) <= 0) { listT = 0.2; gather(); } if (P.car && !P.car.body) take(P.car); if (!live.size && !phys.bodies.length) { skid = 0; for (const c of list) if (c.fire || c.hp < 39) { fx?.car(c, dt); if (c.fire) burn(c, dt); } return; }
     phys.step(dt);
-    for (const c of [...live]) { const b = c.body; if (!b) continue; sync(c); if (b.hits.size) hits(c, b, dt); if (c.fire) burn(c, dt); }
+    let sk = 0; for (const c of [...live]) { const b = c.body; if (!b) continue; sync(c); if (b.hits.size) hits(c, b, dt); if (c.fire) burn(c, dt); if (!b.asleep && fx) { const q = fx.tyres(c, b, dt, c === P.car) || 0; sk = Math.max(sk, q * clamp(1.15 - hyp(c.x - P.x, c.z - P.z) / 50, 0, 1)); } } skid += (sk - skid) * Math.min(1, dt * 12);
     if (P.car?.body) { const b = P.car.body; P.x = b.x; P.z = b.z; P.dir = b.dir; P.cv = b.vf; P.steer = (P.steer || 0) + (b.steer - (P.steer || 0)) * Math.min(1, dt * 7); P.moving = hyp(b.vx, b.vz) > 0.3; P.gas = Math.min(1, abs(b.gas)); was.x = P.x; was.z = P.z; was.cv = P.cv; } else was.c = null;
     for (const c of [...live]) {
       const b = c.body; if (!b || c === P.car) continue; b.firm = c.state === "chase"; const far = hyp(c.x - P.x, c.z - P.z); if (far > 170) { const was = c; if (Q.traffic.includes(c)) { forget(c); Q.resetTraffic(c); } else if (loose.includes(c)) forget(c); else drop(was); continue; }
       if (!b.asleep) continue; // спит и стоит на колёсах: тело больше не нужно
       if (b.up > 0.996) { if (c.state === "chase") continue; if (Q.traffic.includes(c) && (c.hp > 0 && !c.fled)) continue; const w = c.hp <= 0 || c.fled; drop(c); if (w && Q.traffic.includes(c)) c.wreck = 1; }
     }
+    if (fx) { for (const c of live) if (c.hp < 39 || c.fire) fx.car(c, dt); for (const c of list) if (!c.body && (c.hp < 39 || c.fire)) { fx.car(c, dt); if (c.fire) burn(c, dt); } }
     // разбитые исчезают, когда их никто не видит
     for (const c of Q.traffic) if ((c.wreck || c.lay > 14) && hyp(c.x - P.x, c.z - P.z) > 70 && !Q.shown(c.x, c.z, 3, 3)) { forget(c); c.lay = 0; Q.resetTraffic(c); }
   }
 
   // ───────── удары ─────────
-  const beat = new Map(); let lastBig = -9, scr = 0;
+  const beat = new Map(); let scr = 0;
   function hits(c, b, dt) {
     const mine = c === P.car, cam = hyp(c.x - P.x, c.z - P.z); if (cam > 90) return;
     for (const h of b.hits.values()) {
@@ -106,7 +107,7 @@ export function createCrash(THREE, Q) {
       // каждая пара считается один раз: звук и искры от первого
       const pairKey = o ? (c.g.id < o.g.id ? c.g.id * 1e6 + o.g.id : o.g.id * 1e6 + c.g.id) : c.g.id * 1e6 + (wall ? 1 : 2), prev = beat.get(pairKey), first = !prev || T - prev.t > 0.16 || h.dv > prev.v * 1.6;
       if (h.dv > 0.7 && first) {
-        beat.set(pairKey, { t: T, v: h.dv }); if (beat.size > 200) beat.clear(); const loud = clamp(h.dv / 13, 0.06, 1); fx?.hit(h, loud, { car: c, other: o, wall, metal: h.kind !== "ground" || b.up < 0.7 }); if (mine || o === P.car) Q.jolt(loud, h);
+        beat.set(pairKey, { t: T, v: h.dv }); if (beat.size > 200) beat.clear(); const loud = clamp(h.dv / 13, 0.06, 1); fx?.hit(h, loud, { car: c, other: o, wall, soft: h.soft, metal: h.kind !== "ground" || b.up < 0.7 }); if (mine || o === P.car) Q.jolt(loud, h);
       }
       if (h.dv > 1.4 && h.kind !== "ground") { hurt(c, h, mine ? 2 : 3.1); dent(c, b, h); } else if (h.kind === "ground" && b.up < 0.75 && h.dv > 1.6) { hurt(c, h, 1.6); dent(c, b, h, 0.6); }
       if (h.vt > 3.2 && h.dv > 0.004 && (h.kind !== "ground" || b.up < 0.8)) { scr = Math.max(scr, clamp(h.vt / 16, 0.15, 1)); fx?.scrape(h, b, dt); }
@@ -115,7 +116,7 @@ export function createCrash(THREE, Q) {
     }
   }
   function hurt(c, h, k) { const d = Math.max(0, h.dv - 2.2) * k; if (!d) return; const old = c.hp; c.hp = Math.max(0, c.hp - d); if (c.hp <= 0 && old > 0) Q.dead?.(c); if (c.hp < 12 && !c.fire && Math.random() < 0.75) ignite(c); }
-  function dent(c, b, h, k = 1) { const f = c.g.userData.dent; if (!f) return; const p = phys.local(b, h.x, h.y, h.z), n = phys.local(b, h.nx, h.ny, h.nz, true); f(p, n, h.dv * k); if (h.dv > 8 && fx) fx.shards(c, b, h); }
+  function dent(c, b, h, k = 1) { const f = c.g.userData.dent; if (!f) return; const p = phys.local(b, h.x, h.y, h.z), n = phys.local(b, h.nx, h.ny, h.nz, true); f(p, n, h.dv * k, { post: h.kind === "post", wide: (h.kind === "wall" || h.kind === "car") && abs(n[2]) > 0.8 && h.dv > 5 }); if (h.dv > 8 && fx) fx.shards(c, b, h); }
   let blameT = 0;
   function blame(o, h) { if (T - blameT < 1.2 || o === P.car) return; blameT = T; Q.blame?.(o, h); }
 
@@ -125,7 +126,7 @@ export function createCrash(THREE, Q) {
   function explode(c) {
     c.hp = 0; c.fire = 2; const b = take(c); phys.kick(b, rnd(-1, 1) * b.m, 5.4 * b.m, rnd(-1, 1) * b.m, b.x + rnd(-0.6, 0.6), b.y, b.z + rnd(-0.9, 0.9)); c.g.userData.dent?.([0, 0.9, 0], [0, -1, 0], 12); c.g.userData.burnt?.();
     fx?.boom(c.x, 0.8, c.z); gather(); for (const o of [...list, ...live]) { if (o === c) continue; const dx = o.x - c.x, dz = o.z - c.z, d = hyp(dx, dz); if (d > 9 || d < 0.1) continue; const q = take(o, o.v || 0), k = (1 - d / 9) * 7; phys.kick(q, (dx / d) * k * q.m, k * 0.45 * q.m, (dz / d) * k * q.m, q.x - dx / d, q.y - 0.2, q.z - dz / d); hurt(o, { dv: k * 2.4 }, 2.2); }
-    Q.blast?.(c, 7.5);
+    props?.blast(c.x, c.z, 9); Q.blast?.(c, 7.5);
   }
 
   // ───────── люди обходят кузов ─────────
@@ -144,6 +145,6 @@ export function createCrash(THREE, Q) {
   }
   return {
     phys, live, extra, loose, dims, take, drop, forget, drive, step, chase, halt, traffic, pose, block, posts, round, hurt, ignite, explode, gather,
-    get scrape() { const v = scr; scr = 0; return v; }, get list() { return list; }, wire(o) { if (o.fx) fx = o.fx; if (o.ped) ped = o.ped; if (o.props) props = o.props; }, get ped() { return ped; }, now: () => T,
+    get scrape() { const v = scr; scr = 0; return v; }, get skid() { return skid; }, get list() { return list; }, wire(o) { if (o.fx) fx = o.fx; if (o.ped) ped = o.ped; if (o.props) props = o.props; }, get ped() { return ped; }, now: () => T,
   };
 }

@@ -195,14 +195,14 @@ export function createBodies(THREE, TX) {
   // ───────── лак с окнами, щелями, фарами и бампером ─────────
   const U = { tFas: { value: null }, tFasM: { value: null }, tLiv: { value: null }, tDim: { value: null } };
   function dress(m, liv = 0) {
-    m.customProgramCacheKey = () => "body2-" + liv;
+    m.customProgramCacheKey = () => "body3-" + liv;
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, TX.U, U);
       sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>
-attribute vec4 aQ; attribute vec3 aT; uniform highp sampler2D tDim;
+attribute vec4 aQ; attribute vec3 aT; attribute vec4 aRest; uniform highp sampler2D tDim; varying float vDm;
 varying vec3 vCP; varying vec3 vCN; varying vec4 vQ; varying vec3 vT; flat varying vec4 vD1; flat varying vec4 vD2; flat varying vec4 vD3; flat varying vec4 vD4; flat varying vec4 vD5; flat varying vec4 vCL;`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>
-vCP = position; vCN = normal; vQ = aQ; vT = aT; int ci = int(aT.y + 0.4);
+bool hurt = aRest.w < 0.5; vCP = hurt ? aRest.xyz : position; vDm = hurt ? -aRest.w : 0.0; vCN = normal; vQ = aQ; vT = aT; int ci = int(aT.y + 0.4);
 #ifdef USE_INSTANCING
 vCL = inverse(modelMatrix * instanceMatrix) * vec4(cameraPosition, 1.0);
 #else
@@ -214,7 +214,9 @@ vD1 = texelFetch(tDim, ivec2(0, ci), 0); vD2 = texelFetch(tDim, ivec2(1, ci), 0)
 varying vec3 vCP; varying vec3 vCN; varying vec4 vQ; varying vec3 vT; flat varying vec4 vD1; flat varying vec4 vD2; flat varying vec4 vD3; flat varying vec4 vD4; flat varying vec4 vD5;
 uniform sampler2D tNoise; uniform sampler2D tFas; uniform sampler2D tFasM; uniform sampler2D tLiv; uniform float uWet; uniform float uSnow; uniform float uNight;
 flat varying vec4 vCL; uniform vec3 uHor; uniform vec3 uZen;
-float cR; float cM; float cK; vec3 cE; float cPx;
+float cR; float cM; float cK; vec3 cE; float cPx; varying float vDm;
+// трещины: стенки ячеек, чем сильнее удар, тем ячейки мельче
+float crack(vec2 p) { vec2 i = floor(p), f = fract(p); float a = 9.0, b = 9.0; for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 g = vec2(float(x), float(y)), h = fract(sin(vec2(dot(i + g, vec2(127.1, 311.7)), dot(i + g, vec2(269.5, 183.3)))) * 43758.5453), r = g + h - f; float d = dot(r, r); if (d < a) { b = a; a = d; } else if (d < b) b = d; } return sqrt(b) - sqrt(a); }
 // салон за стеклом: торпедо, руль, сиденья, водитель. Луч от глаза идёт внутрь машины и ищет, во что упёрся
 float bx(vec3 o, vec3 i, vec3 a, vec3 b, float t, inout vec3 n) { vec3 t0 = (a - o) * i, t1 = (b - o) * i, mn = min(t0, t1), mx = max(t0, t1); float q = max(mn.x, max(mn.y, mn.z)), f = min(mx.x, min(mx.y, mx.z)); if (q > f || f < 0.0 || q > t) return t; n = -sign(1.0 / i) * step(mn.yzx, mn.xyz) * step(mn.zxy, mn.xyz); return max(q, 0.0); }
 float el(vec3 o, vec3 d, vec3 c, vec3 r, float t, inout vec3 n) { vec3 p = (o - c) / r, v = d / r; float a = dot(v, v), b = dot(p, v), h = b * b - a * (dot(p, p) - 1.0); if (h < 0.0) return t; float q = (-b - sqrt(h)) / a; if (q < 0.0 || q > t) return t; n = normalize((p + v * q) / r); return q; }
@@ -314,13 +316,26 @@ float rc(float a, float b, float r) { return a < r && b < r ? r - length(vec2(r 
     }
     if (q < 0.94) { col = vec3(0.010); cR = 0.95; cK = 0.0; }
   }
+  // побитое: царапины до грунта и металла, трещины на стёклах, фары не горят
+  float dm = min(1.0, vDm), burn = step(2.0, vDm);
+  if (vDm > 0.01) {
+    float dq = burn > 0.5 ? clamp(vDm - 3.0, 0.0, 1.0) : dm; vec4 sa = texture2D(tNoise, vec2(p.z * 0.35 + p.x * 0.5, p.y * 3.1 + p.x * 0.2)), sb = texture2D(tNoise, vec2(p.z + p.x, p.y) * 1.9);
+    if (glass > 0.3) {
+      vec2 cp = q > 2.99 ? p.xz * vec2(1.0, 1.3) : p.zy; float c1 = crack(cp * mix(5.0, 13.0, dq)), c2 = crack(cp * mix(17.0, 38.0, dq) + 7.0), wd = cPx * 9.0, ln = max(1.0 - smoothstep(0.012, 0.03 + wd, c1), (1.0 - smoothstep(0.02, 0.05 + wd, c2)) * smoothstep(0.45, 0.8, dq)) * smoothstep(0.10, 0.22, dq);
+      float fr = smoothstep(0.55, 0.95, dq) * 0.35; ln = max(ln, fr) * glass; col = mix(col, vec3(0.62, 0.68, 0.70), ln * 0.85); cR = mix(cR, 0.55, ln); cK *= 1.0 - ln; inC *= 1.0 - ln * 0.8;
+    } else {
+      float sc = smoothstep(0.52, 0.72, dq * 0.95 + (sa.r - 0.5) * 0.75 + (sb.g - 0.5) * 0.4), dp = smoothstep(0.60, 0.86, dq + (sa.b - 0.5) * 0.9), k = q > -0.5 && black < 0.5 ? 1.0 : 0.5;
+      col = mix(col, vec3(0.17, 0.165, 0.16), sc * 0.9 * k); col = mix(col, vec3(0.40, 0.40, 0.41), dp * 0.8 * k); cR = mix(cR, mix(0.62, 0.36, dp), max(sc, dp) * k); cM = mix(cM, dp * 0.85, max(sc, dp) * k); cK *= 1.0 - max(sc, dp); col *= 1.0 - 0.25 * smoothstep(0.1, 0.5, dq) * sb.r; cE *= 1.0 - smoothstep(0.22, 0.4, dq);
+    }
+    if (burn > 0.5) { float ash = 0.5 + 0.8 * sb.r; col = mix(vec3(0.016, 0.014, 0.013) * ash, vec3(0.085, 0.05, 0.032), smoothstep(0.55, 0.8, sa.g) * 0.55); cR = 0.92; cM = 0.1; cK = 0.0; cE = vec3(0.0); inC = vec3(0.0); if (glass > 0.3) col = vec3(0.003); }
+  }
   float soft = 1.0 - max(glass, max(black * gloss, step(0.05, cE.r + cE.g)));
   // блёстки металлика
   if (dist < 9.0) col *= 1.0 + 0.2 * soft * (fract(sin(dot(floor(p * 700.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453) - 0.5) * smoothstep(9.0, 3.0, dist);
   // грязь понизу и за колёсами, снег сверху
   vec4 nz = texture2D(tNoise, p.zy * vec2(0.55, 1.1) + p.x * 0.3); float dirt = clamp(smoothstep(gc + 0.36, gc + 0.02, p.y) * (0.12 + 0.6 * nz.r) * (0.5 + 0.5 * uWet) + 0.03 * nz.b, 0.0, 0.7);
   col = mix(col, vec3(0.17, 0.15, 0.13), dirt * 0.8); cR = max(cR, dirt * 0.8); cM *= 1.0 - dirt; cK *= 1.0 - dirt * 0.8;
-  float own = vCL.w, sn = min(1.0, uSnow * mix(1.75, 0.9, own)) * smoothstep(mix(0.42, 0.62, own), mix(0.62, 0.88, own), n.y + 0.12 * (nz.g - 0.5)) * smoothstep(0.25, 0.5, nz.r + mix(0.55, 0.25, own) * uSnow) * (1.0 - glass * mix(0.15, 0.92, own)); // у припаркованных снег лежит шапкой и на стёклах, у едущих его сдуло
+  float own = vCL.w, sn = min(1.0, uSnow * mix(1.75, 0.9, own)) * (1.0 - smoothstep(0.05, 0.4, dm)) * smoothstep(mix(0.42, 0.62, own), mix(0.62, 0.88, own), n.y + 0.12 * (nz.g - 0.5)) * smoothstep(0.25, 0.5, nz.r + mix(0.55, 0.25, own) * uSnow) * (1.0 - glass * mix(0.15, 0.92, own)); // у припаркованных снег лежит шапкой и на стёклах, у едущих его сдуло
   col = mix(col, vec3(0.88, 0.90, 0.94), sn); cR = max(cR, sn * 0.8); cM *= 1.0 - sn; cK *= 1.0 - sn;
   cE += inC * (1.0 - sn) * (1.0 - dirt); diffuseColor.rgb = col;
 }`)

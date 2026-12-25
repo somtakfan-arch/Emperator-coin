@@ -6,6 +6,7 @@ import { createBodies } from "./carbody.js";
 import { envKit } from "./envkit.js";
 import { slim, slimIndex } from "./slim.js";
 import { finish } from "./chores.js";
+import { createDents } from "./dents.js";
 
 export function createCars(THREE, renderer, TX) {
   const V3 = THREE.Vector3, M4 = THREE.Matrix4;
@@ -40,7 +41,7 @@ export function createCars(THREE, renderer, TX) {
   } catch (e) { envMap = null; }
 
   // ───────── материалы ─────────
-  const bodies = createBodies(THREE, TX);
+  const bodies = createBodies(THREE, TX), dents = createDents(THREE);
   const paints = new Map();
   const allEnv = [];
   const reg = (m) => { if (m.envMap) allEnv.push(m); return m; };
@@ -271,9 +272,9 @@ export function createCars(THREE, renderer, TX) {
       const grp = new THREE.Group(), add = (geo, mat, shadow = true) => { const x = new THREE.Mesh(geo, mat); x.castShadow = false; grp.add(x); };
       add(m.body, pm); const b = grp.children[0]; seats.push([b, m]); add(m.hard, MAT.hard); if (wheels) add(m.wheels, MAT.hard);
       if (m === md) add(plateGeo(S, D), opts.num ? plateMat(opts.num, "777", false) : anyPlate(!!opts.cop), false);
-      lod.addLevel(grp, d);
-    };
-    level(md, 0, !!opts.still); level(far, dist, true);
+      lod.addLevel(grp, d); for (const x of grp.children) if (x !== b && x.geometry !== m.wheels) iron.push(x);
+    }, iron = [];
+    level(md, 0, !!opts.still); level(far, dist, true); dents.attach(g, seats, iron, D);
     { const sh = new THREE.Mesh(shadeOf(far), MAT.hard); sh.castShadow = true; sh.layers.set(3); g.add(sh); g.userData.open = (v) => { sh.geometry = v ? openShade(S) : shadeOf(far); }; } // тень от упрощённого кузова
     g.userData.paint = color || S.color;
     // у едущих машин колёса крутятся: их рисует общий набор, см. tick
@@ -300,6 +301,7 @@ export function createCars(THREE, renderer, TX) {
   // ───────── колёса на ходу: крутятся по пройденному пути, передние поворачивают ─────────
   const moving = new Set(), rigs = new Map(), mw = new M4(), ml = new M4(), eul = new THREE.Euler(0, 0, 0, "YXZ"), qw = new THREE.Quaternion(), pw = new V3(), sw = new V3();
   function tick(scene, cam, shown) {
+    dents.run();
     let R = rigs.get(scene); if (!R) { R = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((s) => { const m = new THREE.InstancedMesh(s < 6 ? wheelGeo(s) : slim(THREE, wheelGeo(s - 6), 0.12, 0.04), MAT.roll, 96); m.frustumCulled = false; m.count = 0; m.visible = false; m.userData.still = true; scene.add(m); return m; }); rigs.set(scene, R); } // последние шесть: те же колёса попроще, для машин дальше 13 метров
     for (const m of R) m.count = 0; const e = cam.matrixWorld.elements;
     for (const c of moving) {
@@ -341,5 +343,5 @@ export function createCars(THREE, renderer, TX) {
     return { body: m.body, rest, dark: shadeOf(m) };
   }
 
-  return { build, prepare, setEnv, paint, parked, tick, shape: (S) => bodies.shape(S), MAT, envMap, init: (R) => bodies.init(R), relabel: () => bodies.relabel(), onEnv(f) { users.push(f); if (cur) f(cur); } };
+  return { build, prepare, setEnv, paint, parked, tick, shape: (S) => bodies.shape(S), MAT, envMap, init: (R) => bodies.init(R), relabel: () => bodies.relabel(), mend: (ms) => dents.run(ms), onEnv(f) { users.push(f); if (cur) f(cur); } };
 }

@@ -52,9 +52,11 @@ export function createThings(THREE, scene, G, envMap) {
   // витрины и двери: [x, z, нормаль, полуширина, верх]. Перед ними и поверх них ничего не ставим
   const fronts = new Map(), round = (key) => { const [i, j] = key.split(",").map(Number), L = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) L.push(i + a + "," + (j + b)); return L; };
   const inWay = (o, F) => { for (const f of F) { const dx = o.x - f[0], dz = o.z - f[1]; if (Math.abs(dx) > 9 || Math.abs(dz) > 9) continue; const out = dx * f[2] + dz * f[3]; if (out > -0.5 && out < 1.6 && Math.abs(dx * f[3] - dz * f[2]) < f[4] + 0.45 && o.m.elements[13] < f[5]) return true; } return false; };
-  function front(key, F) { if (F.length) fronts.set(key, F); else fronts.delete(key); if (F.length) for (const k of round(key)) { const L = tiles.get(k); if (!L) continue; const n = L.filter((o) => o.id === "water_manhole_cover" || !inWay(o, F)); if (n.length < L.length) { tiles.set(k, n); dirty = true; } } }
+  // чего не рисуем, то и не держит
+  const keep = (o, F) => { if (o.id === "water_manhole_cover" || o.free || !inWay(o, F)) return true; o.gone = true; if (o.own) o.own.off = true; return false; };
+  function front(key, F) { if (F.length) fronts.set(key, F); else fronts.delete(key); if (F.length) for (const k of round(key)) { const L = tiles.get(k); if (!L) continue; const n = L.filter((o) => keep(o, F)); if (n.length < L.length) { tiles.set(k, n); dirty = true; } } }
   function* tile(key, T, road, walls = []) {
-    const out = []; let seed = 7; for (const c of key) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619); const R = rng(seed), add = (id, m) => out.push({ id, m, x: m.elements[12], z: m.elements[14] });
+    const out = []; let seed = 7; for (const c of key) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619); const R = rng(seed), add = (id, m) => { const r = { id, m, key, x: m.elements[12], z: m.elements[14] }; out.push(r); return r; };
     let nb = 0; for (const b of T.b) {
       if (++nb % 2 === 0) yield "вещи у домов"; if (b.flags & 1 || b.h < 5 || b.mh > 0.2 || b.st >= 20 || b.icon || b.kind) continue; const P = b.rings[0], n = P.length / 2; let ar = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; ar += P[i * 2] * P[j * 2 + 1] - P[j * 2] * P[i * 2 + 1]; } const sg = ar > 0 ? 1 : -1; let left = 3;
       for (let i = 0; i < n && left > 0; i++) {
@@ -75,8 +77,8 @@ export function createThings(THREE, scene, G, envMap) {
     yield "кондиционеры";
     // люки на проезжей части
     const S = G.T, [ti, tj] = key.split(",").map(Number); for (let k = 0; k < 9; k++) { const h = G.nearestEdge((ti + R()) * S, (tj + R()) * S, road, 60); if (h && h.e.w > 5) { const p = G.along(h.e, h.s); add("water_manhole_cover", mat(p.x + (R() - 0.5) * h.e.w * 0.4, 0.05, p.z + (R() - 0.5) * h.e.w * 0.4, R() * 6)); } }
-    for (const o of T.st?.items || []) { const id = "s" + o.k; if (KIND[id]) add(id, mat(o.x, 0, o.z, o.a)); }
-    yield "люки"; const F = round(key).flatMap((k) => fronts.get(k) || []); tiles.set(key, F.length ? out.filter((o) => o.id === "water_manhole_cover" || !inWay(o, F)) : out); dirty = true;
+    for (const o of T.st?.items || []) { const id = "s" + o.k; o.rec = null; if (KIND[id]) { const r = add(id, mat(o.x, 0, o.z, o.a)); if (o.own) { r.own = o.own; o.rec = r; } } }
+    yield "люки"; const F = round(key).flatMap((k) => fronts.get(k) || []); tiles.set(key, F.length ? out.filter((o) => keep(o, F)) : out); dirty = true;
   }
   function drop(key) { if (tiles.delete(key)) dirty = true; }
   // свои модели в той же раскладке: define — из готовых частей, alias — другое имя для файла со своими пределами
@@ -84,8 +86,11 @@ export function createThings(THREE, scene, G, envMap) {
   function alias(id, file, K) { KIND[id] = K; const mk0 = () => load(file); Object.defineProperty(KIND[id], "file", { value: file }); return mk0; }
   const WALL = /aircon|camera|light|power_box/; // висят на стене: высоту не трогаем
   async function mk(id) { const K = KIND[id], L = await load(K.file || id), use = L.filter((_, i) => K.part == null || K.part === i), B = new THREE.Box3(), b = new THREE.Box3(); for (const p of use) { if (!p.geo.boundingBox) p.geo.computeBoundingBox(); B.union(b.copy(p.geo.boundingBox).applyMatrix4(p.m)); }
-    const y = WALL.test(id) ? 0 : L.box.min.y, R = use.map((p) => ({ im: [0, 1, 2, 2].map((k, i) => { const q = new THREE.InstancedMesh(solo(THREE, p.lod[k]), p.mat, K.n); q.count = 0; q.frustumCulled = false; q.castShadow = i === 3; q.receiveShadow = i < 3; if (i === 3) q.layers.set(3); q.userData.still = true; scene.add(q); return q; }), m: p.m.clone(), y: L.box.min.y, r: p.r, ns: p.ns })); R.rad = Math.hypot(Math.max(-B.min.x, B.max.x, -B.min.z, B.max.z), B.max.y - y) + 0.1; R.hi = Math.max(B.max.y - y, 0.1) + 0.1; R.lo = B.min.y - y - 0.1; return R; }
+    const y = WALL.test(id) ? 0 : L.box.min.y, R = use.map((p) => ({ im: [0, 1, 2, 2].map((k, i) => { const q = new THREE.InstancedMesh(solo(THREE, p.lod[k]), p.mat, K.n); q.count = 0; q.frustumCulled = false; q.castShadow = i === 3; q.receiveShadow = i < 3; if (i === 3) q.layers.set(3); q.userData.still = true; scene.add(q); return q; }), m: p.m.clone(), y: L.box.min.y, r: p.r, ns: p.ns })); R.rad = Math.hypot(Math.max(-B.min.x, B.max.x, -B.min.z, B.max.z), B.max.y - y) + 0.1; R.hi = Math.max(B.max.y - y, 0.1) + 0.1; R.lo = B.min.y - y - 0.1; R.box = B; R.y0 = y; return R; }
   let on = true;
+  // smash.js: что стоит в квартале, размеры модели, вещь сдвинулась
+  const records = (key) => (tiles.get(key) || []).filter((o) => !WALL.test(o.id) && !o.gone), model = (id) => ims.get(id) || null;
+  function moved(o, x, y, z, r) { const v = (o.see ||= { m: o.m, d: 0, on: false }); v.free = true; v.m = o.m; v.x0 = x - r; v.x1 = x + r; v.z0 = z - r; v.z1 = z + r; v.y0 = y - r; v.y1 = y + r; stale = true; }
   // что может понадобиться вокруг: список раз в пару шагов, а каждый кадр show() отдаёт видеокарте только то, что видно
   const cand = [], lists = new Map(); let stale = true;
   function update(P, dt) {
@@ -102,7 +107,7 @@ export function createThings(THREE, scene, G, envMap) {
       if (!R) continue; const l = lists.get(id) || [], wall = WALL.test(id); for (const { im, m, y, r, ns } of R) {
         for (const q of im) q.count = 0;
         // камера стоит в паре метров от героя: берём с запасом
-        for (const v of l) { if (!v.on) continue; const d = v.d - 3.5, k = d < r * 10 ? 0 : d < r * 38 ? 1 : 2; m4.multiplyMatrices(v.m, m); if (!wall) m4.elements[13] -= y; im[k].setMatrixAt(im[k].count++, m4); if (d < 32 && r > 0.18 && !ns) im[3].setMatrixAt(im[3].count++, m4); }
+        for (const v of l) { if (!v.on) continue; const d = v.d - 3.5, k = d < r * 10 ? 0 : d < r * 38 ? 1 : 2; m4.multiplyMatrices(v.m, m); if (!wall && !v.free) m4.elements[13] -= y; im[k].setMatrixAt(im[k].count++, m4); if (d < 32 && r > 0.18 && !ns) im[3].setMatrixAt(im[3].count++, m4); }
         for (const q of im) if (q.count) { q.instanceMatrix.clearUpdateRanges(); q.instanceMatrix.addUpdateRange(0, q.count * 16); q.instanceMatrix.needsUpdate = true; }
       }
     }
@@ -114,5 +119,5 @@ export function createThings(THREE, scene, G, envMap) {
     for (const o of [{}, { alphaTest: 0.5 }, { transparent: true, forceSinglePass: true, opacity: 0.4 }, { emissive: "#ffffff", emissiveMap: WHITE }]) { const { emissive, ...r } = o, m = same(new THREE.MeshStandardMaterial(emissive ? { ...r, emissive } : r)); if (o.forceSinglePass) m.forceSinglePass = true; m.envMap = envMap; put(geo, m); }
     for (const p of own) put(p.geo, p.mat, false); g.visible = false; g.userData.still = true; return g;
   }
-  return { get busy() { return busy + (dirty ? 1 : 0) + [...ims.values()].filter((v) => !v).length; }, samples, load, make, place, tile, drop, front, update, show, define, alias, KIND, set on(v) { on = v; if (!v) for (const R of ims.values()) R?.forEach((q) => { for (const o of q.im) o.count = 0; }); dirty = true; } };
+  return { get busy() { return busy + (dirty ? 1 : 0) + [...ims.values()].filter((v) => !v).length; }, samples, load, make, place, records, model, moved, tile, drop, front, update, show, define, alias, KIND, set on(v) { on = v; if (!v) for (const R of ims.values()) R?.forEach((q) => { for (const o of q.im) o.count = 0; }); dirty = true; } };
 }

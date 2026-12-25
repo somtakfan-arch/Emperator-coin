@@ -1,6 +1,6 @@
 // Звук ПК-версии: шаги, моторы, выстрелы, улица, дождь, бар, сирены. Записи лежат в assets/sound, громкость зависит от расстояния и стороны.
 const DIR = "/assets/sound/";
-const NAMES = ["step0", "step1", "step2", "step3", "step4", "step5", "grass0", "grass1", "grass2", "grass3", "wet0", "wet1", "wet2", "wood0", "wood1", "wood2", "pistol", "rifle", "sniper", "shotgun", "reload", "reload2", "cock", "punch0", "punch1", "punch2", "punch3", "glass", "carOpen", "carShut", "start", "doorIn", "doorOut", "cash", "coin", "ui", "lock", "item", "zip", "crash", "thunder", "city", "road", "crowd", "rain", "crickets", "fire", "bar", "eng0", "eng2", "eng5"];
+const NAMES = ["step0", "step1", "step2", "step3", "step4", "step5", "grass0", "grass1", "grass2", "grass3", "wet0", "wet1", "wet2", "wood0", "wood1", "wood2", "pistol", "rifle", "sniper", "shotgun", "reload", "reload2", "cock", "punch0", "punch1", "punch2", "punch3", "glass", "carOpen", "carShut", "start", "doorIn", "doorOut", "cash", "coin", "ui", "lock", "item", "zip", "crash", "crash1", "crash2", "bump0", "bump1", "bump2", "thud0", "thud1", "thud2", "boom", "horn0", "horn1", "skid", "scrape", "scream0", "scream1", "scream2", "scream3", "yell0", "yell1", "yell2", "clank0", "clank1", "wood3", "splash", "thunder", "city", "road", "crowd", "rain", "crickets", "fire", "bar", "eng0", "eng2", "eng5"];
 const TONE = { eng0: 43, eng2: 65, eng5: 76 };
 
 export function createSound({ audio, out }) {
@@ -35,7 +35,7 @@ export function createSound({ audio, out }) {
     const T = ctx.currentTime; sir.g.gain.setTargetAtTime(p ? 0.16 * p.v : 0, T, 0.2); if (p) { sir.s.pan.setTargetAtTime(p.pan, T, 0.1); sir.l.frequency.setTargetAtTime(p.d < 26 ? 3.1 : 0.42, T, 0.3); }
   }
 
-  let stepN = 0, clapT = 20;
+  let stepN = 0, clapT = 20, scr = 0;
   // S — что вокруг, собирает city.js раз в кадр
   function update(dt, S) {
     if (!ctx || ctx.state !== "running") return; ear = S.ear; const I = S.inside, T = ctx.currentTime; inside.frequency.setTargetAtTime(I ? 520 : S.car ? 2600 : 20000, T, 0.15);
@@ -48,6 +48,8 @@ export function createSound({ audio, out }) {
     // своя тачка и те, что едут рядом
     const c = S.car; engine("me", c ? c.sp : 0, c ? c.gas : 0, c ? 0.5 : 0, 0, c ? c.sport : 1); level("road", "road", c ? clamp(Math.abs(c.sp) / 30, 0, 1) * 0.4 : 0, { rate: c ? 0.75 + Math.abs(c.sp) / 60 : 1 });
     for (let k = 0; k < 3; k++) { const q = S.cars[k], p = q && place(q.x, q.z, 4.5); engine("n" + k, q ? q.sp : 0, 0.15, p && !I ? 0.3 * p.v : 0, p ? p.pan : 0, 0.92 + k * 0.07); }
+    // визг шин и скрежет железа
+    level("skid", "skid", S.on ? clamp(S.skid || 0, 0, 1) * (S.winter > 0.35 ? 0.12 : 0.5) : 0, { rate: 0.86 + clamp(S.skid || 0, 0, 1) * 0.22, t: 0.05 }); scr = Math.max(S.scrape || 0, scr - dt * 5); level("scrape", "scrape", S.on ? scr * 0.5 : 0, { rate: 0.85 + scr * 0.4, t: 0.04 });
     siren(S.cop && S.on ? place(S.cop.x, S.cop.z, 14) : null);
   }
   const GUN = { pistol: ["pistol", 0.8, 1], auto: ["rifle", 0.85, 1.12], shot: ["shotgun", 1, 1] };
