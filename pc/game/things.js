@@ -3,6 +3,7 @@
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { slim } from "./slim.js";
+import { acSpot } from "./stucco.js";
 
 export function createThings(THREE, scene, G, envMap) {
   const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder); const cache = new Map();
@@ -41,14 +42,12 @@ export function createThings(THREE, scene, G, envMap) {
   const mat = (x, y, z, ry, s = 1, rx = 0) => new THREE.Matrix4().compose(v0.set(x, y, z), q0.setFromEuler(e0.set(rx, ry, 0, "YXZ")), v1.set(s, s, s));
   // дорога и чужие дома: туда ничего не ставим
   const free = (x, z, r, road) => { if (G.buildingAt(x, z, 0)) return false; const h = G.nearestEdge(x, z, road, 24); return !h || h.d > (h.e.w || 6) / 2 + r; };
-  function tile(key, T, road) {
+  function tile(key, T, road, walls = []) {
     const out = []; let seed = 7; for (const c of key) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619); const R = rng(seed), add = (id, m) => out.push({ id, m, x: m.elements[12], z: m.elements[14] });
     for (const b of T.b) {
       if (b.flags & 1 || b.h < 5 || b.mh > 0.2 || b.st >= 20 || b.icon || b.kind) continue; const P = b.rings[0], n = P.length / 2; let ar = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; ar += P[i * 2] * P[j * 2 + 1] - P[j * 2] * P[i * 2 + 1]; } const sg = ar > 0 ? 1 : -1; let left = 3;
       for (let i = 0; i < n && left > 0; i++) {
         const j = (i + 1) % n, ax = P[i * 2], az = P[i * 2 + 1], dx = P[j * 2] - ax, dz = P[j * 2 + 1] - az, l = Math.hypot(dx, dz); if (l < 7) continue; const ux = dx / l, uz = dz / l, nx = uz * sg, nz = -ux * sg, ry = Math.atan2(nx, nz), at = (s, o) => [ax + ux * s + nx * o, az + uz * s + nz * o];
-        // кондиционеры на жилых домах, со второго этажа
-        if (b.lv > 1 && b.st !== 4 && b.st < 10 && R() < 0.55) for (let k = 0; k < 1 + R() * 3; k++) { const f = 1 + Math.floor(R() * Math.min(5, b.lv - 1)), [x, z] = at(1.5 + R() * (l - 3), 0.2); if (f * (b.fh || 3.1) + 1.5 < b.h - (b.rs ? b.rh || 0 : 0)) add("exterior_aircon_unit", mat(x, f * (b.fh || 3.1) + 0.35, z, ry)); }
         if (R() < 0.3) { const [x, z] = at(1 + R() * (l - 2), 0.12); add("security_camera_01", mat(x, 3.0, z, ry)); }
         if (R() < 0.25) { const [x, z] = at(1 + R() * (l - 2), 0.1); add("security_light", mat(x, 3.2, z, ry)); }
         if (R() < 0.35) { const [x, z] = at(1 + R() * (l - 2), 0.14); add("power_box_01", mat(x, 1.1, z, ry)); }
@@ -59,6 +58,8 @@ export function createThings(THREE, scene, G, envMap) {
         else if (k < 0.86) add("planter_box_01", mat(x, 0, z, ry)); else { add("can_rusted", mat(x, 0, z, R() * 6)); const [x2, z2] = at(s + 0.7, 0.9); add("russian_food_cans_01", mat(x2, 0, z2, R() * 6)); }
       }
     }
+    // кондиционеры под окнами, со второго этажа: место считает stucco.js, поэтому рамы и балконы они не перекрывают
+    for (const w of walls) if (w.l > 6 && w.top > 6 && R() < 0.6) for (let k = 0, n = 1 + Math.floor(R() * Math.min(5, w.l / 7)); k < n; k++) { const p = acSpot(w, R); if (p) add("exterior_aircon_unit", mat(p[0], p[1], p[2], p[3])); }
     // люки на проезжей части
     const S = G.T, [ti, tj] = key.split(",").map(Number); for (let k = 0; k < 9; k++) { const h = G.nearestEdge((ti + R()) * S, (tj + R()) * S, road, 60); if (h && h.e.w > 5) { const p = G.along(h.e, h.s); add("water_manhole_cover", mat(p.x + (R() - 0.5) * h.e.w * 0.4, 0.05, p.z + (R() - 0.5) * h.e.w * 0.4, R() * 6)); } }
     for (const o of T.st?.items || []) { const id = "s" + o.k; if (KIND[id]) add(id, mat(o.x, 0, o.z, o.a)); }

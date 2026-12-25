@@ -12,10 +12,12 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
   const paintOf = (rgb) => {
     const mx = Math.max(...rgb), mn = Math.min(...rgb), s = mx ? (mx - mn) / mx : 0;
     if (s < 0.08) { const v = mx / 255; if (v > 0.3 && v < 0.76) { const k = 255 * (v + (0.76 - v) * 0.6) / mx; return [rgb[0] * k, rgb[1] * k * 0.985, rgb[2] * k * 0.95]; } return rgb; }
-    const warm = rgb[0] === mx && rgb[2] <= rgb[1] * 1.1, lilac = rgb[1] === mn && rgb[2] > rgb[1] * 1.12, lim = warm ? 0.62 : lilac ? 0.13 : 0.21; // сиреневых и ярко-синих домов в центре нет, есть пастельные
+    const warm = rgb[0] === mx && rgb[2] <= rgb[1] * 1.1, lilac = rgb[1] === mn && rgb[2] > rgb[1] * 1.12, green = !warm && !lilac && rgb[1] === mx && rgb[2] < mx * 0.92, lim = warm ? 0.62 : lilac ? 0.13 : green ? 0.115 : 0.21; // сиреневых и ярко-синих домов в центре нет, есть пастельные
+    if ((warm || green) && s > 0.4 && mx > 150 && rgb[1] > mx * 0.88 && rgb[2] < mx * 0.75) { const v = Math.min(mx, 232), q = 1 - Math.min(s, 0.5); return [v, v * (1 - (1 - q) * 0.36), v * q]; } // «yellow» и «lime» из карты это московская охра
+    if (warm && s > 0.45 && mx > 226) { const k = 226 / mx, m = 1 - 0.52 / s; return rgb.map((c) => (c + (mx - c) * Math.max(0, m)) * k); }
     if (s <= lim) return rgb;
     const S = lim + (s - lim) * 0.15, up = warm ? 1 : Math.min(212 / mx, Math.max(1, 186 / mx)), k = S / s, out = rgb.map((c) => (mx - (mx - c) * k) * up);
-    if (!warm && !lilac && rgb[1] === mx && rgb[2] < rgb[1] * 0.92) out[0] += (out[1] - out[0]) * 0.3; // зелёная фасадная краска уходит в оливковый
+    if (green) out[0] += (out[1] - out[0]) * 0.3; // зелёная фасадная краска уходит в оливковый
     return out;
   };
   const lin = (rgb) => { tmpC.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, SRGB); return [tmpC.r, tmpC.g, tmpC.b]; };
@@ -147,9 +149,16 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     for (const p of order) g.v(p[0], p[1], p[2], nx, 0, nz, col, p[3], p[4], ex ? ex(p) : null);
   }
 
+  // этажей на доме должно быть столько, сколько в жизни: под карнизом остаётся место, поэтому этаж чуть ниже, иначе верхний ряд окон пропадал
+  const WTOP = { 0: 0.805, 1: 0.825, 2: 0.825, 3: 0.865, 5: 0.865, 6: 0.885, 8: 0.865, 9: 0.785 };
+  function fitFloors(b, top) {
+    const f = (b.f0 ||= b.fh || 3.2), q = WTOP[b.st]; if (!q) return f;
+    const n = Math.max(1, Math.round(top / f)), rich = b.st === 2 || b.st === 5, c = rich ? Math.max(0.6, Math.min(1.2, (top - b.mh) * 0.075)) * 1.5 : 0.85, k = (top - c - 0.03) / (n - 1 + q);
+    return k < f && k > 2.4 ? k : f;
+  }
   // ───────── здания ─────────
   function buildingGeo(t, out) {
-    const fac = out.fac, roof = out.roof, dome = out.dome;
+    const fac = out.fac, roof = out.roof, dome = out.dome, walls = (out.walls = []);
     for (const b of t.b) {
       if (b.flags & 1) continue; // контур, у которого есть части: рисуем части
       const R0 = b.rings[0];
@@ -165,11 +174,13 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
       // у домов, сделанных вручную (стиль 10 и выше), в сиде ещё и число этажей: окна только на них
       const gfl = b.gfl ?? (b.mh > 0.1 ? 0 : (b.flags & 4 ? 0 : (b.st === 0 && sd % 2 ? 2 : (b.st === 2 || b.st === 3 || b.st === 5 || b.st === 7) && sd % 3 === 0 ? 1 : 0)));
       const drum = b.st === 23 && (round || (y0 > 3 && Math.max(b.box[2] - b.box[0], b.box[3] - b.box[1]) < 13)), special = b.st >= 20;
+      b.fh = fitFloors(b, top);
       const facA = [b.st, (special ? (drum || b.kind === KIND.wall ? 1 : 0) : gfl) + (b.mat || 0) * 10, special ? Math.floor(sd) : b.st >= 10 ? Math.floor(sd) + (b.lv || 0) * 100 : sd, b.fh || 3.2];
       if (t.far) { facA[2] = Math.floor(b.cx / 200); facA[3] = Math.floor(b.cz / 200); } out.cur = facA;
       if (b.kind === KIND.canopy) { canopyGeo(t, b, out, wallC, roofC); continue; }
       if (b.kind === KIND.stand) { standGeo(b, fac, wallC, facA); continue; }
       const done = b.icon && !t.far ? iconBuild(THREE, b, fac, art.TX.q > 1 ? 2 : art.TX.q > 0 ? 1 : 0) : null; // известный дом: лицевые стены уже собраны
+      const sib = []; // все стены одного дома: по ним выбираем, где двор, а где улица
       const slope = b.rs === 6 && b.up != null && b.rh > 0.05 ? slopeOf(b, top) : null;
       // стены: соседние почти прямые рёбра — одна стена, окна по всей её длине
       for (let ri = 0; ri < b.rings.length && !(bare && !slope); ri++) {
@@ -195,6 +206,8 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
             len += Math.hypot(R[((e + 1) % n) * 2] - R[e * 2], R[((e + 1) % n) * 2 + 1] - R[e * 2 + 1]);
             wall.push(start + q); q++;
           }
+          // обычный дом: запоминаем стену, на неё stucco.js ставит наличники, карнизы и балконы
+          const plain = b.st < 10 && b.st !== 4 && b.st !== 7 && !t.far && !b.kind && !slope && !bare && top - y0 > 2.7 && len > 1.6;
           let u = 0;
           for (const ei of wall) {
             const e = ei % n, f = (e + 1) % n;
@@ -202,6 +215,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
             const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
             const nx = (dz / l) * sgn, nz = (-dx / l) * sgn;
             if (done && outer && done.has(e)) { u += l; continue; }
+            if (plain && l > 0.4) { const k = (q0, q1) => { let d = dir(q1) - dir(q0); while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return Math.max(-1.2, Math.min(1.2, Math.tan((d * sgn) / 2))); }; const w = { sib, ax, az, bx, bz, l, nx, nz, u, len, y0, top, st: b.st, gfl, sd: Math.floor(sd + 0.5), fh: b.fh || 3.2, col: wallC, ka: k(e + n - 1, e), kb: k(e, e + 1) }; sib.push(w); walls.push(w); }
             if (slope) wallQuad(fac, ax, az, bx, bz, y0, slope(ax, az), nx, nz, wallC, u, (p) => [[p[3], p[4], len, b.h], facA], slope(bx, bz));
             else wallQuad(fac, ax, az, bx, bz, y0, top, nx, nz, wallC, u, (p) => [[p[3], p[4], len, top], facA]);
             u += l;
@@ -617,7 +631,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
       gran: Geo(), rails: Geo(), water: Geo(), park: Geo(), grass: Geo(), wood: Geo(), play: Geo(), pitch: Geo(), parking: Geo(), flower: Geo(), dirt: Geo(), square: Geo(), shrub: Geo(), deck: Geo(),
     };
     groundGeo(t, out.ground);
-    buildingGeo(t, out);
+    buildingGeo(t, out); grp.userData.walls = out.walls;
     roadsGeo(t, out);
     areasGeo(t, out);
     const add = (geo, mat, shadow = false, recv = true) => {

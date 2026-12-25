@@ -48,6 +48,7 @@ const hash = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.54
 export const neonOf = (r) => { const h = hash(r.x, r.z); if (NEON[r.kind]) return h < 0.8 ? NEON[r.kind] : "white"; return h < 0.3 ? ["cyan", "pink", "warm", "red", "blue", "violet"][Math.floor(h * 20)] : null; };
 
 export function createSigns(THREE, scene, neon) {
+  const hooks = { ready: () => true, place() {}, gone() {} }; // city.js: витрины под вывесками ставит stucco.js
   const tubeM = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   const groups = new Map(); // "i,j" → Promise | массив записей по тайлам
   const byTile = new Map(); // "ti,tj" → записи
@@ -79,6 +80,7 @@ export function createSigns(THREE, scene, neon) {
   function build(tk) {
     const recs = byTile.get(tk);
     if (!recs || !recs.length) return null;
+    hooks.place(tk, recs, look);
     // раскладываем прямоугольники полками
     const slots = [];
     let x = 0, y = 0, rowH = 0;
@@ -98,7 +100,7 @@ export function createSigns(THREE, scene, neon) {
     const S = neon.strings(), tp = [], tc = [], ti = [];
     // трубка вокруг вывески: четыре тонких бруска лицом наружу
     const tube = (r, w, h, yc, c) => {
-      const nx = Math.sin(r.a), nz = Math.cos(r.a), ux = Math.cos(r.a), uz = -Math.sin(r.a), o = 0.07, t = 0.035;
+      const nx = Math.sin(r.a), nz = Math.cos(r.a), ux = Math.cos(r.a), uz = -Math.sin(r.a), o = 0.19, t = 0.035;
       const P = (u, y) => [r.x + ux * u + nx * o, y, r.z + uz * u + nz * o];
       const bar = (u0, y0, u1, y1) => { const k = tp.length / 3; tp.push(...P(u0, y0), ...P(u1, y0), ...P(u1, y1), ...P(u0, y1)); for (let i = 0; i < 4; i++) tc.push(...c); ti.push(k, k + 1, k + 2, k, k + 2, k + 3); };
       const a = w / 2 + 0.06, b = h / 2 + 0.06;
@@ -121,16 +123,16 @@ export function createSigns(THREE, scene, neon) {
         fit(g, r.street, sw - 8, 13, 600); g.fillText(r.street, sx + sw / 2, sy + sh * 0.3);
         fit(g, r.num, sw - 8, 22, 800); g.fillText(r.num, sx + sw / 2, sy + sh * 0.68);
       }
-      const w = r.s ? Math.min(r.w, ATLAS_W / PXM) : PLATE_W, h = r.s ? SIGN_H : PLATE_H, yc = r.s ? 3.45 : 2.6;
+      const w = r.s ? Math.min(r.w, ATLAS_W / PXM) : PLATE_W, h = r.s ? SIGN_H : PLATE_H, yc = r.s ? r.y || 3.45 : 2.6, dy = yc - 3.45;
       // стена смотрит по углу a: нормаль (sin a, cos a), вдоль стены (cos a, -sin a)
       const nx = Math.sin(r.a), nz = Math.cos(r.a), ux = Math.cos(r.a), uz = -Math.sin(r.a);
       if (r.s) {
         const c = neonOf(r), hh = hash(r.z, r.x), ex = (u, y, o) => [r.x + ux * u + nx * o, y, r.z + uz * u + nz * o];
         if (c && hh < 0.75) tube(r, w, h, yc, neon.COL[c]);
-        if (hh > 0.45) S.fringe(ex(-w / 2 - 0.5, 4.35, 0.16), ex(w / 2 + 0.5, 4.35, 0.16), { c: hh > 0.8 ? "cyan" : hh > 0.62 ? "warm" : "white", step: 0.26 });
-        else if (hh > 0.2) S.line(ex(-w / 2 - 0.8, 4.25, 0.2), ex(w / 2 + 0.8, 4.25, 0.2), { c: "warm", step: 0.3, sag: 0.12, s: 0.07 });
+        if (hh > 0.45) S.fringe(ex(-w / 2 - 0.5, 4.35 + dy, 0.24), ex(w / 2 + 0.5, 4.35 + dy, 0.24), { c: hh > 0.8 ? "cyan" : hh > 0.62 ? "warm" : "white", step: 0.26 });
+        else if (hh > 0.2) S.line(ex(-w / 2 - 0.8, 4.25 + dy, 0.26), ex(w / 2 + 0.8, 4.25 + dy, 0.26), { c: "warm", step: 0.3, sag: 0.12, s: 0.07 });
       }
-      const hx = ux * w / 2, hz = uz * w / 2, ox = r.x + nx * 0.03, oz = r.z + nz * 0.03;
+      const hx = ux * w / 2, hz = uz * w / 2, off = r.s ? 0.15 : 0.03, ox = r.x + nx * off, oz = r.z + nz * off;
       pos.push(ox - hx, yc - h / 2, oz - hz, ox + hx, yc - h / 2, oz + hz, ox + hx, yc + h / 2, oz + hz, ox - hx, yc + h / 2, oz - hz);
       const u0 = sx / ATLAS_W, u1 = (sx + sw) / ATLAS_W, v0 = 1 - (sy + sh) / H, v1 = 1 - sy / H;
       uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
@@ -157,7 +159,7 @@ export function createSigns(THREE, scene, neon) {
 
   function drop(tk) {
     const b = built.get(tk);
-    built.delete(tk);
+    built.delete(tk); hooks.gone(tk);
     if (!b) return;
     for (const e of b.extra) { scene.remove(e); e.geometry.dispose(); }
     scene.remove(b.mesh); b.mesh.geometry.dispose(); b.mat.dispose(); b.tex.dispose();
@@ -186,7 +188,7 @@ export function createSigns(THREE, scene, neon) {
     }
     let budget = 2;
     for (const tk of want) {
-      if (built.has(tk) || !byTile.has(tk) || budget <= 0) continue;
+      if (built.has(tk) || !byTile.has(tk) || budget <= 0 || !hooks.ready(tk)) continue;
       const nb = build(tk); if (nb) { nb.mesh.visible = shown; for (const e of nb.extra) e.visible = shown; }
       built.set(tk, nb); budget--;
     }
@@ -201,5 +203,5 @@ export function createSigns(THREE, scene, neon) {
       for (const q of byTile.get(i + "," + j) || []) if (q.s && Math.abs(q.x - x) < r && Math.abs(q.z - z) < r) out.push(q);
     return out;
   }
-  return { nearby, update, clear, setOn, get count() { return built.size; }, get meshes() { return [...built.values()].filter(Boolean).map((b) => b.mesh); } };
+  return { hooks, nearby, update, clear, setOn, get count() { return built.size; }, get meshes() { return [...built.values()].filter(Boolean).map((b) => b.mesh); } };
 }

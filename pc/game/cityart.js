@@ -4,6 +4,7 @@
 
 import { treeKit } from "./forest.js";
 import { REFLECT_GLSL, WALL_LAYERS } from "./textures.js";
+import { HOUSE_GLSL } from "./stucco.js";
 
 const LAYER_M = { plaster: 2.6, stucco: 1.6, peeling: 3, brick: 1.4, brickold: 3, panel: 2.71, ceramic: 1, lime: 3, granite: 1.2, plank: 2, bitumen: 2, rubble: 2.4, shutter: 1.6, concrete: 2.7 };
 const FACADE_GLSL = /* glsl */ `
@@ -555,7 +556,7 @@ void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, floa
   else if (st == 9) { fh = 3.2; bay = 3.0; wx = 0.3; wy0 = 0.26; wy1 = 0.76; }
   if (fhO > 0.5) fh = fhO;
   // у каждого дома свой шаг и размер окон, свои рамы и своя отделка
-  float v1 = fh1(vec2(sd, 3.1)), v2 = fh1(vec2(sd, 7.7)), v3 = fh1(vec2(sd, 12.9));
+  ${HOUSE_GLSL}
   if (st != 4) { bay *= 0.90 + 0.24 * v1; if (st != 3 && st != 7) { wx = clamp(wx + (v2 - 0.5) * 0.07, 0.05, 0.36); wy0 += (v3 - 0.5) * 0.05; wy1 += (v1 - 0.5) * 0.05; } }
   gLay = st == 0 ? (v2 < 0.38 ? L_CERAMIC : v2 < 0.7 ? L_PANEL : L_CONCRETE) : st == 1 ? (v2 < 0.12 ? L_BRICKOLD : L_BRICK) : st == 6 ? (v2 < 0.35 ? L_BRICKOLD : L_BRICK)
     : st == 2 ? (v2 < 0.7 ? L_PLASTER : L_STUCCO) : st == 3 ? (v2 < 0.5 ? L_CERAMIC : L_STUCCO) : st == 5 ? (v2 < 0.16 ? L_LIME : v2 < 0.5 ? L_STUCCO : L_PLASTER) : st == 7 ? L_LIME : st == 8 ? L_STUCCO : L_PLANK;
@@ -565,8 +566,8 @@ void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, floa
   float bw = Wd / nb;
   float bi = floor(u / bw), fu = fract(u / bw);
   float fi = floor(vv / fh), fv = fract(vv / fh);
-  float topBand = H - (st == 4 ? 0.3 : (st == 2 || st == 5) ? 1.2 : 0.8);
-  bool edge = st != 4 && st != 7 && (u < 0.45 || u > Wd - 0.45);
+  float corn = st == 4 ? 0.3 : (st == 2 || st == 5) ? clamp(H * 0.075, 0.6, 1.2) : 0.8, topBand = H - corn;
+  bool edge = st != 4 && st != 7 && st != 9 && (u < 0.45 || u > Wd - 0.45);
   gP = vec2(fu * bw, fv * fh); gPs = vec2(bw, fh);
   if (st == 9 && fi < 0.5) gLay = L_RUBBLE;
   // стена
@@ -587,7 +588,6 @@ void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, floa
     if (fv < 0.02 || fract(u / (bw * 2.0)) < 0.009) { col = wall * (0.45 + 0.3 * v1); gRel = -0.03; gK = 0.3; }
   } else if (st == 2 || st == 5) {
     if (fi < 0.5 && uRdy < 0.5 && fract(vv / 0.6) < 0.08) col = wall * 0.75;
-    if (fv < 0.07 && mod(fi, 3.0) < 0.5) col = wall * 1.15;
     if (st == 5 && (fu < 0.07 || fu > 0.93)) col = wall * 1.12;
   } else if (st == 3) {
     if (fv < wy0 || fv > wy1) col = mix(wall, vec3(0.2, 0.21, 0.23), 0.3);
@@ -595,7 +595,8 @@ void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, floa
     if (fu < 0.18 || fu > 0.82) col = wall * 1.1;
   }
   bool ornate = st == 2 || st == 5;
-  if (v > topBand) { col = mix(wall, vec3(0.92, 0.9, 0.85), ornate ? 0.55 : 0.0) * (ornate ? 1.0 : 0.9); edge = true; gRel = ornate ? 0.35 : 0.08; }
+  if (st == 9) { if (v > topBand) edge = true; if (u < 0.2 || u > Wd - 0.2 || v > H - 0.22) { col = vec3(0.70, 0.69, 0.65); gRel = 0.05; edge = true; } } // угловые доски и лобовая доска
+  else if (v > topBand) { col = mix(wall, vec3(0.92, 0.9, 0.85), ornate ? 0.55 : 0.0) * (ornate ? 1.0 : 0.9); edge = true; gRel = ornate ? 0.35 : 0.08; }
   else {
     if (edge) col = (st == 1 || st == 6) ? col * 0.92 : wall * 1.06;
     if (st != 4 && st != 7) col *= under(topBand - v, ornate ? 0.55 : 0.12);
@@ -608,8 +609,8 @@ void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, floa
   if (shop) { a0 = 0.05; a1 = 0.95; b0 = 0.06; b1 = 0.74; }
   if (dark) { b0 = 0.45; b1 = 0.8; }
   bool inW = !edge && fu > a0 && fu < a1 && fv > b0 && fv < b1 && v < topBand;
-  if (st == 4) inW = v < topBand && v > 0.3;
-  else if (st != 7 && fi > 0.5 && (fi + b1) * fh - base > topBand - (ornate ? 0.6 : 0.05)) inW = false;
+  bool row = st == 4 || st == 7 || fi < 0.5 || (fi + b1) * fh - base <= topBand - (ornate ? corn * 0.5 : 0.05); // помещается ли ряд окон под карнизом
+  if (st == 4) inW = v < topBand && v > 0.3; else if (!row) inW = false;
   if (inW && (st == 5 || st == 8) && !shop) {
     float dx = (fu - 0.5) / (0.5 - a0), dy = (fv - (b1 - 0.1)) / 0.1;
     if (fv > b1 - 0.1 && dx * dx + dy * dy > 1.0) inW = false;
@@ -627,28 +628,25 @@ void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, floa
   if (!inW && classic && v < topBand && !edge) {
     float tw = (st == 0 || st == 1) ? 0.0 : 0.1 / bw;   // ширина наличника в долях пролёта
     float th = 0.1 / fh;
-    bool sideTrim = fv > b0 && fv < b1 && ((fu > a0 - tw && fu < a0) || (fu < a1 + tw && fu > a1));
-    bool topTrim = fu > a0 - tw && fu < a1 + tw && fv > b1 && fv < b1 + th;
-    bool sandrik = st != 0 && st != 1 && fu > a0 - tw - 0.06 / bw && fu < a1 + tw + 0.06 / bw && fv > b1 + th && fv < b1 + th + 0.12 / fh;
-    bool sandShadow = st != 0 && st != 1 && fu > a0 - tw && fu < a1 + tw && fv > b1 + th + 0.12 / fh && fv < b1 + th + 0.2 / fh;
-    bool sill = fu > a0 - tw - 0.04 / bw && fu < a1 + tw + 0.04 / bw && fv < b0 && fv > b0 - 0.07 / fh;
-    bool sillShadow = fu > a0 - tw && fu < a1 + tw && fv < b0 - 0.07 / fh && fv > b0 - 0.2 / fh;
+    bool sideTrim = row && fv > b0 && fv < b1 && ((fu > a0 - tw && fu < a0) || (fu < a1 + tw && fu > a1));
+    bool topTrim = row && fu > a0 - tw && fu < a1 + tw && fv > b1 && fv < b1 + th;
+    bool sandrik = row && st != 0 && st != 1 && fu > a0 - tw - 0.06 / bw && fu < a1 + tw + 0.06 / bw && fv > b1 + th && fv < b1 + th + 0.12 / fh;
+    bool sill = row && fu > a0 - tw - 0.04 / bw && fu < a1 + tw + 0.04 / bw && fv < b0 && fv > b0 - 0.07 / fh;
     vec3 trim = mix(wall, vec3(0.93, 0.91, 0.86), st == 5 || st == 2 ? 0.75 : 0.25);
     if (sideTrim || topTrim || sandrik || (sill && st != 0 && st != 1)) gLay = L_PLASTER;
     if (sideTrim || topTrim) { col = trim; gRel = 0.05; }
     if (sandrik) { col = trim * 1.04; gRel = 0.16; }
     if (sill) { col = (st == 0 || st == 1) ? vec3(0.62, 0.62, 0.6) : trim; gRel = 0.08; gK = 0.4; }
-    if (fu > a0 - tw - 0.06 / bw && fu < a1 + tw + 0.06 / bw) {
+    if (row && fu > a0 - tw - 0.06 / bw && fu < a1 + tw + 0.06 / bw) {
       if (st != 0 && st != 1) col *= under((b1 + th - fv) * fh, 0.14);
       col *= under((b0 - fv) * fh - 0.07, 0.09);
     }
     // карниз между этажами и тень под ним
-    if ((st == 2 || st == 5) && fi > 0.5) {
+    float fl = floor((topBand + base - corn * 0.5 - b1 * fh) / fh + 0.001); bool belt = fi < 1.5 || v3 < 0.3 || (v3 > 0.75 && abs(fi - fl) < 0.5);
+    if ((st == 2 || st == 5) && fi > 0.5 && belt) {
       if (fv < 0.05) { col = mix(col, trim, 0.8); gRel = 0.09; gLay = L_PLASTER; }
     }
-    if ((st == 2 || st == 5) && fi > -0.5) {
-      col *= under((1.0 - fv) * fh, 0.09);
-    }
+    if ((st == 2 || st == 5) && (fi < 0.5 || v3 < 0.3 || (v3 > 0.75 && abs(fi + 1.0 - fl) < 0.5))) col *= under((1.0 - fv) * fh, 0.09);
     // руст первого этажа
     if ((st == 2 || st == 5) && fi < 0.5 && vv > 0.35) {
       float ry = fract(vv / 0.42), rx = fract(u / 1.1 + 0.5 * mod(floor(vv / 0.42), 2.0));
@@ -656,8 +654,6 @@ void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, floa
     }
     // цоколь
     if (vv < 0.55 && base < 0.1) { col = mix(col, vec3(0.42, 0.41, 0.4), 0.85); gLay = v1 < 0.6 ? L_GRANITE : L_CONCRETE; gRel = 0.06; gK = 1.0; }
-    // кондиционеры под окнами
-    if (fi > 0.5 && fh1(vec2(bi + 11.0, fi * 3.0 + sd)) < 0.035 + 0.05 * v3 && acBox(col, vec2((fu - a1) * bw + 0.35, (fv - b0) * fh + 0.74), v1)) return;
   }
   // водосточные трубы у углов
   if ((st == 2 || st == 5 || st == 1 || st == 8) && base < 0.1 && Wd > 8.0 && v < topBand) {
@@ -686,22 +682,17 @@ void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, floa
   } else if (fv < b0 && fv > b0 - 0.05 && fu > a0 && fu < a1 && !edge && !shop && st != 4 && st != 3) {
     if (st != 0 && st != 1 && st != 2 && st != 5) col *= 0.7;
   }
-  if (st == 0 && !shop && fi > 0.5 && mod(bi, 2.0) < 0.5 && fu > a0 - 0.08 && fu < a1 + 0.08 && fv < b0 + 0.02 && v < topBand) { col = wall * 1.12; em = vec3(0.0); gl = 0.0; gRel = 0.12; }
+  if (st == 0 && row && !shop && fi > 0.5 && mod(bi, 2.0) < 0.5 && fu > a0 - 0.08 && fu < a1 + 0.08 && fv < b0 + 0.02 && v < topBand) { col = wall * 1.12; em = vec3(0.0); gl = 0.0; gRel = 0.12; }
   col *= 0.80 + 0.20 * smoothstep(0.0, 1.2, vabs);
 }
 // фактура материала, грязь и рельеф. Возвращает нормаль стены в мире
 // та же стена, посчитанная в двух точках пикселя: тонкие рамы и карнизы не рвутся на ступеньки.
 // Заодно видно, где перепад глубины, и кромка ловит свет ровной линией
-vec2 gEd = vec2(0.0);
 // Дом считаем один раз на точку: края сглаживает накопление кадров (post.js). Два прохода ради сглаживания DirectX превращал
-// в тройной код, и этот шейдер собирался больше минуты. Фаска на рамах и карнизах берётся из перепада выступа между соседними точками.
+// в тройной код, и этот шейдер собирался больше минуты. Настоящие выступы рядом с героем ставит stucco.js.
 void facadeAA(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, float v, float Wd, float Hs, vec2 rp, float re, float base, float fhO, bool poly) {
-  vec2 uv = vec2(u, v), o = dFdx(uv) + dFdy(uv); float px = max(length(dFdx(uv)), length(dFdy(uv)));
   facade(col, em, gl, n, u, v, Wd, Hs, rp, re, base, fhO, poly);
   if (gGm > 0 && gl > 0.5) glassDo(col, em); // рама поверх стекла ставит gl в ноль
-#if TQ > 1
-  float ld = max(length(o), 1e-4); gEd = o / ld * clamp((dFdx(gRel) + dFdy(gRel)) / ld, -1.0, 1.0) * 0.6 * (1.0 - smoothstep(0.03, 0.12, px));
-#endif
 }
 vec3 wallDetail(inout vec3 col, inout float rough, inout vec3 em, float u, float v, vec3 wp, bool flatTop) {
   vec2 uvm = flatTop ? wp.xz : vec2(u, v);
@@ -719,7 +710,6 @@ vec3 wallDetail(inout vec3 col, inout float rough, inout vec3 em, float u, float
     rough = mix(rough, clamp(a.b + 0.05, 0.25, 1.0), gK);
     vec2 n = (a.xy * 2.0 - 1.0) * gK * 1.15 * far;
 #if TQ > 1
-    n -= gEd;
 #endif
     nrm = normalize(gWn + tg * n.x + up * n.y);
   }
@@ -738,7 +728,7 @@ vec3 wallDetail(inout vec3 col, inout float rough, inout vec3 em, float u, float
   if (uWet > 0.01 && !flatTop) { col *= 1.0 - 0.18 * uWet; rough = mix(rough, rough * 0.6, uWet); }
   // ночная подсветка, как в центре Москвы: тёплые прожекторы у земли бьют вверх по простенкам старых домов
   if (uNight > 0.02 && !flatTop) {
-    float us = floor(vFac.x + 0.5), hs = fract(floor(vFac.z + 0.5) * 0.3819 + 0.17), old = us == 2.0 || us == 5.0 || us == 8.0 || us >= 10.0 ? 0.30 : us == 1.0 || us == 7.0 ? 0.62 : 0.93;
+    float us = floor(vFac.x + 0.5), hs = fract(floor(vFac.z + 0.5) * 0.3819 + 0.17), old = us == 2.0 || us == 5.0 || us == 8.0 || us >= 10.0 ? 0.30 : us == 7.0 ? 0.62 : 0.93; // кирпичные жилые дома не подсвечивают, только старый центр
     if ((us >= 22.0 && us < 27.5) || (us > 28.5 && us < 29.5 && gGm == 0)) em += col * vec3(1.0, 0.72, 0.42) * (0.55 + 0.45 * exp(-v * 0.09)) * (0.80 + 0.35 * nz.r) * (0.7 + 0.3 * dot(nrm, gWn)) * (us == 26.0 ? 0.18 : 0.34) * uNight;
     else if (us == 20.0 || us == 21.0 || us == 28.0) {} else if (hs > old) {
       float P = 4.4 + 2.2 * fract(hs * 7.3), x = (fract(u / P) - 0.5) * P, h = max(0.0, v - 0.25), w = 0.42 + 0.30 * h, I = exp(-x * x / (w * w)) * smoothstep(0.0, 0.7, h) * (1.0 / (1.0 + 0.22 * h + 0.018 * h * h)) * (0.8 + 0.2 * dot(nrm, gWn));
@@ -1001,7 +991,7 @@ export function createArt(THREE, renderer, scene, TX) {
   const facMat = (o) => { const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0, ...o }); m.defines = { TQ: TX.q }; TX.mats.add(m); return m; };
   function facadeMaterial(cutU) {
     const m = facMat({});
-    m.customProgramCacheKey = () => "facade-v13";
+    m.customProgramCacheKey = () => "facade-v14";
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uCut: cutU, aC: walls.c, aN: walls.n, uRdy: walls.ready }, TX.U);
       sh.vertexShader = sh.vertexShader
@@ -1060,7 +1050,7 @@ totalEmissiveRadiance += facEm;`);
   // фасады настоящих зданий: стены из многоугольников, у каждой вершины метры вдоль стены и высота
   function facadePolyMaterial(cutU) {
     const m = facMat({ vertexColors: true });
-    m.customProgramCacheKey = () => "facade-poly-v13";
+    m.customProgramCacheKey = () => "facade-poly-v14";
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uCut: cutU, aC: walls.c, aN: walls.n, uRdy: walls.ready }, TX.U);
       sh.vertexShader = sh.vertexShader

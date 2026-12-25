@@ -174,6 +174,8 @@ void main() {
   }
   // Сначала только глубина стен, крыш и дорог, без раскраски: закрытое ими потом не считается вообще. Чуть отодвигаем, чтобы сама стена прошла проверку
   const PRE = 2, preM = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
+  // решётки балконов из facadekit.js дырявые: в проход глубины их не пускаем, иначе сквозь прутья видно небо вместо стены
+  preM.onBeforeCompile = (sh) => { sh.vertexShader = "attribute vec4 aFac;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nif (aFac.x > 28.5 && abs(aFac.y - 8.0) < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);"); };
   function depthFirst(scene, cam) {
     if (!pre || !scene.userData.pre) return false; const mask = cam.layers.mask, au = renderer.shadowMap.autoUpdate, ac = renderer.autoClear; cam.layers.set(PRE); renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; const bg = scene.background; scene.background = null;
     scene.overrideMaterial = preM; renderer.render(scene, cam); scene.overrideMaterial = null; scene.background = bg; cam.layers.mask = mask; renderer.shadowMap.autoUpdate = au; renderer.autoClear = ac; return true;
