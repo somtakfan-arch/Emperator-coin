@@ -7,6 +7,8 @@ import { REFLECT_GLSL, WALL_LAYERS } from "./textures.js";
 import { HOUSE_GLSL } from "./stucco.js";
 
 const LAYER_M = { plaster: 2.6, stucco: 1.6, peeling: 3, brick: 1.4, brickold: 3, panel: 2.71, ceramic: 1, lime: 3, granite: 1.2, plank: 2, bitumen: 2, rubble: 2.4, shutter: 1.6, concrete: 2.7 };
+// FK — какие стили домов есть в этой копии шейдера: 1 обычные (0–9), 2 ручные (10–19), 4 особые (21–28), 8 дома из настоящих деталей (29).
+// Глухая стена (20 и 27) есть в каждой
 const FACADE_GLSL = /* glsl */ `
 ${REFLECT_GLSL}
 uniform highp sampler2DArray aC; uniform highp sampler2DArray aN; uniform float uRdy; uniform vec3 uSun; uniform float uWet; uniform float uSnow;
@@ -123,6 +125,7 @@ bool acBox(inout vec3 c, vec2 q, float h) {
   if (min(min(q.x, 0.82 - q.x), min(q.y, 0.56 - q.y)) < 0.015) c *= 0.8;
   gRel = 0.3; gK = 0.0; return true;
 }
+#if (FK & 2) > 0
 // дома, сделанные вручную: 10 неоклассика с пилястрами, 11 красный кирпич с белым декором, 12 модерн из светлого
 // глазурованного кирпича с бордовыми поясами, 13 кирпичная хрущёвка с балконами, 14 кирпичная башня с лоджиями,
 // 15 заколоченный дом, 16 новый дом в камне, 17 новый дом в клинкере, 18 барабан купола с фризом, 19 крупные блоки
@@ -368,8 +371,12 @@ void facadeX(inout vec3 col, inout vec3 em, inout float gl, float u, float vv, f
   if (edge && st >= 13 && st != 15) c *= 0.94;
   col = c;
 }
+#endif
+#if (FK & 12) > 0
 // арочный проём: q в метрах от середины низа, hw — полуширина, ht — высота до начала арки. Меньше нуля — внутри
 float archD(vec2 q, float hw, float ht) { return q.y > ht ? length(vec2(q.x, q.y - ht)) - hw : max(abs(q.x) - hw, -q.y); }
+#endif
+#if (FK & 8) > 0
 // то, что нельзя рисовать обычным домом: 20 и 27 глухая стена (27 подсвечена ночью), 21 стройка, 28 дом на реставрации, 22 кирпич Кремля, 23 церковь,
 // 24 храм Василия Блаженного, 25 Исторический музей, 26 ГУМ. alt: у Кремля это стена, у церкви барабан купола
 // фигуры скульптурного фриза: у каждой свой наклон, складки одежды, голова и рука
@@ -420,6 +427,8 @@ void facadeK(inout vec3 col, inout vec3 em, inout float gl, vec2 p, vec2 sz, flo
   }
   if (fr) { col = frC; gK = 0.0; gDirt = 0.1; gRel = -0.06; }
 }
+#endif
+#if (FK & 4) > 0
 void facadeL(inout vec3 col, inout vec3 em, inout float gl, float u, float v, float Wd, float H, float base, float fh, int st, float sd, bool alt, int mt) {
   vec3 wall = col, white = vec3(0.90, 0.88, 0.83), c = wall;
   gLay = mt > 0 ? mt - 1 : L_PLASTER; gK = 1.0; gDirt = 0.5;
@@ -514,6 +523,7 @@ void facadeL(inout vec3 col, inout vec3 em, inout float gl, float u, float v, fl
     float dot1 = smoothstep(0.075, 0.03, length(vec2((fract(s / 0.42) - 0.5) * 0.42, l))), avg = 0.10 * smoothstep(0.10 + px, 0.0, l); em += vec3(1.0, 0.72, 0.36) * mix(dot1 * 5.0, avg * 6.0, smoothstep(0.05, 0.16, px)) * uNight * step(0.0, v - foot * 0.5);
   }
 }
+#endif
 // оси стены: куда по ней растёт u, где солнце и откуда смотрим
 void facAxes(vec3 n, vec3 wp, vec3 uv) {
   gWn = n;
@@ -1059,9 +1069,10 @@ totalEmissiveRadiance += facEm;`);
     return m;
   }
   // фасады настоящих зданий: стены из многоугольников, у каждой вершины метры вдоль стены и высота
-  function facadePolyMaterial(cutU) {
-    const m = facMat({ vertexColors: true });
-    m.customProgramCacheKey = () => "facade-poly-v15";
+  // fk — какие дома умеет эта копия (см. FK выше). Одну программу на все типы DirectX собирал полминуты, по частям и параллельно выходит пара секунд
+  function facadePolyMaterial(cutU, fk = 15) {
+    const m = facMat({ vertexColors: true }, fk);
+    m.customProgramCacheKey = () => "facade-poly-v15-" + fk;
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uCut: cutU, aC: walls.c, aN: walls.n, uRdy: walls.ready }, TX.U);
       sh.vertexShader = sh.vertexShader

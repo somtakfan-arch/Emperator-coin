@@ -62,7 +62,8 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
   };
   const AREA = { 1: "water", 2: "park", 3: "grass", 4: "wood", 5: "play", 6: "pitch", 7: "parking", 8: "flower", 9: "dirt", 10: "park", 11: "square", 12: "shrub" };
   const AY = { water: -1.35, park: 0.01, grass: 0.022, wood: 0.024, play: 0.03, pitch: 0.03, parking: 0.026, flower: 0.034, dirt: 0.018, square: 0.014, shrub: 0.028 };
-  const facadeM = art.facadePolyMaterial(cutAt);
+  // у каждого типа домов своя небольшая программа: 0 обычные и глухие стены, 1 ручные, 2 особые, 3 собранные из деталей
+  const facMs = [1, 2, 4, 8].map((k) => art.facadePolyMaterial(cutAt, k)), facKind = (s) => (s > 28.5 ? 3 : s < 9.5 || s === 20 || s === 27 ? 0 : s < 19.5 ? 1 : 2);
   // красные крыши — черепица, остальные — фальцевое железо, как в старой Москве
   const roofM = TX.mat("seam", { two: "claytile", twoBy: "red", roof: true, cut: cutAt, snow: 1, macro: 0.7, rough: 0.9, base: { vertexColors: true, metalness: 0.08 } });
   const domeM = art.cutMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.75 }), cutAt);
@@ -631,12 +632,12 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return g;
   }
   const ballGeo = [lantern(true), lantern(false)];
-  const o3 = new THREE.Object3D(), KIT = { fac: Geo([["aW", 4], ["aFac", 4]]) }; // буферы одни на все кварталы
+  const o3 = new THREE.Object3D(), facG = facMs.map(() => Geo([["aW", 4], ["aFac", 4]])), KIT = { fac: { v: (x, y, z, nx, ny, nz, c, u, v, ex) => facG[facKind(ex[1][0])].v(x, y, z, nx, ny, nz, c, u, v, ex), reset() { for (const g of facG) g.reset(); } } }; // буферы одни на все кварталы
   for (const k of "ground curb roof dome road road2 ped foot path steps mark rail ballast gran rails water park grass wood play pitch parking flower dirt square shrub deck".split(" ")) KIT[k] = Geo();
   function build(t, lampsOn = true) {
     const grp = new THREE.Group();
     const own = [];
-    const out = { ...KIT }, { fac } = out; for (const k in KIT) KIT[k].reset();
+    const out = { ...KIT }; for (const k in KIT) KIT[k].reset();
     groundGeo(t, out.ground);
     buildingGeo(t, out); grp.userData.walls = out.walls;
     roadsGeo(t, out);
@@ -650,7 +651,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
       return m;
     };
     // стены и крыши идут и в первый проход, где рисуется только глубина (post.js)
-    for (const m of [add(fac.build(), facadeM, true), add(out.roof.build(), roofM, true)]) m?.layers.enable(2);
+    for (const m of [...facG.map((g, k) => add(g.build(), facMs[k], true)), add(out.roof.build(), roofM, true)]) m?.layers.enable(2);
     add(out.dome.build(), domeM, true);
     for (const k of ["ground", "curb", "road", "road2", "ped", "foot", "path", "steps", "park", "grass", "wood", "play", "pitch", "parking", "flower", "dirt", "square", "shrub", "deck", "water", "ballast"]) add(out[k].build(), GM[k]);
     add(out.mark.build(), GM.mark);
@@ -778,5 +779,8 @@ void main() {
     return { mesh, mark: (key, on) => { const [i, j] = key.split(",").map(Number); seen[(i + 128) + (j + 128) * N] = on ? 255 : 0; tSeen.needsUpdate = true; } };
   }
 
-  return { build, skyline, facadeM };
+  // невидимые образцы: по ним все программы стен собираются при загрузке, а не когда рядом окажется первый такой дом
+  const warm = new THREE.Group(); warm.visible = false; for (const m of facMs) { const g = Geo([["aW", 4], ["aFac", 4]]); for (let k = 0; k < 3; k++) g.v(0, -50, 0, 0, 1, 0, [1, 1, 1], undefined, undefined, [[0, 0, 1, 1], [0, 0, 0, 0]]); warm.add(new THREE.Mesh(g.build(), m)); }
+
+  return { build, skyline, warm };
 }

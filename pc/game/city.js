@@ -361,7 +361,7 @@ export async function createCity(kit, api) {
   const signals = createSignals(THREE, G, TX.U), mesher = createMesher(THREE, art, cutAt, { signals, solid: (x, z) => !!G.buildingAt(x, z, 0.5) || !!G.wet?.(x, z) });
   const piro = createPirogovka(THREE, art, G, cutAt, cars3d, CAR_SPECS);
   TX.start(["asphalt", "asphalt2", "slab", "foot", "granite", "ped", "lawn", "meadow"]);
-  const sky = mesher.skyline(G.far);
+  scene.add(mesher.warm); const sky = mesher.skyline(G.far);
   if (sky.mesh) { sky.mesh.castShadow = false; scene.add(sky.mesh); }
   const chunks = new Map(); // "i,j" → { grp, own } или null для пустого тайла
   // ───────── настоящие дома Google 3D ─────────
