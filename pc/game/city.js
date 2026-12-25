@@ -539,7 +539,7 @@ export async function createCity(kit, api) {
   }
   function yardReady() {
     if (yardSeen) return true; const now = performance.now(); from ||= now; if (!menu.on) return (yardSeen = true);
-    if (!folk || (things.busy && now - from < 15000)) { load(0.88 + 0.05 * (kit.HUM.dressed?.() ?? 1), "Одеваю прохожих"); return false; }
+    if (!folk || ((things.busy || post.fresh) && now - from < 15000)) { load(0.88 + 0.05 * (kit.HUM.dressed?.() ?? 1), "Одеваю прохожих"); return false; }
     if (!pics) { pics = pictures(); picN = pics.length || 1; } while (pics.length && performance.now() - now < 14) renderer.initTexture(pics.pop());
     if (pics.length) { load(0.93 + 0.06 * (1 - pics.length / picN), "Крашу стены"); return false; }
     return (yardSeen = true);
@@ -871,7 +871,7 @@ export async function createCity(kit, api) {
   }
   function finishLoad() {
     loadingMap = false;
-    updateChunks(true); if (!menu.on) ui.wait.hidden = true;
+    updateChunks(true); if (!menu.on) ui.wait.hidden = true; post.mark(); // после телепорта ждём сразу весь район, а не показываем по кусочку
     api.resetClock();
   }
   let action = null; // { label, fn }

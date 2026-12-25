@@ -27,9 +27,10 @@ export function balcony(w, g, bi, f) {
   if (f < 1 || w.top - w.y0 < 11 || w.l < 7) return false; const { st, sd } = w, pal = rnd(sd, 5), k = bi + Math.floor(rnd(sd, 6) * 3);
   return st === 0 ? bi % 2 === 0 : st === 1 ? sd % 5 !== 0 && k % 3 === 0 : st === 2 ? f > 1 && f < g.floors && pal < 0.7 && k % (pal < 0.35 ? 4 : 6) === 0 : st === 5 && f === 1 && pal < 0.3 && k % 5 === 0;
 }
-// место под кондиционер: под окном без балкона, ближе к краю проёма. R — генератор случайных чисел дома
+// место под кондиционер: под окном без балкона, ближе к краю проёма. У домов с наличниками и арками под окном начинается лепнина
+// нижнего окна, поэтому там он висит в простенке. R — генератор случайных чисел дома
 export function acSpot(w, R) {
-  const g = grid(w); if (!g || g.floors < 1) return null; const bi = Math.floor(R() * g.nb), f = 1 + Math.floor(R() * Math.min(5, g.floors)), u = (bi + 0.5) * g.bw + (R() < 0.5 ? -1 : 1) * Math.max(0, g.hw - 0.4), y = (f + g.y0) * g.fh - 1.05;
+  const g = grid(w); if (!g || g.floors < 1) return null; const bi = Math.floor(R() * g.nb), f = 1 + Math.floor(R() * Math.min(5, g.floors)), gap = w.st === 5 || w.st === 8, side = R() < 0.5 ? -1 : 1, u = gap ? bi * g.bw : (bi + 0.5) * g.bw + side * Math.max(0, g.hw - 0.4), y = (f + g.y0) * g.fh + (gap ? 0.15 : -1.05); if (gap && (!bi || g.bw - g.hw * 2 < 1.5 || balcony(w, g, bi - 1, f))) return null;
   if (balcony(w, g, bi, f) || f > g.floors || y < w.y0 + 2.4 || u - 0.6 < w.u || u + 0.6 > w.u + w.l) return null; const k = (u - w.u) / w.l; return [w.ax + (w.bx - w.ax) * k + w.nx * 0.2, y, w.az + (w.bz - w.az) * k + w.nz * 0.2, Math.atan2(w.nx, w.nz)];
 }
 
