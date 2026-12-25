@@ -37,7 +37,12 @@ await go("ювелирка", () => { d.C.settings.weather = "clear"; d.shops.ent
 await go("дома", () => { d.leaveInterior(); d.enterInterior("home", 3); });
 await go("примерочная", () => { d.leaveInterior(); d.openWardrobe("shop"); });
 await go("тачки", () => { document.querySelector(".fitr .salon-foot .map-btn").click(); d.salon.open("cars"); });
-await memory("после обхода"); await p.evaluate(() => d.salon.close()); await p.waitForTimeout(500); await p.evaluate(() => { window.__hapuga.save.nick = "Проверка"; }); await p.evaluate(() => window.__hapuga.city?._dbg.post.late()).then((L) => say("  собрано уже по ходу игры:", L?.length, JSON.stringify((L || []).slice(0, 20)).slice(0, 1500))).catch(() => {});
+await go("Красная площадь", () => { d.salon.close(); d.teleport(200, -160); d.look.yaw = d.X.P.dir = -0.7; });
+await go("Малая Пироговская", () => { d.teleport(-2700, 2320); });
+// пешком по улице: новые кварталы появляются сами, шейдеры для них собираются за кадром
+await p.evaluate(async () => { const P = d.X.P, x = P.x, z = P.z; for (let i = 1; i <= 12; i++) { P.x = x + i * 25; P.z = z - i * 25; await new Promise((r) => setTimeout(r, 700)); } }); await frames(2); seen("пешком без ошибок");
+{ const w = await p.evaluate(() => [d.post.late().length, d.post.fresh, d.post.late().slice(0, 8)]); ok("в городе ничего не собирается посреди кадра", w[0] <= 6 && w[1] < 6, JSON.stringify(w).slice(0, 900)); }
+await memory("после обхода"); await p.waitForTimeout(500); await p.evaluate(() => { window.__hapuga.save.nick = "Проверка"; }); await p.evaluate(() => window.__hapuga.city?._dbg.post.late()).then((L) => say("  собрано уже по ходу игры:", L?.length, JSON.stringify((L || []).slice(0, 20)).slice(0, 1500))).catch(() => {});
 await app.close();
 ({ app, p, errs } = await open()); await p.waitForFunction(() => !!window.__hapuga, null, { polling: 300 }); const c2 = await p.evaluate(() => window.__hapuga.save.coins); ok("сохранение на месте", c2 >= 80000, String(c2)); const t2 = Date.now(); await p.waitForFunction(() => window.__hapuga.city?.menuOn && document.querySelector("#map-wait").hidden, null, { polling: 300 }); say(`второй запуск: двор ожил через ${((Date.now() - t2) / 1000).toFixed(1)} с`); statN = 0; await shaders();
 await p.evaluate(() => [...document.querySelectorAll(".pcm-i")].find((b) => /абег/.test(b.textContent)).click()); await p.waitForTimeout(2500); for (const k of ["ArrowLeft", "ArrowUp", "ArrowRight"]) { await p.keyboard.press(k); await p.waitForTimeout(500); }
