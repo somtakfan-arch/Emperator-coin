@@ -130,7 +130,7 @@ export function createNewYear(X, { crowd, life, hour, dayNo, placeWalker, walkSt
     }
     if (x < 70 || x > 230 || z < 0 || z > 60) return;
     for (const s of STALLS) {
-      const dx = x - s.x, dz = z - s.z, c = Math.cos(s.a), n = Math.sin(s.a), a = dx * c - dz * n, b = dx * n + dz * c, W2 = s.w / 2; if (b < 1.2 || b > 2.9 || Math.abs(a) > W2) continue; const d = b - 1.2 + Math.abs(a) * 0.3, day = dayNo();
+      const dx = x - s.x, dz = z - s.z, c = Math.cos(s.a), n = Math.sin(s.a), a = dx * c - dz * n, b = dx * n + dz * c, W2 = s.w / 2; if (b < 1.1 || b > 3.3 || Math.abs(a) > W2 + 0.2) continue; const d = b - 2.8 + Math.abs(a) * 0.3, day = dayNo(); // у прилавка сначала ларёк, потом карманы толпы
       if (X.guns?.aiming?.() && robbed[s.n] !== day && s.man) { near(d - 2, { label: `Выгрести кассу: ${s.name}`, hold: 1.6, fn: () => { robbed[s.n] = day; const v = rndi(4000, 11000); C.cash += v; if (s.man) s.man.duck = 14; X.addHeat(1.7); X.alertCops?.(45); K() && X.crowd.scare?.(P.x, P.z, 24); api.sfx.big(); api.toast(`Касса ларька: +${fmt(v)}`, 1600); X.event?.("holdup"); api.persist(); } }); return; }
       if (!s.man || s.man.duck > 0) { near(d, { label: s.man ? "Продавец спрятался" : "Закрыто до 9:00", fn: () => {} }); return; }
       if (s.kind === "skate") {

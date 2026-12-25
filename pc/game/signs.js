@@ -53,9 +53,10 @@ export function createSigns(THREE, scene, neon) {
   const byTile = new Map(); // "ti,tj" → записи
   const built = new Map(); // "ti,tj" → { mesh, tex }
 
+  const EDGE = new Set(["4,2", "4,3"]), have = (i, j) => (i >= -5 && i <= 3 && j >= -4 && j <= 3 && !(i > 3)) || EDGE.has(i + "," + j); // дальше вывесок на карте нет, файл не просим
   function loadGroup(gi, gj) {
     const k = gi + "," + gj;
-    if (groups.has(k)) return;
+    if (groups.has(k) || !have(gi, gj)) return;
     groups.set(k, fetchGz(`map/g_${gi}_${gj}.txt`).then((buf) => {
       const text = new TextDecoder().decode(buf);
       for (const l of text.split("\n")) {

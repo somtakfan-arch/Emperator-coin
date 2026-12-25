@@ -44,7 +44,7 @@ export function createThings(THREE, scene, G, envMap) {
   function tile(key, T, road) {
     const out = []; let seed = 7; for (const c of key) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619); const R = rng(seed), add = (id, m) => out.push({ id, m, x: m.elements[12], z: m.elements[14] });
     for (const b of T.b) {
-      if (b.flags & 1 || b.h < 5 || b.mh > 0.2 || b.st >= 20 || b.kind) continue; const P = b.rings[0], n = P.length / 2; let ar = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; ar += P[i * 2] * P[j * 2 + 1] - P[j * 2] * P[i * 2 + 1]; } const sg = ar > 0 ? 1 : -1; let left = 3;
+      if (b.flags & 1 || b.h < 5 || b.mh > 0.2 || b.st >= 20 || b.icon || b.kind) continue; const P = b.rings[0], n = P.length / 2; let ar = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; ar += P[i * 2] * P[j * 2 + 1] - P[j * 2] * P[i * 2 + 1]; } const sg = ar > 0 ? 1 : -1; let left = 3;
       for (let i = 0; i < n && left > 0; i++) {
         const j = (i + 1) % n, ax = P[i * 2], az = P[i * 2 + 1], dx = P[j * 2] - ax, dz = P[j * 2 + 1] - az, l = Math.hypot(dx, dz); if (l < 7) continue; const ux = dx / l, uz = dz / l, nx = uz * sg, nz = -ux * sg, ry = Math.atan2(nx, nz), at = (s, o) => [ax + ux * s + nx * o, az + uz * s + nz * o];
         // кондиционеры на жилых домах, со второго этажа

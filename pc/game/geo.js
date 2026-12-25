@@ -4,6 +4,7 @@
 // Координаты: метры от Красной площади, x на восток, z на юг.
 
 import { loadStreet } from "./street.js";
+import { iconFix } from "./iconic.js";
 const GZ = typeof DecompressionStream !== "undefined";
 // файлы карты лежат как gzip в base64 (.txt), так их отдаёт любой хостинг
 export async function fetchGz(url) {
@@ -47,6 +48,7 @@ function applyFix(t) {
   // невысокий «дом-стройка» в центре на деле стоит на реставрации, под полотном
   for (const b of t.b) if (b.st === 21 && b.h <= 24 && b.mh < 0.2 && b.rings[0][0] ** 2 + b.rings[0][1] ** 2 < 2700 ** 2) b.st = 28;
   for (const b of MINI.get(t.i + "," + t.j) || []) { box(b); if (b.st === 23 || ((b.rs === 5 || b.rs === 4) && b.st === 20)) b.flags |= 4; b.tile = t; b.idx = t.b.length; t.b.push(b); }
+  iconFix(t);
 }
 function box(b) {
   const R = b.rings[0]; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, sx = 0, sz = 0;

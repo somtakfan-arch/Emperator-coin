@@ -2,6 +2,7 @@
 // зебр, трамвайных путей, парков, воды с набережными, мостов, заборов, деревьев, фонарей и светофоров.
 // Всё одного вида в тайле склеивается в один меш, чтобы телефон тянул.
 import { ringArea, inRing, KIND, postsOf } from "./geo.js";
+import { iconBuild } from "./iconic.js";
 
 export function createMesher(THREE, art, cutAt, opt = {}) {
   const MAT = art.MAT;
@@ -167,6 +168,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
       if (t.far) { facA[2] = Math.floor(b.cx / 200); facA[3] = Math.floor(b.cz / 200); } out.cur = facA;
       if (b.kind === KIND.canopy) { canopyGeo(t, b, out, wallC, roofC); continue; }
       if (b.kind === KIND.stand) { standGeo(b, fac, wallC, facA); continue; }
+      const done = b.icon && !t.far ? iconBuild(THREE, b, fac, art.TX.q > 1 ? 2 : art.TX.q > 0 ? 1 : 0) : null; // известный дом: лицевые стены уже собраны
       const slope = b.rs === 6 && b.up != null && b.rh > 0.05 ? slopeOf(b, top) : null;
       // стены: соседние почти прямые рёбра — одна стена, окна по всей её длине
       for (let ri = 0; ri < b.rings.length && !(bare && !slope); ri++) {
@@ -198,6 +200,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
             const ax = R[e * 2], az = R[e * 2 + 1], bx = R[f * 2], bz = R[f * 2 + 1];
             const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
             const nx = (dz / l) * sgn, nz = (-dx / l) * sgn;
+            if (done && outer && done.has(e)) { u += l; continue; }
             if (slope) wallQuad(fac, ax, az, bx, bz, y0, slope(ax, az), nx, nz, wallC, u, (p) => [[p[3], p[4], len, b.h], facA], slope(bx, bz));
             else wallQuad(fac, ax, az, bx, bz, y0, top, nx, nz, wallC, u, (p) => [[p[3], p[4], len, top], facA]);
             u += l;
