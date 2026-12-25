@@ -38,8 +38,9 @@ export function createPeople(THREE, TX, renderer) {
   // ───────── материал ─────────
   const PARS = `
 attribute vec4 aMat; attribute vec4 aTint; attribute vec2 aUV; varying vec2 vPU; varying vec4 vPM; varying vec4 vPT; varying vec3 vPN;`;
+  // ткань двусторонняя: в штанине, рукаве и вороте видно тёмную изнанку, а не пустоту. Тень считаем по изнанке, как у обычных вещей
   function bodyMat(o = {}, isHair = false) {
-    const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, side: isHair ? THREE.DoubleSide : THREE.FrontSide, ...o });
+    const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, side: THREE.DoubleSide, shadowSide: isHair ? null : THREE.BackSide, ...o });
     m.customProgramCacheKey = () => "people3" + (isHair ? "h" : "b"); if (isHair) m.defines = { HAIR: 1, CARDS: L.hair.indexOf("cards").toFixed(1) };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
@@ -61,6 +62,9 @@ int pTy = int(vPM.x + 0.5); float pLay = floor(vPM.y + 0.5); vec2 pdx = dFdx(vPU
 #else
 if (pTy == 1) { vec4 c = textureGrad(tSkin, vec3(vPU, pLay), pdx * 0.6, pdy * 0.6); pNT = textureGrad(tSkinN, vec3(vPU, 0.0), pdx * 0.6, pdy * 0.6); diffuseColor.rgb = c.rgb * pTint; pSkin = 1.0; pNT.z = mix(0.62, 0.36, pNT.z); if (vPM.w > 0.5) { pNT.z = mix(pNT.z, 0.95, vPM.w / 255.0); pSkin = 1.0 - 0.75 * vPM.w / 255.0; } }
 else { vec4 c = textureGrad(tCloth, vec3(vPU, pLay), pdx * 0.7, pdy * 0.7); pNT = textureGrad(tClothN, vec3(vPU, pLay), pdx * 0.7, pdy * 0.7); diffuseColor.rgb = c.rgb * mix(vec3(1.0), pTint * 4.67, c.a); if (vPM.w > 0.5) pNT.z = vPM.w / 255.0; }
+#endif
+#if defined(DOUBLE_SIDED) && !defined(HAIR)
+if (!gl_FrontFacing) { pAO *= 0.45; pNT = vec4(0.5, 0.5, 0.95, 1.0); diffuseColor.rgb *= 0.7; }
 #endif
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.88, 0.92), uSnow * smoothstep(0.62, 0.95, vPN.y) * (1.0 - pSkin) * 0.75);
 pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
@@ -92,7 +96,7 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     };
     return m;
   }
-  const MATS = { body: bodyMat(), hair: bodyMat({}, true) }, GHOST = { body: bodyMat({ transparent: true, opacity: 0.35, depthWrite: false }), hair: bodyMat({ transparent: true, opacity: 0.35, depthWrite: false }, true) };
+  const MATS = { body: bodyMat(), hair: bodyMat({}, true) }, GHOST = { body: bodyMat({ transparent: true, opacity: 0.35, depthWrite: false, side: THREE.FrontSide }), hair: bodyMat({ transparent: true, opacity: 0.35, depthWrite: false }, true) };
 
   // ───────── склейка ─────────
   const col = new THREE.Color(), WHITE = [1, 1, 1], lin = (h, k = 1) => { col.set(h); return [col.r * k, col.g * k, col.b * k]; }, enc = (x) => Math.max(0, Math.min(255, Math.round(Math.sqrt(x) * 255)));
@@ -107,15 +111,80 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
   }
   // Череп у каждого лица свой. Волосы и шапки сделаны на первом лице: сдвигаем их на разницу черепов в ту же сторону
   const sk = { na: 32, nt: 17, tm: 2.4 }, rad = (g, t, a) => { const u = Math.min(sk.nt - 1.001, (t / sk.tm) * (sk.nt - 1)), v = ((a / (2 * Math.PI) + 0.5) * sk.na + sk.na) % sk.na, i = Math.floor(u), j = Math.floor(v), f = u - i, h = v - j, q = (j + 1) % sk.na; return ((g[i * sk.na + j] * (1 - h) + g[i * sk.na + q] * h) * (1 - f) + (g[(i + 1) * sk.na + j] * (1 - h) + g[(i + 1) * sk.na + q] * h) * f) / 10000; };
-  let atT = 0, atA = 0; // где эта точка на черепе: угол от макушки и вокруг головы
-  function seat(x, p) { const { f, b } = x, X = p[0] - b.o[0], Y = p[1] - b.o[1], Z = p[2] - b.o[2], r = Math.hypot(X, Y, Z) || 1e-6, t = Math.acos(Math.max(-1, Math.min(1, Y / r))), a = Math.atan2(X, -Z), R = rad(b.skull, (atT = t), (atA = a)), w = Math.max(0, Math.min(1, (R + 0.075 - r) / 0.045)) * Math.max(0, Math.min(1, (2.25 - t) / 0.35)), k = 1 + ((rad(f.skull, t, a) - R) * w) / r; p[0] = f.o[0] + X * k; p[1] = f.o[1] + Y * k; p[2] = f.o[2] + Z * k; }
+  function seat(x, p) { const { f, b } = x, X = p[0] - b.o[0], Y = p[1] - b.o[1], Z = p[2] - b.o[2], r = Math.hypot(X, Y, Z) || 1e-6, t = Math.acos(Math.max(-1, Math.min(1, Y / r))), a = Math.atan2(X, -Z), R = rad(b.skull, t, a), w = Math.max(0, Math.min(1, (R + 0.075 - r) / 0.045)) * Math.max(0, Math.min(1, (2.25 - t) / 0.35)), k = 1 + ((rad(f.skull, t, a) - R) * w) / r; p[0] = f.o[0] + X * k; p[1] = f.o[1] + Y * k; p[2] = f.o[2] + Z * k; }
   // точка на коже этого лица → та же точка на первом
   function unseat(x, p) { const { f, b } = x, X = p[0] - f.o[0], Y = p[1] - f.o[1], Z = p[2] - f.o[2], r = Math.hypot(X, Y, Z) || 1e-6, R = rad(b.skull, Math.acos(Math.max(-1, Math.min(1, Y / r))), Math.atan2(X, -Z)); return [b.o[0] + (X / r) * R, b.o[1] + (Y / r) * R, b.o[2] + (Z / r) * R]; }
-  // под шапкой волосы не нужны: сверху вниз до её края, угол от макушки
-  const COVER = { beanie: (a) => 1.36 + 0.34 * Math.max(0, -Math.cos(a)) - 0.1 * Math.max(0, Math.cos(a)) ** 2, cap: (a) => 1.27 + 0.3 * Math.max(0, -Math.cos(a)), cop: () => 1.12 };
+  // Шапки. Край по кругу ото лба к затылку через каждые 30°: угол от макушки, сколько миллиметров под шапкой, и как волосы расходятся ниже края
+  const flare = (d) => 50 * d + 350 * d * d, HATS = {
+    beanie: { e: [1.40, 1.43, 1.48, 1.55, 1.70, 1.80, 1.84], r: [10, 14, 17, 13, 11.5, 11, 10.5], g: flare },
+    cap: { e: [1.40, 1.42, 1.44, 1.47, 1.60, 1.69, 1.72], r: [6, 6, 6, 5, 6.5, 8, 7.5], g: flare },
+    cop: { e: [1.15, 1.10, 1.02, 0.96, 0.98, 1.03, 1.04], r: [4, 4, 4, 4, 4, 4, 4], g: flare },
+    bucket: { e: [1.13, 1.11, 1.07, 1.02, 1.02, 1.06, 1.07], r: [4, 4, 13, 13, 11, 10, 10], g: (d) => (d < 0.56 ? 50 * d : 28 + 3 * flare(d - 0.56)) },
+    fedora: { e: [1.13, 1.11, 1.07, 1.02, 1.02, 1.06, 1.07], r: [4, 4, 13, 13, 11, 10, 10], g: (d) => 300 * d },
+  }, ringAt = (T, a) => { const k = (Math.abs(a) / Math.PI) * 6, i = Math.min(5, Math.floor(k)); return T[i] + (T[i + 1] - T[i]) * (k - i); };
+  // высокий ворот: верхний край и наружная стенка по кругу вокруг шеи
+  const rims = new Map(), round48 = (T, a) => { const i = Math.floor(a), f = a - i; return T[(i + 48) % 48] * (1 - f) + T[(i + 1) % 48] * f; };
+  function rimOf(id) {
+    let r = rims.get(id); if (r) return r; const [o, n] = PART[id].lods[0], p = new Int16Array(BIN, o, n * 4), y = new Array(48).fill(0), w = new Array(48).fill(0.09), lo = PART[id].neck.map((v) => v / 1000 - 0.03), each = (f) => { for (let i = 0; i < n; i++) { const X = p[i * 4] / 16000, Y = p[i * 4 + 1] / 16000, Z = p[i * 4 + 2] / 16000 + 0.02, R = Math.hypot(X, Z), a = (Math.atan2(X, -Z) / (2 * Math.PI) + 0.5) * 48 - 0.5; if (R < 0.055 || R > 0.135) continue; for (const j of [Math.floor(a), Math.ceil(a)]) f((j + 48) % 48, Y, R); } };
+    each((j, Y) => { if (Y > lo[j]) y[j] = Math.max(y[j], Y); }); for (let j = 0; j < 48; j++) if (!y[j]) y[j] = lo[j] + 0.03; const m = new Array(48).fill(0); each((j, Y, R) => { if (Math.abs(Y - y[j]) < 0.014) m[j] = Math.max(m[j], R); });
+    const soft = (T) => T.map((_, j) => { let q = 0; for (let k = -2; k <= 2; k++) q += T[(j + k + 48) % 48] * [0.1, 0.2, 0.4][2 - Math.abs(k)]; return q; }); r = { y: soft(y), r: soft(m.map((v, j) => v || w[j])) }; rims.set(id, r); return r;
+  }
+  // Волосы выходят из-под края шапки и уходят внутрь высокого ворота, а не режутся поверх. Пряди поджимаем к голове, порядок слоёв остаётся
+  function tress(q, h, P, v, n) {
+    const { o, skull } = q.xf.f, H = HATS[q.hat], C = q.into ? rimOf(q.into) : null, press = (e, L) => L * (1 - Math.exp(-e / L));
+    for (let a = 0; a < n; a++) {
+      const w = (v + a) * 3;
+      if (H) {
+        const X = P[w] - o[0], Y = P[w + 1] - o[1], Z = P[w + 2] - o[2], r = Math.hypot(X, Y, Z) || 1e-6, t = Math.acos(Math.max(-1, Math.min(1, Y / r))), b = Math.atan2(X, -Z), d = t - ringAt(H.e, b); if (d < -0.1) h[a] = 1;
+        const R = rad(skull, t, b), e = r - R, off = Math.min(1, Math.max(0, (d - 0.35) / 0.35)); if (e > 0 && off < 1) { const k = 1 + ((R + press(e, (ringAt(H.r, b) + H.g(Math.max(0, d))) / 1000)) / r - 1) * (1 - off); P[w] = o[0] + X * k; P[w + 1] = o[1] + Y * k; P[w + 2] = o[2] + Z * k; }
+      }
+      if (C) {
+        const X = P[w], Z = P[w + 2] + 0.02, b = (Math.atan2(X, -Z) / (2 * Math.PI) + 0.5) * 48 - 0.5, up = P[w + 1] - round48(C.y, b), r = Math.hypot(X, Z); if (up < -0.03) h[a] = 1; if (up > 0.09 || r < 0.05) continue;
+        const L = round48(C.r, b) - 0.068 + Math.max(0, up) * 0.9, k = 1 + ((0.05 + press(r - 0.05, L)) / r - 1) * Math.min(1, (0.09 - up) / 0.04); P[w] = X * k; P[w + 2] = Z * k - 0.02;
+      }
+    }
+  }
   // Кожа груди и плеч приходит вместе с головой. Что спрятано под одеждой, не рисуем вовсе: иначе на ходу она проступает сквозь ткань
   function collar(list) { let r = null; for (const q of list) { const n = PART[q.id]?.neck; if (n) r = r ? r.map((v, i) => Math.max(v, n[i])) : n; } return r; }
   const under = (nk, X, Y, Z) => { const a = (Math.atan2(X, -(Z + 0.02)) / (2 * Math.PI) + 0.5) * 48 - 0.5, i = Math.floor(a), f = a - i; return nk[(i + 48) % 48] * (1 - f) + nk[(i + 1) % 48] * f - Y * 1000; }; // на сколько мм ниже ворота
+  // Обувь под длинной штаниной. Край штанины меряем по кругу. Носок и всё, что выше края, не рисуем; шнурки кончаются у переднего края;
+  // голенище ботинка поджато и ходит вместе с голенью, чтобы не вылезало на шаге
+  const SHIN = { m: [-0.197, 0.072, -0.019, -0.152, 0.507, -0.031], f: [-0.171, 0.071, -0.028, -0.139, 0.463, -0.048] }, hems = new Map(), step3 = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
+  // край штанины по кругу и её внутренний радиус чуть выше края: [нога][24 угла], [нога][24 угла × 7 полосок по сантиметру]
+  function hemOf(id) {
+    let r = hems.get(id); if (r) return r; const S = SHIN[id[0]], [o, n, k, big] = PART[id].lods[0], p = new Int16Array(BIN, o, n * 4), ix = big ? new Uint32Array(BIN, o + n * 24, k) : new Uint16Array(BIN, o + n * 24, k), q = [0, 0, 0], Y = [0, 1].map(() => new Array(24).fill(9)), R = [0, 1].map(() => new Array(24 * 7).fill(9));
+    const each = (f) => { for (let i = 0; i < k; i += 3) { const a = ix[i] * 4, b = ix[i + 1] * 4, c = ix[i + 2] * 4; if (Math.min(p[a + 1], p[b + 1], p[c + 1]) > 3840) continue; for (let u = 0; u <= 4; u++) for (let v = 0; v <= 4 - u; v++) { for (let j = 0; j < 3; j++) q[j] = (p[a + j] * (4 - u - v) + p[b + j] * u + p[c + j] * v) / 64000; const t = (q[1] - S[1]) / (S[4] - S[1]), g = q[0] < 0 ? 1 : -1, x = q[0] * g - S[0] - (S[3] - S[0]) * t, z = q[2] - S[2] - (S[5] - S[2]) * t; f(g < 0 ? 1 : 0, Math.floor((Math.atan2(x, z) / (2 * Math.PI) + 0.5) * 24) % 24, q[1], Math.hypot(x, z)); } } };
+    each((s, b, y) => { if (y < Y[s][b]) Y[s][b] = y; }); const L = Y.map((T) => T.map((v, i) => { for (let d = 0; v > 8 && d < 24; d++) v = Math.min(T[(i + d) % 24], T[(i + 24 - d) % 24]); return v; })).map((T) => T.map((_, i) => T[(i + 23) % 24] * 0.25 + T[i] * 0.5 + T[(i + 1) % 24] * 0.25));
+    each((s, b, y, d) => { const m = Math.floor((y - L[s][b]) * 100); if (m >= 0 && m < 7 && d < R[s][b * 7 + m]) R[s][b * 7 + m] = d; });
+    r = { L, R: R.map((T) => T.map((_, i) => { const b = Math.floor(i / 7), m = i % 7; let v = 9; for (const e of [23, 0, 1]) for (const w of [-1, 0, 1]) if (m + w >= 0 && m + w < 7) v = Math.min(v, T[((b + e) % 24) * 7 + m + w]); return v; })) }; hems.set(id, r); return r;
+  }
+  function tuck(q, h, P, T, SI, SW, v, n, sk) {
+    const [ax, ay, az, bx, by, bz] = SHIN[q.id[0]], H = hemOf(q.under), boot = sk > 1e8;
+    for (let a = 0; a < n; a++) {
+      const w = (v + a) * 3, y = P[w + 1], t = (y - ay) / (by - ay), g = P[w] < 0 ? 1 : -1, s = g < 0 ? 1 : 0, cx = (ax + (bx - ax) * t) * g, cz = az + (bz - az) * t, k = (Math.atan2((P[w] - cx) * g, P[w + 2] - cz) / (2 * Math.PI) + 0.5) * 24 - 0.5, i = Math.floor(k), L = H.L[s], up = y - (L[(i + 24) % 24] * (1 - k + i) + L[(i + 1) % 24] * (k - i)); if (up < -0.014) continue;
+      const tu = T[(v + a) * 2] / 65535, tv = T[(v + a) * 2 + 1] / 65535, lace = tu > 0.715 && tv > 0.425 && tv < 0.485; if (up > (lace ? 0.010 : boot ? 0.055 : 0.008) && (lace || T[(v + a) * 2 + 1] < sk)) h[a] = 1;
+      // внутрь штанины: не дальше её стенки
+      const rr = Math.hypot(P[w] - cx, P[w + 2] - cz), lim = H.R[s][(Math.round(k + 24) % 24) * 7 + Math.max(0, Math.min(6, Math.floor(up * 100)))] - 0.005, on = step3((up + 0.012) / 0.014); let f = lace ? 1 - 0.10 * step3((up + 0.010) / 0.018) : boot ? 1 - 0.10 * step3((up + 0.012) / 0.03) : 1; if (rr * f > lim) f = f + (lim / rr - f) * on; if (f < 1) { P[w] = cx + (P[w] - cx) * f; P[w + 2] = cz + (P[w + 2] - cz) * f; }
+      const m = boot && !lace ? Math.min(1, Math.max(0, (up + 0.010) / 0.024)) : 0; if (m > 0) { const e = (v + a) * 4, sh = g > 0 ? BI.shinL : BI.shinR; let j = -1, lo = 0, sum = 0; for (let c = 0; c < 4; c++) { if (SI[e + c] === sh && SW[e + c]) j = c; if (SW[e + c] < SW[e + lo]) lo = c; } if (j < 0) { j = lo; SI[e + j] = sh; SW[e + j] = 0; } for (let c = 0; c < 4; c++) if (c !== j) sum += SW[e + c] = Math.round(SW[e + c] * (1 - m)); SW[e + j] = 255 - sum; }
+    }
+  }
+  // Ниже линии вещь не рисуем. Срез ровный: крайние точки едут по ребру до самой линии вместе с весами соседа, зубцов и щелей нет
+  function snip(q, h, P, N, T, SI, SW, ix, k, v, n) {
+    const lo = q.low, Y = (a) => P[(v + a) * 3 + 1], nb = new Map(), d2 = (a, b) => { const i = (v + a) * 3, j = (v + b) * 3; return (P[i] - P[j]) ** 2 + (P[i + 1] - P[j + 1]) ** 2 + (P[i + 2] - P[j + 2]) ** 2; };
+    const lw = new Uint8Array(n); for (let a = 0; a < n; a++) if (Y(a) < lo) h[a] = lw[a] = 1;
+    for (let j = 0; j < k; j += 3) { const t = [ix[j], ix[j + 1], ix[j + 2]], up = t.filter((a) => !lw[a]); if (up.length && up.length < 3) for (const a of t) if (lw[a]) for (const b of up) { const o = nb.get(a); if (o === undefined || d2(a, b) < d2(a, o)) nb.set(a, b); } }
+    if (q.stiff) for (let a = 0; a < n; a++) if (!lw[a] && Y(a) < lo + 0.045) { const w = (v + a) * 4; SI[w] = P[(v + a) * 3] < 0 ? BI.shinL : BI.shinR; SW[w] = 255; SW[w + 1] = SW[w + 2] = SW[w + 3] = 0; }
+    for (const [a, b] of nb) { const i = v + a, j = v + b, t = (lo - P[j * 3 + 1]) / (P[i * 3 + 1] - P[j * 3 + 1]); for (let c = 0; c < 3; c++) P[i * 3 + c] = P[j * 3 + c] + (P[i * 3 + c] - P[j * 3 + c]) * t; for (let c = 0; c < 4; c++) { SI[i * 4 + c] = SI[j * 4 + c]; SW[i * 4 + c] = SW[j * 4 + c]; if (c < 3) N[i * 4 + c] = N[j * 4 + c]; } if (Math.abs(T[i * 2] - T[j * 2]) < 6000 && Math.abs(T[i * 2 + 1] - T[j * 2 + 1]) < 6000) for (let c = 0; c < 2; c++) T[i * 2 + c] = T[j * 2 + c] + (T[i * 2 + c] - T[j * 2 + c]) * t; }
+  }
+  // Свитер под пальто: видно ворот, полоску в разрезе и манжеты. Остальное прячем, а грудь чуть утапливаем, чтобы вязка не лезла сквозь ткань
+  function lining(q, h, P, N, v, n) {
+    const f = q.id[0] === "f", sh = f ? 0.112 : 0.122;
+    for (let a = 0; a < n; a++) {
+      const w = (v + a) * 3, x0 = Math.abs(P[w]), y = P[w + 1], z = P[w + 2]; if (x0 >= 0.36) continue;
+      if (x0 > sh || (y < q.vee && z > -0.02)) { h[a] = 1; continue; }
+      const t = Math.min(1, Math.max(0, (q.vee + 0.03 - y) / 0.05)) * Math.min(1, Math.max(0.35, (x0 - 0.02) / 0.04)) * 0.007; for (let c = 0; c < 3; c++) P[w + c] -= N[(v + a) * 4 + c] / 127 * t;
+    }
+  }
   function weld(list, lod, slots = false, fine = null) {
     const nk = collar(list);
     const parts = list.map((q) => ({ ...q, m: PART[q.id] })).filter((q) => q.m && !(lod > 2 && TINY.has(q.m.slot))), ord = [...parts.filter((q) => q.m.mat !== "hair"), ...parts.filter((q) => q.m.mat === "hair")];
@@ -123,9 +192,9 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     const P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), T = new Uint16Array(nv * 2), SI = new Uint8Array(nv * 4), SW = new Uint8Array(nv * 4), C = new Uint8Array(nv * 4), A = new Uint8Array(nv * 4), IX = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let v = 0, i = 0, solid = 0; const V = [0, 0, 0];
     for (const q of ord) {
       const [o, n0, k0, big] = q.l, use = q.s?.use, n = use ? use.length : n0, k = use ? q.s.ix.length : k0, p = new Int16Array(BIN, o, n0 * 4), nr = new Int8Array(BIN, o + n0 * 8, n0 * 4), uv = new Uint16Array(BIN, o + n0 * 12, n0 * 2), si = new Uint8Array(BIN, o + n0 * 16, n0 * 4), sw = new Uint8Array(BIN, o + n0 * 20, n0 * 4), ix = use ? q.s.ix : big ? new Uint32Array(BIN, o + n0 * 24, k) : new Uint16Array(BIN, o + n0 * 24, k);
-      const t = q.tint || WHITE, sc = q.scalp, r = enc(t[0]), g = enc(t[1]), b = enc(t[2]), ty = TYPE[q.mat || q.m.mat], ly = q.layer ?? q.m.layer, x = q.xf, uo = q.uv ? [q.uv[0] * 65535, q.uv[1] * 65535] : [0, 0], gr = q.grow || 0, cov = q.cover, hid = cov || q.cut || (nk && q.m.slot === "head") ? new Uint8Array(n) : null, sl = slots && !q.fix ? { top: 1, over: 1, full: 1, legs: 2, hair: 4, beard: 4, brows: 4, feet: 5 }[q.m.slot] || 0 : 0;
+      const t = q.tint || WHITE, sc = q.scalp, r = enc(t[0]), g = enc(t[1]), b = enc(t[2]), ty = TYPE[q.mat || q.m.mat], ly = q.layer ?? q.m.layer, x = q.xf, uo = q.uv ? [q.uv[0] * 65535, q.uv[1] * 65535] : [0, 0], gr = q.grow || 0, cov = q.hat || q.into, hid = cov || q.under || q.low || q.vee || (nk && q.m.slot === "head") ? new Uint8Array(n) : null, sl = slots && !q.fix ? { top: 1, over: 1, full: 1, legs: 2, hair: 4, beard: 4, brows: 4, feet: 5 }[q.m.slot] || 0 : 0;
       for (let i0 = 0; i0 < n; i0++) {
-        const j = use ? use[i0] : i0; let X = p[j * 4] / 16000, Y = p[j * 4 + 1] / 16000, Z = p[j * 4 + 2] / 16000; if (x) { V[0] = X; V[1] = Y; V[2] = Z; seat(x, V); X = V[0]; Y = V[1]; Z = V[2]; if (cov) hid[i0] = atT < cov(atA); }
+        const j = use ? use[i0] : i0; let X = p[j * 4] / 16000, Y = p[j * 4 + 1] / 16000, Z = p[j * 4 + 2] / 16000; if (x) { V[0] = X; V[1] = Y; V[2] = Z; seat(x, V); X = V[0]; Y = V[1]; Z = V[2]; }
         if (gr) { X += nr[j * 4] / 127 * gr; Y += nr[j * 4 + 1] / 127 * gr; Z += nr[j * 4 + 2] / 127 * gr; }
         const a = v + i0; P[a * 3] = X; P[a * 3 + 1] = Y; P[a * 3 + 2] = Z; N[a * 4] = nr[j * 4]; N[a * 4 + 1] = nr[j * 4 + 1]; N[a * 4 + 2] = nr[j * 4 + 2];
         T[a * 2] = q.plain ? 61440 : uv[j * 2] + uo[0]; T[a * 2 + 1] = q.plain ? 8192 : uv[j * 2 + 1] + uo[1]; C[a * 4] = r; C[a * 4 + 1] = g; C[a * 4 + 2] = b; C[a * 4 + 3] = nr[j * 4 + 3] * 2 + 1; A[a * 4] = ty; A[a * 4 + 1] = ly; A[a * 4 + 2] = sl; A[a * 4 + 3] = q.rough ? q.rough * 255 : 0;
@@ -137,7 +206,9 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
       // у героя кисть висит на настоящих пальцах: 0 — ладонь, дальше по три сустава на палец, правая рука после левой
       const fl = fine && q.id.endsWith("_hands") && !use && META.fine[fine].lods[Math.min(lod, 2)]; if (fl) { const fi = new Uint8Array(BIN, fl[0], n * 4), fw = new Uint8Array(BIN, fl[0] + n * 4, n * 4); for (let i0 = 0; i0 < n; i0++) { const a = i0 * 4, d = (v + i0) * 4; if (!(fw[a] + fw[a + 1] + fw[a + 2] + fw[a + 3])) continue; const rt = p[a] > 0; for (let c = 0; c < 4; c++) { SI[d + c] = fi[a + c] ? NAMES.length + (rt ? 15 : 0) + fi[a + c] - 1 : rt ? BI.handR : BI.handL; SW[d + c] = fw[a + c]; } } }
       // у самого ворота кожа уходит чуть глубже ткани, ниже не рисуется
-      if (hid) { const h = hid; if (q.cut) for (let a = 0; a < n; a++) if (P[(v + a) * 3 + 1] > q.cut) h[a] = 1; if (!cov && nk) for (let a = 0; a < n; a++) { const w = (v + a) * 3, d = under(nk, P[w], P[w + 1], P[w + 2]); if (d > 12) h[a] = 1; if (d > -5) { const t = Math.min(1, (d + 5) / 9) * 0.0055; for (let c = 0; c < 3; c++) P[w + c] -= (N[(v + a) * 4 + c] / 127) * t; } } let c = 0; for (let j = 0; j < k; j += 3) if (!(h[ix[j]] && h[ix[j + 1]] && h[ix[j + 2]])) { IX[i + c] = ix[j] + v; IX[i + c + 1] = ix[j + 1] + v; IX[i + c + 2] = ix[j + 2] + v; c += 3; } v += n; i += c; }
+      if (hid) { const h = hid; if (cov) tress(q, h, P, v, n); const sk = q.m.sock ? q.m.sock * 65535 : 1e9; if (q.under) tuck(q, h, P, T, SI, SW, v, n, sk); if (q.vee) lining(q, h, P, N, v, n);
+        if (q.low) snip(q, h, P, N, T, SI, SW, ix, k, v, n);
+        if (!cov && nk && q.m.slot === "head") for (let a = 0; a < n; a++) { const w = (v + a) * 3, d = under(nk, P[w], P[w + 1], P[w + 2]); if (d > 12) h[a] = 1; if (d > -5) { const t = Math.min(1, (d + 5) / 9) * 0.0055; for (let c = 0; c < 3; c++) P[w + c] -= (N[(v + a) * 4 + c] / 127) * t; } } let c = 0; for (let j = 0; j < k; j += 3) if (!(h[ix[j]] && h[ix[j + 1]] && h[ix[j + 2]])) { IX[i + c] = ix[j] + v; IX[i + c + 1] = ix[j + 1] + v; IX[i + c + 2] = ix[j + 2] + v; c += 3; } v += n; i += c; }
       else { for (let j = 0; j < k; j++) IX[i + j] = ix[j] + v; v += n; i += k; }
       if (q.m.mat !== "hair") solid = i;
     }
@@ -182,9 +253,12 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
   const lum = (h) => { col.set(h); return col.r * 0.3 + col.g * 0.6 + col.b * 0.1; };
   // причёска → вещь. Капюшон и высокий ворот длинным волосам мешают, под них берём собранные
   const HERO = { m: { short: "crop", side: "part", slick: "slick", messy: "messy", curly: "curly", buzz: null, bald: null, knot: "knot", long: "messy", wave: "messy", bob: "messy", pony: "knot", bun: "knot" }, f: { long: "long", wave: "wave", bob: "bob", pony: "pony", bun: "bun", short: "pixie", messy: "pixie", side: "bob", slick: "bun", curly: "curly", buzz: null, bald: null, knot: "bun" } };
-  const LONGS = ["long", "wave", "pony", "long"], HIGH = ["pony", "bun", "bob", "pony"], SHORTS = ["crop", "part", "slick", "messy", "crop"];
+  const LONGS = ["long", "wave", "pony", "long"], HIGH = ["pony", "bun", "bob", "pony"], HOOD = ["bun", "bob", "bun", "curly"], SHORTS = ["crop", "part", "slick", "messy", "crop"];
+  const SHAFT = { boots: 0.165, oxford: 0.165, tennis: 0.115, run: 0.035 }, BELT = {}; // ниже этой высоты стопа целиком в обуви
+  // пояс спереди: свитер под пальто заправлен, ниже пояса его не видно
+  function belt(id) { if (BELT[id]) return BELT[id]; const l = PART[id]?.lods[0]; if (!l) return 0; const p = new Int16Array(BIN, l[0], l[1] * 4); let y = 0; for (let i = 0; i < l[1]; i++) if (Math.abs(p[i * 4]) < 800 && p[i * 4 + 2] < -480) y = Math.max(y, p[i * 4 + 1]); return (BELT[id] = y / 16000 - 0.012); }
   function dress(o) {
-    const s = o.female ? "f" : "m", rnd = hash(o.uid || [o.top, o.pants, o.skin, o.hair, o.hairStyle, o.look, o.seed].join()), pick = (a, k = 0) => a[(rnd >>> (k * 4)) % a.length], L = [], I = o.ids || {}, add = (id, q = {}) => { if (PART[`${s}_${id}`]) L.push({ id: `${s}_${id}`, ...q }); };
+    const s = o.female ? "f" : "m", rnd = hash(o.uid || [o.top, o.pants, o.skin, o.hair, o.hairStyle, o.look, o.seed].join()), pick = (a, k = 0) => a[(rnd >>> (k * 4)) % a.length], L = [], I = Object.fromEntries(Object.entries(o.ids || {}).filter(([k, v]) => PART[k === "hair" ? `${s}_h_${v}` : `${s}_${v}`])), add = (id, q = {}) => { if (PART[`${s}_${id}`]) L.push({ id: `${s}_${id}`, ...q }); };
     // лицо: по тону кожи, бороде, седине
     const sk = lum(o.skin || "#d9a882"), hl = lum(o.hair || "#2a1a10"), grey = o.old || (hl > 0.28 && Math.abs(new THREE.Color(o.hair).r - new THREE.Color(o.hair).b) < 0.12); let f = o.face;
     if (f == null) f = s === "m" ? (sk < 0.13 ? 7 : grey ? 4 : o.beard ? (sk < 0.36 ? 6 : 3) : sk < 0.34 ? pick([5, 6, 6]) : pick([1, 2, 8, 1, 5, 8])) : sk < 0.13 ? 5 : grey ? 3 : sk < 0.36 ? pick([4, 0]) : pick([0, 1, 2, 0, 1]);
@@ -194,10 +268,10 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     // верх и низ
     const look = o.look || (o.cop ? "uniform" : "hoodie"), top = lin(o.top || "#5a5f6a"), pants = lin(o.pants || "#2b2e36"), white = [0.72, 0.72, 0.7]; let full = false, bare = false, leg = false;
     const T = (id, tint, q) => { add(id, { tint, ...q }); if (PART[`${s}_${id}`]?.bare) bare = true; if (PART[`${s}_${id}`]?.bareleg) leg = true; };
-    if (look === "hoodie") T("hoodie", top, { rough: 0.94, ...(o.stripes ? { layer: PART.m_hoodie.alt } : {}) });
+    if (look === "hoodie") { add("inner", { tint: lin(o.hero ? "#dcd8d0" : pick(["#dcd8d0", "#1f2024", "#8d9095", "#e6e4df"], 3)), fix: 1 }); T("hoodie", top, o.stripes ? { layer: PART.m_hoodie.alt } : {}); }
     else if (look === "tee") T(I.top || (s === "m" ? pick(["tee", "tee", "polo"]) : "tee"), top);
     else if (look === "jacket") T(I.top || (s === "m" ? pick(["jacket", "denim", "jacket"]) : pick(["knit", "sweater"])), top);
-    else if (look === "coat") { T("under", lin(pick(["#d8d2c6", "#2b2d33", "#6a2f2f", "#8a8d92"], 2)), { fix: 1 }); T("coat", top, { grow: s === "m" ? 0.012 : 0.004 }); }
+    else if (look === "coat") { T("under", lin(pick(["#d8d2c6", "#2b2d33", "#6a2f2f", "#8a8d92"], 2)), { fix: 1, vee: s === "m" ? 1.43 : 1.35, low: belt(`${s}_${I.legs || (s === "m" ? "trousers" : pick(["tight", "skirt"], 3))}`) }); T("coat", top, { grow: s === "m" ? 0.012 : 0.004 }); }
     else if (look === "puffer") T("puffer", top, { rough: 0.42 });
     else if (look === "suit") { full = true; T(I.top || (s === "m" ? pick(["suit", "suit2"]) : "suit"), top); }
     else if (look === "uniform" && o.cold) { T("puffer", [0.012, 0.018, 0.042], { rough: 0.5 }); if (s === "m") T("vest", [0.018, 0.022, 0.032], { grow: 0.03 }); }
@@ -205,16 +279,18 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     else if (look === "work") { full = true; T("work", WHITE); }
     else T(I.top || (s === "m" ? pick(["sweater", "knit", "shirt"]) : pick(["sweater", "knit", "lace"])), top);
     if (!full) {
-      if (I.legs) T(I.legs, pants); else if (o.shorts) T(s === "m" ? "shorts" : "skirt", pants); else if (o.stripes) s === "m" ? T("track", pants, { layer: PART.m_track.alt, rough: 0.6 }) : T("tight", pants); else if (look === "uniform" || look === "coat") T(s === "m" ? (look === "coat" ? "trousers" : "cargo") : pick(["tight", "skirt"], 3), pants);
+      if (I.legs) T(I.legs, pants); else if (o.shorts) T(s === "m" ? "shorts" : "skirt", pants); else if (o.stripes) s === "m" ? T("track", pants, { layer: PART.m_track.alt }) : T("tight", pants); else if (look === "uniform" || look === "coat") T(s === "m" ? (look === "coat" ? "trousers" : "cargo") : pick(["tight", "skirt"], 3), pants);
       else { const den = o.pantsFab === "denim" || pants[2] > pants[0] * 1.15; T(s === "m" ? (den ? pick(["jeans", "jeans", "jeans5"], 2) : pick(["cargo", "trousers", "track"], 2)) : pick(["tight", "ripped", "jeans1", "tight", "skirt"], 2), pants); }
     }
-    if (bare) add("arms", { layer: H.layer }); if (leg) add("legs", { layer: H.layer });
-    const st = o.boots ? "boots" : o.shoeLook || "sneakers"; add(PART[`${s}_${I.feet}`] ? I.feet : s === "m" ? (st === "boots" || o.cop ? "boots" : st === "shoes" ? "oxford" : lum(o.shoes || "#17181b") > 0.3 ? "tennis" : "run") : st === "boots" ? "boots" : pick(["tennis", "flat", "comfy"], 3), { tint: lin(o.shoes || "#17181b"), ...(o.bootUp ? { grow: o.bootUp } : {}) });
+    if (bare) add("arms", { layer: H.layer }); const st = o.boots ? "boots" : o.shoeLook || "sneakers", shoe = PART[`${s}_${I.feet}`] ? I.feet : s === "m" ? (st === "boots" || o.cop ? "boots" : st === "shoes" ? "oxford" : lum(o.shoes || "#17181b") > 0.3 ? "tennis" : "run") : st === "boots" ? "boots" : pick(["tennis", "flat", "comfy"], 3);
+    if (leg) add("legs", { layer: H.layer, low: (PART[`${s}_${shoe}`]?.shaft || SHAFT[shoe]) - 0.010, stiff: shoe === "boots", ...(s === "f" && look === "coat" ? { layer: PART.m_cap.layer, plain: 1, mat: "cloth", tint: [0.021, 0.02, 0.022], fix: 1, rough: 0.72 } : {}) }); // к пальто плотные колготки
+    const lq = L.find((q) => PART[q.id].hem), slim = lq && /^f_(tight|ripped|jeans1)$/.test(lq.id), up = slim && shoe === "boots"; if (up) { lq.low = PART[`${s}_boots`].shaft - 0.012; lq.stiff = 1; } // под длинной штаниной носок не рисуем, иначе он торчит сквозь складки. Узкие джинсы заправлены в ботинки
+    add(shoe, { tint: lin(o.shoes || "#17181b"), ...(lq && !up ? { under: lq.id } : {}) });
     // волосы и шапки
     const hat = o.cop ? "cop" : o.hat || "none", style = o.hairStyle || (s === "f" ? "long" : "short"); let hn = HERO[s][style]; const high = look === "hoodie" || look === "puffer" || look === "coat";
-    if (!o.hero) { if (s === "m" && style === "short") hn = f === 7 ? "curly" : pick(SHORTS, 1); if (s === "f" && (style === "long" || (high && style === "bob"))) hn = pick(high ? HIGH : LONGS, 1); if (hn && (s === "m" ? f === 7 : f === 5) && hn !== "knot") hn = s === "f" && style !== "short" ? pick(["curly", "bun"], 2) : "curly"; }
-    if (I.hair) hn = I.hair; const capped = hat !== "none"; if (o.mask === "balaclava") hn = null; else if (capped && (hn || s === "f")) hn = s === "m" ? "under" : "low"; // под шапкой видны только виски, затылок и длинные пряди
-    if (hn) add("h_" + hn, { tint: hc, xf, ...(capped ? { cover: COVER[hat] || COVER.cap } : {}) }); if (o.beard && s === "m" && !o.mask) { add("h_beard", { tint: hc.map((v) => v * 0.85), xf }); L[0].chin = { ...xf, col: hc, k: 0.62 }; }
+    if (!o.hero) { if (s === "m" && style === "short") hn = f === 7 ? "curly" : pick(SHORTS, 1); if (s === "f" && (style === "long" || (high && style === "bob") || (look === "hoodie" && (style === "pony" || style === "wave")))) hn = pick(look === "hoodie" ? HOOD : high ? HIGH : LONGS, 1); /* хвост не проходит сквозь капюшон */ if (hn && (s === "m" ? f === 7 : f === 5) && hn !== "knot") hn = s === "f" && style !== "short" ? pick(["curly", "bun"], 2) : "curly"; }
+    if (I.hair) hn = I.hair; const capped = hat !== "none"; if (o.mask === "balaclava") hn = null; else if (capped && (hn || s === "f")) hn = s === "m" ? "under" : look === "puffer" || look === "hoodie" ? "bob" : "low"; // под шапкой видны только виски, затылок и длинные пряди. К пышному вороту и капюшону каре: длинные волосы рвались бы об него
+    if (hn) add("h_" + hn, { tint: hc, xf, ...(capped ? { hat: HATS[hat] ? hat : "cap" } : {}), ...(s === "f" && /^(long|wave|bob|curly|low)$/.test(hn) && (look === "puffer" || look === "hoodie") ? { into: `f_${look}` } : {}) }); if (o.beard && s === "m" && !o.mask) { add("h_beard", { tint: hc.map((v) => v * 0.85), xf }); L[0].chin = { ...xf, col: hc, k: 0.62 }; }
     // кожа под волосами тоже цвета волос: сквозь пряди не светит лысина. У выбритых висков щетина
     if (style !== "bald") { const mesh = L.find((q) => PART[q.id].slot === "hair"), k = !mesh || mesh.id === "m_h_under" ? 0.93 : mesh.id === "m_h_knot" ? 0.66 : 0.9; if (k) L[0].scalp = { ...xf, col: k === 0.9 ? hc.map((v) => v * 0.55) : hc, k }; }
     const hcol = lin(o.hatColor || "#23262c"); if (hat === "cop") L.push({ id: "m_copcap", tint: lin("#101c38"), xf: { ...xf, b: PART.m_head0 } }); else if (hat === "beanie") add(`beanie${f}`, { tint: hcol }); else if (hat === "cap") L.push({ id: "m_cap", tint: hcol, xf: { ...xf, b: PART.m_head0 } });
