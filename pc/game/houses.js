@@ -31,6 +31,7 @@ export const MORE = {
   // стеклянные купола торгового центра под Манежной площадью, самый большой — «Часы мира»
   ...Object.fromEntries([[-178.9, -427.8, 5], [-120.8, -476.2, 2], [-141.8, -462.0, 2], [-161.9, -448.3, 2], [-252.8, -323.2, 3], [-236.8, -348.7, 2], [-270.3, -295.7, 2]].map(([x, z, h], i) => ["cup" + i, { at: [x, z], part: h, h, dome: 1, wall: "#8f887d", roof: "#5f8fb0" }])),
   poly: { at: [741.7, -659.5], h: 19.5, wall: "#cdb996", roof: "#5c6a66", lv: 5, drop: 1 },
+  mht: { at: [-290.7, -945.0], h: 15, wall: "#b4bba2", roof: "#5b6462", lv: 3 },
   mhat: { at: [-862.2, -1056.3], h: 21, wall: "#8d6a58", roof: "#5a5654", lv: 6 },
   scena: { at: [-34.4, -867.9], h: 26, wall: "#dfcfa6", roof: "#6f8a80", lv: 5 },
 };
@@ -163,6 +164,26 @@ function poly(k) {
 }
 
 // ───────── МХАТ на Тверском бульваре: бурый туф, глухая стена с каменными складками, стеклянный низ ─────────
+// ───────── Художественный театр в Камергерском: фисташковые стены, низ в серо-синей плитке, три дубовых входа с фонарями ─────────
+function mht(k) {
+  const g = "#b7bea6", w = "#ece9dc", t = "#7f918f", oak = "#4a3524", d = "#5c4632";
+  for (const F of k.faces) {
+    const L = F.L, front = dot(F, 0.54, 0.84) > 0.98 && L > 30, N = Math.max(1, Math.round(L / 3.6)), q = L / N, S = F.axes(0, L, N), W = { col: w, sur: 0.16, sp: 0.07 };
+    if (!front) { if (L < 3) { F.tiers([], [[0, 15, g]]); continue; } F.tiers(S, [[0, 15, g, PL, 0, [[1.3, 1.3, 2.0, W], [5.8, 1.3, 2.2, W], [10.2, 1.3, 1.8, W]]]]); F.band(0, L, 4.6, 0.3, 0.12, w); F.cornice(0, L, 14.2, 0.8, 0.5, w, { dent: 0 }); continue; }
+    const c = L / 2, D = [S[2], S[6], S[10]], free = S.filter((s) => !D.includes(s)), sq = { kind: K.grid, fr: 0, sill: 0, col: t, rc: oak, mt: M.ceramic, sur: 0 };
+    // низ: плитка, широкие окна мелкой клеткой, входы с дубовыми дверями
+    F.tiers(free, [[0, 4.7, t, M.ceramic, 0, [[1.05, 2.1, 2.9, sq], [0, 2.5, 4.1, { kind: K.door, rev: 0.7, sur: 0, sill: 0, rc: t, mt: M.ceramic }, []]]]]);
+    F.band(0, L, 0, 0.8, 0.14, "#6b6a66", GR); for (const s of D) { F.box(s - 1.5, s + 1.5, 0, 4.3, 0, 0.16, d, M.plank, "b"); F.box(s - 1.12, s + 1.12, 0, 0.14, 0, 0.9, "#8b8880", GR, "b"); F.door(s, 0.14, 2.0, 2.75, 0.2, oak); F.pane(s - 1.0, s + 1.0, 2.98, 3.95, 0.2, K.grid); F.box(s - 1.62, s + 1.62, 4.12, 4.34, 0, 0.75, oak, M.shutter); }
+    F.cornice(0, L, 4.6, 0.55, 0.36, w, { dent: 0 });
+    // верх: высокие окна с полками, над ними ряд поменьше; середина чуть впереди
+    F.tiers(S, [[5.1, 13.4, g, PL, 0, [[6.0, 1.45, 3.0, { ...W, sand: 1, key: 0 }], [10.6, 1.35, 1.9, W]]]]); F.band(0, L, 9.95, 0.24, 0.12, w);
+    for (const s of [0.45, S[4] + q / 2, S[7] + q / 2, L - 0.45]) F.pil(s, 5.2, 13.3, 0.72, 0.18, w); F.cornice(0, L, 13.4, 1.6, 0.85, w, { dent: 0.26, step: 0.62 });
+    F.box(c - 6.2, c + 6.2, 15, 16.5, -0.5, 0.1, g, PL, "b"); F.box(c - 6.35, c + 6.35, 16.5, 16.75, -0.6, 0.22, w); F.balus(0, c - 6.3, 15, 0.9, 0, w, PL, q); F.balus(c + 6.3, L, 15, 0.9, 0, w, PL, q);
+    // горельеф «Пловец» над правым входом: волна и фигуры в ней
+    const s = D[2]; F.box(s - 1.75, s + 1.75, 4.9, 6.05, 0, 0.3, "#6f7c6c", LM); F.relief(s - 1.7, s + 1.7, 4.95, 6.0, 0.33, "#7d8b78", 0);
+  }
+}
+
 function mhat(k) {
   const t = "#90695a", d = "#76564a", l = "#a88372", br = "#5b4a35";
   for (const F of k.faces) {
@@ -194,4 +215,4 @@ function cup(k) {
   F.lathe(s, o, big ? [[1.15, H - 0.14], [1.15, H + 0.1], [0.95, H + 0.16], [0.86, H + 0.62], [1.0, H + 0.7], [1.0, H + 0.82], [0.02, H + 0.84]] : [[0.32, H - 0.05], [0.32, H + 0.06], [0.1, H + 0.12], [0.14, H + 0.3], [0.02, H + 0.42]], met, M.shutter, false, 24);
 }
 
-export const MAKE2 = { ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((i) => ["cup" + i, cup])), msF: mosk("F"), msL: mosk("L"), msR: mosk("R"), msT: mosk("T"), msU: mosk("T"), msM: mosk("M"), msB: mosk("B"), msP: mosk("P"), poly, mhat, scena, pashC, pashA, pashD, pashN, pashS: pashN, pashG, pashH: pashG, morozov, carlton };
+export const MAKE2 = { mht, ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((i) => ["cup" + i, cup])), msF: mosk("F"), msL: mosk("L"), msR: mosk("R"), msT: mosk("T"), msU: mosk("T"), msM: mosk("M"), msB: mosk("B"), msP: mosk("P"), poly, mhat, scena, pashC, pashA, pashD, pashN, pashS: pashN, pashG, pashH: pashG, morozov, carlton };

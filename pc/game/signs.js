@@ -50,6 +50,8 @@ export const neonOf = (r) => { const h = hash(r.x, r.z); if (NEON[r.kind]) retur
 export function createSigns(THREE, scene, neon) {
   const hooks = { ready: () => true, place() {}, gone() {}, extra: () => [] }, came = new Set(); // city.js: витрины под вывесками ставит stucco.js
   const tubeM = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  // ночью светлые щиты светят слабее тёмных: иначе белое поле слепит и буквы на нём сереют
+  const U = { uLit: { value: 0 } }, lum = new THREE.Color(), light = (bg) => { lum.set(bg); return lum.r * 0.3 + lum.g * 0.59 + lum.b * 0.11; };
   const groups = new Map(); // "i,j" → Promise | массив записей по тайлам
   const byTile = new Map(); // "ti,tj" → записи
   const built = new Map(); // "ti,tj" → { mesh, tex }
@@ -95,7 +97,7 @@ export function createSigns(THREE, scene, neon) {
     cv.width = ATLAS_W; cv.height = H;
     const g = cv.getContext("2d");
     g.textAlign = "center"; g.textBaseline = "middle";
-    const pos = [], uv = [], idx = [];
+    const pos = [], uv = [], idx = [], kn = [];
     let q = 0;
     const S = neon.strings(), tp = [], tc = [], ti = [];
     // трубка вокруг вывески: четыре тонких бруска лицом наружу
@@ -123,6 +125,7 @@ export function createSigns(THREE, scene, neon) {
         fit(g, r.street, sw - 8, 13, 600); g.fillText(r.street, sx + sw / 2, sy + sh * 0.3);
         fit(g, r.num, sw - 8, 22, 800); g.fillText(r.num, sx + sw / 2, sy + sh * 0.68);
       }
+      const nk = r.s ? 1 - 0.6 * Math.max(0, Math.min(1, (light((r.col || look(r.kind, r.name))[0]) - 0.3) / 0.35)) : 0.7; kn.push(nk, nk, nk, nk);
       const w = r.s ? Math.min(r.w, ATLAS_W / PXM) : PLATE_W, h = r.s ? SIGN_H : PLATE_H, yc = r.s ? r.y || 3.45 : 2.6, dy = yc - 3.45;
       // стена смотрит по углу a: нормаль (sin a, cos a), вдоль стены (cos a, -sin a)
       const nx = Math.sin(r.a), nz = Math.cos(r.a), ux = Math.cos(r.a), uz = -Math.sin(r.a);
@@ -141,13 +144,13 @@ export function createSigns(THREE, scene, neon) {
     if (!q) return null;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); geo.setAttribute("aN", new THREE.Float32BufferAttribute(kn, 1));
     geo.setIndex(idx);
     geo.computeBoundingSphere();
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
-    const mat = new THREE.MeshBasicMaterial({ map: tex, color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const mat = new THREE.MeshBasicMaterial({ map: tex, color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); mat.onBeforeCompile = (sh) => { sh.uniforms.uLit = U.uLit; sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aN; varying float vN;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvN = aN;"); sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vN; uniform float uLit;").replace("#include <map_fragment>", "#include <map_fragment>\ndiffuseColor.rgb *= mix(1.0, vN, uLit);"); }; mat.customProgramCacheKey = () => "sign";
     const mesh = new THREE.Mesh(geo, mat);
     mesh.renderOrder = 1;
     scene.add(mesh);
@@ -170,7 +173,7 @@ export function createSigns(THREE, scene, neon) {
   function update(px, pz, nightK = 0) {
     night = nightK;
     for (const b of built.values()) if (b) b.mat.color.setScalar(0.5 + neon.lit * 0.95);
-    tubeM.color.setScalar(0.18 + neon.lit * 2.4);
+    tubeM.color.setScalar(0.18 + neon.lit * 2.4); U.uLit.value = Math.min(1, neon.lit);
     if (--tick > 0) return;
     tick = 15;
     const gi = Math.floor(px / GROUP), gj = Math.floor(pz / GROUP);

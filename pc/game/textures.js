@@ -37,10 +37,12 @@ vec3 skyRef(vec3 R, float city) {
   float roof = city * (0.16 + 0.26 * floor(texture2D(tNoise, vec2(az * 0.7, 0.37)).r * 6.0) / 6.0);
   float b = smoothstep(roof + 0.02, roof - 0.02, h);
   vec2 wc = vec2(az * 26.0, h * 34.0);
-  float win = step(0.35, fract(wc.x)) * step(0.4, fract(wc.y));
-  float lit = step(0.72, fract(sin(dot(floor(wc), vec2(12.9898, 78.233))) * 43758.5453));
-  win *= step(0.95, city);
-  vec3 bl = mix(uHor * vec3(0.52, 0.47, 0.42), uHor * 0.24, win * 0.7) + vec3(1.0, 0.72, 0.4) * win * lit * uNight * 0.5;
+  vec2 wf = fract(wc); float win = smoothstep(0.42, 0.50, wf.x) * smoothstep(1.0, 0.93, wf.x) * smoothstep(0.38, 0.46, wf.y) * smoothstep(1.0, 0.93, wf.y);
+  float wr = fract(sin(dot(floor(wc), vec2(12.9898, 78.233))) * 43758.5453), glass = step(0.95, city);
+  win *= glass;
+  // ночью дома напротив подсвечены снизу фонарями, горит примерно каждое шестое окно
+  vec3 bl = mix(uHor * vec3(0.52, 0.47, 0.42), uHor * 0.24, win * 0.7)
+    + uNight * (mix(vec3(1.0, 0.68, 0.38), vec3(0.78, 0.87, 1.0), step(0.95, wr)) * win * step(0.83, wr) * 0.34 + glass * vec3(0.105, 0.072, 0.045) * (1.0 - 0.7 * win) * (1.0 - smoothstep(-0.1, 0.5, h)));
   return mix(sky, bl, b);
 }`;
 

@@ -314,18 +314,23 @@ vec3 hall(vec3 p, vec3 d, float hw, float H, float sd, int kd, vec3 br) {
   function wallAt(x, z, nx, nz) { for (const t of tiles.values()) { if (x < t.x0 - 1 || x > t.x1 + 1 || z < t.z0 - 1 || z > t.z1 + 1) continue; for (const w of t.walls) { if (w.y0 > 0.1 || w.nx * nx + w.nz * nz < 0.96) continue; const px = x - w.ax, pz = z - w.az, o = px * w.nx + pz * w.nz; if (o < -0.6 || o > 0.8) continue; const s = (px * (w.bx - w.ax) + pz * (w.bz - w.az)) / w.l; if (s > 0.6 && s < w.l - 0.6) return [w, s]; } } return null; }
   // стена у точки из игры: точка часто стоит на самом углу, поэтому берём и чуть за концом стены, а совсем короткие обходим
   function wallBy(x, z, nx, nz) {
-    let best = null, bd = 1e9; for (const t of tiles.values()) { if (x < t.x0 - 3 || x > t.x1 + 3 || z < t.z0 - 3 || z > t.z1 + 3) continue; for (const w of t.walls) { if (w.y0 > 0.1 || w.nx * nx + w.nz * nz < 0.9) continue; const px = x - w.ax, pz = z - w.az, o = px * w.nx + pz * w.nz; if (o < -1 || o > 1.2) continue; const s = (px * (w.bx - w.ax) + pz * (w.bz - w.az)) / w.l, out = Math.max(0, -s, s - w.l); if (out > 1.8) continue; const c = out + Math.max(0, 5 - w.l) * 1.5 + Math.abs(o) * 0.5; if (c < bd) { bd = c; best = [w, Math.max(0, Math.min(w.l, s))]; } } }
+    let best = null, bd = 1e9; for (const t of tiles.values()) { if (x < t.x0 - 3 || x > t.x1 + 3 || z < t.z0 - 3 || z > t.z1 + 3) continue; for (const w of t.walls) { const al = w.nx * nx + w.nz * nz; if (w.y0 > 0.1 || al < 0.45) continue; const px = x - w.ax, pz = z - w.az, o = px * w.nx + pz * w.nz; if (o < -1 || o > 1.2) continue; const s = (px * (w.bx - w.ax) + pz * (w.bz - w.az)) / w.l, out = Math.max(0, -s, s - w.l); if (out > 1.8) continue; const c = out + Math.max(0, 5 - w.l) * 1.5 + Math.abs(o) * 0.5 + Math.max(0, 0.94 - al) * 4; if (c < bd) { bd = c; best = [w, Math.max(0, Math.min(w.l, s))]; } } }
     return best;
   }
   const under = (w, y) => Math.max(2.72, Math.min(y, w.top - 0.86)); // на низком доме вывеска прячется под карниз
   // места из игры: бизнесы и магазины получают настоящую витрину, дома — дверь. Точка сдвигается к середине окна, чтобы вход не резал соседние окна
   function front(mk) {
-    const kind = FRONT[mk.kind]; if (!kind || mk.bare) return null; const o = (mk.at0 ||= [mk.fx, mk.fz, mk.x, mk.z]), hit = wallBy(o[0], o[1], mk.nx, mk.nz), g = hit && grid(hit[0]), R = { kind, hw: kind === 1 ? 2.35 : 1.3, y: 3.45, w: null, top: 2.86 }; [mk.fx, mk.fz, mk.x, mk.z] = o; if (!hit) return R;
+    const kind = FRONT[mk.kind]; if (!kind || mk.bare) return null; const o = (mk.at0 ||= [mk.fx, mk.fz, mk.x, mk.z, mk.nx, mk.nz]), hit = wallBy(o[0], o[1], o[4], o[5]), g = hit && grid(hit[0]), R = { kind, hw: kind === 1 ? 2.35 : 1.3, y: 3.45, w: null, top: 2.86 }; [mk.fx, mk.fz, mk.x, mk.z, mk.nx, mk.nz] = o; if (!hit) return R;
     const [w, s] = hit, dx = (w.bx - w.ax) / w.l, dz = (w.bz - w.az) / w.l; let u = w.u + s; R.w = w; R.a = Math.atan2(w.nx, w.nz);
     if (g) { const bw = g.bw, lo = Math.ceil((w.u + 0.15) / bw), hi = Math.floor((w.u + w.l - 0.15) / bw), n0 = Math.min(kind === 1 ? clamp(Math.round(5.4 / bw), 1, Math.max(1, Math.floor(7.4 / bw))) : 1, hi - lo); let ok = false;
       for (const lim of [3.2, 9]) for (let n = n0; n > 0 && !ok; n--) { if (kind === 1 && n * bw < 2.5) break; const b0 = clamp(Math.round(u / bw - n / 2), lo, hi - n), c = (b0 + n / 2) * bw; if (Math.abs(c - u) < lim) { ok = true; u = c; if (kind === 1) R.hw = (n * bw) / 2 - 0.05; } }
       R.y = clamp((Math.min(3.2, g.y1 * g.fh) + (1 + g.y0) * g.fh) / 2, 2.95, 3.9); if (kind === 1) R.y = under(w, R.y); R.top = Math.max(2.86, g.y1 * g.fh + 0.06); }
-    R.hw = Math.min(R.hw, w.l / 2 - 0.12); u = clamp(u, w.u + R.hw + 0.1, w.u + w.l - R.hw - 0.1); const q = u - w.u; mk.fx = w.ax + dx * q; mk.fz = w.az + dz * q; mk.x = o[2] + dx * (q - s); mk.z = o[3] + dz * (q - s); if (mk.ring) { mk.ring.position.set(mk.x, mk.ring.position.y, mk.z); mk.ring.updateMatrixWorld(true); }
+    R.hw = Math.min(R.hw, w.l / 2 - 0.12); u = clamp(u, w.u + R.hw + 0.1, w.u + w.l - R.hw - 0.1); const q = u - w.u; mk.fx = w.ax + dx * q; mk.fz = w.az + dz * q; {
+      // точка встаёт прямо перед дверью. Если там чужая стена или узко, подходит ближе или остаётся на старом месте
+      const free = (x, z) => !G.buildingAt(x, z, 0) && G.hit(o[2], o[3], x, z) > 1, D = clamp(Math.hypot(o[2] - o[0], o[3] - o[1]), 1.3, 2.4), spot = [[mk.fx + w.nx * D, mk.fz + w.nz * D], [mk.fx + w.nx * 1.3, mk.fz + w.nz * 1.3], [o[2] + dx * (q - s), o[3] + dz * (q - s)]].find(([x, z]) => free(x, z));
+      if (spot) [mk.x, mk.z] = spot; mk.nx = w.nx; mk.nz = w.nz;
+    }
+    if (mk.ring) { mk.ring.position.set(mk.x, mk.ring.position.y, mk.z); mk.ring.updateMatrixWorld(true); }
     if (!w.fr?.has(mk)) { (w.fr ||= new Map()).set(mk, [u - (kind === 1 ? R.hw : 1.35), u + (kind === 1 ? R.hw : 1.35)]); for (const e of w.sib) e.g = null; w.sib.doors = null; dirty = true; } return R;
   }
   const anchor = (list) => { for (const mk of list || []) front(mk); };

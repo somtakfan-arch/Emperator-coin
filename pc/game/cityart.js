@@ -57,10 +57,10 @@ vec3 room(vec2 p, vec2 sz, float h, float shop) {
   vec3 t = vec3((d.x > 0.0 ? sz.x - p.x : -p.x) / d.x, (d.y > 0.0 ? sz.y - p.y : -p.y) / d.y, dep / d.z);
   float tm = min(t.x, min(t.y, t.z));
   vec3 hp = q + d * tm;
-  vec3 wc = mix(vec3(0.80, 0.72, 0.60), 0.55 + 0.45 * cos(6.283 * (vec3(0.0, 0.33, 0.67) + h * 5.0)), 0.3), c;
+  vec3 wc = mix(vec3(0.80, 0.72, 0.60), 0.55 + 0.45 * cos(6.283 * (vec3(0.0, 0.33, 0.67) + h * 5.0)), fract(h * 29.0) < 0.12 ? 0.24 : 0.07), c; // обои почти у всех светлые
   if (tm == t.z) {
     c = wc; float fx = hp.x / sz.x, a = fract(h * 13.7), b = fract(h * 31.3);
-    if (shop > 0.5) { c = vec3(0.86, 0.84, 0.8); float sh = fract(hp.y / 0.42); vec2 g = floor(vec2(hp.x / 0.16, hp.y / 0.42)); if (hp.y < 2.2) c = sh < 0.1 ? vec3(0.5) : mix(vec3(0.3, 0.26, 0.22), 0.5 + 0.35 * cos(6.283 * (vec3(0.0, 0.3, 0.6) + fh1(g))), step(sh, 0.8) * 0.6); }
+    if (shop > 0.5) { c = vec3(0.86, 0.84, 0.8); float sh = fract(hp.y / 0.42); vec2 g = floor(vec2(hp.x / 0.16, hp.y / 0.42)); if (hp.y < 2.2) c = sh < 0.1 ? vec3(0.5) : mix(vec3(0.3, 0.26, 0.22), 0.5 + 0.35 * cos(6.283 * (vec3(0.0, 0.3, 0.6) + fh1(g))), step(sh, 0.8) * 0.4); }
     else {
       if (hp.y < 0.75 + a * 1.4 && fx > 0.08 + 0.35 * b && fx < 0.55 + 0.4 * a) c = mix(vec3(0.30, 0.18, 0.10), vec3(0.42, 0.40, 0.40), step(0.6, b)) * (fract(hp.x / 0.5) < 0.04 ? 0.6 : 1.0);
       else if (abs(hp.y - 1.75) < 0.28 && abs(fx - 0.35 - 0.3 * a) < 0.14) c = mix(vec3(0.7), 0.4 + 0.4 * cos(vec3(1.0, 2.0, 4.0) * (h * 40.0 + hp.x * 3.0)), 0.8);
@@ -943,7 +943,7 @@ export function createArt(THREE, renderer, scene, TX) {
     const z = TX.U.uZen.value, g = z.r * 0.3 + z.g * 0.55 + z.b * 0.15;
     z.lerp(GZ.setRGB(g, g * 1.03, g * 1.08), cloud * 0.85); z.lerp(GN, cloud * night * 0.8); // ночью низкие тучи светятся от города
     const wet = W.rain ? 1 : 0, snow = W.snow ? 1 : 0, want = snow ? (W.snow > 1 ? 1 : 0.85) : winter ? (W.rain ? 0.34 : 0.5) : 0, S = TX.U.uSnow; // зимой снег лежит и в ясный день
-    if (winter !== winter0) { winter0 = winter; S.value = want; TX.U.uIce.value = winter ? 1 : 0; }
+    if (winter !== winter0) { winter0 = winter; S.value = winter ? want : 0; TX.U.uIce.value = winter ? 1 : 0; }
     TX.U.uWet.value += (wet - TX.U.uWet.value) * Math.min(1, dt * (wet ? 0.12 : 0.03));
     S.value += (want - S.value) * Math.min(1, dt * (want > S.value ? 0.06 : 0.02));
   }

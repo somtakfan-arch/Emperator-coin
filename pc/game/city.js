@@ -486,7 +486,9 @@ export async function createCity(kit, api) {
   const things = createThings(THREE, scene, G, cars3d.envMap), anyRoad = (e) => e.cl <= 9, forest = createForest(THREE, scene, art.TREES, probe.mark), grass = createGrass(THREE, scene, G, TX.U), drifts = createDrifts(THREE, scene, G, TX), street = createStreet(THREE, { scene, TX, things, envMap: cars3d.envMap, hour: () => gameHour() }), marks = createLandmarks(THREE, G, TX, scene, () => gameHour()), monuments = createMonuments(THREE, G, TX, scene, street, cars3d.envMap);
   const festive = createFestive(THREE, { neon, G, art, TX, envMap: cars3d.envMap, active: () => holidays() && season.winter });
   const gilt = new THREE.MeshStandardMaterial({ color: "#d9a94a", metalness: 1, roughness: 0.32, envMap: cars3d.envMap, envMapIntensity: 1.2 });
-  const iconic = createIconic(THREE, TX, { envMap: cars3d.envMap, statue: (f, H, fn) => street.whenReady(() => fn(street.statue(f, H, gilt))) }), stucco = createStucco(THREE, TX, G, (x, z, plain) => (markersByTile.get(Math.floor(x / G.T) + "," + Math.floor(z / G.T)) || []).some((m) => !(plain && FRONT[m.kind] === 1) && Math.hypot(m.x - x, m.z - z) < 5), things.front); scene.add(stucco.root); Object.assign(signs.hooks, { ready: (k) => chunks.has(k), place: stucco.shops, gone: (k) => { stucco.unshop(k); things.front(k, []); }, extra: placeRecs });
+  const iconic = createIconic(THREE, TX, { envMap: cars3d.envMap, statue: (f, H, fn) => street.whenReady(() => fn(street.statue(f, H, gilt))) }), stucco = createStucco(THREE, TX, G, (x, z, plain) => (markersByTile.get(Math.floor(x / G.T) + "," + Math.floor(z / G.T)) || []).some((m) => !(plain && FRONT[m.kind] === 1) && Math.hypot(m.x - x, m.z - z) < 5), things.front); scene.add(stucco.root); // дом у точки может лежать в соседнем квартале: вывески и витрины игровых мест ставим, когда построены все кварталы вокруг
+  const around = (k) => { const [i, j] = k.split(",").map(Number); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (!chunks.has(i + a + "," + (j + b)) && G.loaded((i + a) * G.T + 1, (j + b) * G.T + 1) && G.tile(i + a, j + b)) return false; return true; };
+  Object.assign(signs.hooks, { ready: (k) => chunks.has(k) && (!placeRecs(k).length || around(k)), place: stucco.shops, gone: (k) => { stucco.unshop(k); things.front(k, []); }, extra: placeRecs });
   const under3d = createUnder(THREE, { TX, G, envMap: cars3d.envMap });
   function buildTile(t) {
     const ch = mesher.build(t, true), tk = t.i + "," + t.j; stucco.add(tk, ch.grp.userData.walls); stucco.anchor([...(markersByTile.get(tk) || []), ...(t.mdoors || [])]); under3d.decorate(t, ch.grp, ch.own);
@@ -895,21 +897,25 @@ export async function createCity(kit, api) {
       b.className = "btn" + (o.main ? " btn-main" : ""); t.textContent = o.label;
       if (o.sub) { const s = document.createElement("small"); s.textContent = o.sub; t.append(s); }
       if (!body && i < 9) { k.textContent = i + 1; b.append(k); }
-      b.append(t); b.disabled = !!o.disabled;
+      b.append(t); b.disabled = !!o.disabled; if (!o.fn && !o.keep) b.dataset.quit = 1;
       b.addEventListener("click", () => { if (!o.keep) closeDialog(); o.fn?.(); });
       b.addEventListener("pointerenter", () => { if (!b.disabled) dlgMark(b); });
       ui.dlgOpts.append(b);
     });
-    const L = [...ui.dlgOpts.children]; dlgMark(L.find((b) => b.classList.contains("btn-main") && !b.disabled) || L.find((b) => !b.disabled));
+    const L = [...ui.dlgOpts.children]; dlgMark(body ? null : L.find((b) => b.classList.contains("btn-main") && !b.disabled) || L.find((b) => !b.disabled));
     ui.dlg.hidden = false; ui.dlgOpts.scrollTop = 0; document.exitPointerLock?.();
   }
-  const dlgMark = (b) => { for (const o of ui.dlgOpts.children) o.classList.toggle("sel", o === b); b?.scrollIntoView?.({ block: "nearest" }); };
-  // клавиши: стрелки или W и S выбирают, E берёт, цифры сразу, Esc закрывает последним пунктом
+  const dlgMark = (b) => { for (const o of ui.dlg.querySelectorAll(".btn")) o.classList.toggle("sel", o === b); b?.scrollIntoView?.({ block: "nearest" }); };
+  // клавиши: стрелки или W и S выбирают, E берёт, цифры сразу, Esc закрывает без ответа. Список станций в две колонки, по нему ходят и вбок
+  const QUIT = /^(Уйти|Выйти|Назад|Не сейчас|Понял|Закрыть|Ясно|Отмена|Потом|Позже|Держись|Не надо|Остаться|Отойти|Отказаться|Бросить)/;
   window.addEventListener("keydown", (e) => {
-    if (ui.dlg.hidden || !ui.dlg.classList.contains("card") || e.target instanceof HTMLInputElement) return;
-    const L = [...ui.dlgOpts.children].filter((b) => !b.disabled), at = L.findIndex((b) => b.classList.contains("sel")), k = keyOf(e), step = ["arrowdown", "s"].includes(k) ? 1 : ["arrowup", "w"].includes(k) ? -1 : 0;
-    const go = (b) => { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat && b && !b.disabled) b.click(); };
-    if (step && L.length) { e.preventDefault(); dlgMark(L[(at + step + L.length) % L.length]); } else if (["e", "enter"].includes(k)) go(L[at]); else if (k >= "1" && k <= "9") go(ui.dlgOpts.children[+k - 1]); else if (k === "escape" && /^(Уйти|Назад|Не сейчас|Понял|Закрыть|Ясно|Отмена|Потом|Держись|Не надо)/.test(L[L.length - 1]?.querySelector("span").textContent || "")) go(L[L.length - 1]);
+    if (ui.dlg.hidden || (e.target instanceof HTMLInputElement && keyOf(e) !== "escape")) return;
+    const k = keyOf(e), go = (b) => { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat && b && !b.disabled) b.click(); };
+    if (k === "escape") { go([...ui.dlgOpts.children].reverse().find((b) => !b.disabled && (b.dataset.quit || QUIT.test(b.querySelector("span")?.textContent || "")))); return; }
+    const list = ui.dlgBody.querySelector(".metro-list"); if (!list && !ui.dlg.classList.contains("card")) return;
+    const opts = [...ui.dlgOpts.children].filter((b) => !b.disabled), L = [...(list ? list.querySelectorAll(".btn") : []), ...opts], n = L.length - opts.length, at = L.findIndex((b) => b.classList.contains("sel"));
+    const down = ["arrowdown", "s"].includes(k), up = ["arrowup", "w"].includes(k), side = n && at >= 0 && at < n ? (["arrowright", "d"].includes(k) ? 1 : ["arrowleft", "a"].includes(k) ? -1 : 0) : 0;
+    if ((down || up || side) && L.length) { e.preventDefault(); const to = side ? Math.max(0, Math.min(n - 1, at + side)) : at < 0 ? 0 : at < n ? (down ? Math.min(n, at + 2) : at - 2) : at + (down ? 1 : -1); dlgMark(L[(to + L.length) % L.length]); } else if (["e", "enter"].includes(k)) go(L[at]); else if (!list && k >= "1" && k <= "9") go(ui.dlgOpts.children[+k - 1]);
   }, true);
   function closeDialog() {
     if (dlgCleanup) { dlgCleanup(); dlgCleanup = null; }
