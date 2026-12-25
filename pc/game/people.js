@@ -127,7 +127,7 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
   function rimOf(id) {
     let r = rims.get(id); if (r) return r; const [o, n] = PART[id].lods[0], p = new Int16Array(BIN, o, n * 4), y = new Array(48).fill(0), w = new Array(48).fill(0.09), lo = PART[id].neck.map((v) => v / 1000 - 0.03), each = (f) => { for (let i = 0; i < n; i++) { const X = p[i * 4] / 16000, Y = p[i * 4 + 1] / 16000, Z = p[i * 4 + 2] / 16000 + 0.02, R = Math.hypot(X, Z), a = (Math.atan2(X, -Z) / (2 * Math.PI) + 0.5) * 48 - 0.5; if (R < 0.055 || R > 0.135) continue; for (const j of [Math.floor(a), Math.ceil(a)]) f((j + 48) % 48, Y, R); } };
     each((j, Y) => { if (Y > lo[j]) y[j] = Math.max(y[j], Y); }); for (let j = 0; j < 48; j++) if (!y[j]) y[j] = lo[j] + 0.03; const m = new Array(48).fill(0); each((j, Y, R) => { if (Math.abs(Y - y[j]) < 0.014) m[j] = Math.max(m[j], R); });
-    const soft = (T) => T.map((_, j) => { let q = 0; for (let k = -2; k <= 2; k++) q += T[(j + k + 48) % 48] * [0.1, 0.2, 0.4][2 - Math.abs(k)]; return q; }); r = { y: soft(y), r: soft(m.map((v, j) => v || w[j])) }; rims.set(id, r); return r;
+    const soft = (T) => T.map((_, j) => { let q = 0; for (let k = -2; k <= 2; k++) q += T[(j + k + 48) % 48] * [0.1, 0.2, 0.4][2 - Math.abs(k)]; return q; }); r = { y: soft(y), r: soft(m.map((v, j) => v || w[j])), d: id === "f_puffer" ? 0.074 : 0.068 }; rims.set(id, r); return r;
   }
   // Волосы выходят из-под края шапки и уходят внутрь высокого ворота, а не режутся поверх. Пряди поджимаем к голове, порядок слоёв остаётся
   function tress(q, h, P, v, n) {
@@ -140,7 +140,7 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
       }
       if (C) {
         const X = P[w], Z = P[w + 2] + 0.02, b = (Math.atan2(X, -Z) / (2 * Math.PI) + 0.5) * 48 - 0.5, up = P[w + 1] - round48(C.y, b), r = Math.hypot(X, Z); if (up < -0.03) h[a] = 1; if (up > 0.09 || r < 0.05) continue;
-        const L = round48(C.r, b) - 0.068 + Math.max(0, up) * 0.9, k = 1 + ((0.05 + press(r - 0.05, L)) / r - 1) * Math.min(1, (0.09 - up) / 0.04); P[w] = X * k; P[w + 2] = Z * k - 0.02;
+        const L = Math.max(0.006, round48(C.r, b) - C.d + Math.max(0, up) * 0.9), k = 1 + ((0.05 + press(r - 0.05, L)) / r - 1) * Math.min(1, (0.09 - up) / 0.04); P[w] = X * k; P[w + 2] = Z * k - 0.02;
       }
     }
   }
@@ -272,9 +272,9 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     else if (look === "tee") T(I.top || (s === "m" ? pick(["tee", "tee", "polo"]) : "tee"), top);
     else if (look === "jacket") T(I.top || (s === "m" ? pick(["jacket", "denim", "jacket"]) : pick(["knit", "sweater"])), top);
     else if (look === "coat") { T("under", lin(pick(["#d8d2c6", "#2b2d33", "#6a2f2f", "#8a8d92"], 2)), { fix: 1, vee: s === "m" ? 1.43 : 1.35, low: belt(`${s}_${I.legs || (s === "m" ? "trousers" : pick(["tight", "skirt"], 3))}`) }); T("coat", top, { grow: s === "m" ? 0.012 : 0.004 }); }
-    else if (look === "puffer") T("puffer", top, { rough: 0.42 });
+    else if (look === "puffer") T("puffer", top);
     else if (look === "suit") { full = true; T(I.top || (s === "m" ? pick(["suit", "suit2"]) : "suit"), top); }
-    else if (look === "uniform" && o.cold) { T("puffer", [0.012, 0.018, 0.042], { rough: 0.5 }); if (s === "m") T("vest", [0.018, 0.022, 0.032], { grow: 0.03 }); }
+    else if (look === "uniform" && o.cold) { T("puffer", [0.012, 0.018, 0.042]); if (s === "m") T("vest", [0.018, 0.022, 0.032], { grow: 0.036 }); }
     else if (look === "uniform") { T(s === "m" ? "copshirt" : "blouse", top); if (o.vest !== false && s === "m") T("vest", [0.018, 0.022, 0.032], {}); }
     else if (look === "work") { full = true; T("work", WHITE); }
     else T(I.top || (s === "m" ? pick(["sweater", "knit", "shirt"]) : pick(["sweater", "knit", "lace"])), top);
