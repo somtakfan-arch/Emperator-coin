@@ -103,3 +103,6 @@ body:has(#map-wait:not([hidden], .still)) #city-hud { opacity: 0; }
 .act-btn.side { left: auto; right: 20px; top: auto; bottom: calc(var(--b, 14px) + 74px); transform: none; }
 /* в помещении карта района не нужна: пустая рамка только мешала */
 #city-hud.indoors .minimap { display: none; }
+
+.metro-list .btn { position: relative; }
+.metro-list i { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; }

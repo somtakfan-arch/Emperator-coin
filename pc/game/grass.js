@@ -19,6 +19,7 @@ export function createGrass(THREE, scene, G, U) {
     for (const [k, v] of LAYERS) for (const a of t.a) if (a.k === k) { fill(m, a.rings, x0, z0, v); any ||= v > 0; }
     if (any) {
       for (const p of t.st?.pads || []) fill(m, [p], x0, z0, 0);
+      for (const q of t.pits || []) { const w = q.W / 2 + 0.6; fill(m, [[...q.at(-0.9, -w), ...q.at(q.len + 0.7, -w), ...q.at(q.len + 0.7, w), ...q.at(-0.9, w)]], x0, z0, 0); }
       for (const b of t.b) if (!(b.mh > 2.2)) fill(m, b.rings, x0, z0, 0);
       for (const r of t.r) { const w = r.w / 2 + 0.45, P = r.pts; for (let q = 2; q < P.length; q += 2) { const ax = P[q - 2] - x0, az = P[q - 1] - z0, dx = P[q] - x0 - ax, dz = P[q + 1] - z0 - az, L2 = dx * dx + dz * dz || 1e-6, i0 = Math.max(0, Math.floor(Math.min(ax, ax + dx) - w)), i1 = Math.min(T - 1, Math.ceil(Math.max(ax, ax + dx) + w)), j0 = Math.max(0, Math.floor(Math.min(az, az + dz) - w)), j1 = Math.min(T - 1, Math.ceil(Math.max(az, az + dz) + w)); for (let jj = j0; jj <= j1; jj++) for (let ii = i0; ii <= i1; ii++) { const px = ii + 0.5 - ax, pz = jj + 0.5 - az, u = Math.max(0, Math.min(1, (px * dx + pz * dz) / L2)); if ((px - dx * u) ** 2 + (pz - dz * u) ** 2 < w * w) m[ii + jj * T] = 0; } } }
     } else m = 0;

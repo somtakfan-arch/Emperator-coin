@@ -69,17 +69,17 @@ export function createShops(X) {
     const alu = [[-W / 2, H / 2, 0.08, 0.1, H, 0.2], [W / 2, H / 2, 0.08, 0.1, H, 0.2], [0, H, 0.08, W + 0.1, 0.1, 0.2]], glass = [], bar = [];
     for (const q of [-1, 1]) { const x = q * W / 4; glass.push([x, H / 2 + 0.08, 0.07, W / 2 - 0.16, H - 0.36, 0.03]); alu.push([x, 0.26, 0.08, W / 2 - 0.08, 0.16, 0.07], [x, H - 0.1, 0.08, W / 2 - 0.08, 0.1, 0.07], [q * 0.045, H / 2, 0.08, 0.07, H - 0.1, 0.07]); bar.push([q * 0.13, 1.1, 0.16, 0.03, 0.5, 0.03]); }
     doors.ims = [
-      [alu, std({ color: "#8d9298", roughness: 0.45, metalness: 0.5, envMapIntensity: 0.7 })], [glass, std({ color: "#5d7482", roughness: 0.08, metalness: 0.35, envMapIntensity: 1.1, emissive: "#ffd9a0", emissiveIntensity: 0 })],
+      [alu, std({ color: "#3b3631", roughness: 0.5, metalness: 0.3, envMapIntensity: 0.6 })], [glass, std({ color: "#1c2124", roughness: 0.1, metalness: 0, envMapIntensity: 0.55, emissive: "#ffd9a0", emissiveIntensity: 0 })],
       [bar, std({ color: "#c9ccd0", roughness: 0.25, metalness: 0.9 })], [[[0, 0.09, 0.32, W + 0.5, 0.18, 0.62]], kit.TX.mat("granite", { color: "#a9a49c", macro: 0.1 })],
     ].map(([L, m]) => { const im = new THREE.InstancedMesh(box, m, L.length * DOORS); im.count = 0; im.frustumCulled = false; im.receiveShadow = true; im.castShadow = false; X.scene.add(im); return { L, im }; });
   }
   function streetDoors(dt) {
     doors.t -= dt; if (doors.t > 0) return; doors.t = 0.5;
     if (doors.ims) doors.ims[1].im.material.emissiveIntensity = X.life?.night?.() ? 0.26 : 0; // вечером за стеклом горит свет
-    const all = X.signs.nearby(P.x, P.z, 100), here = Math.hypot(P.x - doors.x, P.z - doors.z) < 14;
-    if (here && doors.n === all.length) return;
-    if (!doors.ims) buildDoors(); if (!here) { doors.x = P.x; doors.z = P.z; } doors.n = all.length;
-    const list = all.filter((r) => shopCat(r.kind)).map((r) => ({ r, d: Math.hypot(r.x - P.x, r.z - P.z) })).sort((a, b) => a.d - b.d).slice(0, DOORS), base = new THREE.Matrix4(), one = new THREE.Matrix4(), rot = new THREE.Quaternion(), up = new V3(0, 1, 0), p = new V3(), sc = new V3(), q0 = new THREE.Quaternion();
+    const all = X.signs.nearby(P.x, P.z, 100), here = Math.hypot(P.x - doors.x, P.z - doors.z) < 14, num = all.length * 1000 + X.signs.count; // у кого под вывеской есть витрина, у того есть и дверь
+    if (here && doors.n === num) return;
+    if (!doors.ims) buildDoors(); if (!here) { doors.x = P.x; doors.z = P.z; } doors.n = num;
+    const list = all.filter((r) => shopCat(r.kind) && !r.vit).map((r) => ({ r, d: Math.hypot(r.x - P.x, r.z - P.z) })).sort((a, b) => a.d - b.d).slice(0, DOORS), base = new THREE.Matrix4(), one = new THREE.Matrix4(), rot = new THREE.Quaternion(), up = new V3(0, 1, 0), p = new V3(), sc = new V3(), q0 = new THREE.Quaternion();
     for (const { L, im } of doors.ims) {
       let n = 0; for (const { r } of list) { base.compose(p.set(r.x, 0, r.z), rot.setFromAxisAngle(up, r.a), sc.set(1, 1, 1)); for (const b of L) { one.compose(p.set(b[0], b[1], b[2]), q0, sc.set(b[3], b[4], b[5])); im.setMatrixAt(n++, one.premultiply(base)); } }
       im.count = n; im.instanceMatrix.needsUpdate = true;

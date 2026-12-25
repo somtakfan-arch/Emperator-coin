@@ -184,6 +184,7 @@ export function createMapView(X, o) {
     for (const m of [...X.markers].filter((m) => m.kind !== "home" && (k > 0.12 || m.kind === "metro" || m.kind === "market" || o.ringKind(m) === "mine")).sort((a, b) => (o.ringKind(b) === "mine") - (o.ringKind(a) === "mine") || (rank[a.kind] || 9) - (rank[b.kind] || 9))) {
       const [gk, st] = markerGlyph(m); place(gk, st, m.x, m.z, nameOf(m), SUB[m.kind] || (st === "mine" ? "Твоё" : ""));
     }
+    if (k > 0.2) for (const s of o.metro?.() || []) place("metro", "metro", s.x, s.z, s.name, SUB.metro);
     if (k > 0.8) for (const s of X.signs?.nearby(view.x, view.z, Math.hypot(W, H) / 2 / k) || []) { const ct = shopCat(s.kind); if (ct) place(SHOPG[ct] || "shop", "ink", s.x, s.z, s.name, "Можно зайти"); }
     // издалека у района плашка: чей он и сколько там твоих точек
     const plates = [];

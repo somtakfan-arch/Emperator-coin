@@ -322,6 +322,34 @@ export function createCrowd(X) {
     else if (!p.cross && Math.random() < dt * 0.01) { p.want = Math.random() < 0.55 ? "phone" : "stand"; p.lane = 0.97; p.halt = 2.2; }
   }
 
+  // ───────── лестницы в переходы и метро: одни спускаются, другие выходят на улицу ─────────
+  let stairT = 0, stairL = [], stairAt = [1e9, 0];
+  function stairs(dt) {
+    if (!G.under) return; stairT -= dt; const far = Math.hypot(P.x - stairAt[0], P.z - stairAt[1]) > 60;
+    if (stairT <= 0 || far) { stairT = 1; stairL = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of G.tile(Math.floor(P.x / G.T) + a, Math.floor(P.z / G.T) + b)?.down || []) if (Math.hypot(q.x - P.x, q.z - P.z) < 80) { q.want = Math.round((q.st ? 6 : 2.2) * clamp(densAt(q.x, q.z) * 1.2, 0.12, 1)); q.n = 0; stairL.push(q); } }
+    for (const q of stairL) q.n = 0; for (const p of people) if (p.kind === "stair" && !p.dead) p.q.n++;
+    const lane = (q, up) => (up ? -1 : 1) * q.W * rnd(0.14, 0.32);
+    for (const q of stairL) {
+      if (q.n >= q.want || free.length < 20) continue;
+      if (far) { while (q.n < q.want) { const up = Math.random() < 0.5, p = alloc({ kind: "stair", q, up }); if (!p) break; p.s = rnd(0, q.len); p.l = p.el = lane(q, up); q.n++; stairStep(p, 0); } continue; }
+      if (Math.random() > dt * (q.st ? 1.3 : 0.45)) continue;
+      if (Math.random() < 0.5) { const p = alloc({ kind: "stair", q, up: true }); if (p) { p.s = q.len + 2.4; p.l = p.el = lane(q, true); stairStep(p, 0); } continue; }
+      // спускается тот, кто и так шёл мимо
+      let best = null, bd = 9; for (const p of people) { if (p.kind !== "amb" || p.dead || p.mode !== "walk" || p.lead || p.pal || p.cross) continue; const dx = p.x - q.x, dz = p.z - q.z, s = dx * q.ux + dz * q.uz; if (s > -0.8) continue; const d = Math.hypot(dx, dz); if (d < bd) { bd = d; best = p; } }
+      if (best) { best.kind = "stair"; best.q = q; best.up = false; best.s = -99; best.l = lane(q, false); best.halt = 0; }
+    }
+    stairAt = [P.x, P.z]; for (const p of people) if (p.kind === "stair" && !p.dead) stairStep(p, dt);
+  }
+  function stairStep(p, dt) {
+    const q = p.q; if (Math.hypot(p.x - P.x, p.z - P.z) > 95 && p.s > -99 && dt) { release(p); return; } p.mode = "walk";
+    if (p.s === -99) { // дойти до верхней ступени
+      const [x, z] = q.at(-0.7, p.l), dx = x - p.x, dz = z - p.z, l = Math.hypot(dx, dz); if (l < 0.35) { const ex = p.x - q.x, ez = p.z - q.z; p.s = ex * q.ux + ez * q.uz; p.el = ex * q.uz - ez * q.ux; return; }
+      W.turn(p, Math.atan2(-dx, -dz), dt * 6); [p.x, p.z] = X.collide(p.x + (dx / l) * p.spd * dt, p.z + (dz / l) * p.spd * dt, 0.3, p); if ((p.t -= dt) < -14) { p.kind = "amb"; p.mode = "stand"; p.t = 0; p.e = null; } return;
+    }
+    const st = p.s > 0 && p.s < q.len + 1 ? 0.62 : 1; p.s += (p.up ? -1 : 1) * p.spd * st * dt; p.el += (p.l - p.el) * Math.min(1, dt * 1.5); [p.x, p.z] = q.at(p.s, p.el); p.y = q.y(p.s); if (dt) W.turn(p, p.up ? q.a : q.a + Math.PI, dt * 6); else p.dir = p.up ? q.a : q.a + Math.PI;
+    if (!p.up && p.s > q.len + 2.6) release(p); else if (p.up && p.s < -1.2) { p.y = 0; p.kind = "amb"; p.mode = "stand"; p.t = 0; p.lane = null; p.e = null; p.cross = 0; }
+  }
+
   // ───────── лавки и остановки ─────────
   // места в осях вещи: x вдоль, z вперёд; люди появляются вдали или сразу после переезда, а не на глазах
   const SEATS = { bench: [[-0.62, 0.02], [0, 0.02], [0.62, 0.02]], bench2: [[-0.68, 0.03], [0, 0.03], [0.68, 0.03]], bench3: [[-0.75, 0.04], [0, 0.04], [0.75, 0.04], [-0.4, -0.04, 1], [0.4, -0.04, 1]] };
@@ -579,7 +607,7 @@ export function createCrowd(X) {
       const e2 = G.nearestEdge(a.x, a.z, (e) => e.cl <= 6, 30);
       const half = (e2 ? e2.e.w / 2 : 7) + 1.2 + row * 0.75;
       const x = a.x - a.dz * half * side + rnd(-0.2, 0.2), z = a.z + a.dx * half * side + rnd(-0.2, 0.2);
-      if (G.buildingAt(x, z, 0.2)) continue;
+      if (G.buildingAt(x, z, 0.2) || G.pitAt?.(x, z, 0.3)) continue;
       const p = alloc({ kind: "spect" });
       if (!p) break;
       p.x = x; p.z = z; p.dir = Math.atan2(a.dz * side, -a.dx * side);
@@ -682,7 +710,7 @@ export function createCrowd(X) {
 
   // ───────── концерт ─────────
   let concert = null;
-  function freeSpot(x, z, r = 0.4) { return !G.buildingAt(x, z, r) && !G.wet(x, z) && !G.shut?.(x, z); }
+  function freeSpot(x, z, r = 0.4) { return !G.buildingAt(x, z, r) && !G.wet(x, z) && !G.shut?.(x, z) && !G.pitAt?.(x, z, r); }
   function stageFacing(x, z) {
     // смотрим туда, где больше всего свободного места
     let best = 0, bd = 0;
@@ -934,7 +962,7 @@ export function createCrowd(X) {
   function update(dt, near, now) {
     propN = { pole: 0, balloon: 0, light: 0, umb: 0 };
     schedule();
-    ambient(dt, now); spots(dt);
+    ambient(dt, now); spots(dt); stairs(dt);
     updGathers(dt, now);
     if (parade) updParade(dt, now);
     if (concert) updConcert(dt, now);

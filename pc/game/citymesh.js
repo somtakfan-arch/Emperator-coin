@@ -1,8 +1,9 @@
 // 3D настоящей Москвы: из тайла карты (geo.js) собираются меши зданий, крыш, куполов, дорог с разметкой,
 // зебр, трамвайных путей, парков, воды с набережными, мостов, заборов, деревьев, фонарей и светофоров.
 // Всё одного вида в тайле склеивается в один меш, чтобы телефон тянул.
-import { ringArea, inRing, KIND, postsOf } from "./geo.js";
+import { ringArea, inRing, inPoly, KIND, postsOf } from "./geo.js";
 import { iconBuild } from "./iconic.js";
+import { cutPits } from "./under.js";
 
 export function createMesher(THREE, art, cutAt, opt = {}) {
   const MAT = art.MAT;
@@ -444,7 +445,10 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
   }
 
   // ───────── дороги ─────────
-  const ROADY = (cl) => (cl <= 2 ? 0.07 : cl <= 4 ? 0.066 : cl <= 7 ? 0.062 : cl <= 9 ? 0.058 : cl === 10 ? 0.052 : 0.048);
+  // проезды лежат чуть ниже пешеходных улиц: плитка Арбата или Никольской идёт поверх, без асфальтовых заплаток
+  const ROADY = (cl) => (cl <= 2 ? 0.07 : cl <= 4 ? 0.066 : cl <= 7 ? 0.062 : cl <= 9 ? 0.05 : cl === 10 ? 0.052 : 0.048);
+  // проезд через мощёную площадь: на карте покрытия нет, значит, оно такое же, как у площади
+  const onSquare = (sq, P) => { let n = 0, k = 0; for (let q = 2; q < P.length; q += 2) { const L = Math.hypot(P[q] - P[q - 2], P[q + 1] - P[q - 1]), m = Math.max(1, Math.round(L / 4)); for (let i = 0; i < m; i++) { const u = (i + 0.5) / m, x = P[q - 2] + (P[q] - P[q - 2]) * u, z = P[q - 1] + (P[q + 1] - P[q - 1]) * u; n++; if (sq.some((R) => inPoly(R, x, z))) k++; } } return k > n * 0.6; };
   // покрытие по карте: 1 брусчатка, 2 плитка, 3 гравий и грунт, 4 асфальт на дорожке, 5 доски
   let surf = null; fetch("/assets/surf.bin").then((r) => r.arrayBuffer()).then((b) => { const v = new DataView(b), n = v.getUint32(0, true), at = new Map(); for (let q = 0, o = 4; q < n; q++, o += 12) at.set(v.getInt16(o, true) + "," + v.getInt16(o + 2, true), [v.getUint32(o + 4, true), v.getUint32(o + 8, true)]); surf = { at, S: new Int16Array(b.slice(4 + n * 12)) }; }).catch(() => {});
   function surfOf(t, P) {
@@ -453,12 +457,13 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     return k;
   }
   function roadsGeo(t, out) {
+    const sq = t.a.filter((a) => AREA[a.k] === "square").map((a) => a.rings);
     for (const r of t.r) {
-      const P = r.pts, hw = r.w / 2, sf = r.flags & 4 || r.cl === 14 ? 0 : surfOf(t, P);
+      const P = r.pts, hw = r.w / 2; let sf = r.flags & 4 || r.cl === 14 ? 0 : surfOf(t, P); if (!sf && sq.length && (r.cl === 8 || r.cl === 9) && !(r.flags & 6) && onSquare(sq, P)) sf = 1;
       if (r.flags & 4) { zebra(out.mark, P, Math.max(2.5, r.w)); continue; }
       let g, y = ROADY(r.cl);
       // бортовой камень: полоса гранита чуть шире дороги, лежит под всеми дорогами, поэтому на перекрёстках её нет
-      if (r.cl <= 8 && !(r.flags & 2)) { ribbon(out.curb, P, hw + 0.17, 0.044); const n = P.length; disc(out.curb, P[0], P[1], hw + 0.17, 0.044, 12); disc(out.curb, P[n - 2], P[n - 1], hw + 0.17, 0.044, 12); }
+      if (r.cl <= 8 && !(r.flags & 2) && !(sf === 1 && r.cl === 8)) { ribbon(out.curb, P, hw + 0.17, 0.044); const n = P.length; disc(out.curb, P[0], P[1], hw + 0.17, 0.044, 12); disc(out.curb, P[n - 2], P[n - 1], hw + 0.17, 0.044, 12); }
       if (r.cl <= 9) g = r.cl <= 7 ? out.road : out.road2;
       else if (r.cl === 10) g = out.ped;
       else if (r.cl === 12 || r.cl === 15) g = out.path;
@@ -635,6 +640,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     buildingGeo(t, out); grp.userData.walls = out.walls;
     roadsGeo(t, out);
     areasGeo(t, out);
+    if (t.pits?.length) for (const k of ["ground", "curb", "road", "road2", "ped", "foot", "path", "steps", "park", "grass", "wood", "play", "pitch", "parking", "flower", "dirt", "square", "shrub", "deck", "ballast", "mark"]) cutPits(out[k], t.pits);
     const add = (geo, mat, shadow = false, recv = true) => {
       if (!geo) return;
       const m = new THREE.Mesh(geo, mat);

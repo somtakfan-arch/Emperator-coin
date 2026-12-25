@@ -27,7 +27,7 @@ export function createWalk(G, { walkRoad, green }) {
       let best = 0, b0 = 0, run = 0, s0 = 0; const end = () => { if (run > best && best < 3) { best = run; b0 = s0; } run = 0; };
       for (let d = a0; d <= a1 + 0.01 && best < 3; d += 0.5) {
         const x = p.x + nx * d, z = p.z + nz * d; let free = true; for (let i = 0; i < bad.length; i += 2) if (d > bad[i] && d < bad[i + 1]) { free = false; break; }
-        if (free) { const tt = Math.floor(x / G.T) === t.i && Math.floor(z / G.T) === t.j ? t : G.tileAt(x, z) || t; if (tt.onRoad(x, z, 0.1) || G.wet(x, z) || G.shut?.(x, z) || (!run && G.buildingAt(x, z))) free = false; }
+        if (free) { const tt = Math.floor(x / G.T) === t.i && Math.floor(z / G.T) === t.j ? t : G.tileAt(x, z) || t; if (tt.onRoad(x, z, 0.1) || G.wet(x, z) || G.shut?.(x, z) || G.pitAt?.(x, z, 0.25) || (!run && G.buildingAt(x, z))) free = false; }
         if (free) { if (!run) s0 = d; if (++run >= 8) end(); } else end();
       }
       if (G.shut?.(p.x + nx * m, p.z + nz * m)) hard[k] = 1; // каток, ёлка: напрямик не пройти

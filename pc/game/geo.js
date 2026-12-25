@@ -4,6 +4,7 @@
 // Координаты: метры от Красной площади, x на восток, z на юг.
 
 import { loadStreet } from "./street.js";
+import { loadUnder } from "./under.js";
 import { iconFix } from "./iconic.js";
 const GZ = typeof DecompressionStream !== "undefined";
 // файлы карты лежат как gzip в base64 (.txt), так их отдаёт любой хостинг
@@ -149,9 +150,9 @@ export async function loadGeo(base) {
   const [idxBuf, graphBuf, addrBuf] = await Promise.all([fetchGz(base + "index.txt"), fetchGz(base + "graph.txt"), fetchGz(base + "addr.txt")]);
   const I = JSON.parse(new TextDecoder().decode(idxBuf));
   const T = I.tile, SUP = I.sup;
-  const [, street] = await Promise.all([loadFix("/assets/fix.bin", T).catch((e) => console.warn("fix", e)), loadStreet("/assets/street.bin", T).catch((e) => console.warn("street", e))]);
+  const [, street, under] = await Promise.all([loadFix("/assets/fix.bin", T).catch((e) => console.warn("fix", e)), loadStreet("/assets/street.bin", T).catch((e) => console.warn("street", e)), loadUnder("/assets/under.json", T).catch((e) => console.warn("under", e))]);
   const STR = I.strings;
-  const G = { I, T, STR, far: FAR, tiles: new Map(), sups: new Map(), pending: new Map() };
+  const G = { I, T, STR, under, pitAt: (x, z, m) => under?.pitAt(x, z, m) || null, far: FAR, tiles: new Map(), sups: new Map(), pending: new Map() };
 
   // ───────── районы: взвешенный Вороной ─────────
   G.districtIdx = (x, z) => {
@@ -380,6 +381,7 @@ export async function loadGeo(base) {
   G.WM = WM; G.WN = WN;
   function prepTile(t) {
     street?.(t, addSeg); // памятники, лавки, остановки
+    under?.tile(t, addSeg); // лестницы в переходы и метро
     for (const b of t.b) {
       if (b.mh > 2.2) continue; // висящие части (купола, верхние ярусы) не мешают ходить
       if (b.kind === KIND.canopy) { for (const [x, z] of (b.posts = postsOf(b.rings, (x, z) => !t.onRoad(x, z, 0.3)))) for (const [p, q, r, s] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) addSeg(x + p * 0.16, z + q * 0.16, x + r * 0.16, z + s * 0.16, b); continue; }

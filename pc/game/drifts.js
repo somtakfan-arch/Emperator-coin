@@ -25,7 +25,7 @@ export function createDrifts(THREE, scene, G, TX) {
           const s = (k / m) * len; while (q < L.length - 1 && L[q] < s) q++; const l = L[q] - L[q - 1] || 1, f = (s - L[q - 1]) / l, dx = (p[q * 2] - p[q * 2 - 2]) / l, dz = (p[q * 2 + 1] - p[q * 2 - 1]) / l, x = p[q * 2 - 2] + dx * l * f, z = p[q * 2 - 1] + dz * l * f, nx = -dz * sd, nz = dx * sd;
           const ex = x + nx * (hw + 0.1), ez = z + nz * (hw + 0.1), big = sm(0.70, 0.92, noise(ex / 31 + 7, ez / 31)), w = w0 * (0.8 + 0.5 * noise(ex / 3.1, ez / 3.1)) * (1 + 0.55 * big), mx = x + nx * (hw + w * 0.5), mz = z + nz * (hw + w * 0.5), ox = x + nx * (hw + w), oz = z + nz * (hw + w);
           let a = sm(1 - share, 1 - share + 0.28, noise(ex / 11 + 3, ez / 11 + 9) * 0.8 + noise(ex / 2.7, ez / 2.7) * 0.2);
-          if (a > 0.02 && (t.onRoad(ex, ez, 0.02) || t.onRoad(ox, oz, 0.1) || open(mx, mz, r) || G.buildingAt(ox, oz, 0.3) || G.wet?.(ox, oz))) a = 0;
+          if (a > 0.02 && (t.onRoad(ex, ez, 0.02) || t.onRoad(ox, oz, 0.1) || open(mx, mz, r) || G.pitAt?.(mx, mz, 0.9) || G.buildingAt(ox, oz, 0.3) || G.wet?.(ox, oz))) a = 0;
           const row = { x, z, nx, nz, w, h: a * h0 * (0.7 + 0.6 * noise(ex / 1.9 + 5, ez / 1.9)) * (1 + 1.1 * big), a }; rows.push(row); prev = a;
         }
         // концы сугроба сходят на нет плавно

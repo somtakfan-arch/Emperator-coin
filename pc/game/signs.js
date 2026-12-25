@@ -48,7 +48,7 @@ const hash = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.54
 export const neonOf = (r) => { const h = hash(r.x, r.z); if (NEON[r.kind]) return h < 0.8 ? NEON[r.kind] : "white"; return h < 0.3 ? ["cyan", "pink", "warm", "red", "blue", "violet"][Math.floor(h * 20)] : null; };
 
 export function createSigns(THREE, scene, neon) {
-  const hooks = { ready: () => true, place() {}, gone() {} }; // city.js: витрины под вывесками ставит stucco.js
+  const hooks = { ready: () => true, place() {}, gone() {}, extra: () => [] }, came = new Set(); // city.js: витрины под вывесками ставит stucco.js
   const tubeM = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   const groups = new Map(); // "i,j" → Promise | массив записей по тайлам
   const byTile = new Map(); // "ti,tj" → записи
@@ -68,7 +68,7 @@ export function createSigns(THREE, scene, neon) {
         if (!byTile.has(tk)) byTile.set(tk, []);
         byTile.get(tk).push(rec);
       }
-    }).catch(() => {}));
+    }).catch(() => {}).finally(() => came.add(k)));
   }
 
   function fit(g, text, maxW, size, weight = 800) {
@@ -78,9 +78,9 @@ export function createSigns(THREE, scene, neon) {
   }
 
   function build(tk) {
-    const recs = byTile.get(tk);
-    if (!recs || !recs.length) return null;
-    hooks.place(tk, recs, look);
+    const all = [...hooks.extra(tk), ...(byTile.get(tk) || [])];
+    if (!all.length) return null;
+    hooks.place(tk, all, look); const recs = all.filter((r) => !r.hide && !r.d);
     // раскладываем прямоугольники полками
     const slots = [];
     let x = 0, y = 0, rowH = 0;
@@ -110,7 +110,7 @@ export function createSigns(THREE, scene, neon) {
       const [sx, sy, sw, sh] = slots[i];
       if (sy + sh > H) return;
       if (r.s) {
-        const [bg, fg] = look(r.kind, r.name);
+        const [bg, fg] = r.col || look(r.kind, r.name);
         g.fillStyle = bg; g.fillRect(sx, sy, sw, sh);
         g.fillStyle = "rgba(0,0,0,0.25)"; g.fillRect(sx, sy + sh - 2, sw, 2);
         g.fillStyle = fg; fit(g, r.name, sw - 8, Math.round(sh * 0.62));
@@ -188,7 +188,7 @@ export function createSigns(THREE, scene, neon) {
     }
     let budget = 2;
     for (const tk of want) {
-      if (built.has(tk) || !byTile.has(tk) || budget <= 0 || !hooks.ready(tk)) continue;
+      if (built.has(tk) || budget <= 0 || !hooks.ready(tk)) continue; const [gx, gz] = tk.split(",").map((q) => Math.floor((+q * TILE) / GROUP)); if (have(gx, gz) && !came.has(gx + "," + gz)) { loadGroup(gx, gz); continue; } if (!byTile.has(tk) && !hooks.extra(tk).length) continue;
       const nb = build(tk); if (nb) { nb.mesh.visible = shown; for (const e of nb.extra) e.visible = shown; }
       built.set(tk, nb); budget--;
     }
@@ -200,7 +200,7 @@ export function createSigns(THREE, scene, neon) {
   function nearby(x, z, r) {
     const out = [];
     for (let i = Math.floor((x - r) / TILE); i <= Math.floor((x + r) / TILE); i++) for (let j = Math.floor((z - r) / TILE); j <= Math.floor((z + r) / TILE); j++)
-      for (const q of byTile.get(i + "," + j) || []) if (q.s && Math.abs(q.x - x) < r && Math.abs(q.z - z) < r) out.push(q);
+      for (const q of byTile.get(i + "," + j) || []) if (q.s && !q.hide && Math.abs(q.x - x) < r && Math.abs(q.z - z) < r) out.push(q);
     return out;
   }
   return { hooks, nearby, update, clear, setOn, get count() { return built.size; }, get meshes() { return [...built.values()].filter(Boolean).map((b) => b.mesh); } };

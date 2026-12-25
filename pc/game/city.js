@@ -49,7 +49,8 @@ import { createForest } from "./forest.js";
 import { createLandmarks } from "./landmarks.js";
 import { createStreet } from "./street.js";
 import { createFestive } from "./festive.js";
-import { createStucco } from "./stucco.js";
+import { createStucco, FRONT } from "./stucco.js";
+import { createUnder } from "./under.js";
 import { createIconic } from "./iconic.js";
 import { createWalk } from "./walk.js";
 import { createMonuments } from "./monuments.js";
@@ -404,19 +405,7 @@ export async function createCity(kit, api) {
     steel: new THREE.MeshStandardMaterial({ color: "#c9ccd0", roughness: 0.25, metalness: 0.9, envMap: cars3d.envMap }), glass: glassM(),
     step: TX.mat("granite", { color: "#a9a49c", macro: 0.1 }), leafs: ["#9a6a48", "#7b8f80", "#8d7468", "#b07a50", "#8494a4"].map((c) => TX.mat("plaster", { uv: false, color: c, size: 1.2, nk: 0.4, rough: 0.6, macro: 0.1 })),
   });
-  const awnings = new Map();
-  let awnG = null;
-  function awnGeo() {
-    if (awnG) return awnG;
-    // x — вдоль фасада, z — от стены; полосы идут по скату, поэтому u растёт вдоль x
-    const P0 = [], U = [], I = [], w = 1.75, pts = [[0.02, 0.62], [1.2, 0.2], [1.2, -0.06]];
-    const quad = (a, b, c, d2, u0, u1) => { const n = P0.length / 3; P0.push(...a, ...b, ...c, ...d2); U.push(u0, 1, u1, 1, u1, 0, u0, 0); I.push(n, n + 3, n + 2, n, n + 2, n + 1); };
-    for (let k = 0; k < 2; k++) { const [z0, y0] = pts[k], [z1, y1] = pts[k + 1]; quad([-w, y0, z0], [w, y0, z0], [w, y1, z1], [-w, y1, z1], 0, 1); }
-    for (const q of [-1, 1]) quad([q * w, 0.62, 0.02], [q * w, 0.62, 0.021], [q * w, 0.2, 1.2], [q * w, 0.2, 0.02], 0, 0.04);
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P0, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeVertexNormals();
-    return (awnG = g);
-  }
-  // вывески, козырьки и мелочи у точек этого тайла
+  // мелочи у точек этого тайла
   function decorate(t, grp, own) {
     const list = markersByTile.get(t.i + "," + t.j);
     if (!list) return;
@@ -428,28 +417,6 @@ export async function createCity(kit, api) {
       const ry = Math.atan2(mk.nx, mk.nz);
       return mesh(GEO.sign, mat, mk.fx + mk.nx * 0.2, y, mk.fz + mk.nz * 0.2, w * 0.72, 0.8, 1, ry);
     };
-    const awning = (mk, color) => {
-      let mat = awnings.get(color);
-      if (!mat) { const tex = stripeTex(color, "#f4f1ea"); mat = std({ map: tex, side: THREE.DoubleSide }); awnings.set(color, mat); }
-// козырёк: скат на 1,2 м и свисающий край
-      const g = new THREE.Group(); g.position.set(mk.fx, 2.62, mk.fz); g.rotation.y = Math.atan2(mk.nx, mk.nz); grp.add(g);
-      const p = new THREE.Mesh(awnGeo(), mat); p.castShadow = p.receiveShadow = true; g.add(p);
-    };
-    // дверь: у заведений стеклянная в алюминиевой раме, у домов и подвалов железная с филёнками
-    const door = (mk) => {
-      const g = new THREE.Group(), shop = mk.kind === "biz" || mk.kind === "shop"; g.position.set(mk.fx, 0, mk.fz); g.rotation.y = Math.atan2(mk.nx, mk.nz); grp.add(g);
-      const put = (mat, x, y, z, w, h, d) => { const m = new THREE.Mesh(G1, mat); m.position.set(x, y, z); m.scale.set(w, h, d); m.castShadow = m.receiveShadow = true; g.add(m); };
-      const D = doorMats(), W = shop ? 1.7 : 1.24, H = 2.3, fr = shop ? D.alu : D.frame;
-      put(fr, -W / 2, H / 2, 0.08, 0.1, H, 0.2); put(fr, W / 2, H / 2, 0.08, 0.1, H, 0.2); put(fr, 0, H, 0.08, W + 0.1, 0.1, 0.2); put(D.step, 0, 0.09, 0.32, W + 0.5, 0.18, 0.62);
-      if (shop) {
-        for (const q of [-1, 1]) { const x = q * W / 4; put(D.glass, x, H / 2 + 0.08, 0.07, W / 2 - 0.16, H - 0.36, 0.03); put(fr, x, 0.26, 0.08, W / 2 - 0.08, 0.16, 0.07); put(fr, x, H - 0.1, 0.08, W / 2 - 0.08, 0.1, 0.07); put(fr, q * 0.045, H / 2, 0.08, 0.07, H - 0.1, 0.07); put(D.steel, q * 0.13, 1.1, 0.16, 0.03, 0.5, 0.03); }
-      } else {
-        const leaf = D.leafs[Math.abs(Math.round(mk.x * 3 + mk.z * 7)) % D.leafs.length];
-        put(leaf, 0, H / 2 + 0.06, 0.06, W - 0.1, H - 0.14, 0.09); put(leaf, 0, 1.68, 0.12, W - 0.4, 0.74, 0.04); put(leaf, 0, 0.74, 0.12, W - 0.4, 0.86, 0.04);
-        put(D.steel, W / 2 - 0.17, 1.12, 0.17, 0.035, 0.26, 0.05); put(D.steel, W / 2 - 0.17, 1.36, 0.13, 0.07, 0.07, 0.04); put(D.alu, -W / 2 - 0.26, 1.42, 0.03, 0.17, 0.26, 0.05);
-      }
-      return g;
-    };
     // сбоку от точки вдоль фасада
     const side = (mk, d, out) => [mk.x + mk.nz * d + mk.nx * out, mk.z - mk.nx * d + mk.nz * out];
     for (const mk of list) {
@@ -460,34 +427,21 @@ export async function createCity(kit, api) {
       mk.ring = ring;
       const r = mk.ref, hy = Math.min(4.6, Math.max(2.8, (mk.h || 6) - 1.2));
       switch (mk.kind) {
-        case "home": door(mk); break;
-        case "biz": case "shop": door(mk); sign(mk, r.name, r.color, hy); awning(mk, r.color); break;
+        // вход и вывеску у них ставят signs.js и stucco.js
+        case "home": case "house": case "biz": case "shop": case "chop": case "watches": case "promo": break;
         case "station": {
           stationFront ||= stationFacade({ THREE, TX, G, envMap: cars3d.envMap }); for (const [x, z, ry] of stationFront(mk, grp, own)) { const car = buildCar(null, true, null, grp, true); car.g.position.set(x, 0, z); car.g.rotation.y = ry; }
           break;
         }
-        case "chop": door(mk); sign(mk, "Разборка", "#c4572a", hy); awning(mk, "#c4572a"); break;
         case "depot": {
-          door(mk); sign(mk, "Доставка", "#2a9d9a", hy);
           const [x, z] = side(mk, 2.6, -0.4);
           for (const [dy, dd] of [[0.5, 0], [0.5, 1], [1.5, 0.5]]) mesh(G1, M.wood, x + mk.nz * dd, dy, z - mk.nx * dd, 0.95, 0.95, 0.95, Math.atan2(mk.nx, mk.nz));
           break;
         }
         case "metro": {
-          // павильон-вход и столб с красной «М»
-          const ry = Math.atan2(mk.nx, mk.nz);
-          const [px, pz] = side(mk, 0, -2.4);
-          mesh(G1, MAT.granite, px, 1.6, pz, 4.4, 3.2, 3, ry);
-          mesh(G1, doorMats().glass, px + mk.nx * 1.52, 1.2, pz + mk.nz * 1.52, 2.2, 2.4, 0.1, ry);
-          const tex = labelTex("М", "#c8352e"), mat = std({ map: tex, emissive: "#ff3a2a", emissiveIntensity: 0.5 });
-          own.push(tex, mat);
-          const [sx, sz] = side(mk, 3.2, 0.4);
-          mesh(G1, doorMats().alu, sx, 2.6, sz, 0.2, 5.2, 0.2);
-          mesh(G1, mat, sx, 5.6, sz, 1.6, 1.6, 0.25, ry);
-          const st = labelTex(r.name.replace(/^(Метро|Станция) /, ""), "#c8352e");
-          const sm = std({ map: st, emissive: "#ffffff", emissiveIntensity: 0.2 });
-          own.push(st, sm);
-          mesh(GEO.sign, sm, px + mk.nx * 1.6, 3.6, pz + mk.nz * 1.6, 0.5, 0.6, 1, ry);
+          if (mk.pit || mk.door) break; // настоящий вход строит under.js
+          const ry = Math.atan2(mk.nx, mk.nz), [sx, sz] = side(mk, 2.2, 0.2), tex = labelTex("М", "#c8352e"), mat = std({ map: tex, emissive: "#ff3a2a", emissiveIntensity: 0.5 }); own.push(tex, mat);
+          mesh(G1, doorMats().alu, sx, 2.2, sz, 0.8, 4.4, 0.2, ry); mesh(G1, mat, sx, 4.0, sz, 0.7, 0.7, 0.24, ry);
           break;
         }
         case "taxi": {
@@ -500,39 +454,42 @@ export async function createCity(kit, api) {
           mesh(GEO.sign, mat, mk.x + mk.nz * 1.8, 3.1, mk.z - mk.nx * 1.8, 0.3, 0.5, 0.4, Math.atan2(mk.nx, mk.nz));
           break;
         }
-        case "watches": door(mk); sign(mk, "Часы и сувениры", "#c9a227", hy); awning(mk, "#c9a227"); break;
         case "valet": {
-          door(mk); sign(mk, "Парковщик", "#c44569", hy);
           const [x, z] = side(mk, 5, 2.6);
           const c2 = buildCar("#f2c230", false, "lambo", grp, true); c2.g.position.set(x, 0, z); c2.g.rotation.y = Math.atan2(mk.nz, -mk.nx);
           break;
         }
         case "market": {
           // железная дверь, фонарь над ней и ящики: вывески нет
-          door(mk);
           mesh(G1, std({ color: "#c77dff", emissive: "#a050ff", emissiveIntensity: 1.6 }), mk.fx + mk.nx * 0.16, 2.55, mk.fz + mk.nz * 0.16, 0.5, 0.1, 0.12, Math.atan2(mk.nx, mk.nz));
-          const [x, z] = side(mk, 1.9, -0.7); for (const [dy, dd] of [[0.3, 0], [0.3, 0.7], [0.85, 0.3]]) mesh(G1, M.wood, x + mk.nz * dd, dy, z - mk.nx * dd, 0.6, 0.55, 0.55, Math.atan2(mk.nx, mk.nz) + dd * 0.2);
+          const [x, z] = side(mk, 1.9, -0.7); if (!G.tileAt(x, z)?.onRoad(x, z, 0.5)) for (const [dy, dd] of [[0.3, 0], [0.3, 0.7], [0.85, 0.3]]) mesh(G1, M.wood, x + mk.nz * dd, dy, z - mk.nx * dd, 0.6, 0.55, 0.55, Math.atan2(mk.nx, mk.nz) + dd * 0.2);
           break;
         }
-        case "promo": door(mk); sign(mk, "Клуб «Движ»", "#8a2d9e", hy); break;
         case "guard": {
           const [x, z] = side(mk, 0, -1.8);
           mesh(G1, MAT.booth, x, 1.4, z, 2.4, 2.8, 2.4, Math.atan2(mk.nx, mk.nz));
           sign(mk, "Охрана", "#2a2d34", 3.4, 0.6);
           break;
         }
-        case "house": door(mk); break;
       }
     }
+  }
+  // вывески игровых мест: те же, что у настоящих магазинов. Род заведения — по названию, от него зависит зал за стеклом и неон
+  const KINDS = [[/^Метро /, "office"], [/кафе|кофейн|чайн|столов|буфет|шаурм|суши|пекарн/i, "cafe"], [/рестор/i, "restaurant"], [/\bбар|бар |рюмочн|кальян|караоке|пив|винн|винот|клуб|покер|лофт/i, "bar"], [/обменник|банк/i, "bureau_de_change"], [/офис|хостел|отель|клиник|коворк|типограф|студи|фитнес|автомойк|шиномонт|склад|достав|парковщ|конюшн|гольф|разбор/i, "office"], [/аптек/i, "pharmacy"], [/ювелир/i, "shop:jewelry"], [/бутик|шоурум|бров|барбер|тату|мебел|галере|антиквар|сувенир|матр|скейт|ломбард|скупк|часов|часы/i, "shop:gift"], [/цвет/i, "shop:florist"], [/салон связи/i, "shop:mobile_phone"]];
+  const OWN = { chop: ["Разборка", "#c4572a"], depot: ["Доставка", "#2a9d9a"], watches: ["Часы и сувениры", "#c9a227"], valet: ["Парковщик", "#c44569"], promo: ["Клуб «Движ»", "#8a2d9e"] }, placeMemo = new Map();
+  function placeRecs(tk) {
+    let L = placeMemo.get(tk); if (L) return L; L = []; const [ti, tj] = tk.split(",").map(Number); for (const mk of [...(markersByTile.get(tk) || []), ...(G.tile(ti, tj)?.mdoors || [])]) { const f = FRONT[mk.kind]; if (!f || mk.bare) continue; const [name, bg] = OWN[mk.kind] || [mk.ref.name, mk.ref.color || "#2a2a2e"], c = new THREE.Color(bg), lum = c.r * 0.3 + c.g * 0.59 + c.b * 0.11; L.push({ s: f === 1 ? 1 : 0, d: f !== 1, mk, x: mk.fx, z: mk.fz, a: Math.atan2(mk.nx, mk.nz), w: 5, name, kind: (KINDS.find(([re]) => re.test(name)) || [0, "shop:convenience"])[1], col: [bg, lum > 0.42 ? "#17171a" : "#ffffff"] }); }
+    placeMemo.set(tk, L); return L;
   }
   const probe = createProbe(THREE, renderer, scene, TX.U), probeAt = new THREE.Vector3(1e9, 0, 0); let probeN = 0;
   const q3 = () => post.mode === "high" || post.mode === "ultra";
   const things = createThings(THREE, scene, G, cars3d.envMap), anyRoad = (e) => e.cl <= 9, forest = createForest(THREE, scene, art.TREES, probe.mark), grass = createGrass(THREE, scene, G, TX.U), drifts = createDrifts(THREE, scene, G, TX), street = createStreet(THREE, { scene, TX, things, envMap: cars3d.envMap, hour: () => gameHour() }), marks = createLandmarks(THREE, G, TX, scene, () => gameHour()), monuments = createMonuments(THREE, G, TX, scene, street, cars3d.envMap);
   const festive = createFestive(THREE, { neon, G, art, TX, envMap: cars3d.envMap, active: () => holidays() && season.winter });
   const gilt = new THREE.MeshStandardMaterial({ color: "#d9a94a", metalness: 1, roughness: 0.32, envMap: cars3d.envMap, envMapIntensity: 1.2 });
-  const iconic = createIconic(THREE, TX, { envMap: cars3d.envMap, statue: (f, H, fn) => street.whenReady(() => fn(street.statue(f, H, gilt))) }), stucco = createStucco(THREE, TX, G, (x, z) => (markersByTile.get(Math.floor(x / G.T) + "," + Math.floor(z / G.T)) || []).some((m) => Math.hypot(m.x - x, m.z - z) < 5)); scene.add(stucco.root); Object.assign(signs.hooks, { ready: (k) => chunks.has(k), place: stucco.shops, gone: stucco.unshop });
+  const iconic = createIconic(THREE, TX, { envMap: cars3d.envMap, statue: (f, H, fn) => street.whenReady(() => fn(street.statue(f, H, gilt))) }), stucco = createStucco(THREE, TX, G, (x, z, plain) => (markersByTile.get(Math.floor(x / G.T) + "," + Math.floor(z / G.T)) || []).some((m) => !(plain && FRONT[m.kind] === 1) && Math.hypot(m.x - x, m.z - z) < 5), things.front); scene.add(stucco.root); Object.assign(signs.hooks, { ready: (k) => chunks.has(k), place: stucco.shops, gone: (k) => { stucco.unshop(k); things.front(k, []); }, extra: placeRecs });
+  const under3d = createUnder(THREE, { TX, G, envMap: cars3d.envMap });
   function buildTile(t) {
-    const ch = mesher.build(t, true);
+    const ch = mesher.build(t, true), tk = t.i + "," + t.j; stucco.add(tk, ch.grp.userData.walls); stucco.anchor([...(markersByTile.get(tk) || []), ...(t.mdoors || [])]); under3d.decorate(t, ch.grp, ch.own);
     decorate(t, ch.grp, ch.own);
     piro.decorate(t, ch.grp, ch.own); street.decorate(t, ch.grp, ch.own);
     const str = neon.street((ch.grp.userData.lamps || []).filter((l) => !l[2])); if (str) { ch.grp.add(str); ch.own.push(str.geometry); }
@@ -585,7 +542,7 @@ export async function createCity(kit, api) {
       if (!G.loaded(i * T + 1, j * T + 1)) { if (d <= 2) mapWait = true; continue; }
       if (budget <= 0) break;
       const t = G.tile(i, j);
-      chunks.set(key, t ? buildTile(t) : null); if (t) { stucco.add(key, chunks.get(key).grp.userData.walls); things.tile(key, t, anyRoad, chunks.get(key).grp.userData.walls); forest.tile(key, chunks.get(key).grp); marks.tileCranes(key, t); glowMap.refresh(); } sky.mark(key, true);
+      chunks.set(key, t ? buildTile(t) : null); if (t) { things.tile(key, t, anyRoad, chunks.get(key).grp.userData.walls); forest.tile(key, chunks.get(key).grp); marks.tileCranes(key, t); glowMap.refresh(); } sky.mark(key, true);
       if (t) budget--;
     }
     for (const key of [...chunks.keys()]) {
@@ -598,14 +555,14 @@ export async function createCity(kit, api) {
   let homeLabel = null;
   const floatLabel = (text, color) => {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTex(text, color), depthWrite: false }));
-    s.scale.set(7, 1.75, 1);
+    s.scale.set(4.4, 1.1, 1);
     return s;
   };
   function rebuildHome() {
     const mk = homeMarker, L = HOME_LEVELS[C.home];
     if (homeLabel) { scene.remove(homeLabel); homeLabel.material.map.dispose(); homeLabel.material.dispose(); }
     homeLabel = floatLabel("Дом: " + L.name, "#2f7d4d");
-    homeLabel.position.set(mk.fx + mk.nx * 0.8, Math.min(5.6, (mk.h || 8) + 1), mk.fz + mk.nz * 0.8);
+    homeLabel.position.set(mk.fx + mk.nx * 0.8, Math.min(5.2, (mk.h || 8) + 1), mk.fz + mk.nz * 0.8);
     scene.add(homeLabel);
   }
 
@@ -2181,29 +2138,42 @@ export async function createCity(kit, api) {
     for (const c of traffic) resetTraffic(c, 25, 260);
   }
 
-  const METRO_FARE = 30;
+  // ───────── метро и подземные переходы: входы стоят там же, где в Москве ─────────
+  const METRO_FARE = 30, metroMk = new Map();
+  // у входа без своей точки на карте делаем такую же запись, чтобы работал любой вход любой станции
+  const metroOf = (w) => markers.find((m) => m.pit === w || m.door === w) || metroMk.get(w) || metroMk.set(w, { kind: "metro", id: "st-" + w.st.name, d: G.districtIdx(w.x, w.z), ref: { name: "Метро " + w.st.name }, name: "Метро " + w.st.name, x: w.x, z: w.z, [w.ux != null ? "pit" : "door"]: w }).get(w);
+  let stationList = null;
+  const stations = () => stationList || (stationList = (() => {
+    const by = new Map(), nm = (s) => s.toLowerCase().replace(/ё/g, "е"); if (!G.under) return []; for (const w of [...G.under.p.filter((q) => q.st), ...G.under.doors]) { const c = G.I.stations.find((s) => nm(s[0]) === nm(w.st.name)), d = c ? Math.hypot(w.x - c[1], w.z - c[2]) : 0, b = by.get(w.st.name); if (!b || d < b[1]) by.set(w.st.name, [w, d]); }
+    return [...by.entries()].map(([name, [w]]) => ({ name, w, st: w.st })).sort((p, q) => p.name.localeCompare(q.name, "ru"));
+  })());
+  // спустились, экран гаснет, вышли в другом месте лицом на улицу
+  function dive(fn) { paused = true; ui.fade?.classList.add("on"); setTimeout(() => { fn(); ui.fade?.classList.remove("on"); paused = false; api.resetClock(); }, 520); }
+  function emerge(w) { if (!w) return; const [x, z] = w.ux != null ? w.at(-1.6, 0) : [w.x, w.z]; P.x = x; P.z = z; P.cv = 0; P.dir = look.yaw = w.ux != null ? w.a : Math.atan2(-w.nx, -w.nz); look.pitch = -0.1; tp.dist = 0; }
+  const exitName = (q, r) => { const s = under3d.street(r) || districtName(DISTRICTS[G.districtIdx(r.x, r.z)]?.id), n = Math.max(2, Math.round(Math.hypot(r.x - q.x, r.z - q.z) / 2)); let road = false; for (let k = 1; k < n; k++) { const x = q.x + ((r.x - q.x) * k) / n, z = q.z + ((r.z - q.z) * k) / n; if (G.tileAt(x, z)?.onRoad(x, z, 0)) { road = true; break; } } return s + (road ? ", через дорогу" : ", эта сторона"); };
+  function crossUnder(q) {
+    const L = (q.to || []).map((k) => G.under.p[k]).filter(Boolean), go = (r) => dive(() => { const [x, z] = r.at(-1.6, 0); emerge(r); loadAround(x, z); api.toast(exitName(q, r).split(",")[0], 1600); });
+    if (!L.length) { api.toast("Дальше закрыто на ремонт", 1400); return; } if (L.length === 1) { go(L[0]); return; }
+    dialog({ title: "Подземный переход", text: "Куда выходим?", options: [...L.map((r, i) => ({ label: exitName(q, r), sub: `${Math.max(5, Math.round(Math.hypot(r.x - q.x, r.z - q.z) / 5) * 5)} м отсюда${r.st ? ", у метро " + r.st.name : ""}`, main: !i, fn: () => go(r) })), { label: "Остаться" }] });
+  }
   function openMetro(mk) {
     const D = DISTRICTS[mk.d];
     const wrap = document.createElement("div");
     wrap.className = "metro-list";
-    for (const m of markers) {
-      if (m.kind !== "metro" || m === mk) continue;
-      const b = document.createElement("button");
-      b.className = "btn metro-st";
-      b.textContent = m.ref.name.replace(/^(Метро|Станция) /, "");
-      const s = document.createElement("small");
-      s.textContent = DISTRICTS[m.d].name;
-      b.append(s);
-      b.disabled = money() < METRO_FARE;
+    const here = mk.ref.name.replace(/^(Метро|Станция) /, ""), had = new Set([here]);
+    const add = (name, sub, m, w, col) => {
+      const b = document.createElement("button"), s = document.createElement("small"); b.className = "btn metro-st";
+      if (col) { const i = document.createElement("i"); i.style.background = col; b.append(i); }
+      b.append(name); s.textContent = sub; b.append(s); b.disabled = money() < METRO_FARE;
       b.addEventListener("click", () => {
         closeDialog();
         if (!pay(METRO_FARE)) return;
-        teleport(m.x, m.z);
-        api.toast(`${m.ref.name}. ${DISTRICTS[m.d].tag}`, 2600);
-        event("metro");
+        dive(() => { teleport(m ? m.x : w.x, m ? m.z : w.z); emerge(w); api.toast(`Метро ${name}. ${sub}`, 2600); event("metro"); });
       });
       wrap.append(b);
-    }
+    };
+    for (const m of markers) if (m.kind === "metro" && m !== mk) { const name = m.ref.name.replace(/^(Метро|Станция) /, ""), w = m.pit || m.door; if (had.has(name)) continue; had.add(name); add(name, DISTRICTS[m.d].name, m, w, w?.st.col); }
+    for (const s of stations()) if (!had.has(s.name)) { had.add(s.name); add(s.name, DISTRICTS[G.districtIdx(s.w.x, s.w.z)]?.name || "Москва", null, s.w, s.st.col); }
     const left = (C.shops["m:" + mk.id] || 0) + 120000 - Date.now();
     dialog({
       title: mk.ref.name,
@@ -2215,6 +2185,7 @@ export async function createCity(kit, api) {
           holdup({ id: "m:" + mk.id, name: "Вагон метро", base: 0, rate: Math.round(30 * D.wealth), goods: Math.round(20 * D.wealth), aMin: 2.5, aMax: 6.5,
             warn: "Пассажир почуял руку в кармане", goodsWord: "телефонов на" });
         } },
+        ...(mk.pit?.to?.length ? [{ label: "Перейти под улицей", fn: () => crossUnder(mk.pit) }] : []),
         { label: "Выйти" },
       ],
     });
@@ -3159,7 +3130,7 @@ export async function createCity(kit, api) {
     if (keys.has("d") || keys.has("arrowright") || keys.has("в")) mx += 1;
     if (keys.has("w") || keys.has("arrowup") || keys.has("ц")) mz -= 1;
     if (keys.has("s") || keys.has("arrowdown") || keys.has("ы")) mz += 1;
-    lastDt = dt; things.update(P, dt); street.update(dt); festive.update(P, neon.lit); iconic.update(gameHour()); stucco.update(P, camera.position); marks.update(P); monuments.update(P); forest.update(P, post.mode); grass.update(P, real3d || season.winter ? "low" : post.mode); drifts.update(P, season.winter && !real3d, post.mode === "low" ? 60 : 150);
+    lastDt = dt; things.update(P, dt); street.update(dt); festive.update(P, neon.lit); iconic.update(gameHour()); stucco.update(P, camera.position); under3d.update(P, Math.min(1, art.night * 1.6)); marks.update(P); monuments.update(P); forest.update(P, post.mode); grass.update(P, real3d || season.winter ? "low" : post.mode); drifts.update(P, season.winter && !real3d, post.mode === "low" ? 60 : 150);
     if (loadingMap) { if (loadReady) finishLoad(); else return; }
     // джойстик вперёд-назад и вбок — относительно того, куда смотрит камера
     if (P.car) { driveUpdate(dt); mx = mz = 0; }
@@ -3232,6 +3203,7 @@ export async function createCity(kit, api) {
     action = null; dots.begin();
     let best = 99;
     const near = (d, a) => { if (d < best) { best = d; action = a; } };
+    if (homeLabel) homeLabel.visible = Math.hypot(P.x - homeMarker.x, P.z - homeMarker.z) > 18; // издалека видно, где дом; у двери табличка не нужна
 
     const tWant = extras ? extras.trafficWant(14, traffic.length - 14) : 14, tMul = extras ? extras.trafficMul() : 1;
     for (let i = 0; i < traffic.length; i++) {
@@ -3414,6 +3386,10 @@ export async function createCity(kit, api) {
         trunkAct(c, near);
         if (d < 2.8) near(d + 0.5, { title: "Чужая тачка", label: c.open ? "Сесть" : `Угнать, отмычек ${C.picks}`, fn: () => stealCar(c) });
       }
+      // лестница под землю: в метро или на другую сторону улицы
+      const q = G.pitAt(P.x, P.z, 2.6);
+      if (q) { const dx = P.x - q.x, dz = P.z - q.z, s = dx * q.ux + dz * q.uz; if (s < 0.6 && Math.abs(dx * q.uz - dz * q.ux) < q.W / 2 + 0.45) { const d = Math.max(0.12, -s * 0.4); if (q.st) { const m = metroOf(q); if (metroMk.has(q)) near(d, { title: m.ref.name, label: "Спуститься", fn: () => openMetro(m) }); } else if (q.to.length) near(d, { title: under3d.street(q) || "Подземный переход", label: "Спуститься в переход", fn: () => crossUnder(q) }); } }
+      for (const w of G.tileAt(P.x, P.z)?.mdoors || []) { const d = Math.hypot(P.x - w.x, P.z - w.z); if (d < 2.6) { const m = metroOf(w); if (metroMk.has(w)) near(d, { title: m.ref.name, label: "Спуститься", fn: () => openMetro(m) }); } }
     }
 
     if (ownCar && !P.car) {
@@ -3539,6 +3515,7 @@ export async function createCity(kit, api) {
     }
     for (const [x, z, g] of shopDots) mapv.put(c, g, mx(x), mz(z));
     for (const m of markers) { if (Math.abs(m.x - P.x) > R + 6 || Math.abs(m.z - P.z) > R + 6) continue; const [gk, st] = mapv.markerGlyph(m); mapv.put(c, glyph(gk, ic, st), mx(m.x), mz(m.z)); }
+    for (const e of mapMetro()) if (Math.abs(e.x - P.x) < R && Math.abs(e.z - P.z) < R) mapv.put(c, glyph("metro", ic, "metro"), mx(e.x), mz(e.z));
     for (const e of mapExtra()) if (Math.abs(e.x - P.x) < R && Math.abs(e.z - P.z) < R) mapv.put(c, glyph(e.kind, ic, e.style || "goal"), mx(e.x), mz(e.z));
     const dot = (x, z, r, col) => { c.fillStyle = col; c.strokeStyle = "#fff"; c.lineWidth = 1.5 * q; c.beginPath(); c.arc(mx(x), mz(z), r * q, 0, 7); c.fill(); c.stroke(); };
     for (const n of npcs) {
@@ -3559,6 +3536,10 @@ export async function createCity(kit, api) {
   // свои и особые места на карте
   const mapExtra = () => { const L = hub ? [{ kind: "bar", style: "mine", x: hub.door.x, z: hub.door.z, name: "Бар «Хапуга»", sub: "Свои люди, скупка, тачки", quick: "Бар" }] : []; if (ownCar && ownCar !== P.car) L.push({ kind: "taxi", style: "mine", x: ownCar.x, z: ownCar.z, name: ownCar.name, sub: "Твоя тачка", quick: "Тачка" }); if (C.drop) L.push({ kind: "drop", x: C.drop.x, z: C.drop.z, name: "Закладка", sub: "Забери заказ" }); return L; };
 
+  // все входы в метро; несколько спусков одной станции рядом — один значок
+  let metroPts = null;
+  const mapMetro = () => metroPts || (metroPts = (() => { const L = [], own = markers.filter((m) => m.kind === "metro"); for (const w of G.under ? [...G.under.p.filter((q) => q.st), ...G.under.doors] : []) { if (own.some((m) => Math.hypot(m.x - w.x, m.z - w.z) < 60) || L.some((q) => q.name === "Метро " + w.st.name && Math.hypot(q.x - w.x, q.z - w.z) < 60)) continue; const [x, z] = w.ux != null ? w.at(-1.25, 0) : [w.x, w.z]; L.push({ x, z, name: "Метро " + w.st.name }); } return L; })());
+
   // большая карта по тапу на мини-карту: улицы вокруг тебя или вся Москва
   const SHORT = { kremlin: "Кремль", yakimanka: "Якиманка", city: "Сити", chistye: "Чистые", meshchansky: "Мещанский", kitay: "Китай-город", zamosk: "Замоскв.", khamovniki: "Хамовники", basman: "Басманный" };
   // границы центра (Рублёвка лежит отдельно, далеко на западе)
@@ -3569,7 +3550,7 @@ export async function createCity(kit, api) {
     const pad = 150, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, h = Math.max(x1 - x0, z1 - z0) / 2 + pad;
     return { x0: cx - h, z0: cz - h, x1: cx + h, z1: cz + h };
   })();
-  const mapv = createMapView(X, { SHORT, BOUNDS, ringKind, currentTarget, extra: mapExtra, setWaypoint: (w) => { waypoint = w; api.toast(`Метка: ${w.name}`, 1600); }, here: () => G.addrOf(G.buildingAt(P.x, P.z, 25)) || streetHere(), openAddr: () => phone.open("addr") });
+  const mapv = createMapView(X, { SHORT, BOUNDS, ringKind, currentTarget, extra: mapExtra, metro: mapMetro, setWaypoint: (w) => { waypoint = w; api.toast(`Метка: ${w.name}`, 1600); }, here: () => G.addrOf(G.buildingAt(P.x, P.z, 25)) || streetHere(), openAddr: () => phone.open("addr") });
   function openBigMap(whole = false) { mapv.open(!!whole); }
   // название улицы, на которой стоишь
   function streetHere() {
@@ -3769,7 +3750,7 @@ export async function createCity(kit, api) {
     if (v) { ui.wait.classList.remove("go"); ui.wait.classList.add("still"); ui.wait.textContent = WAIT; ui.wait.hidden = false; menu.keep = [P.x, P.z, P.dir]; const [x, z] = hub.W(2.95, 12.1); P.x = x; P.z = z; P.dir = hub.HUB.a + Math.PI + 0.5; tp.dist = 3; refreshHero(); applyGfx(); loadAround(x, z); }
     else { ui.wait.classList.remove("still", "go"); [P.x, P.z, P.dir] = menu.keep; camera.fov = baseFov; tp.fov = 0; camera.updateProjectionMatrix(); ui.wait.hidden = true; loadAround(P.x, P.z); }
   }
-  function menuTick(dt, now) { lastDt = dt; if (loadingMap) { if (!loadReady) return false; finishLoad(); } if (post.waiting) return true; menu.t += dt; things.update(P, dt); street.update(dt); festive.update(P, neon.lit); iconic.update(gameHour()); stucco.update(P, camera.position); marks.update(P); monuments.update(P); forest.update(P, post.mode); grass.update(P, season.winter ? "low" : post.mode); drifts.update(P, season.winter, 60); crowd.update(dt, () => {}, now); menu.ok = true; return true; }
+  function menuTick(dt, now) { lastDt = dt; if (loadingMap) { if (!loadReady) return false; finishLoad(); } if (post.waiting) return true; menu.t += dt; things.update(P, dt); street.update(dt); festive.update(P, neon.lit); iconic.update(gameHour()); stucco.update(P, camera.position); under3d.update(P, Math.min(1, art.night * 1.6)); marks.update(P); monuments.update(P); forest.update(P, post.mode); grass.update(P, season.winter ? "low" : post.mode); drifts.update(P, season.winter, 60); crowd.update(dt, () => {}, now); menu.ok = true; return true; }
   function menuCam() {
     const a = hub.HUB.a, s = Math.sin(menu.t * 0.11), [x, z] = hub.W(2.3 + s * 0.35, 15.9 + Math.cos(menu.t * 0.09) * 0.25), [lx, lz] = hub.W(2.1, 6); camera.position.set(x, 1.42 + Math.sin(menu.t * 0.17) * 0.05, z); camera.fov = 36; camera.lookAt(lx, 2.15, lz); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); return a;
   }

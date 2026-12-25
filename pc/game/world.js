@@ -105,6 +105,10 @@ const METRO_NAMES = { kremlin: ["Охотный ряд", "Театральная
 const MARKETS = { taganka: "Подвал на Таганке", basman: "Подвал на Хитровке", zamosk: "Склад у Болота", khamovniki: "Подвал в Хамовниках", presnya: "Гаражи на Пресне", tverskaya: "Подворотня на Тверской", meshchansky: "Подвал на Сухаревке", city: "Паркинг под Сити" };
 // отделам полиции нужен дом с длинной ровной стеной и местом перед входом: точки подобраны заранее, номера из index.txt
 const STATION_AT = { kremlin: 3877, kitay: 1760, tverskaya: 1714, patriki: 4326, presnya: 1174, city: 3515, arbat: 2909, khamovniki: 3470, yakimanka: 2673, zamosk: 412, taganka: 270, basman: 791, chistye: 3972, meshchansky: 2286, rublevka: 4902 };
+// входы, до которых пешком не дойти: закрытые дворы и Кремль за стеной. Найдены заливкой всей карты, tools/map/flood.mjs
+const SHUT = new Set([207,241,366,382,388,493,504,536,641,820,858,865,984,1003,1223,1228,1409,1411,1413,1421,1438,1454,1465,1487,1512,1555,1557,1558,1563,1566,1577,1585,1586,1591,1592,1599,1602,1624,1640,1644,1650,1652,1657,1663,1667,1671,1681,1685,1704,1707,1717,1748,1768,1779,1787,1790,1794,1834,1837,1847,1859,1861,1862,1866,1871,1874,1876,1886,1888,1896,1907,1920,1921,1923,1928,1937,1951,1954,1971,1980,1986,1993,2001,2007,2012,2020,2025,2031,2032,2033,2034,2040,2041,2053,2059,2065,2081,2082,2086,2091,2092,2310,2451,2464,2496,2500,2517,2537,2545,2551,2567,2571,2584,2638,2643,2667,2716,2730,2737,2745,2760,2835,2846,2852,2903,2911,2956,2977,2981,2993,2995,3027,3035,3063,3096,3158,3209,3329,3337,3394,3396,3419,3438,3442,3453,3457,3478,3543,3547,3647,3850,3852,3853,3855,3856,3860,3861,3862,3865,3866,3869,3870,3871,3872,3873,3881,3886,3898,3899,3901,3902,3903,3905,3906,3907,3909,3911,3913,3915,3917,3918,3923,3924,3925,3926,3927,3929,3932,3933,3935,3936,3939,3942,3943,3946,3950,3953,3959,3979,4016,4022,4037,4044,4065,4066,4073,4103,4116,4121,4124,4135,4160,4165,4173,4198,4201,4202,4216,4245,4267,4284,4301,4340,4351,4387,4404,4432,4466,4478,4481,4486,4488,4492,4524,4528,4531,4544,4556]);
+// у стен Кремля места подобраны руками: дома на соседних улицах, а универмаг — в ГУМе, со стороны площади
+const AT = { "kremlin-0": 3937, "kremlin-1": 2093, "kremlin-s0": 3879, "depot-kremlin": 3941, "taxi-kremlin": 3945, "kremlin-2": [213.7, -263.1, 215.4, -265, -0.658, 0.753] };
 export function buildMarkers(G, fixed, fixedDistrict = "taganka") {
   const I = G.I, STR = G.STR;
   const norm = (s) => s.toLowerCase().replace(/ё/g, "е");
@@ -118,15 +122,19 @@ export function buildMarkers(G, fixed, fixedDistrict = "taganka") {
     const [sx, sz] = seed(D);
     return spotsBy[k].map((sp) => ({ sp, v: Math.hypot(sp.x - sx, sp.z - sz) + ihash(sp.k, 7) * 120 })).sort((a, b) => a.v - b.v).map((o) => o.sp);
   });
+  // закрытый двор меняем на ближайший открытый вход из тех, что другим точкам района не достанутся: остальные остаются где были
+  const open = (sp, list, ok) => { if (!SHUT.has(sp.k)) return sp; let b = null, bd = 1e9; for (const q of list.slice(70)) { if (used.has(q.k) || SHUT.has(q.k) || !ok(q)) continue; const d = Math.hypot(q.x - sp.x, q.z - sp.z); if (d < bd) { bd = d; b = q; } } if (b) used.add(b.k); return b || sp; };
+  const spotOf = (k) => { const s = I.spots[k]; return { k, x: s[0], z: s[1], fx: s[2], fz: s[3], nx: s[4], nz: s[5], d: s[6], h: s[13], addr: s[10] ? `${STR[s[11]]}, ${STR[s[12]]}` : "" }; };
   const take = (k, ok = () => true) => {
     const list = order[k];
-    for (const sp of list) if (!used.has(sp.k) && ok(sp)) { used.add(sp.k); return sp; }
-    for (const sp of list) if (!used.has(sp.k)) { used.add(sp.k); return sp; }
+    for (const sp of list) if (!used.has(sp.k) && ok(sp)) { used.add(sp.k); return open(sp, list, ok); }
+    for (const sp of list) if (!used.has(sp.k)) { used.add(sp.k); return open(sp, list, () => true); }
     return null;
   };
   const put = (sp, m) => {
+    const at = AT[m.id]; if (at) sp = Array.isArray(at) ? { x: at[0], z: at[1], fx: at[2], fz: at[3], nx: at[4], nz: at[5], d: 0, h: 20, addr: "Красная площадь, 3", bare: true } : { ...spotOf(at), d: DI[m.district] };
     if (!sp) return null;
-    const mk = { ...m, x: sp.x, z: sp.z, fx: sp.fx, fz: sp.fz, nx: sp.nx, nz: sp.nz, h: sp.h, addr: sp.addr, d: sp.d };
+    const mk = { ...m, ...(sp.bare && { bare: true }), x: sp.x, z: sp.z, fx: sp.fx, fz: sp.fz, nx: sp.nx, nz: sp.nz, h: sp.h, addr: sp.addr, d: sp.d, ...(sp.pit && { pit: sp.pit }), ...(sp.door && { door: sp.door }) };
     markers.push(mk);
     return mk;
   };
@@ -134,6 +142,10 @@ export function buildMarkers(G, fixed, fixedDistrict = "taganka") {
   const carE = (e) => e.cl >= 3 && e.cl <= 9;
   const metroAt = (D, k) => {
     for (const nm of METRO_NAMES[D.id] || []) {
+      const st0 = I.stations.find((s) => norm(s[0]) === norm(nm)), at = st0 || [0, ...seed(D)], own = (s) => s?.names.some((q) => norm(q) === norm(nm)), far = (q) => Math.hypot(q.x - at[1], q.z - at[2]);
+      // лестница вниз со стелой, а если станция спрятана в доме, то дверь с буквой «М»
+      const q = (G.under?.p || []).filter((q) => own(q.st) && far(q) < 700).sort((a, b) => far(a) - far(b))[0]; if (q) { const [x, z] = q.at(-1.25, 0); return { k: -1, x, z, fx: q.x, fz: q.z, nx: -q.ux, nz: -q.uz, d: k, kind: 0, h: 6, addr: "", station: nm, pit: q }; }
+      const w = (G.under?.doors || []).filter((q) => own(q.st) && far(q) < 700).sort((a, b) => far(a) - far(b))[0]; if (w) return { k: -1, x: w.x, z: w.z, fx: w.fx, fz: w.fz, nx: w.nx, nz: w.nz, d: k, kind: 0, h: w.h, addr: "", station: nm, door: w };
       const st = I.stations.find((s) => norm(s[0]) === norm(nm));
       if (!st) continue;
       const ne = G.nearestEdge(st[1], st[2], carE, 250);

@@ -41,7 +41,11 @@ export function createThings(THREE, scene, G, envMap) {
   const m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), e0 = new THREE.Euler(), v0 = new THREE.Vector3(), v1 = new THREE.Vector3();
   const mat = (x, y, z, ry, s = 1, rx = 0) => new THREE.Matrix4().compose(v0.set(x, y, z), q0.setFromEuler(e0.set(rx, ry, 0, "YXZ")), v1.set(s, s, s));
   // дорога и чужие дома: туда ничего не ставим
-  const free = (x, z, r, road) => { if (G.buildingAt(x, z, 0)) return false; const h = G.nearestEdge(x, z, road, 24); return !h || h.d > (h.e.w || 6) / 2 + r; };
+  const free = (x, z, r, road) => { if (G.buildingAt(x, z, 0) || G.pitAt?.(x, z, 0.8)) return false; const h = G.nearestEdge(x, z, road, 24); return !h || h.d > (h.e.w || 6) / 2 + r; };
+  // витрины и двери: [x, z, нормаль, полуширина, верх]. Перед ними и поверх них ничего не ставим
+  const fronts = new Map(), round = (key) => { const [i, j] = key.split(",").map(Number), L = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) L.push(i + a + "," + (j + b)); return L; };
+  const inWay = (o, F) => { for (const f of F) { const dx = o.x - f[0], dz = o.z - f[1]; if (Math.abs(dx) > 9 || Math.abs(dz) > 9) continue; const out = dx * f[2] + dz * f[3]; if (out > -0.5 && out < 1.6 && Math.abs(dx * f[3] - dz * f[2]) < f[4] + 0.45 && o.m.elements[13] < f[5]) return true; } return false; };
+  function front(key, F) { if (F.length) fronts.set(key, F); else fronts.delete(key); if (F.length) for (const k of round(key)) { const L = tiles.get(k); if (!L) continue; const n = L.filter((o) => o.id === "water_manhole_cover" || !inWay(o, F)); if (n.length < L.length) { tiles.set(k, n); dirty = true; } } }
   function tile(key, T, road, walls = []) {
     const out = []; let seed = 7; for (const c of key) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619); const R = rng(seed), add = (id, m) => out.push({ id, m, x: m.elements[12], z: m.elements[14] });
     for (const b of T.b) {
@@ -63,7 +67,7 @@ export function createThings(THREE, scene, G, envMap) {
     // люки на проезжей части
     const S = G.T, [ti, tj] = key.split(",").map(Number); for (let k = 0; k < 9; k++) { const h = G.nearestEdge((ti + R()) * S, (tj + R()) * S, road, 60); if (h && h.e.w > 5) { const p = G.along(h.e, h.s); add("water_manhole_cover", mat(p.x + (R() - 0.5) * h.e.w * 0.4, 0.05, p.z + (R() - 0.5) * h.e.w * 0.4, R() * 6)); } }
     for (const o of T.st?.items || []) { const id = "s" + o.k; if (KIND[id]) add(id, mat(o.x, 0, o.z, o.a)); }
-    tiles.set(key, out); dirty = true;
+    const F = round(key).flatMap((k) => fronts.get(k) || []); tiles.set(key, F.length ? out.filter((o) => o.id === "water_manhole_cover" || !inWay(o, F)) : out); dirty = true;
   }
   function drop(key) { if (tiles.delete(key)) dirty = true; }
   // свои модели в той же раскладке: define — из готовых частей, alias — другое имя для файла со своими пределами
@@ -85,5 +89,5 @@ export function createThings(THREE, scene, G, envMap) {
       }
     }
   }
-  return { load, make, place, tile, drop, update, define, alias, KIND, set on(v) { on = v; if (!v) for (const R of ims.values()) R?.forEach((q) => { for (const o of q.im) o.count = 0; }); dirty = true; } };
+  return { load, make, place, tile, drop, front, update, define, alias, KIND, set on(v) { on = v; if (!v) for (const R of ims.values()) R?.forEach((q) => { for (const o of q.im) o.count = 0; }); dirty = true; } };
 }

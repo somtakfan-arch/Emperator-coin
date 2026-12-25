@@ -188,6 +188,8 @@ export function createTextures(THREE, renderer) {
     tPr: { value: null }, uPr: { value: 0 }, uTime: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uIce: { value: 0 }, uNight: { value: 0 }, uFlat: { value: 0 },
     uHor: { value: new THREE.Color("#bcd6ee") }, uZen: { value: new THREE.Color("#4f86c6") },
     uSun: { value: new THREE.Vector3(0.3, 0.8, 0.3) }, tNoise: noise.n, tSnow: set("snow").c,
+    // ямы лестниц в переходы: там не рисуем воду, которая лежит под всем городом
+    uPitA: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 1)) }, uPitB: { value: Array.from({ length: 8 }, () => new THREE.Vector4(1, 0, 0, 0)) },
   };
 
   // лист 2×2 «шума» приходит без цвета
@@ -215,6 +217,7 @@ export function createTextures(THREE, renderer) {
     if (o.cells) D.W_CELLS = 1;
     if (o.paint) D.W_PAINT = 1;
     if (o.wet) D.W_WET = 1;
+    if (o.glow) D.W_GLOW = 1; // четвёртое число цвета точки — сколько на неё светит лампа
     if (o.pud) D.PUD = o.pud.toFixed(2); // лужи, которые не сохнут
     if (o.snow) D.W_SNOW = 1;
     if (o.uv) D.W_UV = 1;
@@ -400,6 +403,9 @@ if (uCut.z > -9e8 && cutD.z > 1.5 && abs(cutD.x) < 13.0 && vWP.y > cutD.z * uCut
     wRough = mix(wRough, 0.75, k); nn *= 1.0 - 0.7 * k; wEm *= 1.0 - k;
   }
 #endif
+#ifdef W_GLOW
+  wEm += diffuseColor.rgb * vColor.a * vec3(1.0, 0.94, 0.82);
+#endif
   nn *= 1.0 - smoothstep(25.0, 90.0, dist) * 0.8;
   wN3 = normalize(gT * nn.x + gB * nn.y + gN * sqrt(max(0.05, 1.0 - dot(nn, nn))));
 }`)
@@ -424,7 +430,7 @@ normal = normalize((viewMatrix * vec4(wN3, 0.0)).xyz);
   function water(o = {}) {
     const m = new THREE.MeshStandardMaterial({ color: o.color || "#2c4644", roughness: 0.09, metalness: 0, ...(o.base || {}) });
     m.defines = { TQ: Q };
-    m.customProgramCacheKey = () => "water7";
+    m.customProgramCacheKey = () => "water8";
     const own = { tW: waterSet.n, uK: { value: new THREE.Vector4(o.scale || 0.07, o.wave ?? 0.42, o.speed ?? 1, o.city ?? 0.85) } };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, own, U);
@@ -436,7 +442,7 @@ wp = instanceMatrix * wp;
 vWP = (modelMatrix * wp).xyz; }`);
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", `#include <common>
-varying vec3 vWP; uniform sampler2D tW; uniform vec4 uK; uniform float uTime; uniform float uFlat; uniform float uIce; uniform float uSnow; uniform sampler2D tSnow; float iceK = 0.0; vec3 wN3; vec3 wEm;
+varying vec3 vWP; uniform vec4 uPitA[8]; uniform vec4 uPitB[8]; uniform sampler2D tW; uniform vec4 uK; uniform float uTime; uniform float uFlat; uniform float uIce; uniform float uSnow; uniform sampler2D tSnow; float iceK = 0.0; vec3 wN3; vec3 wEm;
 ${REFLECT_GLSL}
 // без живых отражений берег рисуем сами: тёмные кроны и дома, над ними небо
 vec3 bankRef(vec3 R, float city) {
@@ -445,6 +451,7 @@ vec3 bankRef(vec3 R, float city) {
 }`)
         .replace("#include <color_fragment>", `#include <color_fragment>
 {
+  for (int i = 0; i < 8; i++) { vec2 pd = vWP.xz - uPitA[i].xy; float ps = dot(pd, uPitA[i].zw); if (ps > uPitB[i].x && ps < uPitB[i].y && abs(pd.x * uPitA[i].w - pd.y * uPitA[i].z) < uPitB[i].z) discard; }
   vec3 vd = cameraPosition - vWP; float dist = length(vd); vd /= dist;
   float t = uTime * uK.z;
   vec2 p = vWP.xz * uK.x;

@@ -33,7 +33,8 @@ export function acSpot(w, R) {
   if (balcony(w, g, bi, f) || f > g.floors || y < w.y0 + 2.4 || u - 0.6 < w.u || u + 0.6 > w.u + w.l) return null; const k = (u - w.u) / w.l; return [w.ax + (w.bx - w.ax) * k + w.nx * 0.2, y, w.az + (w.bz - w.az) * k + w.nz * 0.2, Math.atan2(w.nx, w.nz)];
 }
 
-export function createStucco(THREE, TX, G, busy = () => false) {
+export const FRONT = { biz: 1, shop: 1, chop: 1, depot: 1, watches: 1, valet: 1, promo: 1, home: 2, house: 2, market: 3, mdoor: 1 };
+export function createStucco(THREE, TX, G, busy = () => false, fronts = null) {
   // ───────── формы ─────────
   // Точка: якорь по ширине, высоте и выносу (умножается на размер окна) плюс сдвиг в метрах; arc — доля подъёма арки
   function shape() {
@@ -242,7 +243,7 @@ vec3 hall(vec3 p, vec3 d, float hw, float H, float sd, int kd, vec3 br) {
   const SHEET = ["#e4e4df", "#8a5a34", "#41607c", "#4d6b57", "#a9a49a", "#7c3f33", "#c9b88f"].map(LIN);
   // железные двери подъездов и дерево парадных
   const DOORS = ["#7a5440", "#85898d", "#5b7a66", "#96694c", "#61728a", "#8a3f33"].map(LIN), WOOD = ["#8f6140", "#75492f", "#a87446", "#587062", "#6b4630"].map(LIN), street = (e) => e.cl <= 7;
-  const taken = (w, a, b) => !!w.shops?.some((s) => s[0] < b && s[1] > a);
+  const over = (L, a, b) => { if (L) for (const s of L.values()) if (s[0] < b && s[1] > a) return true; return false; }, taken = (w, a, b) => over(w.shops, a, b) || over(w.fr, a, b);
   // где вход: у жилых домов подъезды со двора, раз в двадцать с лишним метров, у старых парадная посередине уличной стены
   function doors(w) {
     if (w.y0 > 0.1 || w.top < 5) return null;
@@ -265,7 +266,7 @@ vec3 hall(vec3 p, vec3 d, float hw, float H, float sd, int kd, vec3 br) {
     if (rich) { const c = lerp3(w.col, [0.92, 0.9, 0.85], 0.62).map((v) => v * 0.9); line("corn", top - 0.56 * g.corn / 1.2, c, g.corn / 1.2); for (let f = Math.floor(w.y0 / g.fh) + 1; f * g.fh < g.band - 0.8; f++) if (f * g.fh > w.y0 + 0.4 && belt(g, f)) line("course", f * g.fh, trim); } else line("cap", top - 0.02, W);
     if (rich && low) line("plinth", 0.55, lerp3(w.col, [0.42, 0.41, 0.4], 0.85));
     const P = (u, o = 0) => { uAt = u; uDir = rev ? -1 : 1; return [w.ax + dx * (u - w.u) + w.nx * o, w.az + dz * (u - w.u) + w.nz * o]; }, inside = (u, h) => u - h > w.u + 0.06 && u + h < w.u + w.l - 0.06;
-    if ((rich || st === 1 || st === 8) && low && w.len > 8) for (const u of [0.75, w.len - 0.75]) if (inside(u, 0.1)) { const [x, z] = P(u); add("pipe", x, 0, z, 0, g.band + (rich ? 0.1 : 0.35), 0, rnd(sd, 3) < 0.6 ? ZINC : lerp3(w.col, [0.3, 0.3, 0.3], 0.2)); }
+    if ((rich || st === 1 || st === 8) && low && w.len > 8) for (const u of [0.75, w.len - 0.75]) if (inside(u, 0.1) && !over(w.fr, u - 0.25, u + 0.25)) { const [x, z] = P(u); add("pipe", x, 0, z, 0, g.band + (rich ? 0.1 : 0.35), 0, rnd(sd, 3) < 0.6 ? ZINC : lerp3(w.col, [0.3, 0.3, 0.3], 0.2)); }
     if (rich && g.corn > 0.85) { const n = Math.max(1, Math.round(w.l / 0.96)); for (let i = 0; i < n; i++) { const u = w.u + (w.l * (i + 0.5)) / n, [x, z] = P(u); add("mod", x, top - 0.46 * g.corn / 1.2, z, 0, 0, 0, lerp3(w.col, [0.92, 0.9, 0.85], 0.62).map((v) => v * 0.9)); } }
     // отделка окон: у богатых домов второй этаж самый нарядный
     const hw = g.hw, wh = (g.y1 - g.y0) * g.fh, arch = st === 5 || st === 8, rise = arch ? 0.1 * g.fh : 0, f0 = Math.floor((w.y0 + 0.05) / g.fh), top1 = g.floors, pick = rnd(sd, 1), door = doors(w);
@@ -311,24 +312,49 @@ vec3 hall(vec3 p, vec3 d, float hw, float H, float sd, int kd, vec3 br) {
   // настоящие магазины: recs из signs.js. Под вывеской витрина по ширине вывески, высоту вывески подгоняем под этаж дома
   const shopsOf = new Map(), LK = (kind) => (/cafe|restaurant|fast_food|bar|pub|bakery|coffee|confectionery|ice_cream/.test(kind) ? 1 : /bank|office|estate|travel|notary|insurance|post|clinic|dentist|doctors|hotel|bureau|copy|tailor|dry|laundry/.test(kind) ? 2 : /cloth|shoes|fashion|boutique|bag|jewel|optic|beauty|hair|cosmetic|perfum|gift|watch|furniture/.test(kind) ? 3 : 0);
   function wallAt(x, z, nx, nz) { for (const t of tiles.values()) { if (x < t.x0 - 1 || x > t.x1 + 1 || z < t.z0 - 1 || z > t.z1 + 1) continue; for (const w of t.walls) { if (w.y0 > 0.1 || w.nx * nx + w.nz * nz < 0.96) continue; const px = x - w.ax, pz = z - w.az, o = px * w.nx + pz * w.nz; if (o < -0.6 || o > 0.8) continue; const s = (px * (w.bx - w.ax) + pz * (w.bz - w.az)) / w.l; if (s > 0.6 && s < w.l - 0.6) return [w, s]; } } return null; }
+  // стена у точки из игры: точка часто стоит на самом углу, поэтому берём и чуть за концом стены, а совсем короткие обходим
+  function wallBy(x, z, nx, nz) {
+    let best = null, bd = 1e9; for (const t of tiles.values()) { if (x < t.x0 - 3 || x > t.x1 + 3 || z < t.z0 - 3 || z > t.z1 + 3) continue; for (const w of t.walls) { if (w.y0 > 0.1 || w.nx * nx + w.nz * nz < 0.9) continue; const px = x - w.ax, pz = z - w.az, o = px * w.nx + pz * w.nz; if (o < -1 || o > 1.2) continue; const s = (px * (w.bx - w.ax) + pz * (w.bz - w.az)) / w.l, out = Math.max(0, -s, s - w.l); if (out > 1.8) continue; const c = out + Math.max(0, 5 - w.l) * 1.5 + Math.abs(o) * 0.5; if (c < bd) { bd = c; best = [w, Math.max(0, Math.min(w.l, s))]; } } }
+    return best;
+  }
+  const under = (w, y) => Math.max(2.72, Math.min(y, w.top - 0.86)); // на низком доме вывеска прячется под карниз
+  // места из игры: бизнесы и магазины получают настоящую витрину, дома — дверь. Точка сдвигается к середине окна, чтобы вход не резал соседние окна
+  function front(mk) {
+    const kind = FRONT[mk.kind]; if (!kind || mk.bare) return null; const o = (mk.at0 ||= [mk.fx, mk.fz, mk.x, mk.z]), hit = wallBy(o[0], o[1], mk.nx, mk.nz), g = hit && grid(hit[0]), R = { kind, hw: kind === 1 ? 2.35 : 1.3, y: 3.45, w: null, top: 2.86 }; [mk.fx, mk.fz, mk.x, mk.z] = o; if (!hit) return R;
+    const [w, s] = hit, dx = (w.bx - w.ax) / w.l, dz = (w.bz - w.az) / w.l; let u = w.u + s; R.w = w; R.a = Math.atan2(w.nx, w.nz);
+    if (g) { const bw = g.bw, lo = Math.ceil((w.u + 0.15) / bw), hi = Math.floor((w.u + w.l - 0.15) / bw), n0 = Math.min(kind === 1 ? clamp(Math.round(5.4 / bw), 1, Math.max(1, Math.floor(7.4 / bw))) : 1, hi - lo); let ok = false;
+      for (const lim of [3.2, 9]) for (let n = n0; n > 0 && !ok; n--) { if (kind === 1 && n * bw < 2.5) break; const b0 = clamp(Math.round(u / bw - n / 2), lo, hi - n), c = (b0 + n / 2) * bw; if (Math.abs(c - u) < lim) { ok = true; u = c; if (kind === 1) R.hw = (n * bw) / 2 - 0.05; } }
+      R.y = clamp((Math.min(3.2, g.y1 * g.fh) + (1 + g.y0) * g.fh) / 2, 2.95, 3.9); if (kind === 1) R.y = under(w, R.y); R.top = Math.max(2.86, g.y1 * g.fh + 0.06); }
+    R.hw = Math.min(R.hw, w.l / 2 - 0.12); u = clamp(u, w.u + R.hw + 0.1, w.u + w.l - R.hw - 0.1); const q = u - w.u; mk.fx = w.ax + dx * q; mk.fz = w.az + dz * q; mk.x = o[2] + dx * (q - s); mk.z = o[3] + dz * (q - s); if (mk.ring) { mk.ring.position.set(mk.x, mk.ring.position.y, mk.z); mk.ring.updateMatrixWorld(true); }
+    if (!w.fr?.has(mk)) { (w.fr ||= new Map()).set(mk, [u - (kind === 1 ? R.hw : 1.35), u + (kind === 1 ? R.hw : 1.35)]); for (const e of w.sib) e.g = null; w.sib.doors = null; dirty = true; } return R;
+  }
+  const anchor = (list) => { for (const mk of list || []) front(mk); };
   function shops(key, recs, look) {
     const by = {}, put = (k, r, nx, nz, x, y, z, a, b, c, col, s) => (by[k] ||= []).push(x, y, z, nx, a, b, c, nz, col[0], col[1], col[2], s, 0, 1, 0, 0), on = new Map();
-    for (const r of recs) { if (!r.s) continue; r.at ||= [r.x, r.z, r.w]; [r.x, r.z, r.w] = r.at; r.hw = 0; const nx = Math.sin(r.a), nz = Math.cos(r.a), hit = wallAt(r.x, r.z, nx, nz); r.y = 3.45; r.hit = hit; if (hit) { const g = grid(hit[0]); if (g) { const a = Math.min(3.2, g.y1 * g.fh), b = (1 + g.y0) * g.fh; r.y = clamp((a + b) / 2, 2.95, 3.9); } if (!on.has(hit[0])) { on.set(hit[0], []); hit[0].shops = []; } on.get(hit[0]).push(r); } }
+    for (const r of recs) if (r.mk) { const F = (r.f = front(r.mk)); r.x = r.mk.fx; r.z = r.mk.fz; r.y = F.y; r.hw = F.hw; r.w = F.hw * 2; r.a = F.a ?? r.a; }
+    for (const r of recs) { if (!r.s || r.mk) continue; r.hide = r.vit = false; r.at ||= [r.x, r.z, r.w, r.a]; [r.x, r.z, r.w, r.a] = r.at; r.hw = 0; const nx = Math.sin(r.a), nz = Math.cos(r.a), hit = wallAt(r.x, r.z, nx, nz); r.y = 3.45; r.hit = hit; if (hit) { r.a = Math.atan2(hit[0].nx, hit[0].nz); const g = grid(hit[0]); if (g) { const a = Math.min(3.2, g.y1 * g.fh), b = (1 + g.y0) * g.fh; r.y = under(hit[0], clamp((a + b) / 2, 2.95, 3.9)); } if (!on.has(hit[0])) { on.set(hit[0], []); hit[0].shops = []; } on.get(hit[0]).push(r); } }
     for (const [w, L] of on) { L.sort((a, b) => a.hit[1] - b.hit[1]); const g = grid(w); let free = 0;
       L.forEach((r, i) => {
         const s = r.hit[1], uc = w.u + s, bw = g ? g.bw : 1, lo = Math.max(free, Math.ceil((w.u + 0.15) / bw)), hi = Math.floor((w.u + w.l - 0.15) / bw), later = L.length - 1 - i;
         for (let n = g ? clamp(Math.round(r.w / bw), 1, Math.max(1, Math.floor(8.8 / bw))) : 0; n > 0; n--) {
-          const b0 = clamp(Math.round(uc / bw - n / 2), lo, Math.max(lo, hi - n)); if (b0 + n > hi || (n > 1 && b0 + n + later > hi) || Math.abs((b0 + n / 2) * bw - uc) > Math.max(2.6, bw * 0.9)) continue;
+          const b1 = clamp(Math.round(uc / bw - n / 2), lo, Math.max(lo, hi - n)), b0 = [0, 1, -1, 2, -2].map((d) => b1 + d).find((b) => b >= lo && b + n <= hi && !(n > 1 && b + n + later > hi) && Math.abs((b + n / 2) * bw - uc) <= Math.max(2.6, bw * 0.9) && !over(w.fr, b * bw + 0.05, (b + n) * bw - 0.05)); if (b0 == null) continue;
           const u = (b0 + n / 2) * bw, m = (u - w.u) / w.l; free = b0 + n; r.hw = (n * bw) / 2 - 0.05; r.hit[1] = u - w.u; r.x = w.ax + (w.bx - w.ax) * m; r.z = w.az + (w.bz - w.az) * m; r.w = r.hw * 2; return; // вывеска во всю витрину
         }
+        if (over(w.fr, uc - r.w / 2, uc + r.w / 2)) { r.hide = true; return; } // место занято входом из игры
         const a = i ? (s - L[i - 1].hit[1]) / 2 : 1e9, b = i + 1 < L.length ? (L[i + 1].hit[1] - s) / 2 : 1e9; r.hw = Math.min(r.w / 2 + 0.3, a - 0.06, b - 0.06, s - 0.25, w.l - s - 0.25, 4.2); if (g && r.hw > 0) free = Math.max(free, Math.ceil((uc + r.hw) / bw));
       }); }
     for (const r of recs) {
-      if (!r.s) continue; const nx = Math.sin(r.a), nz = Math.cos(r.a), [bg] = look(r.kind, r.name), col = LIN(bg), sd = fract(Math.abs(r.x * 3.17 + r.z * 7.31)) * 0.98 + 0.01, w = r.hit?.[0]; put("plate", r, nx, nz, r.x, r.y, r.z, Math.max(Math.min(r.w, 26) / 2, w && !busy(r.x + nx * 1.5, r.z + nz * 1.5) ? r.hw : 0) + 0.02, 0, 0, col, sd);
-      if (!w || !(r.hw > 0.95) || busy(r.x + nx * 1.5, r.z + nz * 1.5)) continue; const kd = LK(r.kind), h = r.y - 0.47, uc = w.u + r.hit[1]; (w.shops ||= []).push([uc - r.hw, uc + r.hw]); w.g = null; for (const q of w.sib) q.g = null; w.sib.doors = null;
-      put("vit", r, nx, nz, r.x, 0, r.z, r.hw, h, 0, col.map((v) => v * 0.8 + 0.02), kd + sd); if (fract(sd * 7.7) < (kd === 1 ? 0.55 : 0.12) && r.hw > 1.2) put("awn", r, nx, nz, r.x, h + 0.02, r.z, r.hw, 0, 0, col, sd);
+      if (r.hide) continue; const nx = Math.sin(r.a), nz = Math.cos(r.a); if (r.mk) { place(r, nx, nz, put, look); continue; } if (!r.s) continue; const [bg] = look(r.kind, r.name), col = LIN(bg), sd = fract(Math.abs(r.x * 3.17 + r.z * 7.31)) * 0.98 + 0.01, w = r.hit?.[0]; put("plate", r, nx, nz, r.x, r.y, r.z, Math.max(Math.min(r.w, 26) / 2, w && !busy(r.x + nx * 1.5, r.z + nz * 1.5, true) ? r.hw : 0) + 0.02, 0, 0, col, sd);
+      if (!w || !(r.hw > 0.95) || busy(r.x + nx * 1.5, r.z + nz * 1.5, true)) continue; const kd = LK(r.kind), h = r.y - 0.47, uc = w.u + r.hit[1]; (w.shops ||= []).push([uc - r.hw, uc + r.hw]); w.g = null; for (const q of w.sib) q.g = null; w.sib.doors = null;
+      r.vit = true; put("vit", r, nx, nz, r.x, 0, r.z, r.hw, h, 0, col.map((v) => v * 0.8 + 0.02), kd + sd); if (fract(sd * 7.7) < (kd === 1 ? 0.55 : 0.12) && r.hw > 1.2) put("awn", r, nx, nz, r.x, h + 0.02, r.z, r.hw, 0, 0, col, sd);
     }
+    fronts?.(key, recs.filter((r) => !r.hide && (r.mk || r.vit)).map((r) => [r.x, r.z, Math.sin(r.a), Math.cos(r.a), r.mk && r.f.kind !== 1 ? 1.1 : r.hw, r.mk && r.f.kind !== 1 ? r.f.top + 0.1 : r.y + 0.62]));
     const o = { recs, look, g: {}, x: 0, z: 0 }; for (const k in by) o.g[k] = new Float32Array(by[k]); shopsOf.set(key, o); dirty = true;
+  }
+  function place(r, nx, nz, put, look) {
+    const { kind, w, top } = r.f, h = fract(Math.abs(r.x * 3.17 + r.z * 7.31)) * 0.98 + 0.01; if (kind === 1) { const col = LIN((r.col || look(r.kind, r.name))[0]), H = r.y - 0.47, kd = LK(r.kind); put("plate", r, nx, nz, r.x, r.y, r.z, r.hw + 0.02, 0, 0, col, h); put("vit", r, nx, nz, r.x, 0, r.z, r.hw, H, 0, col.map((v) => v * 0.8 + 0.02), kd + h); if (fract(h * 7.7) < (kd === 1 ? 0.7 : 0.35)) put("awn", r, nx, nz, r.x, H + 0.02, r.z, r.hw, 0, 0, col, h); return; }
+    const st = w ? w.st : 5; if (kind === 3 || st === 0 || st === 1) put("door", r, nx, nz, r.x, 0, r.z, 0, 0, 0, kind === 3 ? LIN("#4a4e55") : DOORS[Math.floor(h * DOORS.length)], h);
+    else if (st === 3 || st === 6) { const H = clamp(top, 2.6, 3.6); put("vit", r, nx, nz, r.x, 0, r.z, 1.25, H, 0, [0.3, 0.3, 0.3], 2 + h); put("can", r, nx, nz, r.x, H + 0.05, r.z, 1.25, 0, 0, W, h); } else { const o = w && (st === 2 || st === 5) ? 0.075 : 0; put("door2", r, nx, nz, r.x + nx * o, 0, r.z + nz * o, 0, top, 0, WOOD[Math.floor(h * WOOD.length)], h); }
   }
   function unshop(key) { if (shopsOf.delete(key)) dirty = true; }
   function update(P, cam) {
@@ -345,5 +371,5 @@ vec3 hall(vec3 p, vec3 d, float hw, float H, float sd, int kd, vec3 br) {
     for (const o of shopsOf.values()) for (const k in o.g) { const t = T[k], a = o.g[k], n = a.length / STEP; for (let i = 0; i < n; i++) if (Math.hypot(a[i * STEP] - P.x, a[i * STEP + 2] - P.z) < r) { room(t, t.n + 1); t.a.set(a.subarray(i * STEP, (i + 1) * STEP), t.n * STEP); t.n++; } }
     for (const k in T) { const t = T[k]; t.m.visible = t.n > 0; t.g.instanceCount = t.n; if (t.n) { t.b.clearUpdateRanges(); t.b.addUpdateRange(0, t.n * STEP); t.b.needsUpdate = true; } }
   }
-  return { root, add, drop, update, shops, unshop, walls: () => [...tiles.values()].map((t) => t.walls), get stat() { let n = 0, tr = 0; const by = {}; for (const k in T) { n += T[k].n; tr += T[k].n * T[k].g.userData.tris; if (T[k].n) by[k] = T[k].n; } return { n, tris: tr, by }; }, set on(v) { on = v; root.visible = v; dirty = true; }, T };
+  return { root, add, drop, update, shops, unshop, anchor, walls: () => [...tiles.values()].map((t) => t.walls), get stat() { let n = 0, tr = 0; const by = {}; for (const k in T) { n += T[k].n; tr += T[k].n * T[k].g.userData.tris; if (T[k].n) by[k] = T[k].n; } return { n, tris: tr, by }; }, set on(v) { on = v; root.visible = v; dirty = true; }, T };
 }
