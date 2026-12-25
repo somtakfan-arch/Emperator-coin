@@ -176,6 +176,7 @@ export async function loadGeo(base) {
   const T = I.tile, SUP = I.sup;
   const [, street, under] = await Promise.all([loadFix("/assets/fix.bin", T).catch((e) => console.warn("fix", e)), loadStreet("/assets/street.bin", T).catch((e) => console.warn("street", e)), loadUnder("/assets/under.json", T).catch((e) => console.warn("under", e)), loadRest("/assets/rest.json").catch((e) => console.warn("rest", e))]);
   const STR = I.strings;
+  const quick = new Map(); // те же кварталы по числу вместо строки: спрашивают тысячи раз в секунду
   const G = { I, T, STR, under, pitAt: (x, z, m) => under?.pitAt(x, z, m) || null, far: FAR, tiles: new Map(), sups: new Map(), pending: new Map() };
 
   // ───────── районы: взвешенный Вороной ─────────
@@ -365,7 +366,7 @@ export async function loadGeo(base) {
       let o = 4 + n * 12;
       for (let k = 0; k < n; k++) {
         const i = dv.getInt32(4 + k * 12, true), j = dv.getInt32(8 + k * 12, true), len = dv.getUint32(12 + k * 12, true);
-        G.tiles.set(i + "," + j, { raw: [dv, o, i, j], data: null });
+        { const e = { raw: [dv, o, i, j], data: null }; G.tiles.set(i + "," + j, e); quick.set(i * 4096 + j, e); }
         o += len;
       }
       G.sups.set(key, true);
@@ -384,7 +385,7 @@ export async function loadGeo(base) {
   };
   G.loaded = (x, z) => G.sups.has(supKey(Math.floor(x / (T * SUP)), Math.floor(z / (T * SUP)))) || !supOf.has(supKey(Math.floor(x / (T * SUP)), Math.floor(z / (T * SUP))));
   G.tile = (i, j) => {
-    const e = G.tiles.get(i + "," + j);
+    const e = quick.get(i * 4096 + j);
     if (!e) return null;
     // G.patch — ручные правки улиц (pirogovka.js): дома, ширина проезжей части, машины у тротуара
     if (!e.data) { e.data = readTile(...e.raw, T); e.raw = null; G.patch?.(e.data); prepTile(e.data); }
@@ -398,7 +399,7 @@ export async function loadGeo(base) {
   const addSeg = (x0, z0, x1, z1, owner) => {
     const s = [x0, z0, x1, z1, owner];
     const i0 = Math.floor(Math.min(x0, x1) / SC), i1 = Math.floor(Math.max(x0, x1) / SC), j0 = Math.floor(Math.min(z0, z1) / SC), j1 = Math.floor(Math.max(z0, z1) / SC);
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i + "," + j; let l = segGrid.get(k); if (!l) segGrid.set(k, (l = [])); l.push(s); }
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const k = i * 65536 + j; let l = segGrid.get(k); if (!l) segGrid.set(k, (l = [])); l.push(s); }
   };
   G.addSeg = addSeg;
   const WM = 2, WN = Math.round(T / WM);
@@ -460,7 +461,7 @@ export async function loadGeo(base) {
   G.segsNear = (x, z, r) => {
     const out = new Set();
     for (let i = Math.floor((x - r) / SC); i <= Math.floor((x + r) / SC); i++)
-      for (let j = Math.floor((z - r) / SC); j <= Math.floor((z + r) / SC); j++) { const l = segGrid.get(i + "," + j); if (l) for (const s of l) if (!s[4]?.off) out.add(s); }
+      for (let j = Math.floor((z - r) / SC); j <= Math.floor((z + r) / SC); j++) { const l = segGrid.get(i * 65536 + j); if (l) for (const s of l) if (!s[4]?.off) out.add(s); }
     return out;
   };
   // толкаем круг радиуса r из стен; если упёрся в воду — не пускаем

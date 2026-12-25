@@ -5,14 +5,14 @@
 const fr = (x) => x - Math.floor(x), h2 = (i, j) => fr(Math.sin(i * 127.1 + j * 311.7) * 43758.5453);
 const noise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), p = h2(i, j), q = h2(i + 1, j), r = h2(i, j + 1), s = h2(i + 1, j + 1); return p + (q - p) * a + (r - p) * b + (p - q - r + s) * a * b; };
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const U = [0, 0.13, 0.36, 0.6, 0.82, 1], H = [0, 0.66, 1, 0.8, 0.36, 0], NU = U.length, STEP = 0.9;
+const U = [0, 0.13, 0.36, 0.6, 0.82, 1], H = [0, 0.66, 1, 0.8, 0.36, 0], NU = U.length, STEP = 0.72;
 // вид дороги → высота, ширина, какая доля края под снегом, грязь
 const KIND = (cl) => (cl <= 2 ? [0.17, 0.62, 0.42, 1] : cl <= 4 ? [0.24, 0.7, 0.58, 1] : cl <= 8 ? [0.36, 0.84, 0.8, 0.85] : cl === 9 ? [0.27, 0.72, 0.6, 0.7] : cl === 10 || cl === 14 ? null : [0.13, 0.62, 0.92, 0]);
 
 import { Buf } from "./buf.js";
 export function createDrifts(THREE, scene, G, TX) {
   const T = 200, tiles = new Map(), root = new THREE.Group(); root.name = "drifts"; scene.add(root); let job = null, live = false; const P = new Buf(), C = new Buf(), I = new Buf(Uint32Array);
-  const mat = TX.mat("snow", { size: 1.7, nk: 1.3, rough: 1, macro: 0.15, base: { vertexColors: true } });
+  const mat = TX.mat("snow", { size: 1.7, nk: 2.2, rough: 1, macro: 0.15, base: { vertexColors: true } });
 
   function* make(t) {
     const cuts = []; let n = 0; P.reset(); C.reset(); I.reset();
@@ -27,7 +27,7 @@ export function createDrifts(THREE, scene, G, TX) {
           const ex = x + nx * (hw + 0.1), ez = z + nz * (hw + 0.1), big = sm(0.70, 0.92, noise(ex / 31 + 7, ez / 31)), w = w0 * (0.8 + 0.5 * noise(ex / 3.1, ez / 3.1)) * (1 + 0.55 * big), mx = x + nx * (hw + w * 0.5), mz = z + nz * (hw + w * 0.5), ox = x + nx * (hw + w), oz = z + nz * (hw + w);
           let a = sm(1 - share, 1 - share + 0.28, noise(ex / 11 + 3, ez / 11 + 9) * 0.8 + noise(ex / 2.7, ez / 2.7) * 0.2);
           if (a > 0.02 && (t.onRoad(ex, ez, 0.02) || t.onRoad(ox, oz, 0.1) || open(mx, mz, r) || G.pitAt?.(mx, mz, 0.9) || G.buildingAt(ox, oz, 0.3) || G.wet?.(ox, oz))) a = 0;
-          const row = { x, z, nx, nz, w, h: a * h0 * (0.7 + 0.6 * noise(ex / 1.9 + 5, ez / 1.9)) * (1 + 1.1 * big), a }; rows.push(row); prev = a;
+          const row = { x, z, nx, nz, w, h: a * h0 * (0.7 + 0.6 * noise(ex / 1.9 + 5, ez / 1.9)) * (1 + 0.4 * big), a }; rows.push(row); prev = a;
         }
         // концы сугроба сходят на нет плавно
         for (let k = 1; k < rows.length; k++) rows[k].h = Math.min(rows[k].h, rows[k - 1].h + 0.16); for (let k = rows.length - 2; k >= 0; k--) rows[k].h = Math.min(rows[k].h, rows[k + 1].h + 0.16);
@@ -35,7 +35,7 @@ export function createDrifts(THREE, scene, G, TX) {
         for (let k = 0; k < rows.length; k++) {
           const R = rows[k], near = R.h > 0.012 || rows[k - 1]?.h > 0.012 || rows[k + 1]?.h > 0.012; if (!near) { run = false; continue; }
           for (let u = 0; u < NU; u++) {
-            const o = hw + R.w * U[u], X = R.x + R.nx * o, Z = R.z + R.nz * o, g = R.h * H[u] * (u && u < NU - 1 ? 0.78 + 0.5 * noise(X / 0.52, Z / 0.52) : 1), c = dirt ? 1 - dirt * 0.62 * (1 - sm(0.02, 0.75, H[u] * (u < 2 ? 0.45 : 1) + 0.25 * noise(X / 0.4, Z / 0.4) - 0.12)) * sm(1.05, 0.3, U[u]) : 1; P.push3(X, 0.045 + g, Z); C.push3(c * 0.98, c * 0.985, c);
+            const o = hw + R.w * U[u], X = R.x + R.nx * o, Z = R.z + R.nz * o, g = R.h * H[u] * (u && u < NU - 1 ? 0.6 + 0.8 * noise(X / 0.52, Z / 0.52) : 1), c = dirt ? 1 - dirt * 0.62 * (1 - sm(0.02, 0.75, H[u] * (u < 2 ? 0.45 : 1) + 0.25 * noise(X / 0.4, Z / 0.4) - 0.12)) * sm(1.05, 0.3, U[u]) : 1; P.push3(X, 0.045 + g, Z); C.push3(c * 0.98, c * 0.985, c);
           }
           if (run) for (let u = 0; u < NU - 1; u++) { const b = n - NU + u, d = n + u; if (sd > 0) { I.push3(b, d, b + 1); I.push3(b + 1, d, d + 1); } else { I.push3(b, b + 1, d); I.push3(b + 1, d + 1, d); } }
           n += NU; run = true;

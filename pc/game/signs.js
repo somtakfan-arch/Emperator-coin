@@ -145,7 +145,8 @@ export function createSigns(THREE, scene, neon) {
       sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\nattribute vec3 aA, aB; attribute vec2 aK; attribute vec4 aR; ${v}`).replace("#include <begin_vertex>", "#include <begin_vertex>\nvA = aA; vB = aB; vK = aK; vT = uv; vR = aR;").replace("#include <fog_vertex>", "#include <fog_vertex>\nif (aK.x > 2.5 && aK.x < 3.5 && uLit < 0.02) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);");
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\n${v} uniform sampler2D tA; vec3 signE;`)
         // вид: 0 щит, 1 буква спереди, 2 бок буквы, 3 свет на стене, 5 мигающий крест
-        .replace("#include <map_fragment>", `bool wash = vK.x > 2.5 && vK.x < 3.5; vec2 tq = clamp(vT, vR.xy, vR.zw); float cv = texture2D(tA, tq).r, fw = clamp(fwidth(cv) * 0.75, 0.03, 0.5); cv = smoothstep(0.5 - fw, 0.5 + fw, cv);
+        .replace("#include <map_fragment>", `bool wash = vK.x > 2.5 && vK.x < 3.5; vec2 tq = clamp(vT, vR.xy, vR.zw); float raw = texture2D(tA, tq).r, fw = clamp(fwidth(raw) * 0.75, 0.03, 0.5); vec2 tp = fwidth(vT) * vec2(textureSize(tA, 0));
+          float cv = mix(smoothstep(0.5 - fw, 0.5 + fw, raw), min(1.0, raw * 1.3), clamp(max(tp.x, tp.y) * 1.6 - 0.9, 0.0, 1.0)); // издали тонкие штрихи не рвутся
           if (wash) { vec2 q = max(abs(vT) - vB.xy, 0.0); diffuseColor = vec4(vec3(0.0), exp(-dot(q, q) * 13.0) * uLit * vK.y); signE = vA; }
           else if (vK.x > 0.5 && vK.x < 2.5) { diffuseColor = vec4(vA, cv); signE = vA * vK.y; }
           else { diffuseColor = vec4(mix(vA, vB, cv), 1.0); signE = diffuseColor.rgb * vK.y; if (vK.x > 4.5) signE *= 0.35 + 0.65 * step(0.42, fract(uT * 0.62 + vR.x * 7.0)); }`)
@@ -194,6 +195,8 @@ export function createSigns(THREE, scene, neon) {
       const a = w / 2 + 0.06, b = h / 2 + 0.06;
       bar(-a, yc + b - t, a, yc + b + t); bar(-a, yc - b - t, a, yc - b + t); bar(-a - t, yc - b, -a + t, yc + b); bar(a - t, yc - b, a + t, yc + b);
     };
+    // новогодняя бахрома висит под вывеской, над стеклом: поверх букв она мешала читать
+    const skirt = (r, y, c) => { if (!party || r.awn) return; const h = r.vit ? r.hw : r.w / 2, t = r.vit ? Math.min(y, (r.y || 3.45) - 0.49) : y, e = (u) => [r.x + Math.cos(r.a) * u + Math.sin(r.a) * 0.2, t, r.z - Math.sin(r.a) * u + Math.cos(r.a) * 0.2]; S.fringe(e(-h + 0.1), e(h - 0.1), { c, step: 0.21, dy: 0.105, s: 0.042 }); };
     recs.forEach((r, i) => {
       const o = T[i]; if (o.off) return; const nx = Math.sin(r.a), nz = Math.cos(r.a), ux = nz, uz = -nx, at = (off) => [r.x + nx * off, r.z + nz * off];
       if (!r.s) { const [px, pz] = at(0.05); quad(O, face(px, r.y || 2.6, pz, nx, nz, PLATE_W / 2, PLATE_H / 2), nx, 0, nz, [(o.x + PAD) / AW, 1 - (o.y + o.H - PAD) / H, (o.x + o.W - PAD) / AW, 1 - (o.y + PAD) / H], lin("#1c4796"), lin("#ffffff"), 0, 0.42); return; }
@@ -203,14 +206,14 @@ export function createSigns(THREE, scene, neon) {
         { const [px, pz] = at(0.02), a = o.w / 2, b = o.h / 2; quad(L, face(px, yc, pz, nx, nz, a + 0.6, b + 0.55), nx, 0, nz, [-a - 0.6, -b - 0.55, a + 0.6, b + 0.55], wash, [a, b, 0], 3, dark ? 0.5 : 0.34); }
         for (let k = 0; k <= SHELL; k++) { const [px, pz] = at(0.04 + (depth * k) / SHELL), f = face(px, yc, pz, nx, nz, hw, hb), end = k === SHELL; quad(L, f, nx, 0, nz, [o.x / AW, 1 - (o.y + o.H) / H, (o.x + o.W) / AW, 1 - o.y / H], end ? c : side, c, end ? 1 : 2, end ? (dark ? 0 : 1) : dark ? 0.2 : 0.5, uv); }
         r.nc = hh > 0.42 ? light(dark ? [1, 0.8, 0.5] : c) : null;
-        if (party && hh > 0.62) S.fringe([r.x + ux * (-hw - 0.4) + nx * 0.2, yc + hb + 0.12, r.z + uz * (-hw - 0.4) + nz * 0.2], [r.x + ux * (hw + 0.4) + nx * 0.2, yc + hb + 0.12, r.z + uz * (hw + 0.4) + nz * 0.2], { c: hh > 0.85 ? "white" : "warm", step: 0.26 });
+        if (hh > 0.55) skirt(r, yc - hb - 0.06, hh > 0.85 ? "white" : "warm");
       } else {
         // ночью светлый щит светит слабее тёмного: иначе белое поле слепит и буквы на нём сереют
         const w = r.mk || r.hit || r.w < 9.6 ? r.w : 9.6, yc = r.y || 3.45, dy = yc - 3.45, lb = lum(bg), nk = 1 - 0.6 * Math.max(0, Math.min(1, (lb - 0.3) / 0.35)), [px, pz] = at(0.15), cu = (o.x + o.W / 2) / AW, cw = 1 - (o.y + o.H / 2) / H, du = ((w / 2) * K) / AW, dv = ((SIGN_H / 2) * K) / H;
         quad(O, face(px, yc, pz, nx, nz, w / 2, SIGN_H / 2), nx, 0, nz, [cu - du, cw - dv, cu + du, cw + dv], bg, fg, 0, nk, uv);
         const c = neonOf(r), ex = (u, y, o) => [r.x + ux * u + nx * o, y, r.z + uz * u + nz * o];
         if (c && hh < 0.75) tube(r, w, SIGN_H, yc, neon.COL[c]);
-        if (hh > 0.45) S.fringe(ex(-w / 2 - 0.5, 4.35 + dy, 0.24), ex(w / 2 + 0.5, 4.35 + dy, 0.24), { c: hh > 0.8 ? "cyan" : hh > 0.62 ? "warm" : "white", step: 0.26 });
+        if (hh > 0.45) skirt(r, yc - SIGN_H / 2 - 0.04, hh > 0.8 ? "cyan" : hh > 0.62 ? "warm" : "white");
         else if (hh > 0.2) S.line(ex(-w / 2 - 0.8, 4.25 + dy, 0.26), ex(w / 2 + 0.8, 4.25 + dy, 0.26), { c: "warm", step: 0.3, sag: 0.12, s: 0.07 });
       }
       const b = S2.get(r); if (!b || b[2].off) return;

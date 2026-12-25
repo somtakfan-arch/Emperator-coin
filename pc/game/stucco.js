@@ -337,7 +337,7 @@ vec3 hall(vec3 p, vec3 d, float hw, float H, float sd, int kd, vec3 br) {
   function shops(key, recs, look) {
     const by = {}, put = (k, r, nx, nz, x, y, z, a, b, c, col, s) => (by[k] ||= []).push(x, y, z, nx, a, b, c, nz, col[0], col[1], col[2], s, 0, 1, 0, 0), on = new Map();
     for (const r of recs) if (r.mk) { const F = (r.f = front(r.mk)); r.x = r.mk.fx; r.z = r.mk.fz; r.y = F.y; r.hw = F.hw; r.w = F.hw * 2; r.a = F.a ?? r.a; }
-    for (const r of recs) { if (!r.s || r.mk) continue; r.hide = r.vit = false; r.at ||= [r.x, r.z, r.w, r.a]; [r.x, r.z, r.w, r.a] = r.at; r.hw = 0; const nx = Math.sin(r.a), nz = Math.cos(r.a), hit = wallAt(r.x, r.z, nx, nz); r.y = 3.45; r.hit = hit; if (hit) { r.a = Math.atan2(hit[0].nx, hit[0].nz); const g = grid(hit[0]); if (g) { const a = Math.min(3.2, g.y1 * g.fh), b = (1 + g.y0) * g.fh; r.y = under(hit[0], clamp((a + b) / 2, 2.95, 3.9)); } if (!on.has(hit[0])) { on.set(hit[0], []); hit[0].shops = []; } on.get(hit[0]).push(r); } }
+    for (const r of recs) { if (!r.s || r.mk) continue; r.hide = r.vit = r.awn = false; r.at ||= [r.x, r.z, r.w, r.a]; [r.x, r.z, r.w, r.a] = r.at; r.hw = 0; const nx = Math.sin(r.a), nz = Math.cos(r.a), hit = wallAt(r.x, r.z, nx, nz); r.y = 3.45; r.hit = hit; if (hit) { r.a = Math.atan2(hit[0].nx, hit[0].nz); const g = grid(hit[0]); if (g) { const a = Math.min(3.2, g.y1 * g.fh), b = (1 + g.y0) * g.fh; r.y = under(hit[0], clamp((a + b) / 2, 2.95, 3.9)); } if (!on.has(hit[0])) { on.set(hit[0], []); hit[0].shops = []; } on.get(hit[0]).push(r); } }
     for (const [w, L] of on) { L.sort((a, b) => a.hit[1] - b.hit[1]); const g = grid(w); let free = 0;
       L.forEach((r, i) => {
         const s = r.hit[1], uc = w.u + s, bw = g ? g.bw : 1, lo = Math.max(free, Math.ceil((w.u + 0.15) / bw)), hi = Math.floor((w.u + w.l - 0.15) / bw), later = L.length - 1 - i;
@@ -355,7 +355,7 @@ vec3 hall(vec3 p, vec3 d, float hw, float H, float sd, int kd, vec3 br) {
       }
       if (!r.let) put("plate", r, nx, nz, r.x, r.y, r.z, Math.max(Math.min(r.w, 26) / 2, open ? r.hw : 0) + 0.02, 0, 0, col, sd);
       if (!win) continue; const kd = LK(r.kind), h = r.y - 0.47, uc = w.u + r.hit[1]; (w.shops ||= []).push([uc - r.hw, uc + r.hw]); w.g = null; for (const q of w.sib) q.g = null; w.sib.doors = null;
-      r.vit = true; put("vit", r, nx, nz, r.x, 0, r.z, r.hw, h, 0, col.map((v) => v * 0.8 + 0.02), kd + sd); if (fract(sd * 7.7) < (kd === 1 ? 0.55 : 0.12) && r.hw > 1.2) put("awn", r, nx, nz, r.x, h + 0.02, r.z, r.hw, 0, 0, col, sd);
+      r.vit = true; put("vit", r, nx, nz, r.x, 0, r.z, r.hw, h, 0, col.map((v) => v * 0.8 + 0.02), kd + sd); r.awn = fract(sd * 7.7) < (kd === 1 ? 0.55 : 0.12) && r.hw > 1.2; if (r.awn) put("awn", r, nx, nz, r.x, h + 0.02, r.z, r.hw, 0, 0, col, sd);
     }
     // табличка с адресом висит на простенке, а не за витриной и не на окне
     for (const r of recs) {
@@ -369,7 +369,7 @@ vec3 hall(vec3 p, vec3 d, float hw, float H, float sd, int kd, vec3 br) {
     const o = { recs, look, g: {}, x: 0, z: 0 }; for (const k in by) o.g[k] = new Float32Array(by[k]); shopsOf.set(key, o); dirty = true;
   }
   function place(r, nx, nz, put, look) {
-    const { kind, w, top } = r.f, h = fract(Math.abs(r.x * 3.17 + r.z * 7.31)) * 0.98 + 0.01; if (kind === 1) { const col = LIN((r.col || look(r.kind, r.name))[0]), H = r.y - 0.47, kd = LK(r.kind); put("plate", r, nx, nz, r.x, r.y, r.z, r.hw + 0.02, 0, 0, col, h); put("vit", r, nx, nz, r.x, 0, r.z, r.hw, H, 0, col.map((v) => v * 0.8 + 0.02), kd + h); if (fract(h * 7.7) < (kd === 1 ? 0.7 : 0.35)) put("awn", r, nx, nz, r.x, H + 0.02, r.z, r.hw, 0, 0, col, h); return; }
+    const { kind, w, top } = r.f, h = fract(Math.abs(r.x * 3.17 + r.z * 7.31)) * 0.98 + 0.01; if (kind === 1) { const col = LIN((r.col || look(r.kind, r.name))[0]), H = r.y - 0.47, kd = LK(r.kind); put("plate", r, nx, nz, r.x, r.y, r.z, r.hw + 0.02, 0, 0, col, h); put("vit", r, nx, nz, r.x, 0, r.z, r.hw, H, 0, col.map((v) => v * 0.8 + 0.02), kd + h); r.awn = fract(h * 7.7) < (kd === 1 ? 0.7 : 0.35); r.vit = true; if (r.awn) put("awn", r, nx, nz, r.x, H + 0.02, r.z, r.hw, 0, 0, col, h); return; }
     const st = w ? w.st : 5; if (kind === 3 || st === 0 || st === 1) put("door", r, nx, nz, r.x, 0, r.z, 0, 0, 0, kind === 3 ? LIN("#4a4e55") : DOORS[Math.floor(h * DOORS.length)], h);
     else if (st === 3 || st === 6) { const H = clamp(top, 2.6, 3.6); put("vit", r, nx, nz, r.x, 0, r.z, 1.25, H, 0, [0.3, 0.3, 0.3], 2 + h); put("can", r, nx, nz, r.x, H + 0.05, r.z, 1.25, 0, 0, W, h); } else { const o = w && (st === 2 || st === 5) ? 0.075 : 0; put("door2", r, nx, nz, r.x + nx * o, 0, r.z + nz * o, 0, top, 0, WOOD[Math.floor(h * WOOD.length)], h); }
   }

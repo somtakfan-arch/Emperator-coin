@@ -89,7 +89,8 @@ void glassDo(inout vec3 col, inout vec3 em) {
   float tower = step(0.3, gGf);
   vec3 n = normalize(gWn + (gTn * (h - 0.5) * (shop ? 0.02 : 0.05) + vec3(0.0, shop ? 0.0 : (h2 - 0.5) * 0.045, 0.0)) * (1.0 - 0.8 * tower));
   float F = gGf + (1.0 - gGf) * pow(1.0 - clamp(-dot(gVd, n), 0.0, 1.0), 4.0);
-  vec3 ref = skyRef(reflect(gVd, n), 1.0) * F * gGt;
+  // ночью в тёмном стекле видна улица: фонари и освещённые дома напротив, а не чёрная дыра
+  vec3 ref = (skyRef(reflect(gVd, n), 1.0) + vec3(0.120, 0.084, 0.052) * uNight * (0.5 + h2)) * F * gGt;
   if (shop) {
     vec3 warm = mix(vec3(1.0, 0.80, 0.56), vec3(0.95, 0.96, 1.0), step(0.5, h));
     col *= 0.02; em *= inside * warm * (0.16 + uNight * 0.62) * (1.0 - F) + ref; return;
