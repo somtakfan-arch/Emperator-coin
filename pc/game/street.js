@@ -1,7 +1,6 @@
 // Памятники, фонтаны и мелочи улиц на своих местах: лавки, урны, остановки, столбики, шлагбаумы, флаги, часы.
 // Места из OpenStreetMap (© участники OpenStreetMap, ODbL), собраны tools/map/street.py и streetpack.py. Фигуры отлиты tools/people/statues.py.
 import { inPoly, KIND } from "./geo.js";
-import { slim } from "./slim.js";
 
 const NAMES = ["bench", "bin", "stop", "boll", "post", "flag", "bar", "phone", "clock"];
 // постамент под фигуру: половина ширины и длины, чтобы не проходить сквозь камень
@@ -57,7 +56,7 @@ export function shaper(THREE) {
   let X = 0, Y = 0, Z = 0, cs = 1, sn = 0; const W = (x, y, z) => [X + x * cs + z * sn, Y + y, Z - x * sn + z * cs];
   g.at = (x, y, z, a = 0) => { X = x; Y = y; Z = z; cs = Math.cos(a); sn = Math.sin(a); return g; };
   // короб: центр снизу, верх может быть уже низа
-  g.box = (x, y, z, w, h, d, c, k = 1, kd = k) => { c = Array.isArray(c) ? c : col(c); const a = w / 2, b = d / 2, P = [[-a, 0, -b], [a, 0, -b], [a, 0, b], [-a, 0, b], [-a * k, h, -b * kd], [a * k, h, -b * kd], [a * k, h, b * kd], [-a * k, h, b * kd]].map(([p, q, r]) => W(x + p, y + q, z + r)); quad(P[3], P[2], P[6], P[7], c); quad(P[1], P[0], P[4], P[5], c); quad(P[2], P[1], P[5], P[6], c); quad(P[0], P[3], P[7], P[4], c); quad(P[7], P[6], P[5], P[4], c); return g; };
+  g.box = (x, y, z, w, h, d, c, k = 1, kd = k) => { c = Array.isArray(c) ? c : col(c); const a = w / 2, b = d / 2, P = [[-a, 0, -b], [a, 0, -b], [a, 0, b], [-a, 0, b], [-a * k, h, -b * kd], [a * k, h, -b * kd], [a * k, h, b * kd], [-a * k, h, b * kd]].map(([p, q, r]) => W(x + p, y + q, z + r)); quad(P[3], P[2], P[6], P[7], c); quad(P[1], P[0], P[4], P[5], c); quad(P[2], P[1], P[5], P[6], c); quad(P[0], P[3], P[7], P[4], c); quad(P[7], P[6], P[5], P[4], c); if (Y + y > 0.1) quad(P[0], P[1], P[2], P[3], c); return g; }; // низ нужен всему, что висит над землёй: карнизы видно снизу
   // L — профиль [радиус, высота]; sx, sz растягивают круг
   g.lathe = (x, y, z, L, c, S = 24, sx = 1, sz = 1) => { c = Array.isArray(c) ? c : col(c); for (let i = 0; i + 1 < L.length; i++) { const [r0, h0] = L[i], [r1, h1] = L[i + 1], l = Math.hypot(r1 - r0, h1 - h0) || 1, nr = (h1 - h0) / l, ny = -(r1 - r0) / l; for (let k = 0; k < S; k++) { const a = (k / S) * Math.PI * 2, b = ((k + 1) / S) * Math.PI * 2, V = (r, h, q) => W(x + Math.cos(q) * r * sx, y + h, z + Math.sin(q) * r * sz), N = (q) => { const A = [Math.cos(q) * nr, Math.sin(q) * nr]; return [A[0] * cs + A[1] * sn, ny, -A[0] * sn + A[1] * cs]; }, na = N(a), nb = N(b); if (r0 > 1e-4) tri(V(r0, h0, a), V(r1, h1, b), V(r0, h0, b), c, [na, nb, nb]); if (r1 > 1e-4) tri(V(r0, h0, a), V(r1, h1, a), V(r1, h1, b), c, [na, na, nb]); } } return g; };
   // стенка по контуру: внутрь на w, высотой h, сверху полка
@@ -98,9 +97,10 @@ export function createStreet(THREE, { scene, TX, things, envMap, hour, mode }) {
   let figs = null; const waiting = [], geos = new Map();
   const ready = fetch("/assets/statues.bin").then((r) => r.arrayBuffer()).then((D) => { const n = new DataView(D).getUint32(0, true); figs = { D, H: JSON.parse(new TextDecoder().decode(new Uint8Array(D, 4, n))), o: 4 + n }; for (const f of waiting.splice(0)) f(); }).catch((e) => console.warn("[hapuga] памятники", e.message || e));
   function figure(id) {
-    let L = geos.get(id); if (L) return L; const R = figs.H[id]; if (!R) return null; const [off, nv, nt, x, y, z, k] = R, o = figs.o + off, q = new Uint16Array(figs.D.slice(o, o + nv * 6)), p = new Float32Array(nv * 3); for (let i = 0; i < nv; i++) { p[i * 3] = x + q[i * 3] * k; p[i * 3 + 1] = y + q[i * 3 + 1] * k; p[i * 3 + 2] = z + q[i * 3 + 2] * k; }
+    let L = geos.get(id); if (L) return L; const R = figs.H[id]; if (!R) return null; const [off, nv, nt, x, y, z, k, o1, n1, o2, n2] = R, o = figs.o + off, q = new Uint16Array(figs.D.slice(o, o + nv * 6)), p = new Float32Array(nv * 3); for (let i = 0; i < nv; i++) { p[i * 3] = x + q[i * 3] * k; p[i * 3 + 1] = y + q[i * 3 + 1] * k; p[i * 3 + 2] = z + q[i * 3 + 2] * k; }
     const nb = new THREE.InterleavedBuffer(new Int8Array(figs.D.slice(o + nv * 6, o + nv * 10)), 4), g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p, 3)); g.setAttribute("normal", new THREE.InterleavedBufferAttribute(nb, 3, 0, true)); g.setAttribute("aAO", new THREE.InterleavedBufferAttribute(nb, 1, 3, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(figs.D.slice(o + nv * 10, o + nv * 10 + nt * 6)), 1)); g.computeBoundingSphere(); g.computeBoundingBox();
-    L = [g, slim(THREE, g, 0.3, 0.02), slim(THREE, g, 0.07, 0.06)]; geos.set(id, L); return L;
+    const lite = (a, n) => { const c = new THREE.BufferGeometry(); for (const e in g.attributes) c.setAttribute(e, g.attributes[e]); c.setIndex(new THREE.BufferAttribute(new Uint16Array(figs.D.slice(figs.o + a, figs.o + a + n * 6)), 1)); c.boundingBox = g.boundingBox; c.boundingSphere = g.boundingSphere; return c; };
+    L = [g, lite(o1, n1), lite(o2, n2)]; geos.set(id, L); return L; // простые копии уже в файле (tools/people/statlod.mjs)
   }
   // куда ставить каждую часть группы: сдвиг в ростах фигуры, поворот, посадка
   const SEAT = { horse1: 1.296, horse2: 1.322, horse3: 1.575 }, TILT = { horse3: 0.36 };
@@ -146,26 +146,26 @@ void main() { float t = vJ.y, e = 1.0 - abs(vJ.x); float n = texture2D(tNoise, v
   }
 
   // ───────── надписи: бронзовые буквы на камне и названия остановок ─────────
-  function board(cells, own) { // cells: { text, bg, fg, w, h (м), at: [x, y, z], a, lit }
+  function* board(cells, own) { // cells: { text, bg, fg, w, h (м), at: [x, y, z], a, lit }
     const CW = 512, CH = 64, cols = 2, rows = Math.ceil(cells.length / cols), H = Math.min(4096, 1 << Math.ceil(Math.log2(Math.max(64, rows * CH)))), cv = document.createElement("canvas"); cv.width = CW * cols; cv.height = H; const g = cv.getContext("2d"), P = [], UV = [], N = [], I = []; g.textAlign = "center"; g.textBaseline = "middle";
-    cells.forEach((c, k) => {
-      const X = (k % cols) * CW, Y = Math.floor(k / cols) * CH; if (Y + CH > H) return; if (c.bg) { g.fillStyle = c.bg; g.fillRect(X, Y, CW, CH); } let s = 46; const face = c.bg ? '600 %px "Segoe UI", system-ui, sans-serif' : '700 %px "Times New Roman", Georgia, serif'; do g.font = face.replace("%", s); while (g.measureText(c.text).width > CW - 24 && (s -= 2) > 12); g.fillStyle = c.fg; g.fillText(c.text, X + CW / 2, Y + CH / 2 + 2);
+    for (const [k, c] of cells.entries()) {
+      if (k % 3 === 2) yield "таблички"; const X = (k % cols) * CW, Y = Math.floor(k / cols) * CH; if (Y + CH > H) break; if (c.bg) { g.fillStyle = c.bg; g.fillRect(X, Y, CW, CH); } let s = 46; const face = c.bg ? '600 %px "Segoe UI", system-ui, sans-serif' : '700 %px "Times New Roman", Georgia, serif'; do g.font = face.replace("%", s); while (g.measureText(c.text).width > CW - 24 && (s -= 2) > 12); g.fillStyle = c.fg; g.fillText(c.text, X + CW / 2, Y + CH / 2 + 2);
       const asp = CW / CH, w = Math.min(c.w, c.h * asp), h = w / asp, ux = Math.cos(c.a), uz = -Math.sin(c.a), [x, y, z] = c.at, o = P.length / 3; for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(x + (ux * p * w) / 2, y + (q * h) / 2, z + (uz * p * w) / 2); N.push(Math.sin(c.a), 0, Math.cos(c.a)); UV.push((X + (p > 0 ? CW - 1 : 1)) / cv.width, 1 - (Y + (q > 0 ? 1 : CH - 1)) / H); } I.push(o, o + 1, o + 2, o, o + 2, o + 3);
-    });
-    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); q.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); q.setAttribute("uv", new THREE.Float32BufferAttribute(UV, 2)); q.setIndex(I);
+    }
+    yield "таблички"; const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); q.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); q.setAttribute("uv", new THREE.Float32BufferAttribute(UV, 2)); q.setIndex(I);
     const lit = cells[0].bg, m = std({ map: t, transparent: !lit, depthWrite: !!lit, roughness: 0.4, metalness: lit ? 0 : 0.55, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6, ...(lit ? { emissive: "#ffffff", emissiveMap: t, emissiveIntensity: 0.35 } : {}) }); own.push(q, m, t); const mesh = new THREE.Mesh(q, m); mesh.receiveShadow = true; return mesh;
   }
 
   // ───────── клетка города ─────────
   const stopText = [];
-  function decorate(t, grp, own) {
+  function* decorate(t, grp, own) {
     const S = t.st; if (!S || !(S.mon.length + S.fount.length + S.items.length)) return; const g = shaper(THREE), plates = [], stops = []; let alive = true; own.push({ dispose() { alive = false; } });
     for (const m of S.mon) {
-      const [x, z, a, f, H, p, , c, , text] = m, L = pedestal(g, m), cs = Math.cos(a), sn = Math.sin(a), lum = g.col(c).reduce((s, v) => s + v, 0);
+      yield "памятник"; const [x, z, a, f, H, p, , c, , text] = m, L = pedestal(g, m), cs = Math.cos(a), sn = Math.sin(a), lum = g.col(c).reduce((s, v) => s + v, 0);
       for (const s of L.both ? [1, -1] : [1]) plates.push({ text: text.toUpperCase(), fg: lum < 0.5 ? "#d0ac66" : "#33261a", w: L.w, h: Math.min(0.62, Math.max(0.13, L.w * 0.16)), at: [x + s * L.x * cs + L.z * sn, L.y, z - s * L.x * sn + L.z * cs], a: a + s * L.ry });
       if (f) { const put = () => { if (!alive) return; const G = statue(f, H, f === "marx" ? rock : bronze); G.position.set(x, p, z); G.rotation.y = a; if (f === "marx") { G.position.x += sn * 0.1; G.position.z += cs * 0.1; } grp.add(G); G.updateMatrixWorld(true); scene.userData.pre = true; }; if (figs) put(); else waiting.push(put); }
     }
-    // чаша, вода и струи
+    yield "площадка"; // чаша, вода и струи
     if (S.pads.length) { const q = shaper(THREE); for (const R of S.pads) { const P = []; for (let k = 0; k < R.length; k += 2) P.push([R[k], R[k + 1]]); const c = q.col("#ffffff"), i = q.rim(P, 0, 0.055, 0.28, c); let ar = 0; for (let k = 0; k < i.length; k++) { const n = i[(k + 1) % i.length]; ar += i[k][0] * n[1] - n[0] * i[k][1]; } for (let k = 1; k + 1 < i.length; k++) { const A = i[0], B = i[k], C = i[k + 1]; q.tri([A[0], 0.05, A[1]], [C[0], 0.05, C[1]], [B[0], 0.05, B[1]], c, [0, 1, 0]); } } const g2 = q.geo(), m = new THREE.Mesh(g2, slabs); m.receiveShadow = true; own.push(g2); grp.add(m); }
     const wet = [], jl = [];
     for (const f of S.fount) {
@@ -174,10 +174,10 @@ void main() { float t = vJ.y, e = 1.0 - abs(vJ.x); float n = texture2D(tNoise, v
       for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; jl.push([f.x, 1.1, f.z, Math.cos(a) * 0.22, 4.4 * k0, Math.sin(a) * 0.22, 0.07 * k0]); } for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, v = 4.2 * k0, T = (2 * v) / 9.8; jl.push([f.x + Math.cos(a) * R, 0.38, f.z + Math.sin(a) * R, (-Math.cos(a) * R * 0.72) / T, v, (-Math.sin(a) * R * 0.72) / T, 0.05]); }
       if (big) for (let k = 0; k < 10; k++) { const a = (k / 10 + 0.05) * Math.PI * 2, v = 6.2; jl.push([f.x, 1.1, f.z, Math.cos(a) * R * 0.52, v, Math.sin(a) * R * 0.52, 0.07]); }
     }
-    if (wet.length) { const P = [], I = []; for (const R of wet) { const o = P.length / 3, v = R.map(([x, z]) => new THREE.Vector2(x, z)), F = THREE.ShapeUtils.triangulateShape(v, []); for (const q of v) P.push(q.x, 0.34, q.y); for (const [a, b, c] of F) { const A = v[a], B = v[b], C = v[c], s = (B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x); I.push(o + a, ...(s > 0 ? [o + c, o + b] : [o + b, o + c])); } } const q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); q.setIndex(I); q.computeVertexNormals(); own.push(q); grp.add(new THREE.Mesh(q, pool)); }
+    yield "фонтан"; if (wet.length) { const P = [], I = []; for (const R of wet) { const o = P.length / 3, v = R.map(([x, z]) => new THREE.Vector2(x, z)), F = THREE.ShapeUtils.triangulateShape(v, []); for (const q of v) P.push(q.x, 0.34, q.y); for (const [a, b, c] of F) { const A = v[a], B = v[b], C = v[c], s = (B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x); I.push(o + a, ...(s > 0 ? [o + c, o + b] : [o + b, o + c])); } } const q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); q.setIndex(I); q.computeVertexNormals(); own.push(q); grp.add(new THREE.Mesh(q, pool)); }
     if (jl.length) { const q = jets(jl), m = new THREE.Mesh(q, jetM); m.renderOrder = 3; m.userData.jet = 1; own.push(q); grp.add(m); flows.add(m); own.push({ dispose() { flows.delete(m); } }); }
     for (const it of S.items) if (it.k === "stop") stops.push({ text: it.n || "Остановка", bg: "#1d2a3a", fg: "#ffffff", w: 3.6, h: 0.26, at: [it.x + Math.sin(it.a) * 0.88, 2.62, it.z + Math.cos(it.a) * 0.88], a: it.a });
-    if (g.p.length) { const q = g.geo(), m = new THREE.Mesh(q, stone); m.castShadow = m.receiveShadow = true; own.push(q); grp.add(m); } if (plates.length) grp.add(board(plates, own)); if (stops.length) grp.add(board(stops, own));
+    if (g.p.length) { const q = g.geo(), m = new THREE.Mesh(q, stone); m.castShadow = m.receiveShadow = true; own.push(q); grp.add(m); } if (plates.length) { yield "камень"; grp.add(yield* board(plates, own)); } if (stops.length) { yield "таблички"; grp.add(yield* board(stops, own)); }
   }
   const flows = new Set();
 

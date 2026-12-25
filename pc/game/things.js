@@ -53,12 +53,12 @@ export function createThings(THREE, scene, G, envMap) {
   const fronts = new Map(), round = (key) => { const [i, j] = key.split(",").map(Number), L = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) L.push(i + a + "," + (j + b)); return L; };
   const inWay = (o, F) => { for (const f of F) { const dx = o.x - f[0], dz = o.z - f[1]; if (Math.abs(dx) > 9 || Math.abs(dz) > 9) continue; const out = dx * f[2] + dz * f[3]; if (out > -0.5 && out < 1.6 && Math.abs(dx * f[3] - dz * f[2]) < f[4] + 0.45 && o.m.elements[13] < f[5]) return true; } return false; };
   function front(key, F) { if (F.length) fronts.set(key, F); else fronts.delete(key); if (F.length) for (const k of round(key)) { const L = tiles.get(k); if (!L) continue; const n = L.filter((o) => o.id === "water_manhole_cover" || !inWay(o, F)); if (n.length < L.length) { tiles.set(k, n); dirty = true; } } }
-  function tile(key, T, road, walls = []) {
+  function* tile(key, T, road, walls = []) {
     const out = []; let seed = 7; for (const c of key) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619); const R = rng(seed), add = (id, m) => out.push({ id, m, x: m.elements[12], z: m.elements[14] });
-    for (const b of T.b) {
-      if (b.flags & 1 || b.h < 5 || b.mh > 0.2 || b.st >= 20 || b.icon || b.kind) continue; const P = b.rings[0], n = P.length / 2; let ar = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; ar += P[i * 2] * P[j * 2 + 1] - P[j * 2] * P[i * 2 + 1]; } const sg = ar > 0 ? 1 : -1; let left = 3;
+    let nb = 0; for (const b of T.b) {
+      if (++nb % 2 === 0) yield "вещи у домов"; if (b.flags & 1 || b.h < 5 || b.mh > 0.2 || b.st >= 20 || b.icon || b.kind) continue; const P = b.rings[0], n = P.length / 2; let ar = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; ar += P[i * 2] * P[j * 2 + 1] - P[j * 2] * P[i * 2 + 1]; } const sg = ar > 0 ? 1 : -1; let left = 3;
       for (let i = 0; i < n && left > 0; i++) {
-        const j = (i + 1) % n, ax = P[i * 2], az = P[i * 2 + 1], dx = P[j * 2] - ax, dz = P[j * 2 + 1] - az, l = Math.hypot(dx, dz); if (l < 7) continue; const ux = dx / l, uz = dz / l, nx = uz * sg, nz = -ux * sg, ry = Math.atan2(nx, nz), at = (s, o) => [ax + ux * s + nx * o, az + uz * s + nz * o];
+        if (i % 12 === 11) yield "вещи у домов"; const j = (i + 1) % n, ax = P[i * 2], az = P[i * 2 + 1], dx = P[j * 2] - ax, dz = P[j * 2 + 1] - az, l = Math.hypot(dx, dz); if (l < 7) continue; const ux = dx / l, uz = dz / l, nx = uz * sg, nz = -ux * sg, ry = Math.atan2(nx, nz), at = (s, o) => [ax + ux * s + nx * o, az + uz * s + nz * o];
         if (R() < 0.3) { const [x, z] = at(1 + R() * (l - 2), 0.12); add("security_camera_01", mat(x, 3.0, z, ry)); }
         if (R() < 0.25) { const [x, z] = at(1 + R() * (l - 2), 0.1); add("security_light", mat(x, 3.2, z, ry)); }
         if (R() < 0.35) { const [x, z] = at(1 + R() * (l - 2), 0.14); add("power_box_01", mat(x, 1.1, z, ry)); }
@@ -69,12 +69,14 @@ export function createThings(THREE, scene, G, envMap) {
         else if (k < 0.86) add("planter_box_01", mat(x, 0, z, ry)); else { add("can_rusted", mat(x, 0, z, R() * 6)); const [x2, z2] = at(s + 0.7, 0.9); add("russian_food_cans_01", mat(x2, 0, z2, R() * 6)); }
       }
     }
+    yield "вещи у домов";
     // кондиционеры под окнами, со второго этажа: место считает stucco.js, поэтому рамы и балконы они не перекрывают
-    for (const w of walls) if (w.l > 6 && w.top > 6 && R() < 0.6) for (let k = 0, n = 1 + Math.floor(R() * Math.min(5, w.l / 7)); k < n; k++) { const p = acSpot(w, R); if (p) add("exterior_aircon_unit", mat(p[0], p[1], p[2], p[3])); }
+    for (const w of walls) if (w.l > 6 && w.top > 6 && R() < 0.6) for (let k = 0, n = 1 + Math.floor(R() * Math.min(5, w.l / 7)); k < n; k++) { if (++nb % 12 === 0) yield "кондиционеры"; const p = acSpot(w, R); if (p) add("exterior_aircon_unit", mat(p[0], p[1], p[2], p[3])); }
+    yield "кондиционеры";
     // люки на проезжей части
     const S = G.T, [ti, tj] = key.split(",").map(Number); for (let k = 0; k < 9; k++) { const h = G.nearestEdge((ti + R()) * S, (tj + R()) * S, road, 60); if (h && h.e.w > 5) { const p = G.along(h.e, h.s); add("water_manhole_cover", mat(p.x + (R() - 0.5) * h.e.w * 0.4, 0.05, p.z + (R() - 0.5) * h.e.w * 0.4, R() * 6)); } }
     for (const o of T.st?.items || []) { const id = "s" + o.k; if (KIND[id]) add(id, mat(o.x, 0, o.z, o.a)); }
-    const F = round(key).flatMap((k) => fronts.get(k) || []); tiles.set(key, F.length ? out.filter((o) => o.id === "water_manhole_cover" || !inWay(o, F)) : out); dirty = true;
+    yield "люки"; const F = round(key).flatMap((k) => fronts.get(k) || []); tiles.set(key, F.length ? out.filter((o) => o.id === "water_manhole_cover" || !inWay(o, F)) : out); dirty = true;
   }
   function drop(key) { if (tiles.delete(key)) dirty = true; }
   // свои модели в той же раскладке: define — из готовых частей, alias — другое имя для файла со своими пределами

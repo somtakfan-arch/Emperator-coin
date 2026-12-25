@@ -98,7 +98,7 @@ export function createSigns(THREE, scene, neon) {
 
   // ───────── шрифты ─────────
   let fonts = false; const PART = { cyr: "U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116", lat: "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2212" };
-  Promise.allSettled(Object.keys(FACE).flatMap((f) => ["cyr", "lat"].map((s) => new FontFace("sign-" + f, `url(/assets/fonts/${f}-${s}.woff2)`, { weight: String(FACE[f]), unicodeRange: PART[s] }).load().then((x) => document.fonts.add(x))))).then(() => { fonts = true; });
+  Promise.allSettled(Object.keys(FACE).flatMap((f) => ["cyr", "lat"].map((s) => new FontFace("sign-" + f, `url(/assets/fonts/${f}-${s}.woff2)`, { weight: String(FACE[f]), unicodeRange: PART[s] }).load().then((x) => document.fonts.add(x))))).then(() => { fonts = true; hooks.chores?.add("шрифты вывесок", 0.9, (function* () { for (const f in FACE) { wide("Ёлка №1 Shop", f, 0); yield "шрифт"; } })()); });
   const pen = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   const font = (g, f, px, ls) => { g.font = `${FACE[f]} ${px.toFixed(1)}px "sign-${f}", "Golos Text", "Segoe UI", sans-serif`; g.letterSpacing = (ls * px).toFixed(2) + "px"; };
   const wide = (t, f, ls) => { font(pen, f, 100, ls); return pen.measureText(t).width / 100; };
@@ -172,19 +172,23 @@ export function createSigns(THREE, scene, neon) {
   const HSL = {};
   function light(c) { tint.setRGB(c[0], c[1], c[2]).getHSL(HSL); if (HSL.s < 0.35 || HSL.l < 0.03) return lum(c) > 0.3 ? "white" : "warm"; let b = "warm", d = 9; for (const [n, h] of HUES) { const q = Math.abs(HSL.h - h); if (q < d) { d = q; b = n; } } return b; }
 
-  function build(tk) {
+  // квартал вывесок рисуется до тридцати миллисекунд, поэтому по кусочкам: одна надпись, один шаг (chores.js)
+  function* build(tk) {
+    let whole = false, tex = null; try {
     const all = [...hooks.extra(tk), ...(byTile.get(tk) || [])];
-    if (!all.length) return null;
+    if (!all.length) { whole = true; return null; }
     for (const r of all) if (r.s && !r.d) style(r);
-    hooks.place(tk, all, look); const recs = all.filter((r) => !r.hide && !r.d);
+    yield; hooks.place(tk, all, look); yield; const recs = all.filter((r) => !r.hide && !r.d);
     // все картинки: сначала крупные, полками
-    const items = [], item = (o) => { const k = K * (o.k || 1); o.W = Math.min(AW, Math.ceil(o.w * k) + PAD * 2); o.H = Math.ceil(o.h * k) + PAD * 2; items.push(o); return o; }, T = recs.map((r) => item(r.s ? lay(r) : plate(r))), S2 = new Map();
+    const items = [], item = (o) => { const k = K * (o.k || 1); o.W = Math.min(AW, Math.ceil(o.w * k) + PAD * 2); o.H = Math.ceil(o.h * k) + PAD * 2; items.push(o); return o; }, T = [], S2 = new Map();
+    for (const r of recs) { T.push(item(r.s ? lay(r) : plate(r))); if (r.s) yield; }
     for (const r of recs) if (r.s && !r.mk && r.hit && hash(r.x * 2.7, r.z * 1.13) < (SIDE[short(r.kind)] ?? 0.2)) { // боковая панель: сбоку от вывески, где на стене свободно
       const [w, s] = r.hit, half = (r.vit ? r.hw : r.w / 2) + 0.36; for (const g of hash(r.x, r.z * 3) < 0.5 ? [1, -1] : [-1, 1]) { const at = s + g * half; if (at < 0.5 || at > w.l - 0.5 || recs.some((o) => o !== r && o.s && ((o.hit?.[0] === w && Math.abs(o.hit[1] - at) < (o.vit ? o.hw : o.w / 2) + 0.3) || (o.mk && Math.hypot(o.x - (w.ax + ((w.bx - w.ax) * at) / w.l), o.z - (w.az + ((w.bz - w.az) * at) / w.l)) < o.w / 2 + 0.6)))) continue; S2.set(r, [w.ax + ((w.bx - w.ax) * at) / w.l, w.az + ((w.bz - w.az) * at) / w.l, item(badge(r))]); break; }
     }
     let x = 12, y = 0, rowH = 10; for (const o of [...items].sort((a, b) => b.H - a.H)) { if (x + o.W > AW) { x = 0; y += rowH; rowH = 0; } o.x = x; o.y = y; x += o.W; rowH = Math.max(rowH, o.H); }
-    const H = Math.min(4096, Math.max(16, y + rowH)), cv = document.createElement("canvas"); cv.width = AW; cv.height = H; const g = cv.getContext("2d", { willReadFrequently: true, alpha: false }); g.fillStyle = "#000"; g.fillRect(0, 0, AW, H); g.fillStyle = "#fff"; g.textBaseline = "alphabetic";
-    for (const o of items) if (o.y + o.H <= H) o.draw(g, o.x, o.y, o.W, o.H); else o.off = true;
+    const H = Math.min(4096, Math.max(16, y + rowH)), cv = document.createElement("canvas"); cv.width = AW; cv.height = H; const g = cv.getContext("2d", { willReadFrequently: true, alpha: false }); g.fillStyle = "#000"; g.fillRect(0, 0, AW, H); g.fillStyle = "#fff"; g.textBaseline = "alphabetic"; yield;
+    // браузер копит рисование и делает всё разом, когда холст читают. Читаем точку после каждой надписи, тогда и рисует он понемногу
+    for (const o of items) if (o.y + o.H <= H) { o.draw(g, o.x, o.y, o.W, o.H); g.getImageData(o.x, o.y, 1, 1); yield "надпись"; } else o.off = true;
     const box = (o) => [(o.x + 0.5) / AW, 1 - (o.y + o.H - 0.5) / H, (o.x + o.W - 0.5) / AW, 1 - (o.y + 0.5) / H], none = [4 / AW, 1 - 4 / H, 5 / AW, 1 - 3 / H];
     const O = bag(), L = bag(), S = neon.strings(), tp = [], tc = [], ti = [], party = holidays();
     // трубка вокруг щита: четыре тонких бруска лицом наружу
@@ -197,7 +201,7 @@ export function createSigns(THREE, scene, neon) {
     };
     // новогодняя бахрома висит под вывеской, над стеклом: поверх букв она мешала читать
     const skirt = (r, y, c) => { if (!party || r.awn) return; const h = r.vit ? r.hw : r.w / 2, t = r.vit ? Math.min(y, (r.y || 3.45) - 0.49) : y, e = (u) => [r.x + Math.cos(r.a) * u + Math.sin(r.a) * 0.2, t, r.z - Math.sin(r.a) * u + Math.cos(r.a) * 0.2]; S.fringe(e(-h + 0.1), e(h - 0.1), { c, step: 0.21, dy: 0.105, s: 0.042 }); };
-    recs.forEach((r, i) => {
+    const one = (r, i) => {
       const o = T[i]; if (o.off) return; const nx = Math.sin(r.a), nz = Math.cos(r.a), ux = nz, uz = -nx, at = (off) => [r.x + nx * off, r.z + nz * off];
       if (!r.s) { const [px, pz] = at(0.05); quad(O, face(px, r.y || 2.6, pz, nx, nz, PLATE_W / 2, PLATE_H / 2), nx, 0, nz, [(o.x + PAD) / AW, 1 - (o.y + o.H - PAD) / H, (o.x + o.W - PAD) / AW, 1 - (o.y + PAD) / H], lin("#1c4796"), lin("#ffffff"), 0, 0.42); return; }
       const [bg, fg] = (r.col || look(r.kind, r.name)).map(lin), uv = box(o), hh = hash(r.z, r.x), hw = o.W / K / 2, hb = o.H / K / 2; let sign = [bg, fg];
@@ -222,15 +226,20 @@ export function createSigns(THREE, scene, neon) {
       for (const s of [1, -1]) quad(O, face(cx + ux * s * th, y0, cz + uz * s * th, ux * s, uz * s, d, d), ux * s, 0, uz * s, g2, A, B, kind, glow);
       { const F = (s) => [cx + nx * d * s, cz + nz * d * s], [fx, fz] = F(1), [kx, kz] = F(-1); quad(O, face(fx, y0, fz, nx, nz, th, d), nx, 0, nz, none, rim, rim, 0, 0.25); quad(O, face(kx, y0, kz, -nx, -nz, th, d), -nx, 0, -nz, none, rim, rim, 0, 0); for (const s of [1, -1]) { const y = y0 + s * d, a = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([e, v]) => [cx + ux * th * e + nx * d * v * -s, y, cz + uz * th * e + nz * d * v * -s]); quad(O, a.flat(), 0, s, 0, none, rim, rim, 0, 0); } }
       for (const s of [0.2, -0.2]) for (const e of [1, -1]) quad(O, face(bx + nx * 0.085 + ux * e * 0.015, y0 + s, bz + nz * 0.085 + uz * e * 0.015, ux * e, uz * e, 0.095, 0.015), ux * e, 0, uz * e, none, metal, metal, 0, 0);
-    });
-    if (!O.q && !L.q) return null;
-    const tex = new THREE.CanvasTexture(cv); tex.format = THREE.RedFormat; tex.colorSpace = THREE.NoColorSpace; tex.anisotropy = 8; tex.onUpdate = () => { tex.onUpdate = null; cv.width = cv.height = 1; }; // копия в обычной памяти больше не нужна
-    const mats = pair(); for (const m of mats) m.userData.map.value = tex;
-    const mk = (o, m, order) => { const q = new THREE.Mesh(o.q ? geo(o) : new THREE.BufferGeometry(), m); q.renderOrder = order; q.receiveShadow = true; q.visible = !!o.q; q.matrixAutoUpdate = false; if (o.q) scene.add(q); return q; }, mesh = mk(O, mats[0], 1), letters = mk(L, mats[1], 2);
-    const extra = []; const pts = S.build(); if (pts) extra.push(pts);
+    };
+    for (let i = 0; i < recs.length; i++) { one(recs[i], i); if (i % 4 === 3) yield; }
+    if (!O.q && !L.q) { whole = true; return null; }
+    // картинка чёрно-белая: видеокарте отдаём один канал, полосами. Целиком браузер переводил холст в серое за 5–7 мс
+    const px = new Uint8Array(AW * H); for (let y0 = 0; y0 < H; y0 += 96) { const h = Math.min(96, H - y0), a = g.getImageData(0, y0, AW, h).data; for (let y = 0, q = 0; y < h; y++) for (let x = 0, o = (H - 1 - y0 - y) * AW; x < AW; x++, q += 4) px[o + x] = a[q]; yield "картинка"; }
+    cv.width = cv.height = 1; tex = new THREE.DataTexture(px, AW, H, THREE.RedFormat); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 8; tex.onUpdate = () => { tex.onUpdate = null; tex.image.data = null; }; tex.needsUpdate = true; hooks.upload?.(tex); yield;
+    const go = O.q ? geo(O) : null; yield; const gl = L.q ? geo(L) : null; yield; const extra = []; const pts = S.build(); if (pts) extra.push(pts);
     if (ti.length) { const tg = new THREE.BufferGeometry(); tg.setAttribute("position", new THREE.Float32BufferAttribute(tp, 3)); tg.setAttribute("color", new THREE.Float32BufferAttribute(tc, 3)); tg.setIndex(ti); tg.computeBoundingSphere(); extra.push(new THREE.Mesh(tg, tubeM)); }
+    yield; // дальше без остановок: на улице вывески появляются все сразу
+    const mats = pair(); for (const m of mats) m.userData.map.value = tex;
+    const mk = (g, m, order) => { const q = new THREE.Mesh(g || new THREE.BufferGeometry(), m); q.renderOrder = order; q.receiveShadow = true; q.visible = !!g; q.matrixAutoUpdate = false; if (g) scene.add(q); return q; }, mesh = mk(go, mats[0], 1), letters = mk(gl, mats[1], 2);
     for (const e of extra) scene.add(e);
-    return { mesh, letters, tex, mats, extra };
+    whole = true; return { mesh, letters, tex, mats, extra };
+    } finally { if (!whole) { hooks.gone(tk); tex?.dispose(); } } // уехали раньше, чем дорисовали
   }
 
   function drop(tk) {
@@ -262,13 +271,12 @@ export function createSigns(THREE, scene, neon) {
     }
     let budget = 1;
     for (const tk of want) {
-      if (built.has(tk) || budget <= 0 || !hooks.ready(tk)) continue; const [gx, gz] = tk.split(",").map((q) => Math.floor((+q * TILE) / GROUP)); if (have(gx, gz) && !came.has(gx + "," + gz)) { loadGroup(gx, gz); continue; } if (!byTile.has(tk) && !hooks.extra(tk).length) continue;
-      const nb = build(tk); if (nb && !shown) show(nb, false);
-      built.set(tk, nb); budget--;
+      if (built.has(tk) || budget <= 0 || hooks.chores.has("вывески " + tk) || !hooks.ready(tk)) continue; const [gx, gz] = tk.split(",").map((q) => Math.floor((+q * TILE) / GROUP)); if (have(gx, gz) && !came.has(gx + "," + gz)) { loadGroup(gx, gz); continue; } if (!byTile.has(tk) && !hooks.extra(tk).length) continue;
+      budget--; hooks.chores.add("вывески " + tk, 1, build(tk), (nb) => { if (nb && !shown) show(nb, false); built.set(tk, nb); tick = Math.min(tick, 5); }); // есть ещё что строить: не ждём полсекунды
     }
-    if (!budget) tick = 5; // есть ещё что строить: не ждём полсекунды
+    hooks.chores.drop((j) => j.key.startsWith("вывески ") && !want.has(j.key.slice(8)));
   }
-  function clear() { for (const tk of [...built.keys()]) drop(tk); tick = 0; }
+  function clear() { hooks.chores.drop((j) => j.key.startsWith("вывески ")); for (const tk of [...built.keys()]) drop(tk); tick = 0; }
   let shown = true; const show = (b, v) => { for (const m of [b.mesh, b.letters, ...b.extra]) m.visible = v; };
   function setOn(v) { shown = v; for (const b of built.values()) if (b) show(b, v); }
   // чёткость букв под видеокарту: 0 — низко, 1 — средне, 2 — высоко

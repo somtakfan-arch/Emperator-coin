@@ -96,7 +96,7 @@ export function createUnder(THREE, { TX, G, envMap }) {
   }
   // место для стелы и знака: свободный тротуар рядом с верхней ступенью
   const spot = (q, out, back) => { const h = q.W / 2 + WALL; for (const [e, s] of [[h + out, back], [-h - out, back], [h + out, back + 1.6], [-h - out, back + 1.6], [h + out, 2.6], [-h - out, 2.6]]) { const [x, z] = q.at(s, e), t = G.tileAt(x, z); if (t && !t.onRoad(x, z, 0.35) && !G.buildingAt(x, z, 0.35) && !G.wet?.(x, z)) return [x, z]; } return null; };
-  function decorate(t, grp, own) {
+  function* decorate(t, grp, own) {
     const L = t.down || []; if (!L.length && !t.mdoors?.length) return; const m = mats(), root = new THREE.Group(), bat = new Map(), B = batcher(THREE), { box, cyl } = B, tex = [];
     // надписи квартала на одном листе
     const text = (w, h, f) => { const r = { w, h, f }; tex.push(r); return r; }, wait = [];
@@ -109,7 +109,7 @@ export function createUnder(THREE, { TX, G, envMap }) {
         if (!q.solid) { q.solid = 1; const c = Math.cos(dir), s = Math.sin(dir), o = { h: 4.6, mh: 0, rh: 0, street: 1 }; for (const [a, b, d, e] of [[-0.45, -0.14, 0.45, -0.14], [0.45, -0.14, 0.45, 0.14], [0.45, 0.14, -0.45, 0.14], [-0.45, 0.14, -0.45, -0.14]]) G.addSeg(s0[0] + a * c + b * s, s0[1] - a * s + b * c, s0[0] + d * c + e * s, s0[1] - d * s + e * c, o); }
     };
     for (const q of L) {
-      const { len, W } = q, h = W / 2, P = pit(bat, q), bort = m.bort[Math.floor(q.h * 53) % 4], F = () => B.at(q.x, 0, q.z, 0, q.a, 0); G.touch?.(q.x, q.z);
+      yield "спуск"; const { len, W } = q, h = W / 2, P = pit(bat, q), bort = m.bort[Math.floor(q.h * 53) % 4], F = () => B.at(q.x, 0, q.z, 0, q.a, 0); G.touch?.(q.x, q.z);
       F(); box(m.sill, W + WALL * 2, 0.3, 0.42, 0, -0.068, -0.21); for (const s of [0, 1]) { const st = P.last[s ? P.last.length - 1 : 0]; if (!s) box(m.yellow, W - 0.1, 0.012, 0.07, 0, st[0] + 0.004, st[1] + st[2] - 0.05); }
       // поручни: вдоль обеих стен, у широких ещё и посередине
       const yE = -Math.min(DEEP, (len / RUN) * RISE * (len > 7.2 ? 0.87 : 1)) + 0.92; for (const e of W > 4.4 ? [-h + 0.09, 0, h - 0.09] : [-h + 0.09, h - 0.09]) { B.beam(m.steel, [e, 0.93, -0.18], [e, 0.93, 0.05], 0.024, 7); B.beam(m.steel, [e, 0.93, 0.05], [e, yE, len], 0.024, 7); B.beam(m.steel, [e, 0.06, -0.18], [e, 0.93, -0.18], 0.024, 7); if (!e) for (let s = 1.6; s < len; s += 1.6) { const yy = 0.93 + ((yE - 0.93) * s) / len; B.beam(m.steel, [0, yy - 0.95, s], [0, yy, s], 0.02, 6); } }
@@ -135,11 +135,11 @@ export function createUnder(THREE, { TX, G, envMap }) {
     }
     // дверь метро в доме: сами двери и вывеску ставят signs.js и stucco.js
     for (const d of t.mdoors || []) { let s0 = null; for (const [e, o] of [[3.3, 1.5], [-3.3, 1.5], [3.3, 2.6], [-3.3, 2.6], [4.4, 2], [-4.4, 2], [2.4, 3.4], [-2.4, 3.4]]) { const x = d.fx + d.nz * e + d.nx * o, z = d.fz - d.nx * e + d.nz * o, tt = G.tileAt(x, z); if (tt && !tt.onRoad(x, z, 0.35) && !G.buildingAt(x, z, 0.4) && !G.pitAt?.(x, z, 0.5)) { s0 = [x, z]; break; } } if (s0) stele(d, s0, Math.atan2(-d.nx, -d.nz)); }
-    if (tex.length) { // раскладываем надписи по полкам одного листа
+    yield "спуск"; if (tex.length) { // раскладываем надписи по полкам одного листа
       let X = 0, Y = 0, R = 0; for (const r of [...tex].sort((a, b) => b.h - a.h)) { if (X + r.w > 1024) { X = 0; Y += R + 4; R = 0; } r.x = X; r.y = Y; X += r.w + 4; R = Math.max(R, r.h); } const H = Y + R, map = canvasTex(THREE, 1024, H, (g) => { g.fillStyle = "#1d1f23"; g.fillRect(0, 0, 1024, H); for (const r of tex) { g.save(); g.beginPath(); g.rect(r.x, r.y, r.w, r.h); g.clip(); r.f(g, r.x, r.y, r.w, r.h); g.restore(); } }), mat = lamp(std({ map, emissiveMap: map, emissive: "#ffffff", roughness: 0.45 }), 0.3, 0.95); own.push(map, mat, { dispose() { const i = lit.findIndex((l) => l[0] === mat); if (i >= 0) lit.splice(i, 1); } });
       for (const [r, q, x, y, z, w, h] of wait) { const g = new THREE.PlaneGeometry(w, h), u = g.attributes.uv; for (let i = 0; i < 4; i++) u.setXY(i, (r.x + 1 + u.getX(i) * (r.w - 2)) / 1024, 1 - (r.y + 1 + (1 - u.getY(i)) * (r.h - 2)) / H); B.at(q.x, 0, q.z, 0, q.a, 0); B.put(mat, g, x, y, z, 0, Math.PI, 0); }
     }
-    B.flush(root, own);
+    yield "надписи спусков"; B.flush(root, own); yield "детали спусков";
     for (const [mat, b] of bat) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(b.n, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(b.c, 4)); g.computeBoundingSphere(); const o = new THREE.Mesh(g, mat); o.castShadow = o.receiveShadow = true; root.add(o); own.push(g); }
     root.name = "under"; grp.add(root); groups.set(t.i + "," + t.j, [root, L]); ver++; own.push({ dispose() { if (groups.get(t.i + "," + t.j)?.[0] === root) { groups.delete(t.i + "," + t.j); ver++; } } });
   }

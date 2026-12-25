@@ -11,11 +11,12 @@ export function createProbe(THREE, renderer, scene, U, size = 256) {
   // pos — откуда смотреть; force снимает все шесть граней сразу (первый кадр, телепорт)
   function update(pos, force = false) {
     if (cc.coordinateSystem !== renderer.coordinateSystem) { cc.coordinateSystem = renderer.coordinateSystem; cc.updateCoordinateSystem(); }
-    const every = 3; if (!force && full && n++ % every) return; const rt = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate, tm = renderer.toneMapping; renderer.shadowMap.autoUpdate = false; renderer.toneMapping = THREE.NoToneMapping; U.tPr.value = null; U.uPr.value = 0; // сам себя кубик не отражает
+    if (!force && full && n++ % api.every) return; const rt = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate, tm = renderer.toneMapping; renderer.shadowMap.autoUpdate = false; renderer.toneMapping = THREE.NoToneMapping; U.tPr.value = null; U.uPr.value = 0; // сам себя кубик не отражает
     const S = api.sight; if (face === 0 || force) { cc.position.copy(pos); cc.updateMatrixWorld(true); S?.reflect(cc.position); }
     for (let k = force ? 6 : 1; k > 0; k--) { renderer.setRenderTarget(flat); renderer.clear(); if (S) S.pass = 3; renderer.render(scene, cc.children[face]); if (S) S.pass = 0; renderer.setRenderTarget(cube, face); renderer.render(sheet, lens); face = (face + 1) % 6; if (face === 0) { full = true; out = kit.fill(cube.texture, size, out); } }
     renderer.setRenderTarget(rt); renderer.shadowMap.autoUpdate = auto; renderer.toneMapping = tm; use(true);
   }
   const use = (v) => { const y = v && full; U.tPr.value = y ? cube.texture : null; U.uPr.value = y ? 1 : 0; };
-  const api = { update, use, mark, LAYER, cube, cc, sight: null, sheet: [sheet, lens], get tex() { return full ? out?.texture || null : null; } }; return api;
+  const api = { update, use, mark, LAYER, cube, cc, sight: null, every: 3, // через сколько кадров снимать следующую грань: в машине чаще, пешком реже
+    sheet: [sheet, lens], get tex() { return full ? out?.texture || null : null; } }; return api;
 }

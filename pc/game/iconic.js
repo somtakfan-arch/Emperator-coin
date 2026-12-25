@@ -330,7 +330,35 @@ export function figure(F, s, y, h, o, col, mt = LM) { const u = h / 3, z = o - 0
 const MAKE = { telegraph, national, soyuz, manege, maly, pechat, eliseev, tretyakov, gmii, rgb, mos, metropol, duma, lub1: lubyanka, lub2: lubyanka, detmir, tsum, ...MAKE2 };
 // собрать дом. Возвращает номера рёбер, которые уже нарисованы: остальные стены рисует citymesh.js как обычно
 export function iconBuild(THREE, b, fac, detail = 2) {
-  const k = facadeKit(THREE, fac, b.rings[0], b.h, b.cx + b.cz, detail), done = new Set(); for (const F of k.faces) { const { quad, wall } = F; F.wall = (...a) => { done.add(F.i); wall(...a); }; } MAKE[b.icon](k); return done;
+  const cut = solid.has(b.icon) ? null : slicer(fac), k = facadeKit(THREE, cut || fac, b.rings[0], b.h, b.cx + b.cz, detail), done = new Set(); for (const F of k.faces) { const { wall } = F; F.wall = (...a) => { done.add(F.i); wall(...a); }; } MAKE[b.icon](k);
+  if (cut) { solid.add(b.icon); b.solids = k.faces.flatMap((F) => stick(F, cut.lines)); } return done;
+}
+// Портики, колонны и ризалиты стоят ближе к улице, чем контур с карты. Без этого герой подходил к стене с карты, оказывался за нарисованным
+// фасадом и видел дом насквозь. Режем собранный фасад на высоте груди: всё, что выступает дальше четверти метра, твёрдое
+const solid = new Set(), CHEST = 1.4, CELL = 0.25, DEEP = 24;
+function slicer(fac) {
+  const T = new Float64Array(9), lines = []; let n = 0;
+  return { lines, v(x, y, z, a, b, c, d, e, f, g) {
+    fac.v(x, y, z, a, b, c, d, e, f, g); T[n * 3] = x; T[n * 3 + 1] = y; T[n * 3 + 2] = z; if (++n < 3) return; n = 0; const q = [];
+    for (let i = 0; i < 3; i++) { const j = (i + 1) % 3, y0 = T[i * 3 + 1] - CHEST, y1 = T[j * 3 + 1] - CHEST; if (y0 < 0 === y1 < 0) continue; const t = y0 / (y0 - y1); q.push(T[i * 3] + (T[j * 3] - T[i * 3]) * t, T[i * 3 + 2] + (T[j * 3 + 2] - T[i * 3 + 2]) * t); }
+    if (q.length === 4) lines.push(q);
+  } };
+}
+function stick(F, lines) {
+  const W = Math.ceil((F.L + 2) / CELL), hit = new Uint8Array(W * DEEP), at = (i, j) => i >= 0 && i < W && j >= 0 && j < DEEP && hit[j * W + i]; let any = false;
+  for (const [x0, z0, x1, z1] of lines) {
+    const s0 = (x0 - F.ax) * F.rx + (z0 - F.az) * F.rz + 1, o0 = (x0 - F.ax) * F.nx + (z0 - F.az) * F.nz, s1 = (x1 - F.ax) * F.rx + (z1 - F.az) * F.rz + 1, o1 = (x1 - F.ax) * F.nx + (z1 - F.az) * F.nz; if (Math.max(o0, o1) < CELL || Math.min(o0, o1) > DEEP * CELL || Math.max(s0, s1) < 0 || Math.min(s0, s1) > W * CELL) continue;
+    const N = Math.ceil(Math.hypot(s1 - s0, o1 - o0) / (CELL * 0.5)) || 1; for (let k = 0; k <= N; k++) { const i = Math.floor((s0 + ((s1 - s0) * k) / N) / CELL), j = Math.floor((o0 + ((o1 - o0) * k) / N) / CELL + 1e-6); if (i >= 0 && i < W && j >= 1 && j < DEEP) { hit[j * W + i] = 1; any = true; } }
+  }
+  if (!any) return [];
+  // куда человек может дойти с улицы: в щели уже трёх клеток он не пролезет, они тоже твёрдые
+  const wide = (i, j) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (at(i + a, j + b)) return false; return true; }, mid = new Uint8Array(W * DEEP), open = new Uint8Array(W * DEEP), Q = []; const go = (i, j) => { if (i < 0 || i >= W || j < 0 || j >= DEEP || mid[j * W + i] || !wide(i, j)) return; mid[j * W + i] = 1; Q.push(i, j); };
+  for (let i = 0; i < W; i++) go(i, DEEP - 1); while (Q.length) { const j = Q.pop(), i = Q.pop(); go(i + 1, j); go(i - 1, j); go(i, j + 1); go(i, j - 1); }
+  for (let j = 0; j < DEEP; j++) for (let i = 0; i < W; i++) if (mid[j * W + i]) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (i + a >= 0 && i + a < W && j + b >= 0 && j + b < DEEP) open[(j + b) * W + i + a] = 1;
+  const free = (i, j) => i < 0 || i >= W || j >= DEEP || open[j * W + i] === 1, out = [], put = (s0, o0, s1, o1) => { const p = F.at(s0 * CELL - 1, 0, o0 * CELL), q = F.at(s1 * CELL - 1, 0, o1 * CELL); out.push([p[0], p[2], q[0], q[2]]); };
+  for (let j = 1; j <= DEEP; j++) for (let i = 0, a = -1; i <= W; i++) { const e = i < W && free(i, j) !== free(i, j - 1); if (e && a < 0) a = i; if (!e && a >= 0) { put(a, j, i, j); a = -1; } }
+  for (let i = 0; i <= W; i++) for (let j = 1, a = -1; j <= DEEP; j++) { const e = j < DEEP && free(i, j) !== free(i - 1, j); if (e && a < 0) a = j; if (!e && a >= 0) { put(i, a, i, j); a = -1; } }
+  return out;
 }
 
 // ───────── вывески, мозаики, часы и флаги: отдельные плоскости поверх собранных стен ─────────

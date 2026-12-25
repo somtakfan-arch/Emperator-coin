@@ -2,6 +2,8 @@
 // Модели те же, что у героев (human.js): вблизи подробные, дальше проще, вдали силуэт.
 // Поза считается в шейдере, поэтому вся толпа — пара десятков вызовов отрисовки.
 
+import { finish } from "./chores.js";
+
 const TAU = Math.PI * 2;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const rndi = (a, b) => Math.floor(rnd(a, b + 1));
@@ -55,7 +57,7 @@ const GATHER = {
 };
 
 export function createCrowd(X) {
-  const { THREE, scene, G, P, C, api, fmt } = X;
+  const { THREE, scene, G, P, C, api, fmt, chores } = X;
   const life = () => X.life;
   const gain = (v) => { C.cash += v; api.persist(); };
 
@@ -100,16 +102,26 @@ export function createCrowd(X) {
   const KIT = X.crowdKit, NV = KIT.PUPS.length, MALE = [], FEM = [];
   KIT.PUPS.forEach((v, i) => { if (!v.fest) (v.female ? FEM : MALE).push(i); });
   const CAP = [24, 90, 400, 500, 40, 160], packs = [[], [], [], [], [], []];
+  const OTHER = [[1, 2, 3], [2, 3, 0], [3, 1, 0], [2, 1, 0], [5], [4]], wish = [];
   function pack(lod, i) {
-    let k = packs[lod][i];
-    if (!k) { k = packs[lod][i] = KIT.mesh(i, lod > 3 ? lod - 2 : lod, CAP[lod], lod > 3); if (lod < 4) { k.m.castShadow = false; k.m.receiveShadow = lod < 2; } k.m.userData.still = true; scene.add(k.m); k.begin(); }
-    return k;
+    const k = packs[lod][i]; if (k) return k; const key = lod * 100 + i; if (!wish.includes(key)) wish.push(key);
+    if (!chores) return hang(lod, i, finish(sew(lod, i))); if (!chores.has("прохожий")) chores.add("прохожий", 0.5, hurry());
+    for (const l of OTHER[lod]) if (packs[l][i]) return packs[l][i]; return null; // самый первый раз человек выйдет на пару кадров позже
   }
+  const sew = (lod, i) => KIT.mesh(i, lod > 3 ? lod - 2 : lod, CAP[lod], lod > 3), half = new Map();
+  function hang(lod, i, k) { packs[lod][i] = k; if (lod < 4) { k.m.castShadow = false; k.m.receiveShadow = lod < 2; } k.m.userData.still = true; scene.add(k.m); k.begin(); return k; }
+  // Модель вида собирается до двадцати миллисекунд. Готовим их заранее по одной вещи за шаг, а не когда прохожий вышел из-за угла
+  function* prepare() {
+    for (const lod of [2, 3, 5, 1, 4, 0]) for (let i = 0; i < NV; i++) if (!KIT.PUPS[i].fest) yield* one(lod, i);
+  }
+  function* one(lod, i) { const key = lod * 100 + i; let it = half.get(key); if (!packs[lod][i] && !it) half.set(key, (it = sew(lod, i))); while (!packs[lod][i]) { const r = it.next(); if (r.done) { half.delete(key); hang(lod, i, r.value); } yield lod + (r.done ? " готов" : ""); } }
+  function* hurry() { while (wish.length) { const key = wish.shift(); yield* one(Math.floor(key / 100), key % 100); } }
+  const warm = () => { chores?.drop((j) => j.key === "прохожие" || j.key === "прохожий"); half.clear(); wish.length = 0; chores?.add("прохожие", 4, prepare()); };
 
   // ───────── люди ─────────
   // каждый человек занимает постоянный слот; свободные слоты прячем нулевым масштабом
   const people = [];
-  function redress() { for (const L of packs) { for (const k of L) if (k) { scene.remove(k.m); k.m.geometry.dispose(); } L.length = 0; } SITTERS = sitters(); } // сменилось время года
+  function redress() { for (const L of packs) { for (const k of L) if (k) { scene.remove(k.m); k.m.geometry.dispose(); } L.length = 0; } SITTERS = sitters(); warm(); } // сменилось время года
   const free = [];
   for (let i = MAX - 1; i >= 0; i--) free.push(i);
   const col = new THREE.Color();
@@ -170,10 +182,10 @@ export function createCrowd(X) {
       // подробных моделей не больше, чем положено графике: ближние по счёту с прошлого кадра
       if (see) {
         const rk = p.rk ?? 999; p.dd = dist; seen.push(p); let lod = dist < lodAt[0] && rk < lodN[0] ? 0 : dist < lodAt[1] && rk < lodN[1] ? 1 : dist < lodAt[2] && rk < lodN[2] ? 2 : 3, k = pack(lod, p.va);
-        while (k.n >= k.cap && lod < 3) k = pack(++lod, p.va);
-        if (k.n < k.cap) k.a.set(a, k.n++ * 28);
+        while (k && k.n >= k.cap && lod < 3) k = pack(++lod, p.va);
+        if (k && k.n < k.cap) k.a.set(a, k.n++ * 28);
       }
-      if (cast) { const t = pack(dist < 12 ? 4 : 5, p.va); if (t.n < t.cap) t.a.set(a, t.n++ * 28); }
+      if (cast) { const t = pack(dist < 12 ? 4 : 5, p.va); if (t && t.n < t.cap) t.a.set(a, t.n++ * 28); }
     }
     if (!see) return; { const t = M.shadow.instanceMatrix.array, o = spotN++ * 16; t[o] = t[o + 10] = w; t[o + 5] = t[o + 15] = 1; t[o + 12] = p.x; t[o + 13] = by + 0.02; t[o + 14] = p.z; } // пятно под ногами
     // предмет в правой руке: считаем кисть
@@ -1121,7 +1133,7 @@ export function createCrowd(X) {
   }
 
   return {
-    redress,
+    redress, warm,
     update, drawMap, hud, hidden, crowdNear, afisha, witness, get wit() { return wit; },
     // для других модулей: свои люди в общей толпе
     ext: { alloc, release, firework, draw, setUmbrella: (v) => { umbrella = v; }, setMul: (f) => { mulFn = f; }, setBrand: (b) => { brand = b; }, densAt, isNight, along, buildRoute, makeStall, TRAY },

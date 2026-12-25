@@ -1,5 +1,6 @@
 # Бронзовые фигуры из тех же людей: ставим в позу, одеваем в плащ, спекаем одежду, волосы и тело в один отлитый кусок.
 # python statues.py ../../assets/people ../../assets/statues.bin [имя ...]  (с именами только картинка для проверки в папку OUT)
+# После него: node statlod.mjs ../../assets/statues.bin (упрощённые копии для дальних планов)
 import sys, os, json, struct, numpy as np
 from concurrent.futures import ProcessPoolExecutor
 from scipy import ndimage as nd, fft

@@ -9,7 +9,7 @@ const U = [0, 0.13, 0.36, 0.6, 0.82, 1], H = [0, 0.66, 1, 0.8, 0.36, 0], NU = U.
 // вид дороги → высота, ширина, какая доля края под снегом, грязь
 const KIND = (cl) => (cl <= 2 ? [0.17, 0.62, 0.42, 1] : cl <= 4 ? [0.24, 0.7, 0.58, 1] : cl <= 8 ? [0.36, 0.84, 0.8, 0.85] : cl === 9 ? [0.27, 0.72, 0.6, 0.7] : cl === 10 || cl === 14 ? null : [0.13, 0.62, 0.92, 0]);
 
-import { Buf } from "./buf.js";
+import { Buf, smoothNormals } from "./buf.js";
 export function createDrifts(THREE, scene, G, TX, sight) {
   const T = 200, CELL = 25, tiles = new Map(), root = new THREE.Group(); root.name = "drifts"; scene.add(root); let job = null, live = false; const P = new Buf(), C = new Buf(), I = new Buf(Uint32Array);
   const mat = TX.mat("snow", { size: 1.7, nk: 2.2, rough: 1, macro: 0.15, base: { vertexColors: true } });
@@ -45,7 +45,7 @@ export function createDrifts(THREE, scene, G, TX, sight) {
     }
     if (!I.n) return null; const g = new THREE.BufferGeometry();
     // отрезки одной клетки лежат подряд: за домом и за спиной клетки не рисуются (sight.js)
-    const W = (NU - 1) * 6, old = I.take(), ix = new (n > 65535 ? Uint32Array : Uint16Array)(old.length), ord = at.map((_, k) => k).sort((a, b) => at[a] - at[b]), cells = []; for (let k = 0; k < ord.length; k++) { for (let q = 0, a = ord[k] * W, b = k * W; q < W; q++) ix[b + q] = old[a + q]; if (!k || at[ord[k]] !== at[ord[k - 1]]) cells.push([k * W, 0, {}]); cells[cells.length - 1][1] += W; } g.setAttribute("position", new THREE.BufferAttribute(P.take(), 3)); g.setAttribute("color", new THREE.BufferAttribute(C.take(), 3)); g.setIndex(new THREE.BufferAttribute(ix, 1)); yield; g.computeVertexNormals();
+    yield; const W = (NU - 1) * 6, old = I.take(), ix = new (n > 65535 ? Uint32Array : Uint16Array)(old.length), pile = new Map(); at.forEach((c, k) => { const l = pile.get(c); if (l) l.push(k); else pile.set(c, [k]); }); const ord = [...pile.values()].flat(), cells = []; yield; for (let k = 0; k < ord.length; k++) { for (let q = 0, a = ord[k] * W, b = k * W; q < W; q++) ix[b + q] = old[a + q]; if (!k || at[ord[k]] !== at[ord[k - 1]]) cells.push([k * W, 0, {}]); cells[cells.length - 1][1] += W; } const PA = P.take(); g.setAttribute("position", new THREE.BufferAttribute(PA, 3)); g.setAttribute("color", new THREE.BufferAttribute(C.take(), 3)); g.setIndex(new THREE.BufferAttribute(ix, 1)); yield; g.setAttribute("normal", new THREE.BufferAttribute(yield* smoothNormals(PA, ix), 3)); yield;
     // внешняя кромка лежит на земле: смотрит вверх, чтобы не было тёмной нитки
     const A = g.attributes.normal; for (let i = 0; i < n; i++) { const e = i % NU; if (e === 0 || e === NU - 1) { const x = A.getX(i) * 0.4, y = 1, z = A.getZ(i) * 0.4, l = Math.hypot(x, y, z); A.setXYZ(i, x / l, y / l, z / l); } }
     g.computeBoundingSphere(); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData.cuts = cells; return m;

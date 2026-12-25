@@ -8,6 +8,7 @@ import { createMotion } from "./motion.js";
 import { createMob } from "./mob.js";
 import { pool } from "./pool.js";
 import { slimIndex } from "./slim.js";
+import { finish } from "./chores.js";
 
 const BASE = "/assets/people/";
 const [META, BIN] = await Promise.all([fetch(BASE + "people.json").then((r) => r.json()), fetch(BASE + "people.bin").then((r) => r.arrayBuffer())]);
@@ -185,34 +186,35 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
       const t = Math.min(1, Math.max(0, (q.vee + 0.03 - y) / 0.05)) * Math.min(1, Math.max(0.35, (x0 - 0.02) / 0.04)) * 0.007; for (let c = 0; c < 3; c++) P[w + c] -= N[(v + a) * 4 + c] / 127 * t;
     }
   }
-  function weld(list, lod, slots = false, fine = null) {
+  const weld = (...a) => finish(weldSteps(...a));
+  function* weldSteps(list, lod, slots = false, fine = null) { // по одной вещи за шаг: толпу готовит заранее chores.js
     const nk = collar(list);
     const parts = list.map((q) => ({ ...q, m: PART[q.id] })).filter((q) => q.m && !(lod > 2 && TINY.has(q.m.slot))), ord = [...parts.filter((q) => q.m.mat !== "hair"), ...parts.filter((q) => q.m.mat === "hair")];
     let nv = 0, ni = 0; for (const q of ord) { q.l = q.m.lods[Math.min(lod, 2)]; q.s = lod > 2 ? lite(q.id) : null; nv += q.s ? q.s.use.length : q.l[1]; ni += q.s ? q.s.ix.length : q.l[2]; }
     const P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), T = new Uint16Array(nv * 2), SI = new Uint8Array(nv * 4), SW = new Uint8Array(nv * 4), C = new Uint8Array(nv * 4), A = new Uint8Array(nv * 4), IX = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let v = 0, i = 0, solid = 0; const V = [0, 0, 0];
     for (const q of ord) {
-      const [o, n0, k0, big] = q.l, use = q.s?.use, n = use ? use.length : n0, k = use ? q.s.ix.length : k0, p = new Int16Array(BIN, o, n0 * 4), nr = new Int8Array(BIN, o + n0 * 8, n0 * 4), uv = new Uint16Array(BIN, o + n0 * 12, n0 * 2), si = new Uint8Array(BIN, o + n0 * 16, n0 * 4), sw = new Uint8Array(BIN, o + n0 * 20, n0 * 4), ix = use ? q.s.ix : big ? new Uint32Array(BIN, o + n0 * 24, k) : new Uint16Array(BIN, o + n0 * 24, k);
-      const t = q.tint || WHITE, sc = q.scalp, r = enc(t[0]), g = enc(t[1]), b = enc(t[2]), ty = TYPE[q.mat || q.m.mat], ly = q.layer ?? q.m.layer, x = q.xf, uo = q.uv ? [q.uv[0] * 65535, q.uv[1] * 65535] : [0, 0], gr = q.grow || 0, cov = q.hat || q.into, hid = cov || q.under || q.low || q.vee || (nk && q.m.slot === "head") ? new Uint8Array(n) : null, sl = slots && !q.fix ? { top: 1, over: 1, full: 1, legs: 2, hair: 4, beard: 4, brows: 4, feet: 5 }[q.m.slot] || 0 : 0;
+      if (v) yield q.id; const [o, n0, k0, big] = q.l, use = q.s?.use, n = use ? use.length : n0, k = use ? q.s.ix.length : k0, p = new Int16Array(BIN, o, n0 * 4), nr = new Int8Array(BIN, o + n0 * 8, n0 * 4), uv = new Uint16Array(BIN, o + n0 * 12, n0 * 2), si = new Uint8Array(BIN, o + n0 * 16, n0 * 4), sw = new Uint8Array(BIN, o + n0 * 20, n0 * 4), ix = use ? q.s.ix : big ? new Uint32Array(BIN, o + n0 * 24, k) : new Uint16Array(BIN, o + n0 * 24, k);
+      const t = q.tint || WHITE, sc = q.scalp, r = enc(t[0]), g = enc(t[1]), b = enc(t[2]), ty = TYPE[q.mat || q.m.mat], ly = q.layer ?? q.m.layer, x = q.xf, uo = q.uv ? [q.uv[0] * 65535, q.uv[1] * 65535] : [0, 0], gr = q.grow || 0, cov = q.hat || q.into, hid = cov || q.under || q.low || q.vee || q.cut || (nk && q.m.slot === "head") ? new Uint8Array(n) : null, sl = slots && !q.fix ? { top: 1, over: 1, full: 1, legs: 2, hair: 4, beard: 4, brows: 4, feet: 5 }[q.m.slot] || 0 : 0;
       for (let i0 = 0; i0 < n; i0++) {
-        const j = use ? use[i0] : i0; let X = p[j * 4] / 16000, Y = p[j * 4 + 1] / 16000, Z = p[j * 4 + 2] / 16000; if (x) { V[0] = X; V[1] = Y; V[2] = Z; seat(x, V); X = V[0]; Y = V[1]; Z = V[2]; }
+        if (i0 && i0 % 3000 === 0) yield q.id; const j = use ? use[i0] : i0; let X = p[j * 4] / 16000, Y = p[j * 4 + 1] / 16000, Z = p[j * 4 + 2] / 16000; if (x) { V[0] = X; V[1] = Y; V[2] = Z; seat(x, V); X = V[0]; Y = V[1]; Z = V[2]; }
         if (gr) { X += nr[j * 4] / 127 * gr; Y += nr[j * 4 + 1] / 127 * gr; Z += nr[j * 4 + 2] / 127 * gr; }
         const a = v + i0; P[a * 3] = X; P[a * 3 + 1] = Y; P[a * 3 + 2] = Z; N[a * 4] = nr[j * 4]; N[a * 4 + 1] = nr[j * 4 + 1]; N[a * 4 + 2] = nr[j * 4 + 2];
         T[a * 2] = q.plain ? 61440 : uv[j * 2] + uo[0]; T[a * 2 + 1] = q.plain ? 8192 : uv[j * 2 + 1] + uo[1]; C[a * 4] = r; C[a * 4 + 1] = g; C[a * 4 + 2] = b; C[a * 4 + 3] = nr[j * 4 + 3] * 2 + 1; A[a * 4] = ty; A[a * 4 + 1] = ly; A[a * 4 + 2] = sl; A[a * 4 + 3] = q.rough ? q.rough * 255 : 0;
         if (sc) { V[0] = X; V[1] = Y; V[2] = Z; const u = unseat(sc, V), z = u[2] - sc.b.c[2], y = u[1] - sc.b.c[1], ln = z < -0.07 ? 0.05 + (-0.07 - z) * 0.45 : z < -0.02 ? 0.012 + (-0.02 - z) * 0.76 : z < 0.04 ? 0.012 - (z + 0.02) * 1.05 : -0.051, m = Math.max(0, Math.min(1, (y - ln + Math.sin(X * 210 + Z * 90) * 0.0035) / 0.013 + 0.5)) * sc.k; if (m > 0) A[a * 4 + 3] = Math.max(1, m * 225); if (slots && m > 0.35) A[a * 4 + 2] = 4; /* в толпе цвет волос у каждого свой, кожа под ними берёт его же */ for (let c = 0; c < 3; c++) C[a * 4 + c] = enc(t[c] * (1 - m) + Math.min(1, (sc.col[c] * 0.8 + (sc.k === 0.9 ? 0.004 : 0.016)) / SKIN0[c]) * m); }
       }
-      // щетина под бородой
+      if (n > 1500) yield q.id; // щетина под бородой
       if (q.chin) { const w = q.chin; for (let i0 = 0; i0 < n; i0++) { const a = v + i0; V[0] = P[a * 3]; V[1] = P[a * 3 + 1]; V[2] = P[a * 3 + 2]; const u = unseat(w, V), x0 = Math.abs(u[0]), y = u[1] - w.b.c[1], z = u[2] - w.b.c[2], up = z < -0.08 ? -0.052 : z < -0.065 ? -0.052 + (z + 0.08) * 0.33 : z < -0.045 ? -0.047 + (z + 0.065) * 0.85 : -0.03 + (z + 0.045) * 1.68; if (z > -0.018 || y > up || y < -0.112 || (x0 < 0.027 && y > -0.0755)) continue; const m = w.k * Math.min(1, (up - y) / 0.008 + 0.35); for (let c = 0; c < 3; c++) C[a * 4 + c] = enc(t[c] * (1 - m) + Math.min(1, (w.col[c] * 0.7 + 0.006) / SKIN0[c]) * m); } }
       if (use) for (let i0 = 0; i0 < n; i0++) for (let c = 0; c < 4; c++) { SI[(v + i0) * 4 + c] = si[use[i0] * 4 + c]; SW[(v + i0) * 4 + c] = sw[use[i0] * 4 + c]; } else { SI.set(si, v * 4); SW.set(sw, v * 4); }
       // у героя кисть висит на настоящих пальцах: 0 — ладонь, дальше по три сустава на палец, правая рука после левой
       const fl = fine && q.id.endsWith("_hands") && !use && META.fine[fine].lods[Math.min(lod, 2)]; if (fl) { const fi = new Uint8Array(BIN, fl[0], n * 4), fw = new Uint8Array(BIN, fl[0] + n * 4, n * 4); for (let i0 = 0; i0 < n; i0++) { const a = i0 * 4, d = (v + i0) * 4; if (!(fw[a] + fw[a + 1] + fw[a + 2] + fw[a + 3])) continue; const rt = p[a] > 0; for (let c = 0; c < 4; c++) { SI[d + c] = fi[a + c] ? NAMES.length + (rt ? 15 : 0) + fi[a + c] - 1 : rt ? BI.handR : BI.handL; SW[d + c] = fw[a + c]; } } }
       // у самого ворота кожа уходит чуть глубже ткани, ниже не рисуется
-      if (hid) { const h = hid; if (cov) tress(q, h, P, v, n); const sk = q.m.sock ? q.m.sock * 65535 : 1e9; if (q.under) tuck(q, h, P, T, SI, SW, v, n, sk); if (q.vee) lining(q, h, P, N, v, n);
+      if (hid) { const h = hid; if (q.cut) for (let a = 0; a < n; a++) if (P[(v + a) * 3 + 1] > q.cut) h[a] = 2; /* от первого лица всё выше ворота не рисуется */ if (cov) tress(q, h, P, v, n); const sk = q.m.sock ? q.m.sock * 65535 : 1e9; if (q.under) tuck(q, h, P, T, SI, SW, v, n, sk); if (q.vee) lining(q, h, P, N, v, n);
         if (q.low) snip(q, h, P, N, T, SI, SW, ix, k, v, n);
-        if (!cov && nk && q.m.slot === "head") for (let a = 0; a < n; a++) { const w = (v + a) * 3, d = under(nk, P[w], P[w + 1], P[w + 2]); if (d > 12) h[a] = 1; if (d > -5) { const t = Math.min(1, (d + 5) / 9) * 0.0055; for (let c = 0; c < 3; c++) P[w + c] -= (N[(v + a) * 4 + c] / 127) * t; } } let c = 0; for (let j = 0; j < k; j += 3) if (!(h[ix[j]] && h[ix[j + 1]] && h[ix[j + 2]])) { IX[i + c] = ix[j] + v; IX[i + c + 1] = ix[j + 1] + v; IX[i + c + 2] = ix[j + 2] + v; c += 3; } v += n; i += c; }
+        if (!cov && nk && q.m.slot === "head") for (let a = 0; a < n; a++) { const w = (v + a) * 3, d = under(nk, P[w], P[w + 1], P[w + 2]); if (d > 12) h[a] = 1; if (d > -5) { const t = Math.min(1, (d + 5) / 9) * 0.0055; for (let c = 0; c < 3; c++) P[w + c] -= (N[(v + a) * 4 + c] / 127) * t; } } let c = 0; for (let j = 0; j < k; j += 3) { const h0 = h[ix[j]], h1 = h[ix[j + 1]], h2 = h[ix[j + 2]]; if ((h0 && h1 && h2) || h0 > 1 || h1 > 1 || h2 > 1) continue; IX[i + c] = ix[j] + v; IX[i + c + 1] = ix[j + 1] + v; IX[i + c + 2] = ix[j + 2] + v; c += 3; } v += n; i += c; }
       else { for (let j = 0; j < k; j++) IX[i + j] = ix[j] + v; v += n; i += k; }
       if (q.m.mat !== "hair") solid = i;
     }
-    const g = new THREE.BufferGeometry(), at = (n, a, s, z) => g.setAttribute(n, new THREE.BufferAttribute(a, s, z));
+    yield "сшито"; const g = new THREE.BufferGeometry(), at = (n, a, s, z) => g.setAttribute(n, new THREE.BufferAttribute(a, s, z));
     at("position", P, 3); at("normal", N, 4, true); at("aUV", T, 2, true); at("skinIndex", SI, 4); at("skinWeight", SW, 4, true); at("aTint", C, 4, true); at("aMat", A, 4); g.setIndex(new THREE.BufferAttribute(i < ni ? IX.slice(0, i) : IX, 1));
     g.addGroup(0, solid, 0); if (i > solid) g.addGroup(solid, i - solid, 1); g.boundingSphere = new THREE.Sphere(new V3(0, 0.9, 0), 1.4); return g;
   }
@@ -225,17 +227,18 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
   }
   // items: { geo — в позе покоя, bone или skin(x, y, z) → [[кость, вес], …], tint, rough }
   // paint(v) получает вершину { x, y, z, slot, bone, l: место в осях главной кости, n: нормаль } и отвечает { c: цвет, up: приподнять, l или p: новое место, rough } или null
-  function graft(g, sex, items = [], paint = null) {
+  const graft = (...a) => finish(graftSteps(...a));
+  function* graftSteps(g, sex, items = [], paint = null) {
     const { J, inv } = SK[sex], at = g.attributes, n0 = at.position.count;
     if (paint) {
       const P = at.position.array, T = at.aTint.array, A = at.aMat.array, NM = at.normal.array, SI = at.skinIndex.array, SW = at.skinWeight.array, all = new Array(n0), w = new V3(), back = inv.map((m) => m.clone().invert());
-      for (let i = 0; i < n0; i++) { let b = 0; for (let k = 1; k < 4; k++) if (SW[i * 4 + k] > SW[i * 4 + b]) b = k; const bi = SI[i * 4 + b]; w.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); const o = { x: w.x, y: w.y, z: w.z, slot: A[i * 4 + 2], layer: A[i * 4 + 1], bi, bone: NAMES[bi], n: [NM[i * 4] / 127, NM[i * 4 + 1] / 127, NM[i * 4 + 2] / 127] }; w.applyMatrix4(inv[bi]); o.l = [w.x, w.y, w.z]; all[i] = o; }
-      paint.start?.(all); all.forEach((o, i) => { const r = paint(o); if (!r) return; if (r.l) { w.set(...r.l).applyMatrix4(back[o.bi]); P[i * 3] = w.x; P[i * 3 + 1] = w.y; P[i * 3 + 2] = w.z; } if (r.p) P.set(r.p, i * 3); for (let k = 0; k < 3; k++) { if (r.c) T[i * 4 + k] = enc(r.c[k]); if (r.up) P[i * 3 + k] += o.n[k] * r.up; } if (r.c) A[i * 4 + 2] = 0; if (r.rough) A[i * 4 + 3] = r.rough * 255; });
+      for (let i = 0; i < n0; i++) { if (i && i % 2500 === 0) yield "костюм"; let b = 0; for (let k = 1; k < 4; k++) if (SW[i * 4 + k] > SW[i * 4 + b]) b = k; const bi = SI[i * 4 + b]; w.set(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); const o = { x: w.x, y: w.y, z: w.z, slot: A[i * 4 + 2], layer: A[i * 4 + 1], bi, bone: NAMES[bi], n: [NM[i * 4] / 127, NM[i * 4 + 1] / 127, NM[i * 4 + 2] / 127] }; w.applyMatrix4(inv[bi]); o.l = [w.x, w.y, w.z]; all[i] = o; }
+      yield "костюм"; paint.start?.(all); for (let i = 0; i < n0; i++) { if (i % 2500 === 0) yield "краска"; const o = all[i], r = paint(o); if (!r) continue; if (r.l) { w.set(...r.l).applyMatrix4(back[o.bi]); P[i * 3] = w.x; P[i * 3 + 1] = w.y; P[i * 3 + 2] = w.z; } if (r.p) P.set(r.p, i * 3); for (let k = 0; k < 3; k++) { if (r.c) T[i * 4 + k] = enc(r.c[k]); if (r.up) P[i * 3 + k] += o.n[k] * r.up; } if (r.c) A[i * 4 + 2] = 0; if (r.rough) A[i * 4 + 3] = r.rough * 255; }
     }
     if (!items.length) return g; let nv = n0, ni = 0; for (const q of items) { nv += q.geo.attributes.position.count; ni += q.geo.index ? q.geo.index.count : q.geo.attributes.position.count; }
     const grow = (n, z, K) => { const a = new K(nv * z); a.set(at[n].array); return a; }, P = grow("position", 3, Float32Array), N = grow("normal", 4, Int8Array), T = grow("aUV", 2, Uint16Array), SI = grow("skinIndex", 4, Uint8Array), SW = grow("skinWeight", 4, Uint8Array), C = grow("aTint", 4, Uint8Array), A = grow("aMat", 4, Uint8Array), X0 = [], v = new V3(), n = new V3(), M = new M4(), W = new M4(); let o = n0;
     for (const q of items) {
-      const a = q.geo.attributes, c = a.position.count, B = BI[q.bone || "chest"], tint = q.tint || WHITE; M.copy(inv[B]).invert().multiply(W.makeTranslation(-J[B][0], -J[B][1], -J[B][2])); // из позы покоя в позу, в которой хранятся вещи
+      yield "пришить"; const a = q.geo.attributes, c = a.position.count, B = BI[q.bone || "chest"], tint = q.tint || WHITE; M.copy(inv[B]).invert().multiply(W.makeTranslation(-J[B][0], -J[B][1], -J[B][2])); // из позы покоя в позу, в которой хранятся вещи
       for (let i = 0; i < c; i++) {
         const x = a.position.getX(i), y = a.position.getY(i), z = a.position.getZ(i), k = o + i, sk = q.skin ? q.skin(x, y, z) : [[q.bone, 1]]; v.set(x, y, z).applyMatrix4(M); n.set(a.normal.getX(i), a.normal.getY(i), a.normal.getZ(i)).transformDirection(M); P.set([v.x, v.y, v.z], k * 3); N.set([n.x * 127, n.y * 127, n.z * 127], k * 4);
         T[k * 2] = (q.fur ? 0.25 + Math.max(-0.22, Math.min(0.22, x * 1.1)) : 0.9375) * 65535; T[k * 2 + 1] = (q.fur ? 0.125 + (((y * 0.9) % 0.2) + 0.2) % 0.2 - 0.1 : 0.125) * 65535; sk.slice(0, 4).forEach(([b, w], j) => { SI[k * 4 + j] = BI[b]; SW[k * 4 + j] = Math.round(w * 255); });
@@ -243,7 +246,7 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
       }
       const m = q.geo.index ? q.geo.index.count : c; for (let i = 0; i < m; i++) X0.push(o + (q.geo.index ? q.geo.index.getX(i) : i)); o += c;
     }
-    const ix = g.index.array, hair = g.groups.find((q) => q.materialIndex === 1), solid = hair ? hair.start : ix.length, IX = new (nv > 65535 ? Uint32Array : Uint16Array)(ix.length + ni); IX.set(ix.subarray(0, solid)); IX.set(X0, solid); IX.set(ix.subarray(solid), solid + ni);
+    yield "пришить"; const ix = g.index.array, hair = g.groups.find((q) => q.materialIndex === 1), solid = hair ? hair.start : ix.length, IX = new (nv > 65535 ? Uint32Array : Uint16Array)(ix.length + ni); IX.set(ix.subarray(0, solid)); IX.set(X0, solid); IX.set(ix.subarray(solid), solid + ni);
     const r = new THREE.BufferGeometry(), put = (k, a, s, z) => r.setAttribute(k, new THREE.BufferAttribute(a, s, z)); put("position", P, 3); put("normal", N, 4, true); put("aUV", T, 2, true); put("skinIndex", SI, 4); put("skinWeight", SW, 4, true); put("aTint", C, 4, true); put("aMat", A, 4); r.setIndex(new THREE.BufferAttribute(IX, 1));
     r.addGroup(0, solid + ni, 0); if (hair) r.addGroup(solid + ni, hair.count, 1); r.boundingSphere = g.boundingSphere; return r;
   }
@@ -318,15 +321,21 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
   const DARK = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); // своя на всех людей, чтобы three.js не перебирал настройки на каждом предмете
   // подробные уровни строятся, когда к человеку подошли, и не больше одного за проход: раньше каждый прохожий собирался целиком и игра дёргалась
   const FACE = new Set(["eyes", "brows", "lashes", "hair", "beard", "hat", "mask"]), EYES = { m: [0, 0.061, -0.097], f: [0, 0.057, -0.088] }; // глаза относительно сустава головы
+  const chores = { on: null }; let born = 0; // очередь тяжёлых дел даёт город (city.js)
   const SHADE = 3, BALL = new THREE.Sphere(new V3(0, 0.95, 0), 1.5), STEP = [0, 4.5, 15, 36]; let built = -1;
-  function make(o) {
+  function* levels(list, o, full, fine) { if (o.single || o.first) return [yield* weldSteps(list, 0, false, fine)]; const L = []; for (const k of [0, 1, 2, 3]) L.push(k > 1 || full ? yield* weldSteps(list, k, false, k ? null : fine) : null); return L; }
+  const make = (o) => finish(makeSteps(o));
+  function* makeSteps(o) {
     // first: своё тело от первого лица. Всё, что выше шеи, не рисуется, но в тени голова на месте
-    const s = o.female ? "f" : "m", { J, inv } = SK[s], whole = dress(o), list = o.first ? whole.filter((q) => !FACE.has(PART[q.id].slot)).map((q) => (PART[q.id].slot === "head" ? { ...q, cut: J[BI.neck][1] + 0.012, scalp: null, chin: null } : q)) : whole, full = o.single || o.chain || (o.lodDist || 0) >= 60, fine = (o.first || o.fine) && META.fine ? s : null, geo = o.single || o.first ? [weld(list, 0, false, fine)] : [0, 1, 2, 3].map((k) => (k > 1 || full ? weld(list, k, false, k ? null : fine) : null)), mats = o.ghost ? [GHOST.body, GHOST.hair] : [MATS.body, MATS.hair], shg = o.first ? { 1: weld(whole, 1), 3: weld(whole, 3) } : geo;
+    const s = o.female ? "f" : "m", { J, inv } = SK[s], whole = dress(o), list = o.first ? whole.filter((q) => !FACE.has(PART[q.id].slot)).map((q) => (PART[q.id].slot === "head" ? { ...q, cut: J[BI.neck][1] - 0.02, scalp: null, chin: null } : q)) : whole, full = o.single || o.chain || (o.lodDist || 0) >= 60, fine = (o.first || o.fine) && META.fine ? s : null, geo = yield* levels(list, o, full, fine), mats = o.ghost ? [GHOST.body, GHOST.hair] : [MATS.body, MATS.hair], shg = o.first ? { 1: yield* weldSteps(whole, 1), 3: yield* weldSteps(whole, 3) } : geo; yield "скелет";
     const bones = NAMES.map((n) => { const b = new THREE.Bone(); b.name = n; return b; }); NAMES.forEach((n, i) => { const p = META.par[i], a = J[i], q = p < 0 ? [0, 0, 0] : J[p]; bones[i].position.set(a[0] - q[0], a[1] - q[1], a[2] - q[2]); if (p >= 0) bones[p].add(bones[i]); });
     const digits = fine ? [0, 1].map((r) => fingers.bones(bones[r ? BI.handR : BI.handL], s, r)) : null, invs = fine ? [...inv, ...fingers.inverse(inv[BI.handL], s, 0), ...fingers.inverse(inv[BI.handR], s, 1)] : inv;
     const root = new THREE.Group(), inner = new THREE.Group(), skel = new THREE.Skeleton(fine ? [...bones, ...digits[0], ...digits[1]] : bones, invs), lod = new THREE.LOD(), mesh = geo.map((g) => { const m = new THREE.SkinnedMesh(g || geo[2], mats); m.castShadow = !!o.single && !o.ghost; m.receiveShadow = true; m.boundingSphere = BALL; return m; });
     root.add(inner); inner.add(bones[0]); const far = (o.lodDist || 26) / 26; mesh.forEach((m, k) => lod.addLevel(m, STEP[k] * far)); inner.add(lod);
-    if (!full) lod.update = function (cam) { THREE.LOD.prototype.update.call(this, cam); const k = this.getCurrentLevel(), f = renderer.info.render.frame; if (!geo[k] && f !== built) { built = f; mesh[k].geometry = geo[k] = weld(list, k); } };
+    const asked = [], mine = ++born; let dead = false; if (!full) lod.update = function (cam) {
+      THREE.LOD.prototype.update.call(this, cam); const k = this.getCurrentLevel(), f = renderer.info.render.frame; if (geo[k] || asked[k]) return; const put = (g) => { if (dead) g.dispose(); else mesh[k].geometry = geo[k] = g; };
+      if (chores.on) { asked[k] = true; chores.on.add(`человек ${mine}-${k}`, 0.4, weldSteps(list, k), put); } else if (f !== built) { built = f; put(weld(list, k)); }
+    };
     // тень отбрасывает упрощённая копия: в кадре её нет, её видят только карты теней
     const dark = []; if (!o.single && !o.ghost) { const sh = new THREE.LOD(); for (const [k, d] of [[full ? 1 : 2, 0], [3, 15 * Math.min(far, 2)]]) { const m = new THREE.SkinnedMesh(shg[k], mats[0]); m.castShadow = true; m.customDepthMaterial = DARK; m.boundingSphere = BALL; m.layers.set(SHADE); sh.addLevel(m, d); dark.push(m); } sh.addLevel(new THREE.Object3D(), 60 * Math.max(1, far * 0.6)); inner.add(sh); }
     inner.updateMatrixWorld(true); for (const m of [...mesh, ...dark]) m.bind(skel, new M4());
@@ -334,9 +343,9 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
       root, inner, mesh: mesh[0], bones, torso: bone("spine"), chest: bone("chest"), head: bone("head"), neck: bone("neck"), hips: bone("hips"), legs: [bone("legL"), bone("legR")], knees: [bone("shinL"), bone("shinR")], feet: [bone("footL"), bone("footR")], toes: [bone("toeL"), bone("toeR")],
       arms: [bone("armL"), bone("armR")], elbows: [bone("foreL"), bone("foreR")], hands: [bone("handL"), bone("handR")], fingers: [[bone("fingL"), bone("tipL")], [bone("fingR"), bone("tipR")]], clav: [bone("clavL"), bone("clavR")], thumbs: [bone("thumbL"), bone("thumbR")], female: s === "f", look: o, pc: true, bag: null, base: bone("hips").position.clone(), rnd: hash(o.uid || [o.top, o.pants, o.skin, o.hair, o.look, o.seed].join()),
       len: [Math.hypot(...J[BI.foreL].map((x, i) => x - J[BI.armL][i])), Math.hypot(...J[BI.handL].map((x, i) => x - J[BI.foreL][i]))],
-      eye: EYES[s], first: !!o.first, fine: digits && digits.map((b) => ({ b })), dispose() { geo.forEach((g) => g?.dispose()); if (o.first) for (const k in shg) shg[k].dispose(); skel.dispose(); },
+      eye: EYES[s], first: !!o.first, fine: digits && digits.map((b) => ({ b })), dispose() { dead = true; chores.on?.drop((j) => j.key.startsWith(`человек ${mine}-`)); geo.forEach((g) => g?.dispose()); if (o.first) for (const k in shg) shg[k].dispose(); skel.dispose(); },
     };
-    if (o.first) { h.list = list; if (o.bag) setBag(h, o.bag === true ? "pack" : o.bag); return h; }
+    if (o.first) { h.list = list; if (o.bag) setBag(h, o.bag === true ? "pack" : o.bag); return h; } if (o.glasses || o.shades || o.bag || o.chain) yield "тело";
     if (o.hat === "bucket" || o.hat === "fedora") brim(h, s, list, o.hat, o.hatColor); if (o.glasses || o.shades) glasses(h, s, list, o.glasses || "shades", o.glassesColor); if (o.chain) chain(h, s, geo[0], o.chain, (o.lodDist || 0) > 60, o.chainK);
     h.list = list; if (o.bag) setBag(h, o.bag === true ? "pack" : o.bag); return h;
   }
@@ -419,6 +428,6 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     }
     g.translate(-o3[0], -o3[1], -o3[2]); col.set(typeof color === "string" ? color : "#e2ad3e"); const hsl = col.getHSL({}); const m = new THREE.Mesh(g, typeof color !== "string" ? TM.gold : hsl.l < 0.12 ? TM.black : hsl.s < 0.22 ? TM.steel : hsl.h < 0.07 || hsl.h > 0.9 ? TM.rose : TM.gold); m.castShadow = true; h.chest.add(m); const d = h.dispose; h.dispose = () => { g.dispose(); d(); };
   }
-  const costume = createCostumes(THREE, SK, NAMES, { m: PART.m_under?.layer, f: PART.f_under?.layer }), crowdKit = createMob(THREE, { META, NAMES, SK, motion, weld, dress, bodyMat, wear: (g, s, kind, lod) => { const c = kind && costume(kind, s, lod); return c ? graft(g, s, c.items, c.paint) : g; } });
-  return { ...old, dressed: () => sum.k / Math.max(1, sum.n), grip: (h, s, k, name) => (h.pc ? fingers.grip(h, s, k, name) : old.grip(h, s, k)), gripMix: (h, s, a, b, k) => h.pc && fingers.mix(h, s, a, b, k), knuckle: fingers.knuckle, dither: (v) => { U.uDith.value = v; }, make, pose, setBag, setEnv, motion, dress, crowdKit, blades, MATS: { ...old.MATS, people: MATS }, ready, old };
+  const costume = createCostumes(THREE, SK, NAMES, { m: PART.m_under?.layer, f: PART.f_under?.layer }), crowdKit = createMob(THREE, { META, NAMES, SK, motion, weldSteps, dress, bodyMat, wear: function* (g, s, kind, lod) { const c = kind && costume(kind, s, lod); if (c) yield "костюм"; return c ? yield* graftSteps(g, s, c.items, c.paint) : g; } });
+  return { ...old, chores, makeSteps, dressed: () => sum.k / Math.max(1, sum.n), grip: (h, s, k, name) => (h.pc ? fingers.grip(h, s, k, name) : old.grip(h, s, k)), gripMix: (h, s, a, b, k) => h.pc && fingers.mix(h, s, a, b, k), knuckle: fingers.knuckle, dither: (v) => { U.uDith.value = v; }, make, pose, setBag, setEnv, motion, dress, crowdKit, blades, MATS: { ...old.MATS, people: MATS }, ready, old };
 }

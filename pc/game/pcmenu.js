@@ -65,9 +65,13 @@ export function createPcMenu({ tuner, save, persist, city, setVolume, toMenu, be
 
   // ───────── кадры в секунду и разрешение под видеокарту ─────────
   const fpsEl = el("div", "pcm-fps"); fpsEl.hidden = true; document.body.append(fpsEl); let n = 0, t0 = performance.now(), last = t0, slow = 0, k = 1, noteN = 0, work = 0, wn = 0, heavy = 0, blind = 0;
-  const spent = (ms) => { work += ms; wn++; }; // сколько кадр занял у процессора
+  const spent = (ms) => { work += ms; wn++; mine = ms; }; // сколько кадр занял у процессора
+  // рывки: самые долгие кадры за последние полминуты. По ним в журнале видно, кто держал кадр: сама игра (и на каком деле) или видеокарта с Windows
+  let mine = 0, jerks = [], jerkN = 0;
+  function jerk(dt, c) { if (dt < 34 || document.hidden || !c?.active || c.busy || c.paused) return; jerkN++; jerks.push([dt, mine, c.doing?.() || ""]); if (jerks.length > 4) { jerks.sort((a, b) => b[0] - a[0]); jerks.length = 4; } }
+  const jerkText = () => { const t = jerkN ? `, рывков ${jerkN}: ` + jerks.map(([d, m, w]) => `${Math.round(d)} мс (игра ${Math.round(m)}${w && m > 12 ? ", " + w : ""})`).join("; ") : ""; jerks = []; jerkN = 0; return t; };
   function frame(now) {
-    n++; const dt = now - last; last = now; pad(Math.min(0.05, dt / 1000));
+    n++; const dt = now - last; last = now; pad(Math.min(0.05, dt / 1000)); jerk(dt, city());
     if (now - t0 < 1000) return; const f = (n * 1000) / (now - t0); n = 0; t0 = now; if (S.fps) fpsEl.textContent = `${Math.round(f)} к/с${tuner?.ms ? `, карта ${tuner.ms.toFixed(1)} мс` : ""}`; const c = city(); if (!c || document.hidden || !(c.active || c.menuOn)) return;
     const cpu = wn ? work / wn : 0; work = wn = 0; blind = tuner?.ok ? 0 : blind + 1;
     const easier = (q) => { if (S.gfx === "low" || !lower()) return; k = q; slow = heavy = -4; apply(); tuner?.reset(); toast?.("Поставил графику попроще, чтобы не дёргалось. Вернуть можно в настройках", 3600); };
@@ -82,7 +86,7 @@ export function createPcMenu({ tuner, save, persist, city, setVolume, toMenu, be
       // таймера у карты нет: судим по кадрам
       if (f < 50 && f > 3) slow = Math.min(4, slow + 1); else if (f > 57) slow = Math.max(-12, slow - 1); if (slow >= 3 && k > 0.6) { k = Math.max(0.6, k - 0.1); slow = 0; } else if (slow >= 4) easier(1); else if (slow <= -12 && k < 1) { k = Math.min(1, k + 0.1); slow = 0; }
     }
-    c.setScale(k * (S.res / 100)); if (window.pc && ++noteN % 30 === 5) window.pc.note(`кадров ${Math.round(f)}, карта ${tuner?.ms ? tuner.ms.toFixed(1) + " мс" : "?"}, процессор ${cpu.toFixed(1)} мс, графика ${S.gfx}, чёткость ${Math.round(k * S.res)}%, ${c.active ? "город" : "меню"}`);
+    c.setScale(k * (S.res / 100)); if (window.pc && ++noteN % 30 === 5) window.pc.note(`кадров ${Math.round(f)}, карта ${tuner?.ms ? tuner.ms.toFixed(1) + " мс" : "?"}, процессор ${cpu.toFixed(1)} мс, графика ${S.gfx}, чёткость ${Math.round(k * S.res)}%, ${c.active ? "город" : "меню"}${jerkText()}`);
   }
 
   // ───────── мышь: в игре курсор спрятан, обзор без зажатой кнопки ─────────

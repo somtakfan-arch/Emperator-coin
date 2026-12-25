@@ -2,6 +2,9 @@
 // Стёкла, щели дверей, фары, решётки и бамперы рисует шейдер прямо по кузову: у дальней машины они те же, что у ближней.
 // createBodies(THREE, TX) → { body(spec, lod), dress(material, livery) }
 
+import { smoothNormals } from "./buf.js";
+import { finish } from "./chores.js";
+
 // размеры в метрах, расстояния от носа: h высота, b линия окон спереди и сзади, n кромка капота, c низ лобового,
 // d багажник у стекла, t корма, a оси, w [низ и верх лобового, верх и низ заднего], tum завал стёкол внутрь,
 // pf и pr скругление носа и кормы [длина, насколько квадратно], e скругление кромки капота, dr двери [перед, стойка, конец], we конец окон
@@ -65,7 +68,8 @@ export function createBodies(THREE, TX) {
 
   const FULL = { b: [0, 0.6, 0.93], s: [0, 0.03, 0.07, 0.13, 0.2, 0.28, 0.36, 0.44, 0.51, 0.57, 0.615, 0.66, 0.71, 0.76, 0.82, 0.87, 0.915, 0.95, 0.98, 1], g: [0.18, 0.36, 0.54, 0.72, 0.88, 1], t: [0.985, 0.96, 0.92, 0.86, 0.78, 0.68, 0.55, 0.4, 0.2, 0] };
   const LITE = { b: [0, 0.93], s: [0, 0.22, 0.6, 0.88, 1], g: [1], t: [0.86, 0] };
-  function body(S, lite) {
+  const body = (S, lite) => finish(bodySteps(S, lite));
+  function* bodySteps(S, lite) { // по кусочкам: chores.js готовит модели заранее, по паре миллисекунд за кадр
     const F = shape(S), { q, L, gc, wr, R, plan, belt, top, edge, side, kb, floor, rake, face, z } = F, [w0, w1, w2, w3] = q.w, K = lite ? LITE : FULL, set = new Set(), add = (d) => { if (d >= 0 && d <= L) set.add(+d.toFixed(4)); };
     for (const d of lite ? [0, 0.03, 0.12, 0.35] : [0, 0.006, 0.018, 0.04, 0.07, 0.11, 0.16, 0.22, 0.3, 0.4, 0.52]) { add(d); add(L - d); }
     for (const a of q.a) { const N = lite ? 2 : 16; for (let k = -N; k <= N; k++) add(a + Math.sin((k / N) * Math.PI * 0.5) * (R - 0.001)); add(a - R - 0.002); add(a + R + 0.002); if (!lite) { add(a - R - 0.06); add(a + R + 0.06); } }
@@ -74,8 +78,9 @@ export function createBodies(THREE, TX) {
     const gap = lite ? 0.6 : 0.085; let D = [...set].sort((a, b) => a - b).filter((d, i, A) => !i || d - A[i - 1] > 0.0015); for (let i = 0; i < D.length - 1; i++) { const n = Math.ceil((D[i + 1] - D[i]) / gap); if (n > 1) { const a = D[i], b = D[i + 1], add2 = []; for (let k = 1; k < n; k++) add2.push(a + ((b - a) * k) / n); D.splice(i + 1, 0, ...add2); i += n - 1; } }
     // длина дуги носа и кормы: по ней ложатся фары и решётка
     const arc = (from) => { const A = [0]; let px = 0, s = 0; for (let k = 1; k <= 300; k++) { const u = (k / 300) * 1.6, x = plan(from ? L - u : u); s += Math.hypot(x - px, 1.6 / 300); px = x; A.push(s); } return (u) => { const v = clamp(u / 1.6) * 300, i = Math.min(299, v | 0); return mix(A[i], A[i + 1], v - i) + Math.max(0, u - 1.6); }; }, aF = arc(false), aR = arc(true);
-    const P = [], Q = [], T = [], cell = cellOf(S), half = K.b.length + K.s.length + K.g.length + K.t.length, RL = half * 2 - 2, tuck = q.tum / Math.max(0.2, q.h - 0.09 - (q.b[0] + q.b[1]) / 2);
+    const P = [], Q = [], T = [], cell = cellOf(S), half = K.b.length + K.s.length + K.g.length + K.t.length, RL = half * 2 - 2, tuck = q.tum / Math.max(0.2, q.h - 0.09 - (q.b[0] + q.b[1]) / 2); let st = 0; yield "кузов";
     for (const d of D) {
+      if (++st % 10 === 0) yield "кузов";
       const w = plan(d), y0 = floor(d), yB = Math.max(belt(d), y0 + 0.03), E = Math.max(edge(d), yB), F0 = Math.max(top(d), q.bed && d > w3 ? 0 : E - (q.hump || 0.02)), xb = w * kb, xE = Math.max(0, xb - tuck * (E - yB) * (1 - 0.12 * (E - yB))), sE = (edge(Math.min(L, d + 0.02)) - edge(Math.max(0, d - 0.02))) / 0.04, green = d > w0 - 0.02 && d < w3 + 0.02;
       const k = clamp((d - w0) / 0.35) * clamp((w3 - d) / 0.35), pw = q.bed && d > w3 ? 40 : mix(q.sq > 0.9 ? 14 : 5.5, 2.3 + (q.sq || 0) * 6, k), ring = [], a = Math.min(aF(d), aR(L - d)), fr = (x) => { const u = kb * F.hw > 0 ? x / (kb * F.hw) : 0, f = clamp(1 - (d - face(u, ...q.pf)) / q.r), g = clamp(1 - (L - d - face(u, ...q.pr)) / q.rr); return Math.max(1 - Math.sqrt(1 - f * f), 1 - Math.sqrt(1 - g * g)); };
       for (const s of K.b) ring.push([w * s, y0, s * 0.95]);
@@ -85,8 +90,8 @@ export function createBodies(THREE, TX) {
       const put = (r, sx) => { P.push(r[0] * sx, r[1], z(d) + rake(r[1], d)); Q.push(r[2], yB, E, xE); T.push(sE, cell, a); };
       for (const r of ring) put(r, 1); for (let j = half - 2; j >= 1; j--) put(ring[j], -1);
     }
-    const I = []; for (let s = 0; s < D.length - 1; s++) for (let k = 0; k < RL; k++) { const k2 = (k + 1) % RL, a = s * RL + k, b = s * RL + k2, c = a + RL, d = b + RL; I.push(a, b, c, b, d, c); }
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals();
+    const I = new Uint32Array((D.length - 1) * RL * 6); for (let s = 0, o = 0; s < D.length - 1; s++) for (let k = 0; k < RL; k++) { const k2 = (k + 1) % RL, a = s * RL + k, b = s * RL + k2, c = a + RL, d = b + RL; I[o++] = a; I[o++] = b; I[o++] = c; I[o++] = b; I[o++] = d; I[o++] = c; }
+    const g = new THREE.BufferGeometry(); const PA = new Float32Array(P); g.setAttribute("position", new THREE.BufferAttribute(PA, 3)); g.setIndex(new THREE.BufferAttribute(I, 1)); yield "сетка кузова"; g.setAttribute("normal", new THREE.BufferAttribute(yield* smoothNormals(PA, I), 3)); yield "нормали";
     // на самом носу и корме кольцо сжато в линию: нормаль смотрит прямо
     const N = g.attributes.normal; for (let k = 0; k < RL; k++) { const l = (D.length - 1) * RL + k; const y = (N.getY(k) || 0) * 0.4, y2 = (N.getY(l) || 0) * 0.4; N.setXYZ(k, 0, y, -Math.sqrt(1 - y * y)); N.setXYZ(l, 0, y2, Math.sqrt(1 - y2 * y2)); }
     g.setAttribute("aQ", new THREE.Float32BufferAttribute(Q, 4)); g.setAttribute("aT", new THREE.Float32BufferAttribute(T, 3));
@@ -96,7 +101,7 @@ export function createBodies(THREE, TX) {
   function join(b, B) {
     if (!B.pos.length) return b.g; const g = b.g, n0 = g.attributes.position.count, n = B.pos.length / 3, cat = (k, arr, s) => { const a = new Float32Array((n0 + n) * s); a.set(g.attributes[k].array); a.set(arr, n0 * s); g.setAttribute(k, new THREE.BufferAttribute(a, s)); };
     const Q = [], T = []; for (let i = 0; i < n; i++) { Q.push(-1, 1, 1, 1); T.push(0, b.cell, 9); } cat("position", B.pos, 3); cat("normal", B.nor, 3); cat("aQ", Q, 4); cat("aT", T, 3);
-    const I = [...g.index.array]; for (let i = 0; i < n; i++) I.push(n0 + i); g.setIndex(I); g.computeBoundingSphere(); return g;
+    const m = g.index.count, I = new Uint32Array(m + n); I.set(g.index.array); for (let i = 0; i < n; i++) I[m + i] = n0 + i; g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere(); return g;
   }
 
   // ───────── лица и кормы: одна картинка на все модели ─────────
@@ -328,5 +333,5 @@ float rc(float a, float b, float r) { return a < r && b < r ? r - length(vec2(r 
   }
   let ready = false;
   function init(RIDES) { if (ready) return; ready = true; dims(RIDES); paintFaces(); paintLivery(); U.tFas.value = tFas; U.tFasM.value = tFasM; U.tLiv.value = tLiv; U.tDim.value = tDim; }
-  return { body, join, dress, init, shape, relabel: paintLivery };
+  return { body, bodySteps, join, dress, init, shape, relabel: paintLivery };
 }

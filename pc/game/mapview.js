@@ -2,6 +2,7 @@
 // Одни и те же краски и значки у мини-карты и у большой карты на весь экран.
 import { shopCat } from "./shopint.js";
 import { keyOf } from "./keys.js";
+import { finish } from "./chores.js";
 
 export const LIME = "#c6ff2e";
 const LAND = "#f5ecdf", WATER = "#62aeb8", BLD = "#d3d3d5", BLDL = "#bcbcc0", ROAD = "#8f8c84", PATH = "#d2c8b6";
@@ -72,10 +73,13 @@ export function createMapView(X, o) {
   const FONT = '"Sofia Sans Extra Condensed", "Arial Narrow", sans-serif';
 
   // ───────── подложка из тайлов ─────────
-  function paintTiles(c, cx, cz, k, W, H) {
+  const paintTiles = (...a) => finish(paintSteps(...a)), tiny = document.createElement("canvas").getContext("2d"); tiny.canvas.width = tiny.canvas.height = 1;
+  // Холст копит линии и рисует их разом, когда его показывают. Показываем его точке размером с пиксель каждые несколько шагов, и рисование тоже идёт понемногу
+  function* paintSlow(c, ...a) { const it = paintSteps(c, ...a); for (let n = 1; ; n++) { const r = it.next(); if (r.done || n % 5 === 0) tiny.drawImage(c.canvas, 0, 0, 1, 1); if (r.done) return; yield r.value; } }
+  function* paintSteps(c, cx, cz, k, W, H) { // мини-карта рисуется по кварталу за шаг (chores.js)
     const ox = W / 2 - cx * k, oz = H / 2 - cz * k, rx = W / 2 / k + 10, rz = H / 2 / k + 10, tiles = [];
     for (let i = Math.floor((cx - rx) / T); i <= Math.floor((cx + rx) / T); i++)
-      for (let j = Math.floor((cz - rz) / T); j <= Math.floor((cz + rz) / T); j++) { const t = G.tile(i, j); if (t) tiles.push(t); }
+      for (let j = Math.floor((cz - rz) / T); j <= Math.floor((cz + rz) / T); j++) { const t = G.tile(i, j); if (t) tiles.push(t); yield "кварталы"; }
     const path = (rings) => { c.beginPath(); for (const R of rings) { c.moveTo(R[0] * k + ox, R[1] * k + oz); for (let q = 2; q < R.length; q += 2) c.lineTo(R[q] * k + ox, R[q + 1] * k + oz); c.closePath(); } };
     const line = (L) => { c.beginPath(); c.moveTo(L[0] * k + ox, L[1] * k + oz); for (let q = 2; q < L.length; q += 2) c.lineTo(L[q] * k + ox, L[q + 1] * k + oz); c.stroke(); };
     c.fillStyle = LAND; c.fillRect(0, 0, W, H);
@@ -85,17 +89,18 @@ export function createMapView(X, o) {
         c.fillStyle = WATER; const s = G.WM * k + 0.6;
         for (let gj = 0; gj < G.WN; gj++) for (let gi = 0; gi < G.WN; gi++) if (t.wvis[gi + gj * G.WN]) c.fillRect((t.i * T + gi * G.WM) * k + ox, (t.j * T + gj * G.WM) * k + oz, s, s);
       }
+      yield "земля";
     }
     c.lineCap = "round"; c.lineJoin = "round";
     const W0 = (r) => Math.max(r.cl <= 4 ? 2.4 : 1.5, r.w * k), rim = Math.max(1.1, Math.min(3, 2.6 * k));
     // тропинки, потом белая кромка у всех улиц сразу, потом сами улицы: перекрёстки выходят цельными
-    c.strokeStyle = PATH; for (const t of tiles) for (const r of t.r) if (r.cl >= 11) { c.lineWidth = Math.max(0.9, 1.7 * k); line(r.pts); }
-    c.strokeStyle = "#ffffff"; for (const t of tiles) for (const r of t.r) if (r.cl < 11) { c.lineWidth = W0(r) + rim * 2; line(r.pts); }
-    for (const big of [0, 1]) for (const t of tiles) for (const r of t.r) { if (r.cl >= 11 || (r.cl <= 4 ? 1 : 0) !== big) continue; c.strokeStyle = big ? "#7f7c75" : ROAD; c.lineWidth = W0(r); line(r.pts); }
+    c.strokeStyle = PATH; for (const t of tiles) for (const r of t.r) if (r.cl >= 11) { c.lineWidth = Math.max(0.9, 1.7 * k); line(r.pts); } yield "тропинки";
+    c.strokeStyle = "#ffffff"; for (const t of tiles) { for (const r of t.r) if (r.cl < 11) { c.lineWidth = W0(r) + rim * 2; line(r.pts); } yield "кромки"; }
+    for (const big of [0, 1]) for (const t of tiles) { for (const r of t.r) { if (r.cl >= 11 || (r.cl <= 4 ? 1 : 0) !== big) continue; c.strokeStyle = big ? "#7f7c75" : ROAD; c.lineWidth = W0(r); line(r.pts); } yield "улицы"; }
     c.strokeStyle = "#6f6b64"; c.lineCap = "butt"; c.lineWidth = Math.max(1.2, 1.5 * k); c.setLineDash([Math.max(3, 4 * k), Math.max(2.5, 3 * k)]);
     for (const t of tiles) for (const r of t.rail) line(r.pts); c.setLineDash([]);
     c.lineWidth = Math.max(0.6, 0.5 * k); c.strokeStyle = BLDL;
-    for (const t of tiles) for (const b of t.b) { if (b.flags & 2) continue; c.fillStyle = BLD; path(b.rings); c.fill("evenodd"); if (k > 0.45) c.stroke(); }
+    for (const t of tiles) { for (const b of t.b) { if (b.flags & 2) continue; c.fillStyle = BLD; path(b.rings); c.fill("evenodd"); if (k > 0.45) c.stroke(); } yield "дома"; }
     return tiles.length;
   }
   // весь город: улицы графом, зелень и вода упрощённо, поверх — соты районов по хозяевам
@@ -246,5 +251,5 @@ export function createMapView(X, o) {
   addEventListener("resize", () => { if (opened) { size(); draw(); rebase(); } });
   addEventListener("keydown", (e) => { if (opened && (["escape", "m"].includes(keyOf(e)))) { e.preventDefault(); e.stopImmediatePropagation(); close(); } }, true);
 
-  return { paintTiles, markerGlyph, glyph, put, arrow, goal, open, close, pick, view, get opened() { return opened; }, LAND, SHOPG, shopCat };
+  return { paintTiles, paintSlow, markerGlyph, glyph, put, arrow, goal, open, close, pick, view, get opened() { return opened; }, LAND, SHOPG, shopCat };
 }
