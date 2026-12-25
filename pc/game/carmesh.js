@@ -53,9 +53,9 @@ export function createCars(THREE, renderer, TX) {
   }
   // железо и пластик одним куском: тёмное матовое, светлое блестит как хром
   const hardM = (o) => { const m = reg(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.5, envMap, envMapIntensity: 1, ...o })); m.customProgramCacheKey = () => "hard1"; m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <metalnessmap_fragment>", "float hl = smoothstep(0.10, 0.38, min(vColor.r, min(vColor.g, vColor.b))); float metalnessFactor = hl;").replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(0.72, 0.2, smoothstep(0.10, 0.38, min(vColor.r, min(vColor.g, vColor.b))));"); }; return m; };
-  const MAT = { trim: reg(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1, envMap, envMapIntensity: 0.5 })), hard: hardM() };
+  const MAT = { trim: reg(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1, envMap, envMapIntensity: 0.5 })), hard: hardM(), roll: hardM() };
   MAT.parked = MAT.hard;
-  const K = new Map([[MAT.trim, 0.5], [MAT.hard, 1.05]]);
+  const K = new Map([[MAT.trim, 0.5], [MAT.hard, 1.05], [MAT.roll, 1.05]]);
   // настоящие панорамы улицы вместо нарисованного неба: днём одна, ночью другая
   const envs = { day: null, night: null };
   let cur = envMap;
@@ -295,13 +295,13 @@ export function createCars(THREE, renderer, TX) {
 
   // ───────── колёса на ходу: крутятся по пройденному пути, передние поворачивают ─────────
   const moving = new Set(), rigs = new Map(), mw = new M4(), ml = new M4(), eul = new THREE.Euler(0, 0, 0, "YXZ"), qw = new THREE.Quaternion(), pw = new V3(), sw = new V3();
-  function tick(scene, cam) {
-    let R = rigs.get(scene); if (!R) { R = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((s) => { const m = new THREE.InstancedMesh(s < 6 ? wheelGeo(s) : slim(THREE, wheelGeo(s - 6), 0.12, 0.04), MAT.hard, 96); m.frustumCulled = false; m.count = 0; m.visible = false; m.userData.still = true; scene.add(m); return m; }); rigs.set(scene, R); } // последние шесть: те же колёса попроще, для машин дальше 13 метров
+  function tick(scene, cam, shown) {
+    let R = rigs.get(scene); if (!R) { R = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((s) => { const m = new THREE.InstancedMesh(s < 6 ? wheelGeo(s) : slim(THREE, wheelGeo(s - 6), 0.12, 0.04), MAT.roll, 96); m.frustumCulled = false; m.count = 0; m.visible = false; m.userData.still = true; scene.add(m); return m; }); rigs.set(scene, R); } // последние шесть: те же колёса попроще, для машин дальше 13 метров
     for (const m of R) m.count = 0; const e = cam.matrixWorld.elements;
     for (const c of moving) {
       const g = c.g; if (g.parent !== scene || !g.visible) continue; const p = g.position, dir = g.rotation.y;
       if (c.x !== null) { const ds = -(p.x - c.x) * Math.sin(dir) - (p.z - c.z) * Math.cos(dir); if (Math.abs(ds) < 3) c.spin = (c.spin + ds / c.S.wr) % (Math.PI * 2); let da = dir - c.dir; da = Math.atan2(Math.sin(da), Math.cos(da)); const want = Math.abs(ds) > 0.006 ? Math.max(-0.55, Math.min(0.55, Math.atan((c.D.wb * da) / ds))) : c.steer; c.steer += (want - c.steer) * 0.25; }
-      c.x = p.x; c.z = p.z; c.dir = dir; const away = Math.hypot(p.x - e[12], p.y - e[13], p.z - e[14]); if (away > c.far) continue;
+      c.x = p.x; c.z = p.z; c.dir = dir; const away = Math.hypot(p.x - e[12], p.y - e[13], p.z - e[14]); if (away > c.far || (shown && away > 6 && !shown(p.x, p.z, 2.7, p.y + 2))) continue;
       const m = R[c.st + (away > 13 ? 6 : 0)]; if (m.count > 92) continue; g.updateMatrixWorld();
       for (const [x, y, z, sx, rear] of c.D.wheels) { eul.set(sx < 0 ? c.spin : -c.spin, (sx < 0 ? Math.PI : 0) + (rear ? 0 : c.steer), 0); ml.compose(pw.set(x, y, z), qw.setFromEuler(eul), sw.set(wheelW(c.S), c.S.wr, c.S.wr)); m.setMatrixAt(m.count++, mw.multiplyMatrices(g.matrixWorld, ml)); }
     }
@@ -334,7 +334,7 @@ export function createCars(THREE, renderer, TX) {
     WQ = 0.45; const wb = Bucket(), whl = Bucket(); wheelInto(wb, styleOf(S)); WQ = 1; const wg = toGeo(wb); for (const [x, y, zz, sx] of m.dims.wheels) put(whl, wg, T(x, y, zz, wheelW(S), S.wr, S.wr, 0, sx < 0 ? Math.PI : 0, 0), "own");
     take(m.hard); take(toGeo(whl)); const rest = new THREE.BufferGeometry();
     rest.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); rest.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); rest.setAttribute("color", new THREE.Float32BufferAttribute(C2, 3)); rest.computeBoundingSphere();
-    return { body: m.body, rest };
+    return { body: m.body, rest, dark: shadeOf(m) };
   }
 
   return { build, setEnv, paint, parked, tick, MAT, envMap, init: (R) => bodies.init(R), relabel: () => bodies.relabel(), onEnv(f) { users.push(f); if (cur) f(cur); } };

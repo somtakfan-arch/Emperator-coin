@@ -2,7 +2,7 @@
 // Двор у бара расставлен руками, по городу предметы раскладываются сами вдоль стен: у каждого дома всегда одни и те же.
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { slim } from "./slim.js";
+import { slim, solo } from "./slim.js";
 import { acSpot } from "./stucco.js";
 
 export function createThings(THREE, scene, G, envMap) {
@@ -80,28 +80,37 @@ export function createThings(THREE, scene, G, envMap) {
   // свои модели в той же раскладке: define — из готовых частей, alias — другое имя для файла со своими пределами
   function define(id, parts, K) { const box = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3()), L = parts.map((p) => { p.geo.computeBoundingSphere(); return { geo: p.geo, mat: (own.push(p), p.mat), ns: p.ns, m: new THREE.Matrix4(), lod: [p.geo, p.geo, p.geo], r: Math.max(0.3, p.geo.boundingSphere.radius) }; }); L.box = box; cache.set(id, Promise.resolve(L)); KIND[id] = K; }
   function alias(id, file, K) { KIND[id] = K; const mk0 = () => load(file); Object.defineProperty(KIND[id], "file", { value: file }); return mk0; }
-  async function mk(id) { const K = KIND[id], L = await load(K.file || id); return L.filter((_, i) => K.part == null || K.part === i).map((p) => ({ im: [0, 1, 2, 2].map((k, i) => { const q = new THREE.InstancedMesh(p.lod[k], p.mat, K.n); q.count = 0; q.frustumCulled = false; q.castShadow = i === 3; q.receiveShadow = i < 3; if (i === 3) { q.layers.set(3); q.customDepthMaterial = DARK; } q.userData.still = true; scene.add(q); return q; }), m: p.m.clone(), y: L.box.min.y, r: p.r, ns: p.ns })); }
-  const DARK = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  const WALL = /aircon|camera|light|power_box/; // висят на стене: высоту не трогаем
+  async function mk(id) { const K = KIND[id], L = await load(K.file || id), use = L.filter((_, i) => K.part == null || K.part === i), B = new THREE.Box3(), b = new THREE.Box3(); for (const p of use) { if (!p.geo.boundingBox) p.geo.computeBoundingBox(); B.union(b.copy(p.geo.boundingBox).applyMatrix4(p.m)); }
+    const y = WALL.test(id) ? 0 : L.box.min.y, R = use.map((p) => ({ im: [0, 1, 2, 2].map((k, i) => { const q = new THREE.InstancedMesh(solo(THREE, p.lod[k]), p.mat, K.n); q.count = 0; q.frustumCulled = false; q.castShadow = i === 3; q.receiveShadow = i < 3; if (i === 3) q.layers.set(3); q.userData.still = true; scene.add(q); return q; }), m: p.m.clone(), y: L.box.min.y, r: p.r, ns: p.ns })); R.rad = Math.hypot(Math.max(-B.min.x, B.max.x, -B.min.z, B.max.z), B.max.y - y) + 0.1; R.hi = Math.max(B.max.y - y, 0.1) + 0.1; R.lo = B.min.y - y - 0.1; return R; }
   let on = true;
+  // что может понадобиться вокруг: список раз в пару шагов, а каждый кадр show() отдаёт видеокарте только то, что видно
+  const cand = [], lists = new Map(); let stale = true;
   function update(P, dt) {
-    t -= dt; if (t > 0 || !on) return; t = 0.4; if (!dirty && Math.hypot(P.x - lx, P.z - lz) < 2.5) return; dirty = false; lx = P.x; lz = P.z; const by = {};
+    t -= dt; if (t > 0 || !on) return; t = 0.4; if (!dirty && Math.hypot(P.x - lx, P.z - lz) < 2.5) return; dirty = false; lx = P.x; lz = P.z; const by = {}; cand.length = 0; lists.clear(); stale = true;
     for (const A of tiles.values()) for (const o of A) { const d = Math.hypot(o.x - P.x, o.z - P.z); if (d < KIND[o.id].d) (by[o.id] ||= []).push([d, o]); }
     for (const id in KIND) {
       const l = (by[id] || []).sort((a, b) => a[0] - b[0]).slice(0, KIND[id].n); if (!ims.has(id)) { if (!l.length) continue; ims.set(id, null); mk(id).then((r) => { ims.set(id, r); dirty = true; }); continue; } const R = ims.get(id); if (!R) continue;
-      const wall = /aircon|camera|light|power_box/.test(id); for (const { im, m, y, r, ns } of R) {
+      lists.set(id, l.map(([d, o]) => { const e = o.m.elements, y = e[13], v = (o.see ||= ((s) => ({ m: o.m, d: 0, on: false, x0: o.x - R.rad * s, z0: o.z - R.rad * s, x1: o.x + R.rad * s, z1: o.z + R.rad * s, y0: y + R.lo * s, y1: y + R.hi * s }))(Math.hypot(e[0], e[1], e[2]))); v.d = d; cand.push(v); return v; }));
+    }
+  }
+  function show(S, cam) {
+    if (!on || !S.sift(cand, cam, stale, 20)) return; stale = false;
+    for (const [id, R] of ims) {
+      if (!R) continue; const l = lists.get(id) || [], wall = WALL.test(id); for (const { im, m, y, r, ns } of R) {
         for (const q of im) q.count = 0;
         // камера стоит в паре метров от героя: берём с запасом
-        for (const [d0, o] of l) { const d = d0 - 3.5, k = d < r * 10 ? 0 : d < r * 38 ? 1 : 2; m4.multiplyMatrices(o.m, m); if (!wall) m4.elements[13] -= y; im[k].setMatrixAt(im[k].count++, m4); if (d < 32 && r > 0.18 && !ns) im[3].setMatrixAt(im[3].count++, m4); }
-        for (const q of im) if (q.count) q.instanceMatrix.needsUpdate = true;
+        for (const v of l) { if (!v.on) continue; const d = v.d - 3.5, k = d < r * 10 ? 0 : d < r * 38 ? 1 : 2; m4.multiplyMatrices(v.m, m); if (!wall) m4.elements[13] -= y; im[k].setMatrixAt(im[k].count++, m4); if (d < 32 && r > 0.18 && !ns) im[3].setMatrixAt(im[3].count++, m4); }
+        for (const q of im) if (q.count) { q.instanceMatrix.clearUpdateRanges(); q.instanceMatrix.addUpdateRange(0, q.count * 16); q.instanceMatrix.needsUpdate = true; }
       }
     }
   }
   // Образцы всех видов: в кадр не попадают, нужны, чтобы их шейдеры собрались вместе со всеми, а не в кадре, где предмет показался впервые
   const own = [];
   function samples() {
-    const g = new THREE.Group(), geo = new THREE.BoxGeometry(0.1, 0.1, 0.1), put = (q, m, dark = true) => { for (const o of [new THREE.InstancedMesh(q, m, 1), ...(dark ? [new THREE.Mesh(q, m)] : [])]) { if (o.isInstancedMesh) o.customDepthMaterial = DARK; o.castShadow = true; o.matrixAutoUpdate = false; g.add(o); } };
+    const g = new THREE.Group(), geo = new THREE.BoxGeometry(0.1, 0.1, 0.1), put = (q, m, dark = true) => { for (const o of [new THREE.InstancedMesh(q, m, 1), ...(dark ? [new THREE.Mesh(q, m)] : [])]) { o.castShadow = true; o.matrixAutoUpdate = false; g.add(o); } };
     for (const o of [{}, { alphaTest: 0.5 }, { transparent: true, forceSinglePass: true, opacity: 0.4 }, { emissive: "#ffffff", emissiveMap: WHITE }]) { const { emissive, ...r } = o, m = same(new THREE.MeshStandardMaterial(emissive ? { ...r, emissive } : r)); if (o.forceSinglePass) m.forceSinglePass = true; m.envMap = envMap; put(geo, m); }
     for (const p of own) put(p.geo, p.mat, false); g.visible = false; g.userData.still = true; return g;
   }
-  return { get busy() { return busy + (dirty ? 1 : 0) + [...ims.values()].filter((v) => !v).length; }, samples, load, make, place, tile, drop, front, update, define, alias, KIND, set on(v) { on = v; if (!v) for (const R of ims.values()) R?.forEach((q) => { for (const o of q.im) o.count = 0; }); dirty = true; } };
+  return { get busy() { return busy + (dirty ? 1 : 0) + [...ims.values()].filter((v) => !v).length; }, samples, load, make, place, tile, drop, front, update, show, define, alias, KIND, set on(v) { on = v; if (!v) for (const R of ims.values()) R?.forEach((q) => { for (const o of q.im) o.count = 0; }); dirty = true; } };
 }

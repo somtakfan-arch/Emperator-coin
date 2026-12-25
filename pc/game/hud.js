@@ -3,6 +3,10 @@ import { LIME } from "./mapview.js";
 import { keyOf } from "./keys.js";
 
 const R2D = 180 / Math.PI;
+// Подписи обновляются каждый кадр, но почти всегда теми же словами, а браузер после каждой записи заново раскладывает и рисует экран.
+// Поэтому пишем, только когда и правда что-то сменилось
+const RAW = [["textContent", Node.prototype, String], ["hidden", HTMLElement.prototype, Boolean]].map(([k, p, to]) => [k, Object.getOwnPropertyDescriptor(p, k), to]);
+export function calm(list) { for (const e of Object.values(list)) if (e instanceof HTMLElement) for (const [k, d, to] of RAW) Object.defineProperty(e, k, { configurable: true, get() { return d.get.call(this); }, set(v) { v = to(v ?? ""); if (d.get.call(this) !== v) d.set.call(this, v); } }); return list; }
 const NAMES = [[0, "С"], [45, "СВ"], [90, "В"], [135, "ЮВ"], [180, "Ю"], [225, "ЮЗ"], [270, "З"], [315, "СЗ"]];
 // жесты: значок, подпись, поза
 const EMOTES = [
@@ -16,7 +20,7 @@ const EMOTES = [
 
 export function createHud(X, o) {
   const { P, C, api, save, fmt, THREE } = X, $ = (s) => document.querySelector(s);
-  const el = { comp: $("#c-comp"), feed: $("#c-feed"), goal: $("#c-goal"), goalT: $("#c-goal-t"), zone: $("#c-zone"), zoneT: $("#c-zone-t"), zoneS: $("#c-zone-s"), slots: $("#c-slots"), nick: $("#c-nick"), hpN: $("#c-hp-n"), bagF: $("#c-bag-f"), heat: $("#c-heat"), radial: $("#radial"), wheel: $("#radial-w"), emo: $("#c-emo-btn") };
+  const el = { comp: $("#c-comp"), feed: $("#c-feed"), goal: $("#c-goal"), goalT: $("#c-goal-t"), zone: $("#c-zone"), zoneT: $("#c-zone-t"), zoneS: $("#c-zone-s"), slots: $("#c-slots"), nick: $("#c-nick"), hpN: $("#c-hp-n"), bagF: $("#c-bag-f"), heat: $("#c-heat"), radial: $("#radial"), wheel: $("#radial-w"), emo: $("#c-emo-btn") }; calm(el);
   const cg = el.comp.getContext("2d");
   const icon = (d, s = 24) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true"><path d="${d}" fill="currentColor" fill-rule="evenodd"/></svg>`;
 
@@ -35,7 +39,9 @@ export function createHud(X, o) {
     }
     return tape;
   }
+  let half = 0; // компас и карта в углу живут вдвое реже кадра: на глаз это не видно
   function compass(yaw) {
+    if ((half ^= 1)) return;
     const head = ((-yaw * R2D) % 360 + 360) % 360, t = o.currentTarget(), tb = t ? ((Math.atan2(t.x - P.x, -(t.z - P.z)) * R2D) % 360 + 360) % 360 : -1;
     const dpr = Math.min(2, devicePixelRatio || 1), w = el.comp.clientWidth, h = el.comp.clientHeight; if (!w) return;
     const key = Math.round(head * 4) + "|" + tb.toFixed(0) + "|" + w; if (key === ck) return; ck = key;

@@ -164,8 +164,10 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
   }
   // ───────── здания ─────────
   function buildingGeo(t, out) {
-    const fac = out.fac, roof = out.roof, dome = out.dome, walls = (out.walls = []);
+    const fac = out.fac, roof = out.roof, dome = out.dome, walls = (out.walls = []), cuts = out.cuts, SRC = cuts ? [...facG, roof] : [], at = SRC.map(() => 0);
+    let was = null; const cut = () => { if (was) SRC.forEach((g, k) => { const n = g.pos.n / 3; if (n > at[k]) cuts[k].push([at[k], n - at[k], was]); at[k] = n; }); };
     for (const b of t.b) {
+      if (cuts) { cut(); was = b; }
       if (b.flags & 1) continue; // контур, у которого есть части: рисуем части
       const R0 = b.rings[0];
       if (R0.length < 6) continue;
@@ -220,6 +222,11 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
             const ax = R[e * 2], az = R[e * 2 + 1], bx = R[f * 2], bz = R[f * 2 + 1];
             const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
             const nx = (dz / l) * sgn, nz = (-dx / l) * sgn;
+            // стена от самой земли заслоняет всё за собой (sight.js). У известных домов фасад рельефный: берём плоскость на три метра глубже
+            if (out.occ && y0 < 0.35 && l > 0.05) {
+              const hid = done && outer && done.has(e), k = hid ? 3 : 0, h = slope ? Math.min(slope(ax, az), slope(bx, bz)) : top;
+              if (h > 1.5 && l > k * 2 + 0.02) { const sx = (dx / l) * k, sz = (dz / l) * k, x0 = ax + sx - nx * k, z0 = az + sz - nz * k, x1 = bx - sx - nx * k, z1 = bz - sz - nz * k; if (sgn < 0) out.occ.push(x0, z0, x1, z1, h); else out.occ.push(x1, z1, x0, z0, h); }
+            }
             if (done && outer && done.has(e)) { u += l; continue; }
             if (plain && l > 0.4) { const k = (q0, q1) => { let d = dir(q1) - dir(q0); while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return Math.max(-1.2, Math.min(1.2, Math.tan((d * sgn) / 2))); }; const w = { sib, ax, az, bx, bz, l, nx, nz, u, len, y0, top, sl: !!slope, st: b.st, gfl, sd: Math.floor(sd + 0.5), fh: b.fh || 3.2, col: wallC, ka: k(e + n - 1, e), kb: k(e, e + 1) }; sib.push(w); walls.push(w); }
             if (slope) wallQuad(fac, ax, az, bx, bz, y0, slope(ax, az), nx, nz, wallC, u, (p) => [[p[3], p[4], len, b.h], facA], slope(bx, bz));
@@ -238,6 +245,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
       if (round) { domeRoof(b, top, roofC, (b.flags & 4) || b.roof[0] > 150 ? dome : roof, b.flags & 4 && !t.b.some((o) => o !== b && o.mh >= b.h - 0.6 && Math.abs(o.cx - b.cx) < 0.6 && Math.abs(o.cz - b.cz) < 0.6)); continue; }
       hipRoof(roof, fac, b, R0, top, roofC, wallC, facA);
     }
+    if (cuts) cut();
   }
   // уклон односкатной крыши: высота в точке. up — куда поднимается
   function slopeOf(b, top) {
@@ -639,7 +647,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     const own = [];
     const out = { ...KIT }; for (const k in KIT) KIT[k].reset();
     groundGeo(t, out.ground);
-    buildingGeo(t, out); grp.userData.walls = out.walls;
+    out.occ = []; out.cuts = facG.map(() => []).concat([[]]); buildingGeo(t, out); grp.userData.walls = out.walls; grp.userData.occ = out.occ;
     roadsGeo(t, out);
     areasGeo(t, out);
     if (t.pits?.length) for (const k of ["ground", "curb", "road", "road2", "ped", "foot", "path", "steps", "park", "grass", "wood", "play", "pitch", "parking", "flower", "dirt", "square", "shrub", "deck", "ballast", "mark"]) cutPits(out[k], t.pits);
@@ -651,7 +659,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
       return m;
     };
     // стены и крыши идут и в первый проход, где рисуется только глубина (post.js)
-    for (const m of [...facG.map((g, k) => add(g.build(), facMs[k], true)), add(out.roof.build(), roofM, true)]) m?.layers.enable(2);
+    [...facG.map((g, k) => add(g.build(), facMs[k], true)), add(out.roof.build(), roofM, true)].forEach((m, k) => { if (!m) return; m.layers.enable(2); m.userData.cuts = out.cuts[k]; });
     add(out.dome.build(), domeM, true);
     for (const k of ["ground", "curb", "road", "road2", "ped", "foot", "path", "steps", "park", "grass", "wood", "play", "pitch", "parking", "flower", "dirt", "square", "shrub", "deck", "water", "ballast"]) add(out[k].build(), GM[k]);
     add(out.mark.build(), GM.mark);
@@ -691,7 +699,10 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
         box[0] = Math.min(box[0], p[0]); box[1] = Math.min(box[1], p[1]); box[2] = Math.max(box[2], p[0]); box[3] = Math.max(box[3], p[1]);
         tr.setMatrixAt(k, o3.matrix); cr.setMatrixAt(k, o3.matrix); cr.setColorAt(k, col);
       });
-      for (const m of [tr, cr]) { m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); grp.add(m); }
+      for (const m of [tr, cr]) {
+        m.castShadow = true; m.receiveShadow = true; m.computeBoundingSphere(); m.userData.direct = true; grp.add(m);
+        const r = new THREE.InstancedMesh(m.geometry, m.material, 0); r.count = list.length; r.instanceMatrix = new THREE.InstancedBufferAttribute(m.instanceMatrix.array.slice(), 16); r.instanceColor = m.instanceColor; r.boundingSphere = m.boundingSphere; r.layers.set(1); grp.add(r); // для отражений: у них свой список, ближние деревья его не меняют
+      }
       woods.push({ sp, v: twin, list: out, crown: cr, trunk: tr, box });
     });
     grp.userData.trees = woods;
@@ -749,7 +760,8 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
   // дальние высотки: Сити, сталинские дома и башни Кремля видно с любой точки. Одна сетка на весь город; где кусок города
   // уже загружен, его дальние копии прячет маленькая карта отметок
   function skyline(list) {
-    const fac = Geo([["aW", 4], ["aFac", 4]]), out = {}, put = (x, y, z, nx, ny, nz, c, u, v, ex) => fac.v(x, y, z, nx, ny, nz, c, u, v, [ex ? ex[0] : [0, 0, 0, 0], [ex ? ex[1][0] : 99, 0, out.cur[2], out.cur[3]]]);
+    const cell = (b) => Math.floor(b.cx / 200) * 4096 + Math.floor(b.cz / 200), cells = new Map(), cuts = []; list = [...list].sort((a, b) => cell(a) - cell(b)); let ci = 1e9, cj = 0, nv = 0; // дома одного квартала лежат подряд: рисуются только те кварталы, что видно
+    const fac = Geo([["aW", 4], ["aFac", 4]]), out = {}, put = (x, y, z, nx, ny, nz, c, u, v, ex) => { if (out.cur[2] !== ci || out.cur[3] !== cj) { ci = out.cur[2]; cj = out.cur[3]; const k = ci + "," + cj; let o = cells.get(k); if (!o) cells.set(k, (o = { off: false })); cuts.push([nv, 0, o]); } cuts[cuts.length - 1][1]++; nv++; fac.v(x, y, z, nx, ny, nz, c, u, v, [ex ? ex[0] : [0, 0, 0, 0], [ex ? ex[1][0] : 99, 0, out.cur[2], out.cur[3]]]); };
     out.fac = out.roof = out.dome = { v: put }; buildingGeo({ b: list, far: true }, out);
     const N = 256, seen = new Uint8Array(N * N), tSeen = new THREE.DataTexture(seen, N, N, THREE.RedFormat); tSeen.needsUpdate = true;
     const m = new THREE.ShaderMaterial({
@@ -775,8 +787,8 @@ void main() {
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }` });
-    const geo = fac.build(), mesh = geo ? new THREE.Mesh(geo, m) : null; if (mesh) mesh.frustumCulled = false;
-    return { mesh, mark: (key, on) => { const [i, j] = key.split(",").map(Number); seen[(i + 128) + (j + 128) * N] = on ? 255 : 0; tSeen.needsUpdate = true; } };
+    const geo = fac.build(), mesh = geo ? new THREE.Mesh(geo, m) : null; if (mesh) { mesh.frustumCulled = false; mesh.userData.cuts = cuts; }
+    return { mesh, mark: (key, on) => { const [i, j] = key.split(",").map(Number); seen[(i + 128) + (j + 128) * N] = on ? 255 : 0; tSeen.needsUpdate = true; const o = cells.get(key); if (o) o.off = on; } };
   }
 
   // невидимые образцы: по ним все программы стен собираются при загрузке, а не когда рядом окажется первый такой дом

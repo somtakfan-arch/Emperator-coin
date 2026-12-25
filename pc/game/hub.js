@@ -225,6 +225,9 @@ void main() { vec2 u = vU; float t = uTime + vS; float w = n(vec2(u.x * 5.0, u.y
   const wall = (x0, z0, x1, z1, h) => { const c = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map((p) => W(...p)); for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; G.addSeg(a[0], a[1], b[0], b[1], { h, hub: true }); } };
   wall(-13.1, -9, 14.1, 0.45, 9); wall(16, -1.7, 27, -1.3, 3.7); wall(10.4, 1.3, 15.5, 2.65, 1.6);
   for (const w of motors.walls) { const h = w[w.length - 1], q = w.slice(0, -1).map((p) => W(...motors.at(...p))), n = q.length > 2 ? q.length : 1; for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % q.length]; G.addSeg(a[0], a[1], b[0], b[1], { h, hub: true }); } }
+  // то же для sight.js: за баром, стеной с росписью и ангаром ничего не видно, значит, и рисовать не надо
+  const occ = [], shut = (a, b, h) => occ.push(...a, ...b, h, ...b, ...a, h); for (const [x0, x1, h] of PARTS) { const c = [[x0 + 0.05, -8.9], [x1 - 0.05, -8.9], [x1 - 0.05, -0.2], [x0 + 0.05, -0.2]].map((p) => W(...p)); for (let i = 0; i < 4; i++) shut(c[i], c[(i + 1) % 4], h - 0.1); }
+  shut(W(16.05, -1.5), W(26.95, -1.5), 3.6); { const [a, b] = motors.walls[0]; shut(W(...motors.at(...a)), W(...motors.at(...b)), 5.4); }
   for (const x of posts) wall(x - 0.09, BD + 0.11, x + 0.09, BD + 0.29, 1.2);
   for (const [x, z, a, b, h] of solid) if (x > -16) wall(x - a, z - b, x + a, z + b, h);
 
@@ -265,5 +268,5 @@ void main() { vec2 u = vU; float t = uTime + vS; float w = n(vec2(u.x * 5.0, u.y
     if (near70 && now - t0 > 33) { t0 = now; for (const f of flags) { const a = f.geometry.attributes.position, p = f.userData.p0; for (let i = 0; i < a.count; i++) a.array[i * 3 + 2] = Math.sin(t * 2.6 + p[i * 3 + 1] * 2.2 + p[i * 3] * 2) * 0.09 * p[i * 3]; a.needsUpdate = true; } }
   }
   const mp = W(...motors.at(8.15, 5.7)); // тут паркомат
-  return { update, render, lights, root, W, HUB, meter: [mp[0], mp[1], HUB.a + 1.336], door: { x: W(0, 5)[0], z: W(0, 5)[1] } };
+  return { update, render, lights, root, occ, W, HUB, meter: [mp[0], mp[1], HUB.a + 1.336], door: { x: W(0, 5)[0], z: W(0, 5)[1] } };
 }

@@ -215,11 +215,11 @@ export async function loadGeo(base) {
     for (const e of edges) { adj[e.a].push(e); if (e.b !== e.a) adj[e.b].push(e); }
     G.nx = nx; G.nz = nz; G.edges = edges; G.adj = adj;
     // сетка рёбер для поиска ближайшей дороги
-    const CELL = 50, grid = new Map();
+    const CELL = 50, grid = new Map(), cellAt = (x, z) => Math.floor(x / CELL) * 65536 + Math.floor(z / CELL); let stamp = 0;
     for (const e of edges) {
       const seen = new Set();
       for (let q = 0; q < e.pts.length; q += 2) {
-        const key = Math.floor(e.pts[q] / CELL) + "," + Math.floor(e.pts[q + 1] / CELL);
+        const key = cellAt(e.pts[q], e.pts[q + 1]);
         if (seen.has(key)) continue;
         seen.add(key);
         let l = grid.get(key); if (!l) grid.set(key, (l = [])); l.push(e);
@@ -229,7 +229,7 @@ export async function loadGeo(base) {
         const L = Math.hypot(e.pts[q] - e.pts[q - 2], e.pts[q + 1] - e.pts[q - 1]);
         for (let s = CELL / 2; s < L; s += CELL / 2) {
           const t = s / L, x = e.pts[q - 2] + (e.pts[q] - e.pts[q - 2]) * t, z = e.pts[q - 1] + (e.pts[q + 1] - e.pts[q - 1]) * t;
-          const key = Math.floor(x / CELL) + "," + Math.floor(z / CELL);
+          const key = cellAt(x, z);
           if (seen.has(key)) continue;
           seen.add(key);
           let l = grid.get(key); if (!l) grid.set(key, (l = [])); l.push(e);
@@ -237,10 +237,9 @@ export async function loadGeo(base) {
       }
     }
     G.edgesNear = (x, z, r, filter) => {
-      const out = new Set();
-      const i0 = Math.floor((x - r) / CELL), i1 = Math.floor((x + r) / CELL), j0 = Math.floor((z - r) / CELL), j1 = Math.floor((z + r) / CELL);
-      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const l = grid.get(i + "," + j); if (l) for (const e of l) if (!filter || filter(e)) out.add(e); }
-      return [...out];
+      const out = [], me = ++stamp, i0 = Math.floor((x - r) / CELL), i1 = Math.floor((x + r) / CELL), j0 = Math.floor((z - r) / CELL), j1 = Math.floor((z + r) / CELL);
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const l = grid.get(i * 65536 + j); if (l) for (const e of l) if (e.seen !== me) { e.seen = me; if (!filter || filter(e)) out.push(e); } }
+      return out;
     };
   }
   // точка на ребре по расстоянию от начала: x, z, направление
@@ -384,12 +383,13 @@ export async function loadGeo(base) {
     return Promise.all(list);
   };
   G.loaded = (x, z) => G.sups.has(supKey(Math.floor(x / (T * SUP)), Math.floor(z / (T * SUP)))) || !supOf.has(supKey(Math.floor(x / (T * SUP)), Math.floor(z / (T * SUP))));
+  let li = NaN, lj = NaN, last = null; // подряд почти всегда спрашивают один и тот же квартал
   G.tile = (i, j) => {
-    const e = quick.get(i * 4096 + j);
+    if (i === li && j === lj) return last; const e = quick.get(i * 4096 + j);
     if (!e) return null;
     // G.patch — ручные правки улиц (pirogovka.js): дома, ширина проезжей части, машины у тротуара
     if (!e.data) { e.data = readTile(...e.raw, T); e.raw = null; G.patch?.(e.data); prepTile(e.data); }
-    return e.data;
+    li = i; lj = j; return (last = e.data);
   };
   G.tileAt = (x, z) => G.tile(Math.floor(x / T), Math.floor(z / T));
 
@@ -518,15 +518,24 @@ export async function loadGeo(base) {
     }
     return best;
   };
-  // здание под точкой (для адреса)
+  // здание под точкой. Дома квартала разложены по клеткам 25 м, соседний квартал смотрим, только если его дома сюда заходят:
+  // спрашивают сотни раз за кадр, поэтому перебирать все дома девяти кварталов дорого
+  const BC = 25, BR = 1; // дальше метра от стены спрашивают редко, тогда смотрим всё подряд
+  function sheds(t) {
+    let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const b of t.b) { x0 = Math.min(x0, b.box[0]); z0 = Math.min(z0, b.box[1]); x1 = Math.max(x1, b.box[2]); z1 = Math.max(z1, b.box[3]); }
+    const S = { n: t.b.length, x0: x0 - BR, z0: z0 - BR, x1: x1 + BR, z1: z1 + BR, w: 0, L: [] }; if (!S.n) return S; S.w = Math.ceil((S.x1 - S.x0) / BC) || 1;
+    for (const b of t.b) for (let j = Math.floor((b.box[1] - BR - S.z0) / BC), j1 = Math.floor((b.box[3] + BR - S.z0) / BC); j <= j1; j++) for (let i = Math.floor((b.box[0] - BR - S.x0) / BC), i1 = Math.floor((b.box[2] + BR - S.x0) / BC); i <= i1; i++) (S.L[j * (S.w + 1) + i] ||= []).push(b);
+    return S;
+  }
   G.buildingAt = (x, z, r = 0) => {
-    const t0 = G.tileAt(x, z);
-    if (!t0) return null;
+    const ti = Math.floor(x / T), tj = Math.floor(z / T); if (!G.tile(ti, tj)) return null;
     let best = null, bd = 1e9;
     for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) {
-      const t = G.tile(t0.i + a, t0.j + c);
+      const t = G.tile(ti + a, tj + c);
       if (!t) continue;
-      for (const b of t.b) {
+      const S = t.sheds && t.sheds.n === t.b.length ? t.sheds : (t.sheds = sheds(t)); let L = t.b;
+      if (r <= BR) { if (x < S.x0 || x > S.x1 || z < S.z0 || z > S.z1) continue; L = S.L[Math.floor((z - S.z0) / BC) * (S.w + 1) + Math.floor((x - S.x0) / BC)]; if (!L) continue; }
+      for (const b of L) {
         if (b.flags & 2) continue;
         if (x < b.box[0] - r || x > b.box[2] + r || z < b.box[1] - r || z > b.box[3] + r) continue;
         if (inPoly(b.rings, x, z)) return b;

@@ -2,6 +2,7 @@
 // с ротондой, колоннадой и куполом, машины у тротуаров, бордюры, подъезды с козырьками, шлагбаумы во дворы, знаки.
 // Данные — pirdata.js, его делает tools/map/street.py из OpenStreetMap.
 import { inPoly } from "./geo.js";
+import { slim, solo } from "./slim.js";
 import { STREET, BOX, ROT, LOOK, CARS, CURB, ENT, GATE, BENCH, BIN, BOLL, SIGN, SHOP, REAL } from "./pirdata.js";
 
 // ширина проезжей части: в две стороны с парковкой у обоих тротуаров — 11 м, в одну сторону — 8,5 м
@@ -225,6 +226,23 @@ export function createPirogovka(THREE, art, G, cutAt, cars3d, SPECS) {
   const CAR_GEO = ["camry", "solaris", "kruzak"].map((id) => cars3d.parked(SPECS[id]));
   const bodyM = cars3d.paint("#ffffff");
 
+  // ───────── машины у тротуаров ─────────
+  // Триста машин. Вблизи рисуем целиком, дальше проще, а тех, что за домами, не рисуем вовсе
+  const root = new THREE.Group(), FAR = [24, 62], cand = [], mc = new THREE.Color(), dark = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); let sets = null, stale = false; root.userData.still = true;
+  const many = (geo, mat, n, col, layer) => { const m = new THREE.InstancedMesh(solo(THREE, geo), mat, n); m.count = 0; m.visible = false; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (col) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); if (layer) { m.layers.set(3); m.castShadow = true; m.customDepthMaterial = dark; } else m.receiveShadow = true; root.add(m); return m; };
+  function carSets() {
+    sets = CAR_GEO.map((g, k) => {
+      let n = 0; for (let i = 3; i < CARS.length; i += 5) if (CARS[i] === k) n++; const slims = [[1, 0], [0.4, 0.03], [0.12, 0.09]].map(([q, e]) => [g.body, g.rest].map((a) => (q === 1 ? a : slim(THREE, a, q, e))));
+      return { far: slims[2], lod: slims.map(([b, r]) => [many(b, bodyM, n, true), many(r, cars3d.MAT.roll, n)]), dark: many(g.dark, cars3d.MAT.roll, n, false, true) };
+    });
+  }
+  function showCars(S, cam) {
+    if (!sets || !S.sift(cand, cam, stale, 70, 5)) return; stale = false; for (const s of sets) { for (const L of s.lod) L[0].count = L[1].count = 0; s.dark.count = 0; }
+    for (const v of cand) { if (!v.on) continue; const s = sets[v.k], d = Math.hypot(v.x - cam.position.x, v.z - cam.position.z), L = s.lod[d < FAR[0] ? 0 : d < FAR[1] ? 1 : 2]; L[0].setMatrixAt(L[0].count, v.m); L[0].setColorAt(L[0].count++, v.c); L[1].setMatrixAt(L[1].count++, v.m); if (d < 150) s.dark.setMatrixAt(s.dark.count++, v.m); }
+    for (const s of sets) for (const m of [...s.lod.flat(), s.dark]) { m.visible = m.count > 0; if (m.count) for (const [a, w] of [[m.instanceMatrix, 16], [m.instanceColor, 3]]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * w); a.needsUpdate = true; } }
+  }
+  function dropCars(key) { let n = 0; for (const v of cand) if (v.key !== key) cand[n++] = v; if (n < cand.length) { cand.length = n; stale = true; } }
+
   // ───────── колоннада ротонды ─────────
   function colGeo() {
     const H = COL_TOP - COL_Y, parts = [];
@@ -348,11 +366,9 @@ export function createPirogovka(THREE, art, G, cutAt, cars3d, SPECS) {
       const list = B.cars.filter((k) => CARS[k + 3] === model);
       if (!list.length) continue;
       const set = (k) => { o3.position.set(CARS[k], 0, CARS[k + 1]); o3.rotation.set(0, CARS[k + 2], 0); o3.scale.set(1, 1, 1); };
-      const body = inst(CAR_GEO[model].body, bodyM, list, set, true);
-      const col = new THREE.Color();
-      list.forEach((k, i) => body.setColorAt(i, col.set(PALETTE[CARS[k + 4]] || "#888")));
-      add(body);
-      add(inst(CAR_GEO[model].rest, cars3d.MAT.parked, list, set, true));
+      if (!sets) carSets(); const key = t.i + "," + t.j, paint = (m) => { list.forEach((k, i) => m.setColorAt(i, mc.set(PALETTE[CARS[k + 4]] || "#888"))); return m; };
+      for (const k of list) { set(k); o3.updateMatrix(); const x = CARS[k], z = CARS[k + 1]; cand.push({ key, k: model, x, z, m: o3.matrix.clone(), c: new THREE.Color(PALETTE[CARS[k + 4]] || "#888"), on: false, x0: x - 2.9, z0: z - 2.9, x1: x + 2.9, z1: z + 2.9, y0: 0, y1: 2.1 }); } stale = true;
+      for (const m of [paint(inst(sets[model].far[0], bodyM, list, set)), inst(sets[model].far[1], cars3d.MAT.roll, list, set)]) { m.userData.direct = true; m.layers.set(1); add(m); } // в отражениях хватает самых простых
     }
     // бордюры
     add(inst(G1, M.curb, B.curb, ([ci, q]) => {
@@ -399,5 +415,5 @@ export function createPirogovka(THREE, art, G, cutAt, cars3d, SPECS) {
     if (!B) return false;
     return B.cars.some((k) => Math.hypot(CARS[k] - x, CARS[k + 1] - z) < r);
   }
-  return { decorate, parkedNear };
+  return { decorate, parkedNear, root, show: showCars, drop: dropCars };
 }

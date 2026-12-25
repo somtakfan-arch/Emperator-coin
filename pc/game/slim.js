@@ -23,3 +23,10 @@ export function slim(THREE, geo, share, err) {
   const ix = new (P.count > 65535 ? Uint32Array : Uint16Array)(at); let o = 0; for (const r of parts) { ix.set(r, o); o += r.length; }
   for (const k in geo.attributes) out.setAttribute(k, geo.attributes[k]); out.setIndex(new THREE.BufferAttribute(ix, 1)); out.boundingBox = geo.boundingBox; out.boundingSphere = geo.boundingSphere; return out;
 }
+
+// Та же форма под своим номером: точки в видеопамяти общие. Когда одну форму рисуют разными наборами копий, three.js перед каждым заново
+// перечисляет видеокарте все её точки. free() отпускает только номер, общие точки остаются у остальных
+export function solo(THREE, geo) {
+  const g = new THREE.BufferGeometry(); g.index = geo.index; Object.assign(g.attributes, geo.attributes); g.groups = geo.groups; g.boundingBox = geo.boundingBox; g.boundingSphere = geo.boundingSphere; g.userData = geo.userData; g.name = geo.name;
+  g.free = () => { g.index = null; g.attributes = {}; g.dispose(); }; return g;
+}

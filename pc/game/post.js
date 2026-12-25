@@ -149,8 +149,7 @@ void main() {
   // Новая сцена или другая графика: собираем все шейдеры заранее, драйвер раскладывает их по ядрам. Отдаём ему понемногу: так видеокарта
   // успевает рисовать меню и счётчик идёт. Пока не готово, кадр не рисуем. Иначе игра замирала бы на каждом шейдере по очереди.
   let asked = null, dirty = true, wait = null, shadowRT = null; const stat = [], known = new WeakSet(), PAR = Math.max(6, (navigator.hardwareConcurrency || 4) * 2);
-  const bare = new THREE.Scene(), shade = new THREE.Scene(), inkM = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
-  { const l = new THREE.AmbientLight(0, 0); l.castShadow = true; shade.add(l); } // «тени есть, ламп нет»: именно в таком виде three.js рисует карты теней после прохода глубины
+  const bare = new THREE.Scene(), inkM = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
   // шейдер зависит от материала и от того, как предмет его показывает: копиями, со скелетом, точками
   const form = (o) => { const a = o.geometry?.attributes || {}; return (o.isInstancedMesh ? (o.instanceColor ? "c" : "i") : "") + (o.isSkinnedMesh ? "s" : "") + (o.isPoints ? "p" : "") + (a.tangent ? "t" : "") + (a.color?.itemSize === 4 ? "a" : "") + (a.uv ? "u" : ""); };
   const only = (o, cam, sc, m) => { const was = o.material; if (m) o.material = m; try { renderer.compile({ traverse: (f) => f(o), traverseVisible() {} }, cam, sc); } finally { o.material = was; } };
@@ -163,7 +162,7 @@ void main() {
       if (!o.isMesh) return; if (first && o.layers.isEnabled(PRE)) add("глубина" + f, J, () => { renderer.setRenderTarget(main); bare.fog = scene.fog; only(o, cam, bare, preM); bare.fog = null; });
       // карты теней рисуются своими шейдерами, без тумана. Настройки материала теней three.js берёт у самого предмета,
       // повторяем за ним
-      if (o.castShadow) for (const m of L) { const c = o.customDepthMaterial || inkM, set = { side: m.shadowSide ?? SIDE[m.side], map: m.map || null, alphaMap: m.alphaMap || null, alphaTest: m.alphaTest }; add([c.uuid, f, set.side, m.map?.channel, m.alphaMap?.channel, m.alphaTest > 0].join(), J, () => { const fog = scene.fog; scene.fog = null; try { Object.assign(c, set); renderer.setRenderTarget(shadowRT ||= new THREE.WebGLRenderTarget(4, 4)); only(o, cam, first ? shade : scene, c); } finally { scene.fog = fog; } }); }
+      if (o.castShadow) for (const m of L) { const c = o.customDepthMaterial || inkM, set = { side: m.shadowSide ?? SIDE[m.side], map: m.map || null, alphaMap: m.alphaMap || null, alphaTest: m.alphaTest }; add([c.uuid, f, set.side, m.map?.channel, m.alphaMap?.channel, m.alphaTest > 0].join(), J, () => { const fog = scene.fog; scene.fog = null; try { Object.assign(c, set); renderer.setRenderTarget(shadowRT ||= new THREE.WebGLRenderTarget(4, 4)); only(o, cam, scene, c); } finally { scene.fog = fog; } }); }
     }); return [J, big];
   }
   function plan(scene, cam) {
@@ -211,9 +210,12 @@ void main() {
   const PRE = 2, preM = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
   // решётки балконов из facadekit.js дырявые: в проход глубины их не пускаем, иначе сквозь прутья видно небо вместо стены
   preM.onBeforeCompile = (sh) => { sh.vertexShader = "attribute vec4 aFac;\n" + sh.vertexShader.replace("#include <project_vertex>", "#include <project_vertex>\nif (aFac.x > 28.5 && abs(aFac.y - 8.0) < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);"); };
+  // Своя сцена с теми же предметами. Ламп в этом проходе нет, и в общей сцене three.js решал бы, что свет поменялся, и дважды за кадр
+  // заново разбирал все материалы города
+  const early = new THREE.Scene(), NONE = []; early.matrixAutoUpdate = early.matrixWorldAutoUpdate = false; early.overrideMaterial = preM;
   function depthFirst(scene, cam) {
-    if (!pre || !scene.userData.pre) return false; const mask = cam.layers.mask, au = renderer.shadowMap.autoUpdate, ac = renderer.autoClear; cam.layers.set(PRE); renderer.shadowMap.autoUpdate = false; renderer.autoClear = false; const bg = scene.background; scene.background = null;
-    scene.overrideMaterial = preM; renderer.render(scene, cam); scene.overrideMaterial = null; scene.background = bg; cam.layers.mask = mask; renderer.shadowMap.autoUpdate = au; renderer.autoClear = ac; return true;
+    if (!pre || !scene.userData.pre) return false; const mask = cam.layers.mask, au = renderer.shadowMap.autoUpdate, ac = renderer.autoClear; cam.layers.set(PRE); renderer.shadowMap.autoUpdate = false; renderer.autoClear = false;
+    early.children = scene.children; early.fog = scene.fog; renderer.render(early, cam); early.children = NONE; cam.layers.mask = mask; renderer.shadowMap.autoUpdate = au; renderer.autoClear = ac; return true;
   }
   const run = (m, to) => { quad.material = m; renderer.setRenderTarget(to); renderer.render(qs, qc); };
   function setMode(q) { const m = PRESETS[q] ? q : "high"; if (m !== mode) { mode = m; Q = PRESETS[m]; drop(); } }
@@ -226,7 +228,7 @@ void main() {
     vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse.copy(cam.matrixWorld).invert()); ivp.copy(vp).invert(); const cut = scene !== lastScene; lastScene = scene;
     if (Q.taa) { const i = (fr % 12) + 1, jx = hal(i, 2) - 0.5, jy = hal(i, 3) - 0.5; cam.projectionMatrix.elements[8] += (jx * 2) / w; cam.projectionMatrix.elements[9] += (jy * 2) / h; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); }
     api.grain?.(Q.taa ? (fr % 61) + 1 : 0); // край волос: узор точек на этот кадр
-    renderer.setRenderTarget(main); renderer.setClearAlpha(1); renderer.clear(); renderer.autoClearDepth = !depthFirst(scene, cam); renderer.render(scene, cam); renderer.autoClearDepth = true; info.calls = renderer.info.render.calls; info.tris = renderer.info.render.triangles; api.grain?.(0); renderer.shadowMap.autoUpdate = false; if (Q.taa) cam.updateProjectionMatrix();
+    renderer.setRenderTarget(main); renderer.setClearAlpha(1); renderer.clear(); const S = (sight = look.sight || null); if (S) S.pass = 1; renderer.autoClearDepth = !depthFirst(scene, cam); renderer.render(scene, cam); renderer.autoClearDepth = true; if (S) S.pass = 0; info.calls = renderer.info.render.calls; info.tris = renderer.info.render.triangles; api.grain?.(0); renderer.shadowMap.autoUpdate = false; if (Q.taa) cam.updateProjectionMatrix();
     const t = Math.tan((cam.fov * Math.PI) / 360) / (cam.zoom || 1), C = [cam.near, cam.far, t * cam.aspect, t], D = main.depthTexture, set = (m, o) => { for (const k in o) { const u = m.uniforms[k]; Array.isArray(o[k]) ? u.value.set(...o[k]) : (u.value = o[k]); } }; const n = fr % 64;
     if (Q.ao) { set(mGI, { d: D, t: main.texture, cam: C, px: [1 / w, 1 / h], uF: n }); run(mGI, gi); set(mBlur, { d: D, t: gi.texture, cam: C, px: [1 / gi.width, 1 / gi.height], dir: [1, 0] }); run(mBlur, gi2); set(mBlur, { t: gi2.texture, dir: [0, 1] }); run(mBlur, gi); }
     if (Q.ssr) { set(mSSR, { d: D, t: main.texture, cam: C, px: [1 / w, 1 / h], uF: n }); run(mSSR, ssr); }
@@ -242,8 +244,8 @@ void main() {
   }
   // разрешение внутри кадра можно менять на ходу, если видеокарта не успевает
   const late = () => { const L = renderer.info.programs.filter((p) => !known.has(p)); return L.map((p) => p.name + " " + String(p.cacheKey).slice(-70).replace(/\s+/g, " ")); };
-  // карты теней видят ещё слой 3: там упрощённые копии людей и предметов, сами они в кадр не попадают
-  { const SM = renderer.shadowMap, f = SM.render; SM.render = function (l, s, c) { const m = c.layers.mask; c.layers.enable(3); try { f.call(this, l, s, c); } finally { c.layers.mask = m; } }; }
+  // карты теней видят ещё слой 3: там упрощённые копии людей и предметов, сами они в кадр не попадают. Что закрыто домами, решает sight.js
+  let sight = null; { const SM = renderer.shadowMap, f = SM.render; SM.render = function (l, s, c) { const m = c.layers.mask, p = sight?.pass; c.layers.enable(3); if (p) sight.pass = 2; try { f.call(this, l, s, c); } finally { c.layers.mask = m; if (p) sight.pass = p; } }; }
   const api = { late, more: [], get main() { return main; }, PRE, set pre(v) { pre = v; }, set maxK(v) { maxK = v; }, render, gate: (scene, cam) => { alloc(); gated = true; return ready(scene, cam); }, setMode, drop, info, PRESETS, stat, onWait: null, grain: null, fx: null, mark() { dirty = true; }, get waiting() { return !!wait; }, get fresh() { return fresh.length; }, get mode() { return mode; }, get q() { return Q; }, set scaleK(v) { scaleK = v; }, get scaleK() { return scaleK; }, reset() { fr = 0; } };
   return api;
 }

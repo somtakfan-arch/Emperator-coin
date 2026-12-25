@@ -61,9 +61,14 @@ export function createWalk(G, { walkRoad, green }) {
   }
   const lerpAt = (A, W, e, s) => { const f = Math.max(0, Math.min(W.n - 1.001, (s / (e.len || 1)) * (W.n - 1))), i = Math.floor(f), k = f - i; return A[i] * (1 - k) + A[i + 1] * k; };
   // место на улице: где сейчас должен быть человек. add — на сколько метров вбок от своей полосы (для того, кто идёт рядом)
-  const AIM = [0, 0, 0, 0];
+  const AIM = [0, 0, 0, 0], a = { x: 0, z: 0, dx: 0, dz: 0 };
+  // то же, что G.along, но в один и тот же объект: сотни людей по два раза за кадр
+  function on(e, s) {
+    const L = e.lens, P = e.pts, n = L.length - 1; s = Math.max(0, Math.min(e.len, s)); let q = 1; while (q < n && L[q] < s) q++;
+    const l = L[q] - L[q - 1] || 1, t = (s - L[q - 1]) / l, X = P[q * 2 - 2], Z = P[q * 2 - 1], dx = P[q * 2] - X, dz = P[q * 2 + 1] - Z; a.x = X + dx * t; a.z = Z + dz * t; a.dx = dx / l; a.dz = dz / l;
+  }
   function aim(p, add = 0) {
-    const e = p.e, sg = p.fwd ? 1 : -1, q = sg * p.rs, a = G.along(e, p.s), W = side(e, q), l = (p.lane ??= Math.random()); let off;
+    const e = p.e, sg = p.fwd ? 1 : -1, q = sg * p.rs, W = side(e, q), l = (p.lane ??= Math.random()); let off; on(e, p.s);
     if (W && !W.skip) { const lo = lerpAt(W.lo, W, e, p.s), hi = lerpAt(W.hi, W, e, p.s); off = lo + (hi - lo) * l; if (add) off += off + add <= hi + 0.3 ? add : -add; } else off = (e.cl === 10 ? (l - 0.5) * Math.min(5, e.w * 0.7) : e.w / 2 + 0.9 + l * 1.6) + add;
     AIM[0] = a.x - a.dz * off * q; AIM[1] = a.z + a.dx * off * q; AIM[2] = a.dx * sg; AIM[3] = a.dz * sg; return AIM; // один массив на всех: читают сразу
   }

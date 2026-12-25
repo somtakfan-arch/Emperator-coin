@@ -78,8 +78,8 @@ export function createCrowd(X) {
   const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 
   // до скольких метров подробная, средняя и простая модель, и до скольких тени
-  const MOST = { ultra: [6, 40, 150], high: [3, 20, 80], mid: [1, 9, 45], low: [0, 3, 20] };
-  const NEAR = { ultra: [8, 24, 55, 45], high: [5, 16, 38, 40], mid: [3.5, 12, 30, 34], low: [0, 8, 20, 0] };
+  const MOST = { ultra: [6, 40, 150], high: [2, 11, 80], mid: [1, 6, 45], low: [0, 3, 20] };
+  const NEAR = { ultra: [7, 20, 42, 45], high: [4.5, 11, 26, 40], mid: [3, 9, 20, 34], low: [0, 7, 16, 0] };
   const Q = { ultra: [760, 420], high: [620, 420], mid: [380, 300], low: [200, 170] };
   const MAX = 1040;
   function inst(geo, material, count, shadow = false) {
@@ -112,7 +112,6 @@ export function createCrowd(X) {
   function redress() { for (const L of packs) { for (const k of L) if (k) { scene.remove(k.m); k.m.geometry.dispose(); } L.length = 0; } SITTERS = sitters(); } // сменилось время года
   const free = [];
   for (let i = MAX - 1; i >= 0; i--) free.push(i);
-  let topSlot = 0;
   const col = new THREE.Color();
   function setCol(mesh, i, hex) { col.setHex(hex); mesh.setColorAt(i, col); mesh.instanceColor.needsUpdate = true; }
   function alloc(o) {
@@ -131,26 +130,16 @@ export function createCrowd(X) {
     if (o?.look) Object.assign(p, o.look);
     else if (brand && p.kind === "amb" && Math.random() < brand.share) p.top = brand.color;
     if (p.kind === "amb" && umbrella && Math.random() < umbrella) { p.prop = "umbrella"; p.propCol = pickR([0x16171b, 0x2a5fb0, 0xc8352e, 0x55603a, 0xe8609a, 0xf2c230]); }
-    paint(p);
     people.push(p);
-    if (slot >= topSlot) topSlot = slot + 1;
     return p;
   }
-  function paint(p) {
-    setCol(M.shadow, p.slot, 0xffffff);
-  }
-  const zero = new THREE.Matrix4().makeScale(0, 0, 0);
   function release(p) {
     if (p.dead) return;
-    const i = p.slot;
-    M.shadow.setMatrixAt(i, zero);
-    free.push(i);
+    free.push(p.slot);
     p.dead = true;
   }
   function sweep() {
     for (let k = people.length - 1; k >= 0; k--) if (people[k].dead) people.splice(k, 1);
-    topSlot = 0;
-    for (const p of people) if (p.slot >= topSlot) topSlot = p.slot + 1;
   }
 
   // ───────── поза ─────────
@@ -161,30 +150,32 @@ export function createCrowd(X) {
   }
   const cam = new THREE.Vector3(), fwd = new THREE.Vector3(), hv = new THREE.Vector3(), AX = new THREE.Vector3(1, 0, 0), AZ = new THREE.Vector3(0, 0, 1);
   let propN = { pole: 0, balloon: 0, light: 0, umb: 0 }, viewCos = 0, lodAt = [5, 16, 38, 40], lodN = [3, 20, 80]; const seen = [];
-  let tk = 0; // раз в полсекунды смотрим, не зашёл ли прохожий в стену: такого не рисуем
+  const rec = new Float32Array(28); let spotN = 0, tk = 0; // раз в полсекунды смотрим, не зашёл ли прохожий в стену: такого не рисуем
   function draw(p, now) {
     const i = p.slot, h = p.h, w = 1 + (p.w - 1) * 0.55;
     const away = Math.abs(p.x - P.x) + Math.abs(p.z - P.z); if (p.wall === undefined || (tk + i) % (away < 34 ? 7 : 30) === 0) p.wall = p.y < 0.5 && away < 130 && !!G.buildingAt(p.x, p.z, 0.3);
-    if (p.wall) { put(M.shadow, i, 0, -50, 0, 0, 0, 0, 0.001, 1, 0.001); return; }
-    KIT.act(p, now); // какое движение и где в нём
+    if (p.wall) return;
     const by = p.y; // высота опоры (сцена, платформа)
-    // в кадр попадает? вблизи рисуем всегда: видны тень и плечо
+    // в кадр попадает? вблизи рисуем всегда: видны тень и плечо. За домом не рисуем вовсе, а тень оставляем, если она выходит из-за угла
     const dx = p.x - cam.x, dz = p.z - cam.z, dist = Math.hypot(dx, by + 1 - cam.y, dz);
-    if ((dist < 9 || (dx * fwd.x + (by + 1 - cam.y) * fwd.y + dz * fwd.z) / dist > viewCos) && !(dist < 6 && X.camBlock(p.x, p.z))) {
+    const near = dist < 9 || (dx * fwd.x + (by + 1 - cam.y) * fwd.y + dz * fwd.z) / dist > viewCos; if (!near) return;
+    const eye = X.sight.eye, tall = by + (p.prop && p.prop !== "light" ? 3 : 2.15) * h, see = eye.disc(p.x, p.z, p.prop ? 1.3 : 0.75, tall), cast = dist < lodAt[3] && (see || X.sight.casts(p.x - 0.5, p.z - 0.5, p.x + 0.5, p.z + 0.5, by + 2 * h)); if (!see && !cast) return; p.vt = tk;
+    KIT.act(p, now); const a = rec; // какое движение и где в нём
+    if (!(dist < 6 && X.camBlock(p.x, p.z))) {
+      a[0] = p.x; a[1] = by; a[2] = p.z; a[3] = p.dir;
+      a[4] = w; a[5] = h; a[6] = p.big ? 2.2 : 1; a[7] = p.hair;
+      KIT.write(a, 8, p, now);
+      a[20] = p.top; a[21] = p.pants; a[22] = p.skin; a[23] = 0;
+      a[24] = p.shoes;
       // подробных моделей не больше, чем положено графике: ближние по счёту с прошлого кадра
-      const rk = p.rk ?? 999; p.dd = dist; seen.push(p); let lod = dist < lodAt[0] && rk < lodN[0] ? 0 : dist < lodAt[1] && rk < lodN[1] ? 1 : dist < lodAt[2] && rk < lodN[2] ? 2 : 3, k = pack(lod, p.va);
-      while (k.n >= k.cap && lod < 3) k = pack(++lod, p.va);
-      if (k.n < k.cap) {
-        const a = k.a, o = k.n++ * 28;
-        a[o] = p.x; a[o + 1] = by; a[o + 2] = p.z; a[o + 3] = p.dir;
-        a[o + 4] = w; a[o + 5] = h; a[o + 6] = p.big ? 2.2 : 1; a[o + 7] = p.hair;
-        KIT.write(a, o + 8, p, now);
-        a[o + 20] = p.top; a[o + 21] = p.pants; a[o + 22] = p.skin; a[o + 23] = 0;
-        a[o + 24] = p.shoes;
-        if (dist < lodAt[3]) { const t = pack(dist < 12 ? 4 : 5, p.va); if (t.n < t.cap) t.a.set(a.subarray(o, o + 28), t.n++ * 28); }
+      if (see) {
+        const rk = p.rk ?? 999; p.dd = dist; seen.push(p); let lod = dist < lodAt[0] && rk < lodN[0] ? 0 : dist < lodAt[1] && rk < lodN[1] ? 1 : dist < lodAt[2] && rk < lodN[2] ? 2 : 3, k = pack(lod, p.va);
+        while (k.n >= k.cap && lod < 3) k = pack(++lod, p.va);
+        if (k.n < k.cap) k.a.set(a, k.n++ * 28);
       }
+      if (cast) { const t = pack(dist < 12 ? 4 : 5, p.va); if (t.n < t.cap) t.a.set(a, t.n++ * 28); }
     }
-    put(M.shadow, i, p.x, by + 0.02, p.z, 0, 0, 0, w, 1, w);
+    if (!see) return; { const t = M.shadow.instanceMatrix.array, o = spotN++ * 16; t[o] = t[o + 10] = w; t[o + 5] = t[o + 15] = 1; t[o + 12] = p.x; t[o + 13] = by + 0.02; t[o + 14] = p.z; } // пятно под ногами
     // предмет в правой руке: считаем кисть
     if (p.prop) {
       const hd = KIT.hand(p), lx = hd[0] * w, lz = hd[2] * w, c = Math.cos(p.dir), sn = Math.sin(p.dir);
@@ -210,9 +201,9 @@ export function createCrowd(X) {
   }
   function flush() {
     for (const L of packs) for (const k of L) k?.end();
-    M.shadow.count = topSlot; M.shadow.instanceMatrix.needsUpdate = true;
+    M.shadow.count = spotN; M.shadow.instanceMatrix.clearUpdateRanges(); M.shadow.instanceMatrix.addUpdateRange(0, spotN * 16); M.shadow.instanceMatrix.needsUpdate = spotN > 0;
     M.pole.count = M.cloth.count = propN.pole; M.balloon.count = propN.balloon; M.light.count = propN.light; M.umb.count = propN.umb;
-    for (const k of ["pole", "cloth", "balloon", "light", "umb"]) M[k].instanceMatrix.needsUpdate = true;
+    for (const k of ["pole", "cloth", "balloon", "light", "umb"]) if (M[k].count) M[k].instanceMatrix.needsUpdate = true;
   }
 
   // ───────── прохожие на тротуарах ─────────
@@ -286,7 +277,9 @@ export function createCrowd(X) {
           const q = p.pal; if (q && q.lead === p && !q.dead) { release(q); n--; } p.pal = null;
           if (n > ambWant || !placeWalker(p, 60, 125)) { release(p); n--; continue; }
         }
-        stepWalker(p, dt, d);
+        // кого сейчас не видно, шагает раз в четыре кадра, зато шире; дальние — через кадр
+        const rare = d < 14 ? 1 : p.vt !== tk ? 4 : d > 60 ? 2 : 1; p.acc = (p.acc || 0) + dt;
+        if (rare === 1 || (tk + (p.lead || p).slot) % rare === 0) { const t = p.acc; p.acc = 0; stepWalker(p, t, d); }
       }
       p.mov = p.mode === "walk" && p.kind === "amb" && p.cross !== 1; if (d < 46) nearL.push(p);
     }
@@ -960,7 +953,7 @@ export function createCrowd(X) {
 
   // ───────── кадр ─────────
   function update(dt, near, now) {
-    propN = { pole: 0, balloon: 0, light: 0, umb: 0 };
+    propN = { pole: 0, balloon: 0, light: 0, umb: 0 }; spotN = 0;
     schedule();
     ambient(dt, now); spots(dt); stairs(dt);
     updGathers(dt, now);
@@ -975,19 +968,13 @@ export function createCrowd(X) {
     for (const L of packs) for (const k of L) k?.begin();
     tk++; for (const p of people) {
       const d = Math.abs(p.x - P.x) + Math.abs(p.z - P.z);
-      if (d > 360) { if (!p.hid) { hide(p); p.hid = true; } continue; }
-      p.hid = false;
-      draw(p, now);
+      if (d < 360) draw(p, now);
     }
     seen.sort((a, b) => a.dd - b.dd); for (let i = 0; i < seen.length; i++) seen[i].rk = i;
     flush();
     hideT -= dt;
     updWitness(dt, near);
     actions(near);
-  }
-  function hide(p) {
-    const i = p.slot;
-    M.shadow.setMatrixAt(i, zero);
   }
 
   // кнопки рядом: карман в толпе, лотки, продажа, кружки, сцена
@@ -1137,7 +1124,7 @@ export function createCrowd(X) {
     redress,
     update, drawMap, hud, hidden, crowdNear, afisha, witness, get wit() { return wit; },
     // для других модулей: свои люди в общей толпе
-    ext: { alloc, release, firework, draw, paint, setUmbrella: (v) => { umbrella = v; }, setMul: (f) => { mulFn = f; }, setBrand: (b) => { brand = b; }, densAt, isNight, along, buildRoute, makeStall, TRAY },
+    ext: { alloc, release, firework, draw, setUmbrella: (v) => { umbrella = v; }, setMul: (f) => { mulFn = f; }, setBrand: (b) => { brand = b; }, densAt, isNight, along, buildRoute, makeStall, TRAY },
     get tray() { return tray; }, set tray(v) { tray = v; },
     get parade() { return parade; }, get concert() { return concert; }, get gathers() { return gathers; },
     count: () => people.length, get people() { return people; },
@@ -1145,6 +1132,6 @@ export function createCrowd(X) {
     list: (x, z, r) => people.filter((p) => !p.dead && Math.abs(p.x - x) < r && Math.abs(p.z - z) < r && (p.y || 0) < 0.5),
     scare: (x, z, r) => { for (const p of people) { const d = Math.hypot(p.x - x, p.z - z); if (p.dead || d > r || (p.y || 0) > 0.5) continue; if (p.kind === "spot" || p.kind === "gather" || p.kind === "fan" || p.kind === "spect" || (p.kind === "fair" && !p.clerk && p.mode !== "skate")) p.kind = "amb"; p.mode = "flee"; p.t = 3 + Math.random() * 3; p.dir = Math.atan2(x - p.x, z - p.z) + (Math.random() - 0.5) * 0.7; p.pal = p.lead = null; } },
     release,
-    _dbg: { startParade, startConcert, spawnGather, endParade: () => parade && endParade(), endConcert: () => concert && endConcert(), people, get tray() { return tray; }, takeTray, sell, pickCrowd, firework, setParadeHead: (s) => { if (parade) parade.head = s; } },
+    _dbg: { NEAR, MOST, startParade, startConcert, spawnGather, endParade: () => parade && endParade(), endConcert: () => concert && endConcert(), people, get tray() { return tray; }, takeTray, sell, pickCrowd, firework, setParadeHead: (s) => { if (parade) parade.head = s; } },
   };
 }

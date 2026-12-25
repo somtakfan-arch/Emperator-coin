@@ -305,7 +305,7 @@ vec3 hall(vec3 p, vec3 d, float hw, float H, float sd, int kd, vec3 br) {
     const g = FORM[k]().geo(), ln = LINE[k] ? 1 : 0, m = new THREE.Mesh(g, mats[ln]); m.frustumCulled = false; m.matrixAutoUpdate = false; m.receiveShadow = true; m.castShadow = false; m.customDepthMaterial = deps[ln]; m.visible = false; root.add(m);
     T[k] = { g, m, cap: 0, n: 0, a: null, b: null };
   }
-  const room = (t, n) => { if (n <= t.cap) return; const cap = Math.max(256, Math.ceil(n * 1.4)), a = new Float32Array(cap * STEP); if (t.a) a.set(t.a.subarray(0, t.n * STEP)); t.b?.dispose?.(); const b = new THREE.InstancedInterleavedBuffer(a, STEP, 1); b.setUsage(THREE.DynamicDrawUsage); t.g.setAttribute("iP", new THREE.InterleavedBufferAttribute(b, 4, 0)); t.g.setAttribute("iS", new THREE.InterleavedBufferAttribute(b, 4, 4)); t.g.setAttribute("iC", new THREE.InterleavedBufferAttribute(b, 4, 8)); t.g.setAttribute("iU", new THREE.InterleavedBufferAttribute(b, 4, 12)); t.a = a; t.b = b; t.cap = cap; };
+  const room = (t, n) => { if (n <= t.cap) return; const cap = Math.max(256, Math.ceil(n * 1.4)), a = new Float32Array(cap * STEP); if (t.a) a.set(t.a.subarray(0, t.n * STEP)); t.b?.dispose?.(); const b = new THREE.InstancedInterleavedBuffer(a, STEP, 1); b.setUsage(THREE.DynamicDrawUsage); t.g.setAttribute("iP", new THREE.InterleavedBufferAttribute(b, 4, 0)); t.g.setAttribute("iS", new THREE.InterleavedBufferAttribute(b, 4, 4)); t.g.setAttribute("iC", new THREE.InterleavedBufferAttribute(b, 4, 8)); t.g.setAttribute("iU", new THREE.InterleavedBufferAttribute(b, 4, 12)); delete t.g._maxInstanceCount; t.a = a; t.b = b; t.cap = cap; }; // three.js запоминает размер первого списка и лишнее не рисует
   const tiles = new Map(); let dirty = true, lx = 1e9, lz = 1e9, on = true, q = -1;
   const REACH = () => [46, 78, 105][TX.q];
   function add(key, walls) { if (walls?.length) { let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const w of walls) { x0 = Math.min(x0, w.ax, w.bx); x1 = Math.max(x1, w.ax, w.bx); z0 = Math.min(z0, w.az, w.bz); z1 = Math.max(z1, w.az, w.bz); } tiles.set(key, { walls, x0, z0, x1, z1 }); const o = shopsOf.get(key); if (o) shops(key, o.recs, o.look); dirty = true; } }
@@ -377,17 +377,28 @@ vec3 hall(vec3 p, vec3 d, float hw, float H, float sd, int kd, vec3 br) {
   function unshop(key) { if (shopsOf.delete(key)) dirty = true; }
   function update(P, cam) {
     const e = cam || P; U.uEye.value.set(e.x, 0, e.z); root.visible = on; if (!on) return; if (q !== TX.q) { q = TX.q; dirty = true; const r = REACH(); U.uRad.value.set(r * 0.66, r * 0.94); for (const k in T) T[k].m.castShadow = q > 0 && !!CAST[k]; }
-    if (!dirty && Math.hypot(P.x - lx, P.z - lz) < 5) return; dirty = false; lx = P.x; lz = P.z; const r = REACH() + 6; let fresh = 0; for (const k in T) T[k].n = 0;
+    if (!dirty && Math.hypot(P.x - lx, P.z - lz) < 5) return; dirty = false; lx = P.x; lz = P.z; const r = REACH() + 6; let fresh = 0; cand.length = 0; stale = true;
     for (const t of tiles.values()) {
       if (Math.hypot(Math.max(t.x0 - P.x, 0, P.x - t.x1), Math.max(t.z0 - P.z, 0, P.z - t.z1)) > r) continue;
       for (const w of t.walls) {
         const px = P.x - w.ax, pz = P.z - w.az; if (px * w.nx + pz * w.nz < -9) continue; const dx = w.bx - w.ax, dz = w.bz - w.az, s = clamp((px * dx + pz * dz) / (w.l * w.l), 0, 1); if (Math.hypot(px - dx * s, pz - dz * s) > r) continue;
         if (!w.g) { if (fresh > 60) { dirty = true; continue; } fresh++; const by = wall(w); w.g = {}; for (const k in by) w.g[k] = new Float32Array(by[k]); }
-        for (const k in w.g) { if (!q && !LOW[k]) continue; const t2 = T[k], a = w.g[k], n = a.length / STEP; room(t2, t2.n + n); t2.a.set(a, t2.n * STEP); t2.n += n; }
+        const v = (w.see ||= { x0: Math.min(w.ax, w.bx) - 1.6, z0: Math.min(w.az, w.bz) - 1.6, x1: Math.max(w.ax, w.bx) + 1.6, z1: Math.max(w.az, w.bz) + 1.6, y0: (w.y0 || 0) - 0.2, y1: w.top + 1.8, on: false, g: null }); v.g = w.g; cand.push(v);
       }
     }
-    for (const o of shopsOf.values()) for (const k in o.g) { const t = T[k], a = o.g[k], n = a.length / STEP; for (let i = 0; i < n; i++) if (Math.hypot(a[i * STEP] - P.x, a[i * STEP + 2] - P.z) < r) { room(t, t.n + 1); t.a.set(a.subarray(i * STEP, (i + 1) * STEP), t.n * STEP); t.n++; } }
+    for (const o of shopsOf.values()) for (const v of (o.see ||= heaps(o.g))) if (Math.hypot(v.x - P.x, v.z - P.z) < r) cand.push(v);
+  }
+  // витрина, вывеска и дверь одного места — одна группа
+  function heaps(g) {
+    const at = new Map(); for (const k in g) { const a = g[k]; for (let i = 0; i < a.length; i += STEP) { const x = a[i], y = a[i + 1], z = a[i + 2], id = Math.round(x) + "," + Math.round(z); let v = at.get(id); if (!v) at.set(id, (v = { x, z, x0: 1e9, z0: 1e9, x1: -1e9, z1: -1e9, y0: -0.2, y1: 4.5, on: false, g: {} })); const r = Math.max(1.4, a[i + 4]) + 1.6; v.x0 = Math.min(v.x0, x - r); v.x1 = Math.max(v.x1, x + r); v.z0 = Math.min(v.z0, z - r); v.z1 = Math.max(v.z1, z + r); v.y1 = Math.max(v.y1, y + Math.max(0, a[i + 5]) + 1.6); (v.g[k] ||= []).push(...a.subarray(i, i + STEP)); } }
+    for (const v of at.values()) for (const k in v.g) v.g[k] = Float32Array.from(v.g[k]); return [...at.values()];
+  }
+  // каждый кадр: видеокарте отдаём детали только тех стен, которые видно
+  const cand = []; let stale = true;
+  function show(S, cam) {
+    if (!on || !S.sift(cand, cam, stale, q > 0 ? 20 : 0)) return; stale = false; for (const k in T) T[k].n = 0;
+    for (const l of cand) if (l.on) for (const k in l.g) { if (!q && !LOW[k]) continue; const t = T[k], a = l.g[k], n = a.length / STEP; room(t, t.n + n); t.a.set(a, t.n * STEP); t.n += n; }
     for (const k in T) { const t = T[k]; t.m.visible = t.n > 0; t.g.instanceCount = t.n; if (t.n) { t.b.clearUpdateRanges(); t.b.addUpdateRange(0, t.n * STEP); t.b.needsUpdate = true; } }
   }
-  return { root, add, drop, update, shops, unshop, anchor, walls: () => [...tiles.values()].map((t) => t.walls), get stat() { let n = 0, tr = 0; const by = {}; for (const k in T) { n += T[k].n; tr += T[k].n * T[k].g.userData.tris; if (T[k].n) by[k] = T[k].n; } return { n, tris: tr, by }; }, set on(v) { on = v; root.visible = v; dirty = true; }, T };
+  return { root, add, drop, update, show, shops, unshop, anchor, walls: () => [...tiles.values()].map((t) => t.walls), get stat() { let n = 0, tr = 0; const by = {}; for (const k in T) { n += T[k].n; tr += T[k].n * T[k].g.userData.tris; if (T[k].n) by[k] = T[k].n; } return { n, tris: tr, by }; }, set on(v) { on = v; root.visible = v; dirty = true; }, T };
 }

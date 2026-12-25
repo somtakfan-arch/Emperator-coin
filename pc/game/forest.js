@@ -3,6 +3,8 @@
 //
 // treeKit(THREE, winter) → породы с геометрией; createForest(THREE, scene, ...) → { tile(key, grp), drop(key), update(P, cam, gfx) }
 
+import { solo } from "./slim.js";
+
 const CELL = { lime: [0, 0.5], spruce: [0.5, 0.5], birch: [0, 0], maple: [0.5, 0] };
 const rng = (seed) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -124,9 +126,9 @@ export function treeKit(THREE, winter = false) {
 
 // ближе near метров полная крона, до mid средняя, дальше — то, что лежит в квартале
 const REACH = { low: [0, 26], mid: [15, 48], high: [26, 80], ultra: [42, 130] };
-export function createForest(THREE, scene, TREES, mark = () => {}) {
+export function createForest(THREE, scene, TREES) {
   const tiles = new Map(), root = new THREE.Group(), zero = new THREE.Matrix4().makeScale(0, 0, 0), M = new THREE.Matrix4(), CAP = [90, 420]; root.name = "forest"; scene.add(root);
-  const mk = (geo, mat, cap, col) => { const m = new THREE.InstancedMesh(geo, mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (col) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); } m.count = 0; m.visible = false; m.frustumCulled = false; m.receiveShadow = true; root.add(m); mark(m); return m; };
+  const mk = (geo, mat, cap, col) => { const m = new THREE.InstancedMesh(solo(THREE, geo), mat, cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); if (col) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); } m.count = 0; m.visible = false; m.frustumCulled = false; m.receiveShadow = true; root.add(m); return m; };
   const packs = new Map(), pack = (sp, v, l) => { const k = sp * 8 + v * 4 + l; let p = packs.get(k); if (!p) { const T = TREES[sp], G = T.kinds[v]; p = { n: 0, crown: mk(G.crown[l], T.cm, CAP[l], true), wood: mk(G.trunk[l], T.tm, CAP[l], false), dark: null }; p.wood.castShadow = true; if (l) p.crown.castShadow = true; else { p.dark = mk(G.crown[1], T.cm, CAP[l], false); p.dark.castShadow = true; p.dark.layers.set(3); } packs.set(k, p); } return p; };
   let at = new THREE.Vector3(1e9, 0, 0), dirty = true, mode = "";
   // квартал отдаёт свои деревья: { sp, v, list: [{ m, c }], crown, trunk }
@@ -137,13 +139,19 @@ export function createForest(THREE, scene, TREES, mark = () => {}) {
     if (gfx !== mode) { mode = gfx; dirty = true; } if (!force && !dirty && Math.hypot(P.x - at.x, P.z - at.z) < 2.5) return; at.set(P.x, 0, P.z); dirty = false; const [near, mid] = REACH[mode] || REACH.high; for (const p of packs.values()) p.n = 0;
     const take = []; for (const L of tiles.values()) for (const s of L) { const b = s.box; if (P.x < b[0] - mid || P.x > b[2] + mid || P.z < b[1] - mid || P.z > b[3] + mid) { if (s.any) { s.list.forEach((t, i) => { if (s.lod[i] !== 2) { s.lod[i] = 2; show(s, i, true); } }); s.any = false; } continue; }
       s.list.forEach((t, i) => { const d = Math.hypot(t.x - P.x, t.z - P.z), was = s.lod[i], h = was === 0 ? 2 : was === 1 ? 3 : 0, l = d < near + (was === 0 ? h : 0) ? 0 : d < mid + (was < 2 ? 3 : 0) ? 1 : 2; if (l < 2) take.push([d, s, i, l]); else if (was !== 2) { s.lod[i] = 2; show(s, i, true); } }); }
-    take.sort((a, b) => a[0] - b[0]);
+    take.sort((a, b) => a[0] - b[0]); cand.length = 0; stale = true;
     for (const [, s, i, l0] of take) {
       let l = l0, p = pack(s.sp, s.v, l); if (l === 0 && p.n >= CAP[0]) { l = 1; p = pack(s.sp, s.v, 1); } if (p.n >= CAP[l]) { if (s.lod[i] !== 2) { s.lod[i] = 2; show(s, i, true); } continue; }
-      if (s.lod[i] === 2) show(s, i, false); s.lod[i] = l; s.any = true; const k = p.n++, t = s.list[i]; p.crown.setMatrixAt(k, t.m); p.crown.setColorAt(k, t.c); p.wood.setMatrixAt(k, t.m); if (p.dark) p.dark.setMatrixAt(k, t.m);
+      if (s.lod[i] === 2) show(s, i, false); s.lod[i] = l; s.any = true; const t = s.list[i], e = t.m.elements, v = (t.see ||= ((w, h) => ({ m: t.m, c: t.c, p: null, on: false, x0: t.x - w, z0: t.z - w, x1: t.x + w, z1: t.z + w, y0: -0.2, y1: h }))(3.9 * Math.hypot(e[0], e[1], e[2]), 12.2 * Math.hypot(e[4], e[5], e[6]))); p.n++; v.p = p; cand.push(v);
     }
-    for (const p of packs.values()) for (const m of [p.crown, p.wood, p.dark]) if (m) { m.count = p.n; m.visible = p.n > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   }
-  function reset() { for (const p of packs.values()) for (const m of [p.crown, p.wood, p.dark]) if (m) { root.remove(m); m.dispose(); } packs.clear(); dirty = true; }
-  return { tile, drop, update, reset, root, stats: () => [...packs].map(([k, p]) => [k, p.n]) };
+  // каждый кадр: рисуем только те деревья, которые видно или чья тень видна
+  const cand = []; let stale = true;
+  function reveal(S, cam) {
+    if (!S.sift(cand, cam, stale, 60)) return; stale = false; for (const p of packs.values()) p.n = 0;
+    for (const v of cand) if (v.on) { const p = v.p, k = p.n++; p.crown.setMatrixAt(k, v.m); p.crown.setColorAt(k, v.c); p.wood.setMatrixAt(k, v.m); if (p.dark) p.dark.setMatrixAt(k, v.m); }
+    for (const p of packs.values()) for (const m of [p.crown, p.wood, p.dark]) if (m) { m.count = p.n; m.visible = p.n > 0; if (!p.n) continue; for (const [a, w] of [[m.instanceMatrix, 16], [m.instanceColor, 3]]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, p.n * w); a.needsUpdate = true; } }
+  }
+  function reset() { for (const p of packs.values()) for (const m of [p.crown, p.wood, p.dark]) if (m) { root.remove(m); m.geometry.free(); m.dispose(); } packs.clear(); cand.length = 0; dirty = true; }
+  return { tile, drop, update, show: reveal, reset, root, stats: () => [...packs].map(([k, p]) => [k, p.n]) };
 }
