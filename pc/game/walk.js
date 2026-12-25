@@ -31,15 +31,26 @@ export function createWalk(G, { walkRoad, green }) {
         if (free) { if (!run) s0 = d; if (++run >= 8) end(); } else end();
       }
       if (G.shut?.(p.x + nx * m, p.z + nz * m)) hard[k] = 1; // каток, ёлка: напрямик не пройти
-      if (foot && G.buildingAt(p.x, p.z)) inB[k] = 1; // проход сквозь дом: арки у нас нет
+      if (e.cl >= 8 && G.buildingAt(p.x, p.z)) inB[k] = 1; // проход сквозь дом: арки у нас нет
       end(); if (best >= 2 || (foot && best)) { ok[k] = 1; lo[k] = b0; hi[k] = b0 + (best - 1) * 0.5; }
+    }
+    // полоса перескочила за стену или забор: дальний кусок не наш, держимся того, что ближе к дороге
+    const mid = (k) => { const p = G.along(e, gap * k), v = (lo[k] + hi[k]) / 2; return [p.x - p.dz * q * v, p.z + p.dx * q * v, v]; };
+    for (let k = 1, last = ok[0] ? 0 : -1; k < n; k++) {
+      if (!ok[k]) continue;
+      while (last >= 0 && k - last < 7 && (lo[k] > hi[last] + 0.4 || hi[k] < lo[last] - 0.4)) { const A = mid(last), B = mid(k); if (G.hit(A[0], A[1], B[0], B[1]) > 1) break; if (B[2] > A[2]) { ok[k] = 0; break; } ok[last] = 0; while (last >= 0 && !ok[last]) last--; }
+      if (ok[k]) last = k;
     }
     // короткие разрывы — перекрёсток, арка, въезд во двор — проходим напрямик; длинные значат, что тротуара тут нет
     let i0 = 0, i1 = n - 1, miss = 0; while (i0 < n && !ok[i0]) i0++; while (i1 >= 0 && !ok[i1]) i1--;
-    const was = ok.slice(); if (i0 > i1) return { ok: false, skip: e.len < 30, full, n, lo, hi, s0: 0, s1: e.len };
+    const was = ok.slice(); if (i0 > i1) return { ok: false, skip: e.len < 30 && !inB.includes(1), full, n, lo, hi, s0: 0, s1: e.len };
     for (let k = i0; k <= i1; k++) if (!ok[k]) { let j = k; while (!ok[j]) j++; const L = j - k; if ((L + 1) * gap > 24) miss += L; for (let c = k; c < j; c++) { const f = (c - k + 1) / (L + 1); lo[c] = lo[k - 1] * (1 - f) + lo[j] * f; hi[c] = hi[k - 1] * (1 - f) + hi[j] * f; } k = j; }
     for (let k = 0; k < i0; k++) { lo[k] = lo[i0]; hi[k] = hi[i0]; } for (let k = i1 + 1; k < n; k++) { lo[k] = lo[i1]; hi[k] = hi[i1]; }
     for (let k = 1; k < n; k++) if (inB[k] && inB[k - 1]) miss = n;
+    // там, где идём напрямик, на пути может стоять угол дома: прижимаемся к дороге, а не выходит — с этой стороны прохода нет
+    const clear = (k, v) => { for (let u = -1.6; u < 2; u += 1.6) { const p = G.along(e, Math.max(0, Math.min(e.len, gap * k + u))); if (G.buildingAt(p.x - p.dz * q * v, p.z + p.dx * q * v, 0)) return false; } return true; };
+    for (let k = i0; k <= i1 && miss < n; k++) if (!was[k]) { if (clear(k, lo[k]) && clear(k, hi[k])) continue; let v = hi[k]; while (v >= -half && !clear(k, v)) v -= 0.5; if (v < -half) { miss = n; break; } hi[k] = v; if (lo[k] > v || !clear(k, lo[k])) lo[k] = v; }
+    for (let k = i0 + 1; k <= i1 && miss < n; k++) if (lo[k] > hi[k - 1] + 0.4 || hi[k] < lo[k - 1] - 0.4) { const A = mid(k - 1), B = mid(k); if (G.hit(A[0], A[1], B[0], B[1]) <= 1) miss = n; }
     for (let k = i0; k <= i1; k++) if (hard[k] && !was[k]) miss = n;
     if (i0 * gap > 28) miss += i0; if ((n - 1 - i1) * gap > 28) miss += n - 1 - i1;
     return { ok: miss < n * 0.3, skip: false, full, n, lo, hi, s0: i0 * gap, s1: i1 * gap };
@@ -66,18 +77,22 @@ export function createWalk(G, { walkRoad, green }) {
   }
 
   // ───────── угол: следующая улица и её ближняя сторона ─────────
+  const WALL = 200;
   const onRoad = (x, z) => { const t = G.tileAt(x, z); return !!t && t.onRoad(x, z, 0); };
   function corner(p) {
-    const lane = p.lane;
+    const lane = p.lane, e0 = p.e, f0 = p.fwd, r0 = p.rs, s0 = p.s; let shut = false;
     for (let g = 0; g < 5; g++) {
       const e = p.e, n = p.fwd ? e.b : e.a, L = G.adj[n].filter((f) => f !== e && walkRoad(f) && !f.noWalk);
       if (!L.length) { p.fwd = !p.fwd; p.rs = -p.rs; keepRight(p); return; } // тупик: назад по той же стороне
       const a = G.along(e, p.fwd ? e.len : 0), hx = p.fwd ? a.dx : -a.dx, hz = p.fwd ? a.dz : -a.dz; let f = L[0], tot = 0;
       if (L.length > 1) { const w = L.map((o) => { const c = G.along(o, o.a === n ? 0 : o.len), k = o.a === n ? 1 : -1, v = Math.max(0.12, 1.2 + (hx * c.dx + hz * c.dz) * k); tot += v; return v; }); let r = Math.random() * tot; for (let k = 0; k < L.length; k++) if ((r -= w[k]) <= 0) { f = L[k]; break; } }
-      p.e = f; p.fwd = f.a === n; p.lane = lane; let near = null, nd = 1e9;
-      for (const rs of [p.rs, -p.rs]) { p.rs = rs; const W = side(f, (p.fwd ? 1 : -1) * rs); if (W && !W.skip && !W.ok) continue; p.s = W ? (p.fwd ? W.s0 : W.s1) : p.fwd ? 0 : f.len; const [x, z] = aim(p), d = Math.hypot(x - p.x, z - p.z) * (rs === p.rs ? 1 : 1.15); if (d < nd) { nd = d; near = [rs, p.s, W?.skip]; } }
-      if (!near) { f.noWalk = true; p.e = e; p.fwd = e.b === n; continue; } p.rs = near[0]; p.s = near[1]; if (!near[2]) break;
+      p.e = f; p.fwd = f.a === n; p.lane = lane; const r1 = p.rs; let near = null, nd = 1e9;
+      for (const rs of [p.rs, -p.rs]) { p.rs = rs; const W = side(f, (p.fwd ? 1 : -1) * rs); if (W && !W.skip && !W.ok) continue; p.s = W ? (p.fwd ? W.s0 : W.s1) : p.fwd ? 0 : f.len; const [x, z] = aim(p), d = Math.hypot(x - p.x, z - p.z) * (rs === r1 ? 1 : 1.15) + (G.hit(p.x, p.z, x, z) <= 1 ? WALL : 0); if (d < nd) { nd = d; near = [rs, p.s, W?.skip]; } }
+      if (!near) { f.noWalk = true; p.e = e; p.fwd = e.b === n; p.rs = r1; continue; }
+      shut = nd >= WALL; if (shut) { p.e = e0; p.fwd = f0; p.rs = r0; p.s = s0; continue; } // за углом стена: пробуем другую улицу
+      p.rs = near[0]; p.s = near[1]; if (!near[2]) break;
     }
+    if (shut) { p.fwd = !f0; p.rs = -r0; keepRight(p); return; } // свернуть некуда: назад по той же стороне
     keepRight(p); const [x, z] = aim(p), dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); let wet = 0; for (let k = 1; k * 1.5 < d; k++) if (onRoad(p.x + (dx / d) * k * 1.5, p.z + (dz / d) * k * 1.5)) wet++;
     p.cross = wet > 1 ? 1 : 0; if (p.cross) { p.hx = dx / d; p.hz = dz / d; p.ask = 0; }
   }

@@ -34,6 +34,7 @@ export const MORE = {
   mht: { at: [-290.7, -945.0], h: 15, wall: "#b4bba2", roof: "#5b6462", lv: 3 },
   mhat: { at: [-862.2, -1056.3], h: 21, wall: "#8d6a58", roof: "#5a5654", lv: 6 },
   scena: { at: [-34.4, -867.9], h: 26, wall: "#dfcfa6", roof: "#6f8a80", lv: 5 },
+  gost: { at: [532.5, -177.2], part: 14.4, h: 14.4, wall: "#ead8ab", roof: "#7d8f88", lv: 2 },
 };
 
 // переход из настоящих координат в оси стены
@@ -51,7 +52,7 @@ function pashC(k) {
     F.tiers(S, [[0, 3.2, PB, LM, 2, [[1.0, 1.1, 1.2, { ...PO, sur: 0.08, sill: 0, fr: 1 }]]], [3.2, 9, PS, PL, 1, [[4.2, 1.5, 3.5, { ...PO, arch: 1, key: 1 }]]], [9, 16.4, PW, PL, 0, [[9.9, 1.45, 3.3, { ...PO, sand: 2 }], [14.5, 1.3, 1.25, PO]]]]);
     F.band(0, L, 2.95, 0.35, 0.16, PW); F.cornice(0, L, 8.5, 0.55, 0.42, PW, { dent: 0 }); F.band(0, L, 9.05, 0.5, 0.12, PW);
     for (let i = 0; i <= N; i++) F.pil(Math.min(L - 0.5, Math.max(0.5, m + i * q)), 9.55, 16.4, 0.78, 0.2, PW);
-    F.box(0, L, 16.4, 17.7, 0, 0.24, PW, PL, "tb"); F.relief(0.1, L - 0.1, 16.95, 17.6, 0.26, PW, 2); F.cornice(0, L, 17.7, 1.3, 0.85, PW, { b: 0.18, dent: 0.26, step: 0.6 }); F.box(0, L, 19, 19.4, -0.45, 0.02, PW, PL, "b"); F.balus(0, L, 19.4, 1.0, 0, PW, PL, q); for (let i = 0; i <= N; i += 2) vase(F, Math.min(L - 0.4, Math.max(0.4, i * (L / N))), 20.5, -0.12, PW);
+    F.box(0, L, 16.4, 17.7, 0, 0.24, PW, PL, "t"); F.relief(0.1, L - 0.1, 16.95, 17.6, 0.26, PW, 2); F.cornice(0, L, 17.7, 1.3, 0.85, PW, { b: 0.18, dent: 0.26, step: 0.6 }); F.box(0, L, 19, 19.4, -0.45, 0.02, PW, PL, "b"); F.balus(0, L, 19.4, 1.0, 0, PW, PL, q); for (let i = 0; i <= N; i += 2) vase(F, Math.min(L - 0.4, Math.max(0.4, i * (L / N))), 20.5, -0.12, PW);
   }
 }
 // выступ с аркадой и лоджия с четырьмя колоннами
@@ -78,7 +79,7 @@ function pashN(k) {
   for (const F of k.faces) {
     const L = F.L, c = L / 2, f = FR(F), N = f ? 3 : 3, S = F.axes(0.5, L - 0.5, N);
     F.tiers(S, [[0, 2.4, PB, LM, 2, f ? [] : [[0.8, 1.0, 1.0, { ...PO, sur: 0.06, sill: 0, fr: 1 }]]], [2.4, 10.4, PW, PL, 0, f ? [[2.4, 1.6, 4.3, { ...PO, sill: 0, kind: K.door, sand: 2 }, [S[1]]], [3.4, 1.5, 3.2, { ...PO, sand: 2 }, [S[0], S[2]]], [8.2, 1.25, 1.2, PO]] : [[3.4, 1.4, 3.2, { ...PO, sand: 1 }], [8.2, 1.25, 1.2, PO]]]]); if (f) F.door(S[1], 2.4, 1.6, 4.3, -0.18, "#5d4630");
-    F.band(0, L, 2.1, 0.35, 0.14, PW); if (!f) for (const s of [0.45, L - 0.45]) F.pil(s, 2.5, 10.4, 0.8, 0.16, PW); const o = f ? 3.0 : 0.12; F.box(0, L, 10.4, 11.7, 0, o, PW, PL, f ? "t" : "tb"); F.relief(0.1, L - 0.1, 10.95, 11.6, o + 0.02, PW, 2); F.cornice(0, L, 11.7, 1.3, 0.8, PW, { b: o - 0.04, dent: 0.24, step: 0.56 });
+    F.band(0, L, 2.1, 0.35, 0.14, PW); if (!f) for (const s of [0.45, L - 0.45]) F.pil(s, 2.5, 10.4, 0.8, 0.16, PW); const o = f ? 3.0 : 0.12; F.box(0, L, 10.4, 11.7, 0, o, PW, PL, "t"); F.relief(0.1, L - 0.1, 10.95, 11.6, o + 0.02, PW, 2); F.cornice(0, L, 11.7, 1.3, 0.8, PW, { b: o - 0.04, dent: 0.24, step: 0.56 });
     if (!f) { if (BK(F)) F.gable(-0.7, L + 0.7, 13, 2.7, 0.05, 0.9, 0.4, PW, PS); continue; }
     const X = [0, 1, 2, 3].map((i) => 0.85 + (i * (L - 1.7)) / 3); for (const s of X) F.column(s, 2, 10.4, 0.48, { ord: "ion", col: PW, out: 2.35 }); for (const s of [X[0], X[3]]) F.pil(s, 2.4, 10.4, 0.8, 0.16, PW);
     F.gable(-0.75, L + 0.75, 13, 2.7, 2.3, 3.85, 0.42, PW, PS); F.relief(c - 3.4, c + 3.4, 13.25, 14.4, 2.62, PW, 0); slopes(F, -0.75, L + 0.75, 13.4, 2.7, 3.0, -12.9, PR); F.box(-0.3, L + 0.3, 12.6, 13.02, -12.6, 3.0, PW); for (const [s, y] of [[-0.3, 13.4], [c, 16.1], [L + 0.3, 13.4]]) vase(F, s, y, 3.3, PW, 0.9);
@@ -87,7 +88,7 @@ function pashN(k) {
 }
 // галереи между домом и флигелями
 function pashG(k) {
-  for (const F of k.faces) { const L = F.L, N = Math.max(3, Math.round(L / 2.9)), q = L / N, S = F.axes(0, L, N); F.tiers(S, [[0, 2.4, PB, LM, 2], [2.4, 7.2, PS, PL, 1, [[2.9, 1.5, 3.4, { ...PO, arch: 1, key: 1 }]]]]); F.band(0, L, 2.1, 0.35, 0.14, PW); for (let i = 0; i <= N; i++) F.pil(Math.min(L - 0.35, Math.max(0.35, i * q)), 2.5, 7.2, 0.5, 0.12, PW, { leaf: 0 }); F.box(0, L, 7.2, 7.6, 0, 0.14, PW, PL, "tb"); F.cornice(0, L, 7.6, 0.8, 0.5, PW, { dent: 0.2 }); F.box(0, L, 8.4, 8.6, -0.4, 0, PW, PL, "b"); F.balus(0, L, 8.6, 0.9, 0, PW, PL, q); }
+  for (const F of k.faces) { const L = F.L, N = Math.max(3, Math.round(L / 2.9)), q = L / N, S = F.axes(0, L, N); F.tiers(S, [[0, 2.4, PB, LM, 2], [2.4, 7.2, PS, PL, 1, [[2.9, 1.5, 3.4, { ...PO, arch: 1, key: 1 }]]]]); F.band(0, L, 2.1, 0.35, 0.14, PW); for (let i = 0; i <= N; i++) F.pil(Math.min(L - 0.35, Math.max(0.35, i * q)), 2.5, 7.2, 0.5, 0.12, PW, { leaf: 0 }); F.box(0, L, 7.2, 7.6, 0, 0.14, PW, PL, "t"); F.cornice(0, L, 7.6, 0.8, 0.5, PW, { dent: 0.2 }); F.box(0, L, 8.4, 8.6, -0.4, 0, PW, PL, "b"); F.balus(0, L, 8.6, 0.9, 0, PW, PL, q); }
 }
 
 // ───────── особняк Морозова на Воздвиженке: две башни в каменных ракушках, витые колонны, кружевной карниз ─────────
@@ -204,6 +205,21 @@ function scena(k) {
   }
 }
 
+// ───────── Старый Гостиный двор: два яруса арок, между ними коринфские полуколонны во всю высоту ─────────
+function gost(k) {
+  const y = "#ead7a6", w = "#f4eede", b0 = "#c3bbaa", A = { col: w, sur: 0.2, sp: 0.07, arch: 1, key: 1, sill: 0 };
+  for (const F of k.faces) {
+    const L = F.L; if (L < 2.6) { F.tiers([], [[0, 1.1, b0, LM, 2], [1.1, 11.3, y]]); F.band(0, L, 5.75, 0.34, 0.16, w); F.box(0, L, 11.3, 12.15, 0, 0.42, w, PL, "t"); F.cornice(0, L, 12.15, 0.95, 0.85, w, { b: 0.42, dent: 0 }); F.box(0, L, 13.1, 14.4, -0.4, 0.12, y, PL, "b"); continue; }
+    const N = Math.max(1, Math.round(L / 4.7)), q = L / N, S = F.axes(0, L, N), wd = Math.min(2.7, q - 1.5), door = S.filter((_, i) => N > 2 && i % 5 === 2), shop = S.filter((s) => !door.includes(s));
+    F.tiers(S, [[0, 1.1, b0, LM, 2, [[0, wd, 1.1, { ...A, arch: 0, key: 0, sur: 0, kind: K.stone, rev: 0.6, mt: LM, rc: b0 }, door]]], [1.1, 11.3, y, PL, 0, [[1.1, wd, 4.0, { ...A, kind: K.shop, fr: 2, rev: 0.6 }, shop], [1.1, wd, 4.0, { ...A, kind: K.shop, fr: 2, rev: 0.6 }, door], [6.75, wd - 0.3, 3.7, { ...A, rev: 0.45, fr: 1 }]]]]);
+    for (const s of door) { F.door(s, 0.06, wd - 0.3, 2.9, -0.5, "#5d4226"); F.box(s - wd / 2, s + wd / 2, 2.96, 3.14, -0.55, -0.4, "#4b3823", PL, "b"); }
+    F.band(0, L, 5.75, 0.34, 0.16, w); for (const s of S) F.box(s - wd / 2 + 0.15, s + wd / 2 - 0.15, 6.2, 6.6, 0, 0.06, w);
+    for (let i = 0; i <= N; i++) { const s = Math.min(L - 0.62, Math.max(0.62, i * q)); F.box(s - 0.66, s + 0.66, 0, 1.25, 0, 0.72, b0, LM, "b"); F.column(s, 1.25, 11.3, 0.44, { ord: "cor", col: w, half: true }); }
+    F.box(0, L, 11.3, 12.15, 0, 0.5, w, PL, "t"); F.band(0, L, 11.62, 0.1, 0.55, w); F.cornice(0, L, 12.15, 0.95, 0.85, w, { b: 0.5, dent: 0.24, step: 0.55 });
+    F.box(0, L, 13.1, 14.15, -0.4, 0.14, y, PL, "tb"); for (let i = 0; i <= N; i++) { const s = Math.min(L - 0.5, Math.max(0.5, i * q)); F.box(s - 0.5, s + 0.5, 13.1, 14.15, 0.1, 0.24, w, PL, "tb"); } F.cap(0, L, 14.15, 0.25, 0.34, w);
+  }
+}
+
 // ───────── стеклянный купол: гранитный борт, рёбра и пояса; само стекло ставит iconic.js ─────────
 export const cupSize = (k) => { let x = 0, z = 0, r = 0; const n = k.faces.length; for (const F of k.faces) { x += F.mx / n; z += F.mz / n; } for (const F of k.faces) r += Math.hypot(F.mx - x, F.mz - z) / n; return { x, z, r }; };
 function cup(k) {
@@ -215,4 +231,4 @@ function cup(k) {
   F.lathe(s, o, big ? [[1.15, H - 0.14], [1.15, H + 0.1], [0.95, H + 0.16], [0.86, H + 0.62], [1.0, H + 0.7], [1.0, H + 0.82], [0.02, H + 0.84]] : [[0.32, H - 0.05], [0.32, H + 0.06], [0.1, H + 0.12], [0.14, H + 0.3], [0.02, H + 0.42]], met, M.shutter, false, 24);
 }
 
-export const MAKE2 = { mht, ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((i) => ["cup" + i, cup])), msF: mosk("F"), msL: mosk("L"), msR: mosk("R"), msT: mosk("T"), msU: mosk("T"), msM: mosk("M"), msB: mosk("B"), msP: mosk("P"), poly, mhat, scena, pashC, pashA, pashD, pashN, pashS: pashN, pashG, pashH: pashG, morozov, carlton };
+export const MAKE2 = { mht, ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((i) => ["cup" + i, cup])), msF: mosk("F"), msL: mosk("L"), msR: mosk("R"), msT: mosk("T"), msU: mosk("T"), msM: mosk("M"), msB: mosk("B"), msP: mosk("P"), poly, mhat, scena, gost, pashC, pashA, pashD, pashN, pashS: pashN, pashG, pashH: pashG, morozov, carlton };
