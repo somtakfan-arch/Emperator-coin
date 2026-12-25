@@ -704,6 +704,8 @@ vec3 wallDetail(inout vec3 col, inout float rough, inout vec3 em, float u, float
 #if TQ > 0
   if (uRdy > 0.5) {
     vec3 q = vec3(uvm * sz, float(gLay));
+    // в текстуре 20 рядов по 6 кирпичей: каждые два ряда сдвигаем на целый кирпич, и узор не повторяется столбами
+    if (gLay == L_BRICK) q.x += floor(fh1(vec2(floor(q.y * 10.0 + 0.01), 7.0)) * 6.0) / 6.0;
     vec3 d = textureGrad(aC, q, dx * sz, dy * sz).rgb * 2.0;
     vec4 a = textureGrad(aN, q, dx * sz, dy * sz);
     col *= mix(vec3(1.0), d, gK);

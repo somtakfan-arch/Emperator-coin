@@ -99,7 +99,9 @@ export function createHud(X, o) {
     if (e.target instanceof HTMLInputElement || e.repeat) return; const k = keyOf(e);
     if (opened) { if (k === "escape" || k === "g" || k === "п") radial(false); else if (k >= "1" && k <= "6") { radial(false); play(EMOTES[+k - 1].id); } e.stopImmediatePropagation(); return; }
     if (!X.active() || X.paused()) return;
-    if (k === "g" || k === "п") radial(true); else if (k === "m" || k === "ь") o.openMap(); else if (k === "tab" || k === "i" || k === "ш") { e.preventDefault(); X.bag.open(); } else if (k === "t" || k === "е") X.openPhone();
+    const go = { g: () => radial(true), m: () => o.openMap(), tab: () => X.bag.open(), i: () => X.bag.open(), t: () => X.openPhone() }[k];
+    // дальше нажатие не идёт: иначе карта и сумка этой же клавишей тут же закроются
+    if (go) { e.preventDefault(); e.stopImmediatePropagation(); go(); }
   }, true);
   function play(id) {
     if (id === "whistle") { api.sfx.tone?.(1900, 0.16, "sine", 0.12, 500); setTimeout(() => api.sfx.tone?.(2300, 0.28, "sine", 0.12, -700), 170); o.whistle?.(); }

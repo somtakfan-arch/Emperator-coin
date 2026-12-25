@@ -208,7 +208,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
             wall.push(start + q); q++;
           }
           // обычный дом: запоминаем стену, на неё stucco.js ставит наличники, карнизы и балконы. На стеклянный — только витрины и входы
-          const plain = b.st < 10 && !t.far && !b.kind && !slope && !bare && top - y0 > 2.7 && len > 1.6;
+          const plain = b.st < 10 && !t.far && !b.kind && (!slope || b.st === 4 || b.st === 7) && !bare && top - y0 > 2.7 && len > 1.6;
           let u = 0;
           for (const ei of wall) {
             const e = ei % n, f = (e + 1) % n;
