@@ -4,8 +4,8 @@ import { decide } from "./tune.js";
 const $ = (s) => document.querySelector(s), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 export const DEF = { gfx: "high", res: 100, auto: true, fov: 52, sens: 100, invert: false, vol: 80, fps: false };
 
-const KEYS = [["W A S D", "ходьба и руль"], ["Мышь", "обзор"], ["Shift", "бег"], ["E", "действие"], ["ЛКМ", "выстрел, удар"], ["ПКМ", "прицел"], ["R", "перезарядка"], ["1 2 3 4", "оружие"], ["Q", "сменить оружие"], ["Tab", "сумка"], ["T", "телефон"], ["M", "карта"], ["G", "жесты"], ["V", "вид от первого лица"], ["H", "аптечка в нокауте"], ["Esc", "пауза"], ["F11", "полный экран"]];
-const PAD = [["Левый стик", "ходьба и руль"], ["Правый стик", "обзор"], ["A", "действие"], ["B", "бег"], ["X", "перезарядка"], ["Y", "сменить оружие"], ["LT и RT", "прицел и выстрел"], ["LB", "сумка"], ["RB", "телефон"], ["Back", "карта"], ["Start", "пауза"]];
+const KEYS = [["W A S D", "ходьба и руль"], ["Мышь", "обзор"], ["Shift", "бег"], ["Пробел", "ручник"], ["E", "действие"], ["ЛКМ", "выстрел, удар"], ["ПКМ", "прицел"], ["R", "перезарядка"], ["1 2 3 4", "оружие"], ["Q", "сменить оружие"], ["Tab", "сумка"], ["T", "телефон"], ["M", "карта"], ["G", "жесты"], ["V", "вид от первого лица"], ["H", "аптечка в нокауте"], ["Esc", "пауза"], ["F11", "полный экран"]];
+const PAD = [["Левый стик", "ходьба и руль"], ["Правый стик", "обзор"], ["A", "действие"], ["B", "бег, ручник"], ["X", "перезарядка"], ["Y", "сменить оружие"], ["LT и RT", "прицел и выстрел, тормоз и газ"], ["LB", "сумка"], ["RB", "телефон"], ["Back", "карта"], ["Start", "пауза"]];
 
 // первый запуск: смотрим, какая видеокарта, и ставим графику по ней. Дальше игрок решает сам
 let cardName = "";
@@ -114,7 +114,7 @@ export function createPcMenu({ tuner, save, persist, city, setVolume, toMenu, be
     if (menuOpen) { if (E[13] || E[12]) key(E[13] ? "ArrowDown" : "ArrowUp", true); if (E[0]) key("Enter", true); if (E[1] || E[9]) key("Escape", true); return; }
     if (!c?.active || c.paused) { if (E[1] || E[9]) key("Escape", true); return; }
     const x = dz(g.axes[0] || 0), y = dz(g.axes[1] || 0); if (x || y || axis) { c.padMove(x, y); axis = !!(x || y); } const rx = dz(g.axes[2] || 0), ry = dz(g.axes[3] || 0); if (rx || ry) c.padLook(rx * Math.abs(rx) * dt * 1000, ry * Math.abs(ry) * dt * 700);
-    for (const [i, code] of [[0, "e"], [2, "r"], [3, "q"], [4, "Tab"], [5, "t"], [8, "m"]]) { if (E[i]) key(code, true); if (was["u" + i]) key(code, false); } if (E[1]) c.padRun(); if (E[9]) openPause(); c.padGun(B(7), B(6));
+    for (const [i, code] of [[0, "e"], [2, "r"], [3, "q"], [4, "Tab"], [5, "t"], [8, "m"]]) { if (E[i]) key(code, true); if (was["u" + i]) key(code, false); } if (E[1]) c.padRun(); if (E[9]) openPause(); c.padGun(B(7), B(6)); c.padDrive?.(g.buttons[7]?.value || 0, g.buttons[6]?.value || 0, B(1));
   }
   apply(); return { setLoad, entering, lower, frame, spent, openPause, resume, openSet, apply, S, note: (t) => { note.textContent = t; }, get pauseOpen() { return !pause.hidden; } };
 }

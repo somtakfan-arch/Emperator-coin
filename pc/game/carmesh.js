@@ -303,11 +303,11 @@ export function createCars(THREE, renderer, TX) {
     let R = rigs.get(scene); if (!R) { R = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((s) => { const m = new THREE.InstancedMesh(s < 6 ? wheelGeo(s) : slim(THREE, wheelGeo(s - 6), 0.12, 0.04), MAT.roll, 96); m.frustumCulled = false; m.count = 0; m.visible = false; m.userData.still = true; scene.add(m); return m; }); rigs.set(scene, R); } // последние шесть: те же колёса попроще, для машин дальше 13 метров
     for (const m of R) m.count = 0; const e = cam.matrixWorld.elements;
     for (const c of moving) {
-      const g = c.g; if (g.parent !== scene || !g.visible) continue; const p = g.position, dir = g.rotation.y;
-      if (c.x !== null) { const ds = -(p.x - c.x) * Math.sin(dir) - (p.z - c.z) * Math.cos(dir); if (Math.abs(ds) < 3) c.spin = (c.spin + ds / c.S.wr) % (Math.PI * 2); let da = dir - c.dir; da = Math.atan2(Math.sin(da), Math.cos(da)); const want = Math.abs(ds) > 0.006 ? Math.max(-0.55, Math.min(0.55, Math.atan((c.D.wb * da) / ds))) : c.steer; c.steer += (want - c.steer) * 0.25; }
+      const g = c.g; if (g.parent !== scene || !g.visible) continue; const p = g.position, bd = g.userData.body, wh = bd?.wheels, dir = wh ? bd.dir : g.rotation.y;
+      if (wh) { c.steer = bd.st; c.spin = wh[2].spin; } else if (c.x !== null) { const ds = -(p.x - c.x) * Math.sin(dir) - (p.z - c.z) * Math.cos(dir); if (Math.abs(ds) < 3) c.spin = (c.spin + ds / c.S.wr) % (Math.PI * 2); let da = dir - c.dir; da = Math.atan2(Math.sin(da), Math.cos(da)); const want = Math.abs(ds) > 0.006 ? Math.max(-0.55, Math.min(0.55, Math.atan((c.D.wb * da) / ds))) : c.steer; c.steer += (want - c.steer) * 0.25; }
       c.x = p.x; c.z = p.z; c.dir = dir; const away = Math.hypot(p.x - e[12], p.y - e[13], p.z - e[14]); if (away > c.far || (shown && away > 6 && !shown(p.x, p.z, 2.7, p.y + 2))) continue;
       const m = R[c.st + (away > 13 ? 6 : 0)]; if (m.count > 92) continue; g.updateMatrixWorld();
-      for (const [x, y, z, sx, rear] of c.D.wheels) { eul.set(sx < 0 ? c.spin : -c.spin, (sx < 0 ? Math.PI : 0) + (rear ? 0 : c.steer), 0); ml.compose(pw.set(x, y, z), qw.setFromEuler(eul), sw.set(wheelW(c.S), c.S.wr, c.S.wr)); m.setMatrixAt(m.count++, mw.multiplyMatrices(g.matrixWorld, ml)); }
+      let wi = 0; for (const [x, y, z, sx, rear] of c.D.wheels) { const w = wh && wh[wi++], sp = w ? w.spin : c.spin; eul.set(sx < 0 ? sp : -sp, (sx < 0 ? Math.PI : 0) + (rear ? 0 : c.steer), 0); ml.compose(pw.set(x, w ? w.y : y, z), qw.setFromEuler(eul), sw.set(wheelW(c.S), c.S.wr, c.S.wr)); m.setMatrixAt(m.count++, mw.multiplyMatrices(g.matrixWorld, ml)); }
     }
     for (const m of R) { m.visible = m.count > 0; if (m.count) m.instanceMatrix.needsUpdate = true; }
   }
@@ -341,5 +341,5 @@ export function createCars(THREE, renderer, TX) {
     return { body: m.body, rest, dark: shadeOf(m) };
   }
 
-  return { build, prepare, setEnv, paint, parked, tick, MAT, envMap, init: (R) => bodies.init(R), relabel: () => bodies.relabel(), onEnv(f) { users.push(f); if (cur) f(cur); } };
+  return { build, prepare, setEnv, paint, parked, tick, shape: (S) => bodies.shape(S), MAT, envMap, init: (R) => bodies.init(R), relabel: () => bodies.relabel(), onEnv(f) { users.push(f); if (cur) f(cur); } };
 }
