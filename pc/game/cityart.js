@@ -423,7 +423,6 @@ void facadeK(inout vec3 col, inout vec3 em, inout float gl, vec2 p, vec2 sz, flo
 void facadeL(inout vec3 col, inout vec3 em, inout float gl, float u, float v, float Wd, float H, float base, float fh, int st, float sd, bool alt, int mt) {
   vec3 wall = col, white = vec3(0.90, 0.88, 0.83), c = wall;
   gLay = mt > 0 ? mt - 1 : L_PLASTER; gK = 1.0; gDirt = 0.5;
-  if (st == 20 || st == 27) return;
   float d = H - v;
   if (st == 28) { // дом на реставрации: леса закрыты полотном с отпечатанным фасадом или светлой сеткой, внизу забор с лампочками
     float rl = fh > 0.5 ? clamp(fh, 3.0, 4.6) : 3.5, fold = vn1(vec2(u * 0.55 + sd, v * 0.16)) * 0.6 + vn1(vec2(u * 2.1, v * 0.35 + sd)) * 0.4; gK = 0.12; gDirt = 0.15; gRel = 0.0;
@@ -531,7 +530,9 @@ void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, floa
   int st = int(vFac.x + 0.5);
   float gfl = floor(vFac.y + 0.5), sd = floor(vFac.z + 0.5); int mt = int(gfl / 10.0); gfl -= float(mt) * 10.0; // десятки — материал из карты
   vec3 wall = col;
+#if (FK & 8) > 0
   if (st == 29) { facadeK(col, em, gl, vec2(u, vabs), vec2(Wd, Hs), sd, int(gfl + 0.5), mt, fhO, n); if (gfl < 0.5) col *= 0.84 + 0.16 * smoothstep(0.0, 1.0, vabs); return; }
+#endif
   if (n.y > 0.5) {
     gLay = L_BITUMEN; gK = 0.8; gDirt = 0.4;
     if (poly) { if (uRdy < 0.5) col = col * (0.82 + 0.3 * fh1(floor(rp * 1.1) + sd)); return; }
@@ -540,8 +541,14 @@ void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, floa
     return;
   }
   if (n.y < -0.5) { col *= 0.4; return; }
+  if (st == 20 || st == 27) { gLay = mt > 0 ? mt - 1 : L_PLASTER; gK = 1.0; gDirt = 0.5; col *= 0.80 + 0.20 * smoothstep(0.0, 1.2, vabs); return; }
+#if (FK & 4) > 0
   if (st >= 20) { facadeL(col, em, gl, u, vabs - base, Wd, Hs - base, base, fhO, st, sd, gfl > 0.5, mt); col *= 0.80 + 0.20 * smoothstep(0.0, 1.2, vabs); return; }
+#endif
+#if (FK & 2) > 0
   if (st >= 10) { facadeX(col, em, gl, u, vabs, Wd, Hs, fhO, st, sd, wall, gfl > 0.5 && gfl < 1.5 && base < 0.1); col *= 0.80 + 0.20 * smoothstep(0.0, 1.2, vabs); return; }
+#endif
+#if (FK & 1) > 0
   float H = Hs - base;
   float v = vabs - base;
   float vv = vabs;
@@ -685,6 +692,7 @@ void facade(inout vec3 col, inout vec3 em, inout float gl, vec3 n, float u, floa
   }
   if (st == 0 && row && !shop && fi > 0.5 && mod(bi, 2.0) < 0.5 && fu > a0 - 0.08 && fu < a1 + 0.08 && fv < b0 + 0.02 && v < topBand) { col = wall * 1.12; em = vec3(0.0); gl = 0.0; gRel = 0.12; }
   col *= 0.80 + 0.20 * smoothstep(0.0, 1.2, vabs);
+#endif
 }
 // фактура материала, грязь и рельеф. Возвращает нормаль стены в мире
 // та же стена, посчитанная в двух точках пикселя: тонкие рамы и карнизы не рвутся на ступеньки.
@@ -991,10 +999,10 @@ export function createArt(THREE, renderer, scene, TX) {
 
   // ───────── фасады ─────────
   const walls = TX.array(WALL_LAYERS);
-  const facMat = (o) => { const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0, ...o }); m.defines = { TQ: TX.q }; TX.mats.add(m); return m; };
+  const facMat = (o, fk = 15) => { const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0, ...o }); m.defines = { TQ: TX.q, FK: fk }; TX.mats.add(m); return m; };
   function facadeMaterial(cutU) {
     const m = facMat({});
-    m.customProgramCacheKey = () => "facade-v14";
+    m.customProgramCacheKey = () => "facade-v15";
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uCut: cutU, aC: walls.c, aN: walls.n, uRdy: walls.ready }, TX.U);
       sh.vertexShader = sh.vertexShader
@@ -1053,7 +1061,7 @@ totalEmissiveRadiance += facEm;`);
   // фасады настоящих зданий: стены из многоугольников, у каждой вершины метры вдоль стены и высота
   function facadePolyMaterial(cutU) {
     const m = facMat({ vertexColors: true });
-    m.customProgramCacheKey = () => "facade-poly-v14";
+    m.customProgramCacheKey = () => "facade-poly-v15";
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, { uCut: cutU, aC: walls.c, aN: walls.n, uRdy: walls.ready }, TX.U);
       sh.vertexShader = sh.vertexShader

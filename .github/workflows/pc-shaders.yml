@@ -1,0 +1,31 @@
+# Сколько времени Windows собирает шейдеры игры. Запускается, когда меняется сам замер, или вручную.
+name: Скорость сборки шейдеров
+
+on:
+  push:
+    branches: ["claude/inspiring-turing-4plr2a"]
+    paths: [".github/workflows/pc-shaders.yml", "pc/tools/shaderbench.mjs"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pc-shaders
+  cancel-in-progress: true
+
+jobs:
+  shaders:
+    name: Замер
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    env:
+      NODE_TOOLS: ${{ github.workspace }}/ct
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm i --silent --no-audit --no-fund --prefix ct resedit@3.1.1 playwright-core@1.63.0
+      - run: APP_ONLY=1 node pc/build.mjs out
+      - run: node pc/tools/shaderbench.mjs "$PWD/out/Hapuga/Hapuga.exe" "NVIDIA GeForce RTX 3060" -
