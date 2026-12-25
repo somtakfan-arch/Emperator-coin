@@ -98,7 +98,7 @@ export function createCrowd(X) {
   M.shadow.renderOrder = -1;
   // модели толпы: [вблизи, средне, вдали, совсем вдали] на каждый вид, создаются по мере надобности. 4 и 5 — упрощённые копии для теней
   const KIT = X.crowdKit, NV = KIT.PUPS.length, MALE = [], FEM = [];
-  KIT.PUPS.forEach((v, i) => (v.female ? FEM : MALE).push(i));
+  KIT.PUPS.forEach((v, i) => { if (!v.fest) (v.female ? FEM : MALE).push(i); });
   const CAP = [24, 90, 400, 500, 40, 160], packs = [[], [], [], [], [], []];
   function pack(lod, i) {
     let k = packs[lod][i];
@@ -682,7 +682,7 @@ export function createCrowd(X) {
 
   // ───────── концерт ─────────
   let concert = null;
-  function freeSpot(x, z, r = 0.4) { return !G.buildingAt(x, z, r) && !G.wet(x, z); }
+  function freeSpot(x, z, r = 0.4) { return !G.buildingAt(x, z, r) && !G.wet(x, z) && !G.shut?.(x, z); }
   function stageFacing(x, z) {
     // смотрим туда, где больше всего свободного места
     let best = 0, bd = 0;
@@ -1112,10 +1112,10 @@ export function createCrowd(X) {
     ext: { alloc, release, firework, draw, paint, setUmbrella: (v) => { umbrella = v; }, setMul: (f) => { mulFn = f; }, setBrand: (b) => { brand = b; }, densAt, isNight, along, buildRoute, makeStall, TRAY },
     get tray() { return tray; }, set tray(v) { tray = v; },
     get parade() { return parade; }, get concert() { return concert; }, get gathers() { return gathers; },
-    count: () => people.length,
+    count: () => people.length, get people() { return people; },
     // кто из толпы рядом: для выстрелов и паники
     list: (x, z, r) => people.filter((p) => !p.dead && Math.abs(p.x - x) < r && Math.abs(p.z - z) < r && (p.y || 0) < 0.5),
-    scare: (x, z, r) => { for (const p of people) { const d = Math.hypot(p.x - x, p.z - z); if (p.dead || d > r || (p.y || 0) > 0.5) continue; if (p.kind === "spot" || p.kind === "gather" || p.kind === "fan" || p.kind === "spect") p.kind = "amb"; p.mode = "flee"; p.t = 3 + Math.random() * 3; p.dir = Math.atan2(x - p.x, z - p.z) + (Math.random() - 0.5) * 0.7; p.pal = p.lead = null; } },
+    scare: (x, z, r) => { for (const p of people) { const d = Math.hypot(p.x - x, p.z - z); if (p.dead || d > r || (p.y || 0) > 0.5) continue; if (p.kind === "spot" || p.kind === "gather" || p.kind === "fan" || p.kind === "spect" || (p.kind === "fair" && !p.clerk && p.mode !== "skate")) p.kind = "amb"; p.mode = "flee"; p.t = 3 + Math.random() * 3; p.dir = Math.atan2(x - p.x, z - p.z) + (Math.random() - 0.5) * 0.7; p.pal = p.lead = null; } },
     release,
     _dbg: { startParade, startConcert, spawnGather, endParade: () => parade && endParade(), endConcert: () => concert && endConcert(), people, get tray() { return tray; }, takeTray, sell, pickCrowd, firework, setParadeHead: (s) => { if (parade) parade.head = s; } },
   };

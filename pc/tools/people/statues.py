@@ -289,12 +289,13 @@ def horse(d, pose, mane=.35, tail=True, cloth=True, reins=True):
         for t, q in ((.45, .100), (1.0, .080)): c = f + d * t; nn = unit(np.cross(d, [0, 0, 1])); P.append(tube([c + (nn * np.cos(k) * q * 1.12 + np.array([0, 0, 1]) * np.sin(k) * q * .86) for k in np.linspace(0, 2 * np.pi, 17)], .018, 8))
     return P, S, ground, dict(seat=J("trunk") * .42 + J("trunk", True) * .58)
 WALK = {**STAND, "trunk": (-1, .06), "neck": (-.62, .78), "head": (-.50, -.86), "faN": (-.86, -.50), "fkN": (.30, -.95), "fhN": (.62, -.78), "thF": (-.30, -.95), "gaF": (.74, -.67), "cnF": (.30, -.95), "thN": (-.70, -.71), "gaN": (.42, -.90), "even": 1, "up": ("fN",)}
-HORSES = dict(horse1=dict(pose=WALK, mane=.10), horse2=dict(pose={**STAND, "even": 1, "trunk": (-1, .04), "neck": (-.66, .75), "head": (-.56, -.83)}, mane=.08), horse3=dict(pose={"trunk": (-.90, .44), "neck": (-.50, .87), "head": (-.72, -.70), "thN": (-.62, -.78), "gaN": (.62, -.78), "cnN": (.05, -1), "hhN": (-.4, -.9), "thF": (-.40, -.92), "gaF": (.70, -.71), "cnF": (.15, -1), "hhF": (-.4, -.9), "even": 1, "up": ("fN", "fF")}, mane=.6), horse4=dict(pose={"trunk": (-.80, .60)}, mane=1, tail=.7, cloth=False, reins=False))
+HORSES = dict(horse1=dict(pose=WALK, mane=.10), horse2=dict(pose={**STAND, "even": 1, "trunk": (-1, .04), "neck": (-.66, .75), "head": (-.56, -.83)}, mane=.08), horse3=dict(pose={"trunk": (-.90, .44), "neck": (-.50, .87), "head": (-.72, -.70), "thN": (-.62, -.78), "gaN": (.62, -.78), "cnN": (.05, -1), "hhN": (-.4, -.9), "thF": (-.40, -.92), "gaF": (.70, -.71), "cnF": (.15, -1), "hhF": (-.4, -.9), "even": 1, "up": ("fN", "fF")}, mane=.6), horse4=dict(pose={"trunk": (-.80, .60)}, mane=1, tail=.7, cloth=False, reins=False),
+    horse5=dict(pose={"trunk": (-1, .09), "neck": (-.62, .78), "head": (-.66, -.75), "faN": (-.90, -.44), "fkN": (.50, -.87), "fhN": (.86, -.50), "faF": (-.97, -.22), "fkF": (.12, -.99), "fhF": (.60, -.80), "thN": (-.18, -.98), "gaN": (.90, -.44), "cnN": (.62, -.78), "hhN": (.80, -.60), "thF": (-.34, -.94), "gaF": (.80, -.60), "cnF": (.40, -.92), "hhF": (.62, -.78)}, mane=1, tail=.8, cloth=False, reins=False)) # карусельный, в прыжке
 FINE = {"bust1", "bust2", "bust3", "bust4", "bust5", "marx"}; TRIS = dict(bust1=3600, bust2=3600, bust3=3600, bust4=3600, bust5=3600, vladimir=9000, minin=7000)
 def one(a):
     src, name, out = a
     if name in HORSES:
-        P, S, y, at = horse(os.environ["HORSE"], **HORSES[name]); h = .0125; V, I, fld = cast(P, S, h, h * .9); d = finish(V, I, fld, 8000 if name != "horse4" else 5200); d = (d[0] - [0, y, 0], *d[1:]); print(name, "седло", np.round(at["seat"] - [0, y, 0], 3), flush=True); out and picture(out, name, d, side=True); return name, d
+        P, S, y, at = horse(os.environ["HORSE"], **HORSES[name]); h = .0125; V, I, fld = cast(P, S, h, h * .9); d = finish(V, I, fld, 8000 if name not in ("horse4", "horse5") else 5200); d = (d[0] - [0, y, 0], *d[1:]); print(name, "седло", np.round(at["seat"] - [0, y, 0], 3), flush=True); out and picture(out, name, d, side=True); return name, d
     b = RS.Bin(src); f = figs(b)[name](); h = .0066 if name in FINE else .0078; cut = getattr(f, "cut", None); i = f.r.N.index("head"); up, o = f.r.R[i] @ [0, 1, 0], f.r.T[i]; P, S = f.P + [f.H[0]], f.S
     if cut:
         K = lambda L: [(p, ix[(p[ix][:, :, 1] > cut - .03).all(1)]) for p, ix in L]; P, S = K(P), K(S); q = np.concatenate([p[np.unique(ix)] for p, ix in P + S if len(ix)]); m = q[(np.abs(q[:, 1] - cut) < .04) & (np.abs(q[:, 0]) < .30)]; c = m.mean(0); an = np.arctan2(m[:, 0] - c[0], m[:, 2] - c[2]); T = np.linspace(-np.pi, np.pi, 49)[:-1]; R = np.array([max([.05] + list(np.hypot(m[k, 0] - c[0], m[k, 2] - c[2]))) for t in T for k in [np.abs((an - t + np.pi) % (2 * np.pi) - np.pi) < .12]]); R = nd.gaussian_filter1d(R, 1.5, mode="wrap")
@@ -317,7 +318,8 @@ if __name__ == "__main__":
     src, dst = sys.argv[1:3]; pick = sys.argv[3:]; names = pick or [*figs(RS.Bin(src)), *HORSES]; out = os.environ.get("OUT"); R = {}
     with ProcessPoolExecutor(int(os.environ.get("JOBS", 3))) as ex:
         for n, d in ex.map(one, [(src, n, out) for n in names]): R[n] = d; print(n, len(d[0]), len(d[3]), flush=True)
-    if not pick:
+    if not pick or os.environ.get("ADD"): # ADD=1: дописать выбранные фигуры в готовый файл, не отливая всё заново
         idx, B = {}, bytearray()
+        if pick: old = open(dst, "rb").read(); m = struct.unpack("<I", old[:4])[0]; idx = {k: v for k, v in json.loads(old[4:4 + m]).items() if k not in pick}; B = bytearray(old[4 + m:])
         for n, (P, N, A, T) in R.items(): lo, hi = P.min(0), P.max(0); k = 65535 / (hi - lo).max(); idx[n] = [len(B), len(P), len(T), *[round(float(v), 5) for v in lo], round(float(1 / k), 9)]; B += np.round((P - lo) * k).astype("<u2").tobytes(); B += np.c_[np.round(N * 127), np.round(A * 127)].astype("i1").tobytes(); B += T.astype("<u2").tobytes(); B += b"\0" * (-len(B) % 4)
         j = json.dumps(idx, separators=(",", ":")).encode(); j += b" " * (-len(j) % 4); open(dst, "wb").write(struct.pack("<I", len(j)) + j + bytes(B)); print("файл", (len(B) + len(j)) // 1024, "КБ")

@@ -3,6 +3,7 @@
 // охрана концерта, перекуп билетов) и стрим.
 
 import { seasonOf } from "./season.js";
+import { createNewYear } from "./newyear.js";
 
 const TAU = Math.PI * 2;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -118,119 +119,7 @@ export function createExtras(X) {
   const trafficMul = () => (rush() ? 0.55 : 1) * (W.grip < 0.8 ? 0.8 : 1);
 
   // ═════════ Новый год ═════════
-  function newYear() { const d = new Date(), m = d.getMonth(), day = d.getDate(); return (m === 11 && day >= 15) || (m === 0 && day <= 14); }
-  let ny = null;
-  function buildTree(x, z) {
-    const g = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.8, 3, 8), new THREE.MeshStandardMaterial({ color: 0x4a3020, roughness: 0.9 }));
-    trunk.position.y = 1.5; g.add(trunk);
-    const green = new THREE.MeshStandardMaterial({ color: 0x1f5a32, roughness: 0.85 });
-    for (let k = 0; k < 6; k++) {
-      const r = 7 - k * 1.05, h = 6 - k * 0.45;
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 14), green);
-      cone.position.y = 3 + k * 3.3 + h / 2; cone.castShadow = true; g.add(cone);
-    }
-    // шары и гирлянда
-    const N = 220;
-    const balls = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), N);
-    const m4 = new THREE.Matrix4(), col = new THREE.Color();
-    const cols = [0xff3b3b, 0xffd23f, 0x3fd6ff, 0xff7af0, 0xffffff, 0x7bff8a];
-    for (let i = 0; i < N; i++) {
-      const y = rnd(3.5, 22), lvl = (y - 3) / 3.3, rr = Math.max(0.6, 7 - lvl * 1.05) * (1 - ((y - 3) % 3.3) / 6.2) * 0.95;
-      const a = rnd(0, TAU);
-      m4.makeTranslation(Math.cos(a) * rr, y, Math.sin(a) * rr); balls.setMatrixAt(i, m4);
-      col.setHex(cols[i % cols.length]); balls.setColorAt(i, col);
-    }
-    g.add(balls);
-    const star = new THREE.Mesh(new THREE.OctahedronGeometry(1.1), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
-    star.position.y = 24.4; g.add(star);
-    const light = { color: new THREE.Color(0xffc870), intensity: 30, x, y: 12, z, dist: 50 }; X.moreLights.add(light); // светит общая лампа города
-    g.position.set(x, 0, z);
-    scene.add(g);
-    return { g, balls, star, light, cols };
-  }
-  function buildRink(x, z) {
-    const g = new THREE.Group();
-    const ice = new THREE.Mesh(new THREE.CircleGeometry(17, 40), new THREE.MeshStandardMaterial({ color: 0xcfe6f2, roughness: 0.15, metalness: 0.1 }));
-    ice.rotation.x = -Math.PI / 2; ice.position.y = 0.04; g.add(ice);
-    const board = new THREE.Mesh(new THREE.TorusGeometry(17.2, 0.25, 6, 48), new THREE.MeshStandardMaterial({ color: 0xc8352e }));
-    board.rotation.x = Math.PI / 2; board.position.y = 0.5; g.add(board);
-    g.position.set(x, 0, z); scene.add(g);
-    return g;
-  }
-  function startNY() {
-    const T = at(55.7536, 37.6207), R = at(55.7548, 37.6216);
-    ny = { tree: buildTree(T.x, T.z), rink: buildRink(R.x, R.z), rx: R.x, rz: R.z, skaters: [], deds: [], salute: 0, lastH: hour(), twinkle: 0 };
-  }
-  function updNY(dt, now) {
-    if (!ny) { if (newYear()) startNY(); else return; }
-    const near = Math.hypot(ny.rx - P.x, ny.rz - P.z);
-    // мигание гирлянды
-    ny.twinkle -= dt;
-    if (ny.twinkle <= 0 && near < 500) {
-      ny.twinkle = 0.45;
-      const col = new THREE.Color(), b = ny.tree.balls;
-      for (let i = 0; i < 40; i++) { const j = rndi(0, b.count - 1); col.setHex(Math.random() < 0.3 ? 0x333333 : pickR(ny.tree.cols)); b.setColorAt(j, col); }
-      b.instanceColor.needsUpdate = true;
-      ny.tree.star.rotation.y += 0.3;
-    }
-    // каток: люди кружат
-    const k = K();
-    if (k) {
-      if (near < 220 && ny.skaters.length < 34) {
-        for (let i = 0; i < 4 && ny.skaters.length < 34; i++) {
-          const p = k.alloc({ kind: "skate" });
-          if (!p) break;
-          p.ang = rnd(0, TAU); p.rad = rnd(4, 15.5); p.w2 = rnd(0.25, 0.45) * (Math.random() < 0.85 ? 1 : -1); p.mode = "walk";
-          ny.skaters.push(p);
-        }
-      } else if (near > 260 && ny.skaters.length) { for (const p of ny.skaters) k.release(p); ny.skaters = []; }
-      for (const p of ny.skaters) {
-        p.ang += (p.w2 * dt * 3.2) / Math.max(4, p.rad) * 2;
-        p.x = ny.rx + Math.cos(p.ang) * p.rad; p.z = ny.rz + Math.sin(p.ang) * p.rad;
-        p.dir = -p.ang + (p.w2 > 0 ? 0 : Math.PI);
-        p.ph += dt * 2.2;
-      }
-      updDeds(dt, k);
-    }
-    // полночь: салют над Кремлём
-    const h = hour();
-    if (ny.lastH > 23 && h < 1) { ny.salute = 40; if (near < 1500) { api.toast("Полночь. Салют над Кремлём!", 2400); X.news?.("В полночь над Кремлём салют"); } }
-    ny.lastH = h;
-    if (ny.salute > 0) {
-      ny.salute -= dt;
-      if (near < 1500 && Math.random() < dt * 3) k?.firework(ny.tree.g.position.x + rnd(-60, 60), rnd(40, 75), ny.tree.g.position.z + rnd(-60, 60));
-    }
-  }
-  // Деды Морозы: добрые дарят мелочь, ряженые воры тянут налик
-  function updDeds(dt, k) {
-    while (ny.deds.length < 6) {
-      const p = k.alloc({ kind: "ded", look: { top: 0xc8352e, pants: 0xc8352e, hair: 0xf2efe8, shoes: 0x16171b, bald: false } });
-      if (!p) break;
-      p.thief = Math.random() < 0.35; p.gave = false; p.robbed = 0;
-      if (!placeWalker(p, 20, 110)) { k.release(p); break; }
-      ny.deds.push(p);
-    }
-    for (const p of ny.deds) {
-      const d = dist(p);
-      if (p.state === "run") {
-        const dx = p.x - P.x, dz = p.z - P.z, l = Math.hypot(dx, dz) || 1;
-        [p.x, p.z] = X.collide(p.x + (dx / l) * 5.2 * dt, p.z + (dz / l) * 5.2 * dt, 0.3, p);
-        p.dir = Math.atan2(dx, dz) + Math.PI; p.ph += dt * 14; p.mode = "run";
-        p.t -= dt;
-        if (p.t <= 0 || d > 120) { api.toast("Ряженый Дед Мороз ушёл с твоими деньгами", 1800); p.state = null; p.robbed = 0; placeWalker(p, 60, 110); }
-        continue;
-      }
-      if (d > 140) { placeWalker(p, 40, 110); continue; }
-      walkStep(p, dt);
-      // вор подходит вплотную и тянет налик
-      if (p.thief && !P.car && d < 1.3 && C.cash > 200 && !p.robbed) {
-        const v = Math.min(2000, Math.round(C.cash * 0.08));
-        C.cash -= v; p.robbed = v; p.state = "run"; p.t = 30;
-        api.sfx.hit(); api.toast(`Дед Мороз вытащил у тебя ${fmt(v)}! Догони`, 2200);
-      }
-    }
-  }
+  let ny = null; const newYear = () => !!ny?.on; // площадь с ёлкой и катком: newyear.js
   function placeWalker(p, r0, r1) {
     const sp = X.spotNear(P.x, P.z, r0, r1, X.walkRoad);
     if (!sp) return false;
@@ -690,7 +579,7 @@ export function createExtras(X) {
   // ═════════ кадр ═════════
   function update(dt, near, now) {
     updWeather(dt, now);
-    updNY(dt, now);
+    ny.update(dt, now); ny.acts(near);
     updFans(dt, now);
     updStar(dt, near);
     updCelebs(dt, near);
@@ -704,23 +593,12 @@ export function createExtras(X) {
       const m = X.nearest((mk) => mk.kind === "metro");
       if (m && dist(m) < 7) near(dist(m) + 0.5, { label: "Самокат за 30", fn: () => rideBike("scooter") });
     }
-    // ряженые деды: сорвать бороду
-    if (ny && !P.car) for (const p of ny.deds) if (p.state === "run" && dist(p) < 1.6) near(dist(p) - 0.3, { label: "Сорвать бороду", fn: () => {
-      const back = p.robbed + 500; C.cash += back; p.state = null; p.robbed = 0; p.thief = false;
-      api.sfx.big(); api.toast(`Сорвал бороду, а под ней пацан с Таганки. Вернул своё и ещё 500: +${fmt(back)}`, 2200); placeWalker(p, 60, 110);
-    } });
-    else if (ny && !P.car) for (const p of ny.deds) if (!p.thief && !p.gave && dist(p) < 1.8) near(dist(p), { label: "Взять подарок у Деда Мороза", fn: () => {
-      p.gave = true;
-      if (Math.random() < 0.5) { const it = pickR(["energy", "cap", "smoke"]); X.addItem?.(it); api.toast("В мешке нашлось кое-что для тебя. Смотри в сумке", 1800); }
-      else { const v = rndi(100, 400); C.cash += v; api.toast(`Дед Мороз дал конверт: +${v}`, 1600); }
-      api.sfx.coin();
-    } });
   }
   function drawMap(c, mx, mz, S, now) {
     if (fans) { const k = K(); const h = k.along(fans.R, Math.max(0, fans.head - fans.len / 2)); c.fillStyle = "#ff4140"; c.beginPath(); c.arc(mx(h.x), mz(h.z), 6, 0, TAU); c.fill(); }
     if (star) { c.fillStyle = "#ffd23f"; c.save(); c.translate(mx(star.x), mz(star.z)); c.rotate(now / 600); c.fillRect(-6, -6, 12, 12); c.restore(); }
     c.fillStyle = "#ffd23f"; for (const cb of celebs) c.fillRect(mx(cb.p.x) - 3, mz(cb.p.z) - 3, 6, 6);
-    if (ny) { c.fillStyle = "#3fd66a"; c.beginPath(); c.arc(mx(ny.tree.g.position.x), mz(ny.tree.g.position.z), 6, 0, TAU); c.fill(); for (const p of ny.deds) if (p.state === "run") { c.fillStyle = "#ffcc00"; c.fillRect(mx(p.x) - 4, mz(p.z) - 4, 8, 8); } }
+    ny.drawMap(c, mx, mz);
     if (jobS?.kind === "guard") { c.fillStyle = "#ff7a1a"; for (const p of jobS.thieves) if (p.cthief) c.fillRect(mx(p.x) - 3, mz(p.z) - 3, 6, 6); }
   }
   function target() {
@@ -735,12 +613,13 @@ export function createExtras(X) {
     if (j?.kind === "tow") return [j.load ? "Эвакуатор: вези на штрафстоянку" : "Эвакуатор: погрузи нарушителя", `Сдано ${j.done}, заработал ${fmt(j.earned)}. Выйдешь из машины — смена закончится`];
     if (j?.kind === "food") return [j.stage === "pick" ? `Курьер: забери в «${j.from.ref?.name || "кафе"}»` : `Курьер: вези, ${j.to.name}`, j.stage === "pick" ? `Доставлено ${j.done}, заработал ${fmt(j.earned)}` : `Осталось ${Math.max(0, Math.ceil(j.left))} с, заплатят ${fmt(j.pay)}`];
     if (j?.kind === "guard") return ["Охрана концерта", `Карманников осталось ${4 - j.caught}. Смена ${Math.ceil(j.left)} с`];
-    if (ny) for (const p of ny.deds) if (p.state === "run") return ["Ряженый Дед Мороз с твоими деньгами", `Догони и сорви бороду, ${Math.ceil(p.t)} с`];
+    const q = ny.hud(); if (q) return q;
     if (star && dist(star) < 120) return [`У ЦУМа ${star.who.name}`, "Сфоткай звезду для жёлтой прессы или рискни вырвать сумку"];
     if (stream) return [`Стрим: ${Math.round(stream.viewers)} зрителей`, `Донатов ${fmt(stream.earned)}. Движ поднимает зрителей`];
     return null;
   }
 
+  ny = createNewYear(X, { crowd: K, life, hour, dayNo, placeWalker, walkStep });
   return { dry: (v) => { X.fall.dry.value = v; }, get flash() { return flashT > 0 ? 1.6 : 0; },
     update, applyLight, drawMap, hud, target, onEvent, grip, trafficWant, trafficMul, rush, newYear,
     get weather() { return { key: wk, ...W }; }, WEATHER,
@@ -748,7 +627,7 @@ export function createExtras(X) {
     startTow, startFood, startGuard, buyTickets, endJob, jobBusy, get job() { return jobS; },
     startStream, stopStream, get stream() { return stream; },
     photoPrice, sellPhotos, matchInfo, betMatch,
-    get star() { return star; }, get fans() { return fans; }, get ny() { return ny; }, celebs,
-    _dbg: { startStar, startFans, settleMatch, startNY, takePhoto, setWeather: (k) => { C.settings.weather = k; }, endStar, endFans },
+    get star() { return star; }, get fans() { return fans; }, get ny() { return ny.on ? ny : null; }, ice: ny.ice, slid: ny.slid, celebs,
+    _dbg: { startStar, startFans, settleMatch, ny, takePhoto, setWeather: (k) => { C.settings.weather = k; }, endStar, endFans },
   };
 }

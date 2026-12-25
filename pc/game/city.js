@@ -6,8 +6,9 @@
 import { createPost, PRESETS } from "./post.js";
 import { createSun } from "./light.js";
 import { createThings } from "./things.js";
-import { seasonOf } from "./season.js";
+import { seasonOf, holidays } from "./season.js";
 import { createFall } from "./fall.js";
+import { createFrost } from "./frost.js";
 import { createDrifts } from "./drifts.js";
 import { createProbe } from "./probe.js";
 import { createNeon } from "./neon.js";
@@ -47,6 +48,7 @@ import { keyOf } from "./keys.js";
 import { createForest } from "./forest.js";
 import { createLandmarks } from "./landmarks.js";
 import { createStreet } from "./street.js";
+import { createFestive } from "./festive.js";
 import { createWalk } from "./walk.js";
 import { createMonuments } from "./monuments.js";
 import { createNightMap } from "./nightmap.js";
@@ -225,8 +227,12 @@ export async function createCity(kit, api) {
   const headL = new THREE.SpotLight(0xfff1d8, 0, 60, 0.55, 0.45, 1);
   scene.add(headL, headL.target);
   // свет всех фонарей, вывесок и гирлянд района одной картой: см. nightmap.js
+  // три вида фонарей: уличный, три шара на пешеходной улице, один шар во дворе. Свет в карте ночи и настоящая лампа рядом
+  const LAMPS = [[[2.7, 1.78, 0.92, 6.4, 21], [6.4, 0xffc27a, 5, 26]], [[2.4, 1.85, 1.18, 4.5, 15], [4.4, 0xffd9a4, 3.4, 18]], [[1.7, 1.24, 0.72, 3.8, 13], [3.7, 0xffcf92, 2.6, 15]]];
   const glowMap = createNightMap(THREE, headL), glowFrom = (P, R) => {
-    const L = [], R2 = R * R; for (const ch of chunks.values()) for (const l of ch?.grp?.userData.lamps || []) if ((l[0] - P.x) ** 2 + (l[1] - P.z) ** 2 < R2 * 2) L.push([l[0], l[1], 2.7, 1.78, 0.92, 6.4, 21]);
+    const L = [], R2 = R * R; for (const ch of chunks.values()) for (const l of ch?.grp?.userData.lamps || []) if ((l[0] - P.x) ** 2 + (l[1] - P.z) ** 2 < R2 * 2) L.push([l[0], l[1], ...LAMPS[l[2] || 0][0]]);
+    for (const ch of chunks.values()) for (const l of ch?.grp?.userData.festive || []) if ((l[0] - P.x) ** 2 + (l[1] - P.z) ** 2 < R2 * 2) L.push(l);
+    L.push(...festive.lights(P, R)); for (const l of X.glowExtra || []) if ((l[0] - P.x) ** 2 + (l[1] - P.z) ** 2 < R2 * 2) L.push(l);
     for (const l of hub?.lights || []) L.push([l[0], l[1], l[3][0] * 1.4, l[3][1] * 1.4, l[3][2] * 1.4, Math.max(2, l[2]), 11]);
     for (const s of signs.nearby(P.x, P.z, R)) { const c = neonOf(s), k = c ? neon.COL[c] : null; if (k) L.push([s.x + Math.sin(s.a) * 1.6, s.z + Math.cos(s.a) * 1.6, k[0] * 0.8, k[1] * 0.8, k[2] * 0.8, 2.9, 8]); }
     return L;
@@ -256,7 +262,7 @@ export async function createCity(kit, api) {
       lampLights.forEach((L, i) => {
         const b = i < nc ? null : best[i - nc];
         if (i < nc) { const l = col[i][1]; L.position.set(l[0], l[2], l[1]); L.color.setRGB(...l[3]); L.userData.k = l[4]; L.distance = l[5]; L.decay = l[7] ? 1.6 : 1.3; L.userData.fire = l[6]; L.userData.src = l[7]; }
-        else if (b) { L.position.set(b[1][0], 6.4, b[1][1]); L.color.set(0xffc27a); L.userData.k = 5; L.distance = 26; L.decay = 1.1; L.userData.fire = 0; L.userData.src = null; }
+        else if (b) { const q = LAMPS[b[1][2] || 0][1]; L.position.set(b[1][0], q[0], b[1][1]); L.color.set(q[1]); L.userData.k = q[2]; L.distance = q[3]; L.decay = 1.1; L.userData.fire = 0; L.userData.src = null; }
         else L.position.set(0, -50, 0);
       });
     }
@@ -349,7 +355,7 @@ export async function createCity(kit, api) {
   }
 
   // ───────── куски мира: настоящие тайлы 200 м ─────────
-  const signals = createSignals(THREE, G, TX.U), mesher = createMesher(THREE, art, cutAt, { signals });
+  const signals = createSignals(THREE, G, TX.U), mesher = createMesher(THREE, art, cutAt, { signals, solid: (x, z) => !!G.buildingAt(x, z, 0.5) || !!G.wet?.(x, z) });
   const piro = createPirogovka(THREE, art, G, cutAt, cars3d, CAR_SPECS);
   TX.start(["asphalt", "asphalt2", "slab", "foot", "granite", "ped", "lawn", "meadow"]);
   const sky = mesher.skyline(G.far);
@@ -520,11 +526,13 @@ export async function createCity(kit, api) {
   const probe = createProbe(THREE, renderer, scene, TX.U), probeAt = new THREE.Vector3(1e9, 0, 0); let probeN = 0;
   const q3 = () => post.mode === "high" || post.mode === "ultra";
   const things = createThings(THREE, scene, G, cars3d.envMap), anyRoad = (e) => e.cl <= 9, forest = createForest(THREE, scene, art.TREES, probe.mark), grass = createGrass(THREE, scene, G, TX.U), drifts = createDrifts(THREE, scene, G, TX), street = createStreet(THREE, { scene, TX, things, envMap: cars3d.envMap, hour: () => gameHour() }), marks = createLandmarks(THREE, G, TX, scene, () => gameHour()), monuments = createMonuments(THREE, G, TX, scene, street, cars3d.envMap);
+  const festive = createFestive(THREE, { neon, G, art, TX, envMap: cars3d.envMap, active: () => holidays() && season.winter });
   function buildTile(t) {
     const ch = mesher.build(t, true);
     decorate(t, ch.grp, ch.own);
     piro.decorate(t, ch.grp, ch.own); street.decorate(t, ch.grp, ch.own);
-    const str = neon.street(ch.grp.userData.lamps || []); if (str) { ch.grp.add(str); ch.own.push(str.geometry); }
+    const str = neon.street((ch.grp.userData.lamps || []).filter((l) => !l[2])); if (str) { ch.grp.add(str); ch.own.push(str.geometry); }
+    festive.decorate(t, ch);
     ch.grp.visible = !real3d;
     probe.mark(ch.grp); scene.add(ch.grp); scene.userData.pre = true;
     ch.grp.traverse((o) => { if (o.isInstancedMesh && o.castShadow && !o.customDepthMaterial && !(o.material.alphaTest > 0)) o.customDepthMaterial = darkI; });
@@ -639,7 +647,7 @@ export async function createCity(kit, api) {
   const pickR = (a) => a[Math.floor(Math.random() * a.length)];
 
   // ───────── дороги: люди по тротуарам, машины по своей полосе ─────────
-  const carRoad = (e) => e.cl <= 9;
+  const carRoad = (e) => e.cl <= 9 && !e.shut;
   const walkRoad = (e) => e.cl >= 2 && e.cl <= 10;
   const walk = createWalk(G, { walkRoad, green: (x, z, hx, hz) => signals.walk(x, z, hx, hz) });
   const curbRoad = (e) => e.cl >= 4 && e.cl <= 8 && e.len > 25;
@@ -2674,7 +2682,7 @@ export async function createCity(kit, api) {
     const s = seasonOf(C.settings); if (s.winter === season.winter && s.bare === season.bare) { season = s; return; } const win = s.winter !== season.winter, bare = s.bare !== season.bare; season = s;
     if (win) { crowdKit?.setWinter?.(s.winter); crowd?.redress?.(); }
     if (bare) { art.setSeason(s); forest.reset(); for (const key of [...chunks.keys()]) dropChunk(key); updateChunks(true); refreshMarkers(); }
-    post.mark();
+    festive.sync(scene); post.mark();
   }
   function applyGfx() {
     const q = C.settings.gfx;
@@ -2893,7 +2901,7 @@ export async function createCity(kit, api) {
     + C.garage.reduce((a, id) => a + (RIDES.find((r) => r.id === id)?.price || 0), 0)
     + HOME_LEVELS.slice(0, C.home + 1).reduce((a, l) => a + l.price, 0);
   const dots = createDots({ THREE }), dotsOn = () => active && !P.car && !P.knocked && !guns.aiming() && ui.dlg.hidden;
-  const X = { fall, syncSeason, moreLights: new Set(), bikes, dt: () => lastDt,
+  const X = { art, street, festive, fall, syncSeason, moreLights: new Set(), bikes, dt: () => lastDt,
     things, dot: dots.add,
     THREE, scene, camera, crowdKit, G, P, C, save, api, fmt, RIDES, GANGS, OWNERS, HOUSES, ALLBIZ, markers, homeMarker, TURF_FOR,
     buildCar, people, makeHuman, pose, labelTex, stripeTex, spotNear, putOn, aim, stepAgent, walk, follow, carRoad, laneOff, walkRoad, curbRoad, collide,
@@ -2920,6 +2928,8 @@ export async function createCity(kit, api) {
   X.salon = salon;
   load(0.45, "Собираю город"); try { await Promise.race([document.fonts.load('60px "Russo One"', "ХАПУГА"), new Promise((ok) => setTimeout(ok, 4000))]); } catch { /* нарисуем запасным шрифтом */ }
   document.fonts.load('800 italic 60px "Sofia Sans Extra Condensed"', "ПОЛИЦИЯ").then(() => cars3d.relabel()).catch(() => {});
+  await festive.ready; festive.sync(scene);
+  const frost = createFrost(X, { fall, cars: [traffic, pcars] });
   hub = createHub(X);
   life = createLife(X);
   online = createOnline(X);
@@ -3145,7 +3155,7 @@ export async function createCity(kit, api) {
     if (keys.has("d") || keys.has("arrowright") || keys.has("в")) mx += 1;
     if (keys.has("w") || keys.has("arrowup") || keys.has("ц")) mz -= 1;
     if (keys.has("s") || keys.has("arrowdown") || keys.has("ы")) mz += 1;
-    lastDt = dt; things.update(P, dt); street.update(dt); marks.update(P); monuments.update(P); forest.update(P, post.mode); grass.update(P, real3d || season.winter ? "low" : post.mode); drifts.update(P, season.winter && !real3d, post.mode === "low" ? 60 : 150);
+    lastDt = dt; things.update(P, dt); street.update(dt); festive.update(P, neon.lit); marks.update(P); monuments.update(P); forest.update(P, post.mode); grass.update(P, real3d || season.winter ? "low" : post.mode); drifts.update(P, season.winter && !real3d, post.mode === "low" ? 60 : 150);
     if (loadingMap) { if (loadReady) finishLoad(); else return; }
     // джойстик вперёд-назад и вбок — относительно того, куда смотрит камера
     if (P.car) { driveUpdate(dt); mx = mz = 0; }
@@ -3162,7 +3172,11 @@ export async function createCity(kit, api) {
     if (P.running && !(P.boost > 0)) P.stamina = Math.max(0, P.stamina - dt * 11);
     else if (!P.running) P.stamina = Math.min(100, P.stamina + dt * (P.moving ? 7 : 14));
     if (P.stamina <= 0 && sprint) { sprint = false; ui.run.classList.remove("on"); api.toast("Выдохся. Отдышись", 1100); }
-    if (P.moving && !P.car) {
+    const slide = P.car ? null : extras?.ice?.(dt, mx, mz, P.running); // на катке едет с накатом
+    if (slide) {
+      const x = P.x, z = P.z; [P.x, P.z] = collide(P.x + slide[0], P.z + slide[1], 0.4, P); const v = extras.slid(P.x - x, P.z - z, dt), go = P.moving; P.moving = go || v > 0.25;
+      if (fpv || aiming()) P.dir = look.yaw; else if (go) P.dir = turn(P.dir, Math.atan2(-mx, -mz), Math.min(1, dt * 5)); if (!extras.ny?.rent) P.phase += dt * (2 + v * 1.4);
+    } else if (P.moving && !P.car) {
       const slow = P.knocked ? 0.2 : P.handsUp ? 0.5 : aiming() ? 0.55 : 1;
       const sp = (P.running ? 8.4 : 1.6 + 2.8 * m) * (P.boost > 0 ? 1.35 : 1) * slow;
       const n = Math.hypot(mx, mz);
@@ -3685,7 +3699,7 @@ export async function createCity(kit, api) {
     cars3d.setEnv(1 - art.night * 0.85, art.night, q3() && !real3d ? probe.tex : null);
     cars3d.tick(scene, camera);
     TX.U.uTime.value = (now * 0.001) % 3600;
-    if (extras) { art.setWeather(extras.weather, lastDt, scene.background, season.winter); fall.flash.value = extras.flash; fall.update(lastDt, now, camera, extras.weather, !real3d, post.mode); }
+    if (extras) { art.setWeather(extras.weather, lastDt, scene.background, season.winter); fall.flash.value = extras.flash; frost.update(lastDt, season.winter && !real3d); fall.update(lastDt, now, camera, extras.weather, !real3d, post.mode); }
     art.leafCut.value.copy(cutAt.value);
     under.position.set(Math.round(camera.position.x / 30) * 30, -1.36, Math.round(camera.position.z / 30) * 30);
 
@@ -3751,7 +3765,7 @@ export async function createCity(kit, api) {
     if (v) { ui.wait.classList.remove("go"); ui.wait.classList.add("still"); ui.wait.textContent = WAIT; ui.wait.hidden = false; menu.keep = [P.x, P.z, P.dir]; const [x, z] = hub.W(2.95, 12.1); P.x = x; P.z = z; P.dir = hub.HUB.a + Math.PI + 0.5; tp.dist = 3; refreshHero(); applyGfx(); loadAround(x, z); }
     else { ui.wait.classList.remove("still", "go"); [P.x, P.z, P.dir] = menu.keep; camera.fov = baseFov; tp.fov = 0; camera.updateProjectionMatrix(); ui.wait.hidden = true; loadAround(P.x, P.z); }
   }
-  function menuTick(dt, now) { lastDt = dt; if (loadingMap) { if (!loadReady) return false; finishLoad(); } if (post.waiting) return true; menu.t += dt; things.update(P, dt); street.update(dt); marks.update(P); monuments.update(P); forest.update(P, post.mode); grass.update(P, season.winter ? "low" : post.mode); drifts.update(P, season.winter, 60); crowd.update(dt, () => {}, now); menu.ok = true; return true; }
+  function menuTick(dt, now) { lastDt = dt; if (loadingMap) { if (!loadReady) return false; finishLoad(); } if (post.waiting) return true; menu.t += dt; things.update(P, dt); street.update(dt); festive.update(P, neon.lit); marks.update(P); monuments.update(P); forest.update(P, post.mode); grass.update(P, season.winter ? "low" : post.mode); drifts.update(P, season.winter, 60); crowd.update(dt, () => {}, now); menu.ok = true; return true; }
   function menuCam() {
     const a = hub.HUB.a, s = Math.sin(menu.t * 0.11), [x, z] = hub.W(2.3 + s * 0.35, 15.9 + Math.cos(menu.t * 0.09) * 0.25), [lx, lz] = hub.W(2.1, 6); camera.position.set(x, 1.42 + Math.sin(menu.t * 0.17) * 0.05, z); camera.fov = 36; camera.lookAt(lx, 2.15, lz); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); return a;
   }

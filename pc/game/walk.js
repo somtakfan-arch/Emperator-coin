@@ -12,7 +12,7 @@ export function createWalk(G, { walkRoad, green }) {
   // ───────── полоса тротуара ─────────
   const bad = [];
   function build(e, q) {
-    const n = Math.max(2, Math.round(e.len / STEP) + 1), gap = e.len / (n - 1), lo = new Float32Array(n), hi = new Float32Array(n), ok = new Uint8Array(n), foot = e.cl === 10, inB = new Uint8Array(n), half = e.w / 2;
+    const n = Math.max(2, Math.round(e.len / STEP) + 1), gap = e.len / (n - 1), lo = new Float32Array(n), hi = new Float32Array(n), ok = new Uint8Array(n), hard = new Uint8Array(n), foot = e.cl === 10, inB = new Uint8Array(n), half = e.w / 2;
     const a0 = foot ? -Math.max(0.5, half - 0.4) : half + 0.5, a1 = foot ? Math.max(0.5, half - 0.4) : half + OUT, m = (a0 + a1) / 2; let full = true;
     for (let k = 0; k < n; k++) {
       const p = G.along(e, gap * k), nx = -p.dz * q, nz = p.dx * q, t = G.tileAt(p.x + nx * m, p.z + nz * m);
@@ -27,18 +27,20 @@ export function createWalk(G, { walkRoad, green }) {
       let best = 0, b0 = 0, run = 0, s0 = 0; const end = () => { if (run > best && best < 3) { best = run; b0 = s0; } run = 0; };
       for (let d = a0; d <= a1 + 0.01 && best < 3; d += 0.5) {
         const x = p.x + nx * d, z = p.z + nz * d; let free = true; for (let i = 0; i < bad.length; i += 2) if (d > bad[i] && d < bad[i + 1]) { free = false; break; }
-        if (free) { const tt = Math.floor(x / G.T) === t.i && Math.floor(z / G.T) === t.j ? t : G.tileAt(x, z) || t; if (tt.onRoad(x, z, 0.1) || G.wet(x, z) || (!run && G.buildingAt(x, z))) free = false; }
+        if (free) { const tt = Math.floor(x / G.T) === t.i && Math.floor(z / G.T) === t.j ? t : G.tileAt(x, z) || t; if (tt.onRoad(x, z, 0.1) || G.wet(x, z) || G.shut?.(x, z) || (!run && G.buildingAt(x, z))) free = false; }
         if (free) { if (!run) s0 = d; if (++run >= 8) end(); } else end();
       }
+      if (G.shut?.(p.x + nx * m, p.z + nz * m)) hard[k] = 1; // каток, ёлка: напрямик не пройти
       if (foot && G.buildingAt(p.x, p.z)) inB[k] = 1; // проход сквозь дом: арки у нас нет
       end(); if (best >= 2 || (foot && best)) { ok[k] = 1; lo[k] = b0; hi[k] = b0 + (best - 1) * 0.5; }
     }
     // короткие разрывы — перекрёсток, арка, въезд во двор — проходим напрямик; длинные значат, что тротуара тут нет
     let i0 = 0, i1 = n - 1, miss = 0; while (i0 < n && !ok[i0]) i0++; while (i1 >= 0 && !ok[i1]) i1--;
-    if (i0 > i1) return { ok: false, skip: e.len < 30, full, n, lo, hi, s0: 0, s1: e.len };
+    const was = ok.slice(); if (i0 > i1) return { ok: false, skip: e.len < 30, full, n, lo, hi, s0: 0, s1: e.len };
     for (let k = i0; k <= i1; k++) if (!ok[k]) { let j = k; while (!ok[j]) j++; const L = j - k; if ((L + 1) * gap > 24) miss += L; for (let c = k; c < j; c++) { const f = (c - k + 1) / (L + 1); lo[c] = lo[k - 1] * (1 - f) + lo[j] * f; hi[c] = hi[k - 1] * (1 - f) + hi[j] * f; } k = j; }
     for (let k = 0; k < i0; k++) { lo[k] = lo[i0]; hi[k] = hi[i0]; } for (let k = i1 + 1; k < n; k++) { lo[k] = lo[i1]; hi[k] = hi[i1]; }
     for (let k = 1; k < n; k++) if (inB[k] && inB[k - 1]) miss = n;
+    for (let k = i0; k <= i1; k++) if (hard[k] && !was[k]) miss = n;
     if (i0 * gap > 28) miss += i0; if ((n - 1 - i1) * gap > 28) miss += n - 1 - i1;
     return { ok: miss < n * 0.3, skip: false, full, n, lo, hi, s0: i0 * gap, s1: i1 * gap };
   }

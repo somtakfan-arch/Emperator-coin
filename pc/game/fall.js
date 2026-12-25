@@ -32,18 +32,29 @@ void main() { ${wrap}
   vec4 a = vec4(mat3(viewMatrix) * q, 1.0), e = vec4(mat3(viewMatrix) * (q - uV * L), 1.0); float z = max(0.3, -a.z); vec2 d = normalize(e.xy / max(0.2, -e.z) - a.xy / z + 1e-5), n = vec2(-d.y, d.x); float w = max(0.0016, uW * z); vec4 mv = mix(a, e, position.y); mv.xy += n * position.x * w; gl_Position = projectionMatrix * mv; vZ = z; vQ = vec2(position.x, position.y);
   vA = min(1.0, 0.0016 / w * 2.2) * smoothstep(20.0, 12.0, length(q.xz)) * smoothstep(0.35, 1.2, z) * 0.55; if (length(q * vec3(1.0, 0.8, 1.0)) < uDry) vA = 0.0; if (vA < 0.01) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vC = litAt(p) * 1.15; }`, fragmentShader: `varying vec2 vQ; ${FRAG}
 void main() { float a = (1.0 - vQ.x * vQ.x) * smoothstep(0.0, 0.18, vQ.y) * smoothstep(1.0, 0.45, vQ.y) * vA * room(); if (a < 0.004) discard; gl_FragColor = vec4(vC, a); }` }));
-  for (const m of [snow, rain]) { m.frustumCulled = false; m.visible = false; scene.add(m); }
+  // ───────── клубы: пар изо рта, выхлоп на морозе, пыль из-под коньков ─────────
+  const NP = 320, pg = new THREE.BufferGeometry(), pp = new THREE.BufferAttribute(new Float32Array(NP * 3), 3), pb = new THREE.BufferAttribute(new Float32Array(NP * 4), 4), pv = new THREE.BufferAttribute(new Float32Array(NP * 4), 4); for (const [k, a] of [["position", pp], ["aB", pb], ["aV", pv]]) { a.setUsage(THREE.DynamicDrawUsage); pg.setAttribute(k, a); } let head = 0, until = 0, clock = 0;
+  const puffs = new THREE.Points(pg, new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { ...common, uH: us.uH }, vertexShader: `attribute vec4 aB; attribute vec4 aV; uniform float uT; uniform float uH; varying vec3 vC; varying float vA; varying float vZ; varying float vR; ${LIGHT}
+void main() { float t = uT - aB.x, k = t / max(aB.y, 0.01); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vA = 0.0; vZ = 0.0; vR = 0.0; vC = vec3(0.0); gl_PointSize = 1.0; if (t < 0.0 || k >= 1.0) return;
+  vec3 p = position + aV.xyz * (1.0 - exp(-t * 2.4)) / 2.4 + vec3(0.12, 0.10, 0.07) * t; float r = mix(aB.z, aB.w, sqrt(k)); vec4 mv = viewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; float z = -mv.z; gl_PointSize = clamp(2.0 * r * uH / max(z, 0.2), 1.0, 260.0);
+  vZ = z - r * 0.4; vR = aB.x * 7.0 + k * 1.6; vA = aV.w * (1.0 - k) * (1.0 - k) * smoothstep(0.0, 0.06, k) * smoothstep(0.25, 0.8, z); vC = litAt(p) * 1.1; }`, fragmentShader: `varying float vR; ${FRAG}
+float h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }
+void main() { vec2 q = (gl_PointCoord - 0.5) * 2.0; float r = length(q), a = smoothstep(1.0, 0.1, r + (n2(q * 2.3 + vR) - 0.5) * 0.7) * vA * room(); if (a < 0.004) discard; gl_FragColor = vec4(vC, a); }` }));
+  // место, скорость, сколько живёт, размер в начале и в конце, плотность
+  function puff(x, y, z, vx, vy, vz, life, r0, r1, alpha) { const i = head; head = (head + 1) % NP; pp.setXYZ(i, x, y, z); pb.setXYZW(i, clock, life, r0, r1); pv.setXYZW(i, vx, vy, vz, alpha); for (const a of [pp, pb, pv]) a.needsUpdate = true; until = Math.max(until, clock + life); if (until - clock > 60) until = clock + life; }
+  for (const m of [snow, rain, puffs]) { m.frustumCulled = false; m.visible = false; scene.add(m); }
 
   const v = new THREE.Vector3(), LIM = { low: 0.3, mid: 0.55, high: 0.8, ultra: 1 }; let amount = 0, wet = 0;
   // on — под открытым небом ли камера; осадки начинаются и кончаются не разом
   function update(dt, now, cam, W, on, mode = "high") {
     amount += ((W.snow ? Math.min(1, 0.35 + W.snow * 0.33) : 0) - amount) * Math.min(1, dt * 0.6); wet += ((W.rain ? Math.min(1, W.rain * 0.62) : 0) - wet) * Math.min(1, dt * 0.8); const k = LIM[mode] || 1, wind = W.wind || 1.2;
-    snow.visible = on && amount > 0.02; rain.visible = on && wet > 0.02; scene.visible = snow.visible || rain.visible; if (!scene.visible) return; common.uT.value = (now / 1000) % 3600; const c = common.uC.value.setFromMatrixPosition(cam.matrixWorld); common.uM.value.set(c.x % BOX[0], c.y % BOX[1], c.z % BOX[2]);
+    snow.visible = on && amount > 0.02; rain.visible = on && wet > 0.02; clock = (now / 1000) % 3600; if (until - clock > 60) until = 0; puffs.visible = clock < until; scene.visible = snow.visible || rain.visible || puffs.visible; if (!scene.visible) return; common.uT.value = clock; const c = common.uC.value.setFromMatrixPosition(cam.matrixWorld); common.uM.value.set(c.x % BOX[0], c.y % BOX[1], c.z % BOX[2]);
     const gust = 0.75 + 0.35 * Math.sin(now / 2300) + 0.2 * Math.sin(now / 910), fast = W.snow > 1 ? 1.7 : 1;
     if (snow.visible) { sg.setDrawRange(0, Math.floor(NS * k * amount)); us.uGust.value = W.snow > 1 ? 0.8 : 0; offS.forEach((o, i) => { o.x = (o.x + wind * (0.55 + i * 0.2) * gust * dt) % BOX[0]; o.z = (o.z + wind * 0.35 * gust * dt) % BOX[2]; o.y = (o.y - (0.75 + i * 0.28) * fast * dt) % BOX[1]; }); }
     if (rain.visible) { rg.instanceCount = Math.floor(NR * k * wet); v.set(wind * 0.055, -1, wind * 0.02).normalize(); ur.uV.value.copy(v); offR.forEach((o, i) => { const s = 7.5 + i * 0.9; o.x = (o.x + v.x * s * dt) % BOX[0]; o.y = (o.y + v.y * s * dt) % BOX[1]; o.z = (o.z + v.z * s * dt) % BOX[2]; }); }
   }
   // post.js перед рисованием: глубина кадра, размер, угол камеры
   function wire(depth, cam, w, h) { common.tD.value = depth; common.uCam.value.set(cam.near, cam.far, 1, 1); common.uPx.value.set(1 / w, 1 / h); const t = Math.tan((cam.fov * Math.PI) / 360) / (cam.zoom || 1); us.uH.value = h / (2 * t); ur.uW.value = (1.1 * 2 * t) / h; }
-  return { scene, update, wire, dry: common.uDry, flash: common.uFlash, set(k, w) { amount = k; wet = w; } };
+  return { scene, update, wire, puff, dry: common.uDry, flash: common.uFlash, set(k, w) { amount = k; wet = w; } };
 }

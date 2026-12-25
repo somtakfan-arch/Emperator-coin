@@ -368,13 +368,34 @@ void facadeX(inout vec3 col, inout vec3 em, inout float gl, float u, float vv, f
 }
 // арочный проём: q в метрах от середины низа, hw — полуширина, ht — высота до начала арки. Меньше нуля — внутри
 float archD(vec2 q, float hw, float ht) { return q.y > ht ? length(vec2(q.x, q.y - ht)) - hw : max(abs(q.x) - hw, -q.y); }
-// то, что нельзя рисовать обычным домом: 20 и 27 глухая стена (27 подсвечена ночью), 21 стройка, 22 кирпич Кремля, 23 церковь,
+// то, что нельзя рисовать обычным домом: 20 и 27 глухая стена (27 подсвечена ночью), 21 стройка, 28 дом на реставрации, 22 кирпич Кремля, 23 церковь,
 // 24 храм Василия Блаженного, 25 Исторический музей, 26 ГУМ. alt: у Кремля это стена, у церкви барабан купола
 void facadeL(inout vec3 col, inout vec3 em, inout float gl, float u, float v, float Wd, float H, float base, float fh, int st, float sd, bool alt, int mt) {
   vec3 wall = col, white = vec3(0.90, 0.88, 0.83), c = wall;
   gLay = mt > 0 ? mt - 1 : L_PLASTER; gK = 1.0; gDirt = 0.5;
   if (st == 20 || st == 27) return;
   float d = H - v;
+  if (st == 28) { // дом на реставрации: леса закрыты полотном с отпечатанным фасадом или светлой сеткой, внизу забор с лампочками
+    float rl = fh > 0.5 ? clamp(fh, 3.0, 4.6) : 3.5, fold = vn1(vec2(u * 0.55 + sd, v * 0.16)) * 0.6 + vn1(vec2(u * 2.1, v * 0.35 + sd)) * 0.4; gK = 0.12; gDirt = 0.15; gRel = 0.0;
+    if (base < 0.1) { float bl = length(vec2((fract(u / 3.0) - 0.5) * 3.0, v - 2.86)); em += vec3(1.0, 0.70, 0.38) * (smoothstep(0.08, 0.05, bl) * 2.2 + 0.16 * exp(-bl * 1.7)) * uNight; }
+    if (base < 0.1 && v < 2.7) {
+      float p = fract(u / 2.4), m = mod(floor(u / 2.4) + sd, 6.0); c = (m < 0.5 ? vec3(0.03, 0.09, 0.20) : vec3(0.44, 0.46, 0.48)) * (0.86 + 0.14 * vn1(vec2(u, v) * 1.7)) * (0.90 + 0.10 * step(0.5, fract(u / 0.2)));
+      if (p < 0.014 || p > 0.986) c *= 0.4; if (v > 2.55) c = vec3(0.12, 0.12, 0.13); col = c; return;
+    }
+    float body = max(1.0, H - 0.8), nt = max(1.0, floor(body / rl + 0.4)), th = body / nt, ti = min(nt - 1.0, floor(v / th)), y = v - ti * th, nb = max(1.0, floor(Wd / 2.7 + 0.4)), bw = Wd / nb, x = (fract(u / bw) - 0.5) * bw;
+    float hw = min(0.58, bw * 0.28), y0 = 0.85, y1 = th - 0.65, e = y1 > y0 + 0.5 && bw > 1.6 ? max(abs(x) - hw, max(y0 - y, y - y1)) : 9.0;
+    if (fract(sd * 0.3819 + 0.2) > 0.62) { // сетка: сквозь неё видны стойки лесов и проёмы
+      c = mix(vec3(0.47, 0.50, 0.51), vec3(0.60, 0.62, 0.61), fold); if (e < 0.0) c *= 0.70; if (abs(fract(u / 2.5) - 0.5) > 0.486) c *= 0.74; if (abs(fract(v / 2.0) - 0.5) > 0.474) c *= 0.78;
+    } else {
+      vec3 wh = vec3(0.78, 0.77, 0.74); c = mix(wall, vec3(dot(wall, vec3(0.333))), 0.15); if (ti < 0.5) c *= fract(y / 0.42) < 0.07 ? 0.72 : 0.94;
+      if (e < 0.0) { c = mix(vec3(0.045, 0.055, 0.07), vec3(0.17, 0.20, 0.24), clamp((y - y0) / (y1 - y0), 0.0, 1.0) * 0.75 + 0.25 * vn1(vec2(u, v) * 1.5)); if (abs(x) < 0.035 || e > -0.06 || abs(y - mix(y0, y1, 0.66)) < 0.035) c = wh * 0.85; }
+      else if (e < 0.15 || (ti > 0.5 && ti < 1.5 && y > y1 && y < y1 + 0.15 + (hw + 0.25 - abs(x)) * 0.5) || (y < y0 && y > y0 - 0.16 && abs(x) < hw + 0.24)) c = wh;
+      if (d < 0.75) c = d < 0.12 || (d > 0.32 && d < 0.42) ? wh * 0.66 : wh; else if (ti > 0.5 && y < 0.18) c = wh * (y < 0.05 ? 0.66 : 1.0);
+      c = mix(c, vec3(0.60, 0.61, 0.62), 0.10);
+    }
+    if (abs(fract(u / 4.0 + 0.5) - 0.5) * 4.0 < 0.018 || abs(fract(v / 6.0 + 0.5) - 0.5) * 6.0 < 0.018) c *= 0.72; // швы полотна
+    col = c * (0.84 + 0.28 * fold); return;
+  }
   if (st == 21) {
     fh = fh > 0.5 ? fh : 3.3;
     float fl = floor(v / fh), f = v - fl * fh, nb = max(1.0, floor(Wd / 6.0 + 0.3)), bw = Wd / nb, x = abs(fract(u / bw + 0.5) - 0.5) * bw, k = fh1(vec2(floor(u / (bw * 2.0)) + sd, floor(fl * 0.5)));
@@ -669,8 +690,8 @@ vec3 wallDetail(inout vec3 col, inout float rough, inout vec3 em, float u, float
   // ночная подсветка, как в центре Москвы: тёплые прожекторы у земли бьют вверх по простенкам старых домов
   if (uNight > 0.02 && !flatTop) {
     float us = floor(vFac.x + 0.5), hs = fract(floor(vFac.z + 0.5) * 0.3819 + 0.17), old = us == 2.0 || us == 5.0 || us == 8.0 || us >= 10.0 ? 0.30 : us == 1.0 || us == 7.0 ? 0.62 : 0.93;
-    if (us >= 22.0) em += col * vec3(1.0, 0.72, 0.42) * (0.55 + 0.45 * exp(-v * 0.09)) * (0.80 + 0.35 * nz.r) * (0.7 + 0.3 * dot(nrm, gWn)) * (us == 26.0 ? 0.18 : 0.34) * uNight;
-    else if (us == 20.0 || us == 21.0) {} else if (hs > old) {
+    if (us >= 22.0 && us < 27.5) em += col * vec3(1.0, 0.72, 0.42) * (0.55 + 0.45 * exp(-v * 0.09)) * (0.80 + 0.35 * nz.r) * (0.7 + 0.3 * dot(nrm, gWn)) * (us == 26.0 ? 0.18 : 0.34) * uNight;
+    else if (us == 20.0 || us == 21.0 || us == 28.0) {} else if (hs > old) {
       float P = 4.4 + 2.2 * fract(hs * 7.3), x = (fract(u / P) - 0.5) * P, h = max(0.0, v - 0.25), w = 0.42 + 0.30 * h, I = exp(-x * x / (w * w)) * smoothstep(0.0, 0.7, h) * (1.0 / (1.0 + 0.22 * h + 0.018 * h * h)) * (0.8 + 0.2 * dot(nrm, gWn));
       em += col * mix(vec3(1.0, 0.55, 0.22), vec3(1.0, 0.74, 0.46), fract(hs * 13.7)) * I * 3.4 * uNight;
     }
@@ -833,6 +854,8 @@ export function createArt(THREE, renderer, scene, TX) {
     glass: std({ color: "#28333f", roughness: 0.1, metalness: 0.6 }),
     pole: metal("#34363c", 0.55),
     lamp: std({ color: "#fff3d6", emissive: "#ffd08a", emissiveIntensity: 0.2 }),
+    // фонарь с шарами: цвет в вершинах, светится только плафон, он во второй половине картинки
+    globe: std({ vertexColors: true, roughness: 0.5, metalness: 0.15, emissive: "#ffdca8", emissiveIntensity: 0, emissiveMap: (() => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255, 255, 255, 255, 255]), 2, 1); t.needsUpdate = true; return t; })() }),
     pool2: new THREE.MeshBasicMaterial({ color: "#ffb860", transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, map: tex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); gr.addColorStop(0, "#fff"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, w, h); }) }),
     flower: [std({ color: "#e0456a" }), std({ color: "#f2c230" }), std({ color: "#f4f1ea" }), std({ color: "#9a5ad9" }), std({ color: "#ff7a2f" })],
   };
@@ -919,7 +942,8 @@ export function createArt(THREE, renderer, scene, TX) {
     skyU.uDay.value = Math.min(1, Math.max(0, day ? (hour < 7 ? hour - 6 : hour > 19.5 ? 20.5 - hour : 1) : 0));
     skyU.uSunC.value.copy(sun.color);
     renderer.toneMappingExposure = 1 + night * 0.12;
-    MAT.lamp.emissiveIntensity = 0.2 + night * 5;
+    MAT.lamp.emissiveIntensity = 0.2 + night * 5; MAT.globe.emissiveIntensity = night * 3.2;
+    hemi.intensity *= 1 + night * (0.25 + 0.3 * TX.U.uSnow.value); // ночью центр светится сам, снег добавляет
     MAT.pool2.opacity = night * 0.16; // сам свет лежит в карте, круг только намекает на фонарь
   }
 
@@ -1115,5 +1139,5 @@ diffuseColor *= texture2D(map, vMapUv, -0.8); // чётче: дрожь мелк
   const DULL = ["#ffffff", "#f2efec", "#e6e4e4", "#f6f0ea"];
   function setSeason(s) { if (s.bare === bare) return false; bare = s.bare; const K = treeKit(THREE, bare); TREES.forEach((t, i) => { t.kinds = K[i]; t.greens = bare ? DULL : t.summer; }); leafM.defines = bare ? { BARE: 1 } : {}; leafM.needsUpdate = true; leafMap(bare ? "twigs" : "leaves"); return true; }
 
-  return { MAT, setTime, setSeason, facadeMaterial, facadePolyMaterial, cutMaterial, TREES, leafCut, TX, dome, setWeather, get cloud() { return cloud; }, get night() { return night; }, get dusk() { return dusk; }, skyU, get hour() { return hour; }, sun, hemi, uNight };
+  return { MAT, setTime, setSeason, facadeMaterial, facadePolyMaterial, cutMaterial, TREES, leafM, leafCut, TX, dome, setWeather, get cloud() { return cloud; }, get night() { return night; }, get dusk() { return dusk; }, skyU, get hour() { return hour; }, sun, hemi, uNight };
 }

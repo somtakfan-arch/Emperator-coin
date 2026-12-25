@@ -93,6 +93,7 @@ export function createPcMenu({ tuner, save, persist, city, setVolume, toMenu, be
   let had = false;
   document.addEventListener("pointerlockchange", () => { if (document.pointerLockElement) { had = true; esc = false; return; } if (!had) return; had = false; if (!cursor()) { esc = true; setTimeout(() => { if (!cursor() && !document.pointerLockElement) openPause(); }, 60); } });
   addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && set.hidden) { const b = [...document.querySelectorAll(".back-btn")].find((q) => q.offsetParent); if (b) { e.preventDefault(); e.stopImmediatePropagation(); b.click(); return; } } // магазин, рекорды, код, аккаунт: Esc возвращает в меню
     if (e.target instanceof HTMLInputElement && e.target.type !== "range") return; const k2 = e.key, stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (!set.hidden) { if (k2 === "Escape") { stop(); closeSet(); } return; }
     const box = !pause.hidden ? pn : !menu.hidden ? nav : null;

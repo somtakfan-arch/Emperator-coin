@@ -7,6 +7,21 @@ const CELL = { lime: [0, 0.5], spruce: [0.5, 0.5], birch: [0, 0], maple: [0.5, 0
 const rng = (seed) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+// ───────── листва: карточка с веткой, нормаль как у объёма, в глубине темнее ─────────
+export function leafCards(THREE, cards, cell, take, grow, keep = 0) {
+const V3 = THREE.Vector3, UP = new V3(0, 1, 0);
+  const [cu, cv] = CELL[cell], P = [], N = [], U = [], C = [], I = [], q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v = new V3();
+  // keep: голая ветка издали крупнее, но дальше из кроны не торчит
+  cards.forEach((c, i) => {
+    if (!take(c, i)) return; const s = c.s * grow, b = P.length / 3, root = keep ? 1 - ((1 - c.root) * keep) / grow : c.root ?? 0.42; q.setFromUnitVectors(UP, c.u).multiply(q2.setFromAxisAngle(UP, c.a));
+    for (const [x, y, uu, vv] of [[-0.5, 0, 0, 0], [0.5, 0, 1, 0], [0.5, 1, 1, 1], [-0.5, 1, 0, 1]]) {
+      v.set(x * s * (c.w || 1), (y - root) * s * (c.l || 1), 0).applyQuaternion(q); P.push(c.p.x + v.x, c.p.y + v.y, c.p.z + v.z); const n = c.n.clone().addScaledVector(v, 0.35 / Math.max(0.3, s)).normalize(); N.push(n.x, n.y, n.z); U.push(cu + 0.003 + uu * 0.494, cv + 0.003 + vv * 0.494); C.push(c.ao, c.t);
+    }
+    I.push(b, b + 1, b + 2, b, b + 2, b + 3);
+  });
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setAttribute("aC", new THREE.Float32BufferAttribute(C, 2)); g.setIndex(I); return g;
+}
+
 export function treeKit(THREE, winter = false) {
   const V3 = THREE.Vector3, UP = new V3(0, 1, 0);
 
@@ -25,19 +40,7 @@ export function treeKit(THREE, winter = false) {
   }
   const bend = (a, b, lift, n) => { const m = a.clone().lerp(b, 0.5); m.y += lift; return Array.from({ length: n }, (_, i) => { const t = i / (n - 1); return a.clone().multiplyScalar((1 - t) * (1 - t)).addScaledVector(m, 2 * t * (1 - t)).addScaledVector(b, t * t); }); };
 
-  // ───────── листва: карточка с веткой, нормаль как у объёма, в глубине темнее ─────────
-  function leaves(cards, cell, take, grow, keep = 0) {
-    const [cu, cv] = CELL[cell], P = [], N = [], U = [], C = [], I = [], q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v = new V3();
-    // keep: голая ветка издали крупнее, но дальше из кроны не торчит
-    cards.forEach((c, i) => {
-      if (!take(c, i)) return; const s = c.s * grow, b = P.length / 3, root = keep ? 1 - ((1 - c.root) * keep) / grow : c.root ?? 0.42; q.setFromUnitVectors(UP, c.u).multiply(q2.setFromAxisAngle(UP, c.a));
-      for (const [x, y, uu, vv] of [[-0.5, 0, 0, 0], [0.5, 0, 1, 0], [0.5, 1, 1, 1], [-0.5, 1, 0, 1]]) {
-        v.set(x * s * (c.w || 1), (y - root) * s * (c.l || 1), 0).applyQuaternion(q); P.push(c.p.x + v.x, c.p.y + v.y, c.p.z + v.z); const n = c.n.clone().addScaledVector(v, 0.35 / Math.max(0.3, s)).normalize(); N.push(n.x, n.y, n.z); U.push(cu + 0.003 + uu * 0.494, cv + 0.003 + vv * 0.494); C.push(c.ao, c.t);
-      }
-      I.push(b, b + 1, b + 2, b, b + 2, b + 3);
-    });
-    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setAttribute("aC", new THREE.Float32BufferAttribute(C, 2)); g.setIndex(I); return g;
-  }
+  const leaves = (...a) => leafCards(THREE, ...a);
 
   // лиственное дерево: облачка веток на концах сучьев по неровной кроне
   function broad(o, seed) {

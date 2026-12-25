@@ -44,6 +44,8 @@ function applyFix(t) {
     for (let a = -1; a < 2; a++) for (let c = -1; c < 2; c++) for (const q of FIX.get(fixKey(i + a, j + c)) || []) { const e = Math.abs(q.x - x) + Math.abs(q.z - z); if (e > 0.5 || Math.abs(Math.min(127, w) - q.w) > 0.6 || Math.abs(Math.min(127, d) - q.d) > 0.6) continue; const s = e + Math.abs(q.h - b.h0) + Math.abs(q.mh - b.mh); if (s < best && s < 1) { best = s; f = q; } }
     if (!f) continue; b.kind = f.kind; b.up = f.up; b.mat = f.mat; b.st = f.st; b.wall = f.wall; b.roof = f.roof; if (f.fh) b.fh = f.fh; if (f.rh < 65535) b.rh = f.rh / 10; if (f.kind === KIND.skip) b.flags |= 1; if (f.st === 23) b.flags |= 4;
   }
+  // невысокий «дом-стройка» в центре на деле стоит на реставрации, под полотном
+  for (const b of t.b) if (b.st === 21 && b.h <= 24 && b.mh < 0.2 && b.rings[0][0] ** 2 + b.rings[0][1] ** 2 < 2700 ** 2) b.st = 28;
   for (const b of MINI.get(t.i + "," + t.j) || []) { box(b); if (b.st === 23 || ((b.rs === 5 || b.rs === 4) && b.st === 20)) b.flags |= 4; b.tile = t; b.idx = t.b.length; t.b.push(b); }
 }
 function box(b) {
@@ -428,7 +430,7 @@ export async function loadGeo(base) {
   G.segsNear = (x, z, r) => {
     const out = new Set();
     for (let i = Math.floor((x - r) / SC); i <= Math.floor((x + r) / SC); i++)
-      for (let j = Math.floor((z - r) / SC); j <= Math.floor((z + r) / SC); j++) { const l = segGrid.get(i + "," + j); if (l) for (const s of l) out.add(s); }
+      for (let j = Math.floor((z - r) / SC); j <= Math.floor((z + r) / SC); j++) { const l = segGrid.get(i + "," + j); if (l) for (const s of l) if (!s[4]?.off) out.add(s); }
     return out;
   };
   // толкаем круг радиуса r из стен; если упёрся в воду — не пускаем

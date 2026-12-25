@@ -11,10 +11,11 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
   const paintOf = (rgb) => {
     const mx = Math.max(...rgb), mn = Math.min(...rgb), s = mx ? (mx - mn) / mx : 0;
     if (s < 0.08) { const v = mx / 255; if (v > 0.3 && v < 0.76) { const k = 255 * (v + (0.76 - v) * 0.6) / mx; return [rgb[0] * k, rgb[1] * k * 0.985, rgb[2] * k * 0.95]; } return rgb; }
-    const warm = rgb[0] === mx && rgb[2] <= rgb[1] * 1.1, lilac = rgb[1] === mn && rgb[2] > rgb[1] * 1.12, lim = warm ? 0.62 : lilac ? 0.13 : 0.27; // сиреневых и ярко-синих домов в центре нет, есть пастельные
+    const warm = rgb[0] === mx && rgb[2] <= rgb[1] * 1.1, lilac = rgb[1] === mn && rgb[2] > rgb[1] * 1.12, lim = warm ? 0.62 : lilac ? 0.13 : 0.21; // сиреневых и ярко-синих домов в центре нет, есть пастельные
     if (s <= lim) return rgb;
-    const S = lim + (s - lim) * 0.15, up = warm ? 1 : Math.max(1, 186 / mx), k = S / s;
-    return rgb.map((c) => (mx - (mx - c) * k) * up);
+    const S = lim + (s - lim) * 0.15, up = warm ? 1 : Math.min(212 / mx, Math.max(1, 186 / mx)), k = S / s, out = rgb.map((c) => (mx - (mx - c) * k) * up);
+    if (!warm && !lilac && rgb[1] === mx && rgb[2] < rgb[1] * 0.92) out[0] += (out[1] - out[0]) * 0.3; // зелёная фасадная краска уходит в оливковый
+    return out;
   };
   const lin = (rgb) => { tmpC.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, SRGB); return [tmpC.r, tmpC.g, tmpC.b]; };
 
@@ -151,7 +152,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
       if (b.flags & 1) continue; // контур, у которого есть части: рисуем части
       const R0 = b.rings[0];
       if (R0.length < 6) continue;
-      const wallC = lin(b.st === 4 || b.st >= 10 ? b.wall : paintOf(b.wall)), roofC = lin(b.st >= 20 ? b.roof : paintOf(b.roof));
+      const wallC = lin(b.st === 4 || (b.st >= 10 && b.st !== 28) ? b.wall : paintOf(b.wall)), roofC = lin(b.st >= 20 && b.st !== 28 ? b.roof : paintOf(b.roof));
       const pitched = b.rs && b.rs !== 4 && b.rs !== 5 && b.rings.length === 1;
       const round = b.rs === 4 || b.rs === 5;
       const top = b.h - (b.rs && b.rh ? b.rh : 0);
@@ -592,6 +593,16 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
   // столб фонаря: чугунное основание, сужается кверху; плафон снизу шире
   const poleGeo = new THREE.LatheGeometry([[0.95, -0.5], [0.95, -0.44], [0.62, -0.42], [0.6, -0.34], [0.5, -0.33], [0.28, 0.5], [0, 0.5]].map(([x, y]) => new THREE.Vector2(x, y)), 8);
   const headGeo = new THREE.CylinderGeometry(0.36, 0.5, 1, 4, 1).rotateY(Math.PI / 4);
+  // фонари с шарами: на пешеходных улицах три шара на кованых дугах, во дворах и на аллеях один
+  function lantern(three) {
+    const P = [], N = [], C = [], U = [], I = [], H = three ? 4.5 : 3.7, dark = [0.022, 0.026, 0.027], milk = [0.78, 0.76, 0.70], turn = (l, n) => new THREE.LatheGeometry(l.map(([x, y]) => new THREE.Vector2(x, y)), n);
+    const add = (g, x, y, z, glow) => { const p = g.attributes.position, n = g.attributes.normal, b = P.length / 3; for (let i = 0; i < p.count; i++) { P.push(p.getX(i) + x, p.getY(i) + y, p.getZ(i) + z); N.push(n.getX(i), n.getY(i), n.getZ(i)); C.push(...(glow ? milk : dark)); U.push(glow ? 0.75 : 0.25, 0.5); } for (let i = 0; i < g.index.count; i++) I.push(b + g.index.getX(i)); g.dispose(); };
+    add(turn(three ? [[0.22, 0], [0.22, 0.1], [0.17, 0.14], [0.15, 0.55], [0.18, 0.6], [0.11, 0.68], [0.072, 0.8], [0.062, 1.6], [0.078, 1.64], [0.054, 1.7], [0.045, H - 0.8], [0.07, H - 0.76], [0.042, H - 0.7], [0.038, H - 0.1], [0.1, H - 0.05], [0.11, H]] : [[0.13, 0], [0.13, 0.07], [0.085, 0.12], [0.072, 0.55], [0.048, 0.62], [0.04, H - 0.1], [0.09, H - 0.05], [0.09, H]], three ? 10 : 7), 0, 0, 0);
+    const ball = (x, y, r) => { add(new THREE.SphereGeometry(r, three ? 12 : 10, three ? 8 : 7), x, y + r * 0.92, 0, true); add(turn([[r * 0.42, r * 1.8], [r * 0.3, r * 1.98], [0.0, r * 2.3]], 6), x, y, 0); }; ball(0, H, three ? 0.2 : 0.21);
+    if (three) for (const s of [-1, 1]) { add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.03, H - 1.05], [0.24, H - 0.98], [0.46, H - 0.8], [0.52, H - 0.56]].map(([x, y]) => new THREE.Vector3(x * s, y, 0))), 8, 0.02, 5), 0, 0, 0); add(turn([[0.02, -0.1], [0.08, -0.03], [0.09, 0]], 7), 0.52 * s, H - 0.5, 0); ball(0.52 * s, H - 0.5, 0.17); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return g;
+  }
+  const ballGeo = [lantern(true), lantern(false)];
   const o3 = new THREE.Object3D();
   function build(t, lampsOn = true) {
     const grp = new THREE.Group();
@@ -675,6 +686,17 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
         acc -= L;
       }
     }
+    // пешеходные улицы, дворы, аллеи: фонари с шарами там, где до ближайшего далеко
+    const balls = [], lit = (x, z, r) => lamps.some((l) => (l[0] - x) ** 2 + (l[1] - z) ** 2 < r * r) || balls.some((l) => (l[0] - x) ** 2 + (l[1] - z) ** 2 < r * r), stuff = [...t.tree.map((q) => [q[0], q[1], 1.3]), ...(t.st?.items || []).map((q) => [q.x, q.z, 1.5]), ...(t.st?.mon || []).map((q) => [q[0], q[1], 4])], plazas = t.a.filter((q) => q.k === 11), plaza = (x, z) => plazas.some((q) => inRing(q.rings[0], x, z)), taken = (x, z) => t.onRoad(x, z, 0.35) || stuff.some((q) => (q[0] - x) ** 2 + (q[1] - z) ** 2 < q[2] * q[2]) || opt.solid?.(x, z);
+    if (lampsOn) for (const kind of [10, 11, 9]) for (const r of t.r) {
+      if (r.cl !== kind || r.flags & 6 || (kind === 10 && r.w < 5.5) || (kind === 11 && r.w < 2.2)) continue; const wide = kind === 10, P = r.pts, hw = wide ? r.w / 2 - 0.8 : r.w / 2 + 0.7, step = wide ? 21 : kind === 11 ? 27 : 34, keep = wide ? 9 : kind === 11 ? 20 : 22; let acc = step * 0.4, side = 1;
+      for (let q = 2; q < P.length; q += 2) {
+        const ax = P[q - 2], az = P[q - 1], L = Math.hypot(P[q] - ax, P[q + 1] - az); if (L < 0.1) continue; const dx = (P[q] - ax) / L, dz = (P[q + 1] - az) / L;
+        while (acc < L) { for (const s of wide && r.w > 7 ? [side, -side] : [side]) { const x = ax + dx * acc - dz * hw * s, z = az + dz * acc + dx * hw * s; if (!lit(x, z, keep) && !taken(x, z) && !(plaza(x, z) && (!wide || Math.hypot(x - 205, z + 224) < 260))) balls.push([x, z, Math.atan2(-dz, dx), wide ? 1 : 2]); } acc += step; side = -side; }
+        acc -= L;
+      }
+    }
+    for (const k of [1, 2]) { const L = balls.filter((l) => l[3] === k); if (!L.length) continue; const m = new THREE.InstancedMesh(ballGeo[k - 1], MAT.globe, L.length); L.forEach(([x, z, ry], i) => { o3.position.set(x, 0, z); o3.rotation.set(0, ry + (k === 1 ? Math.PI / 2 : 0), 0); o3.scale.set(1, 1, 1); o3.updateMatrix(); m.setMatrixAt(i, o3.matrix); }); m.castShadow = k === 1; m.receiveShadow = true; m.computeBoundingSphere(); grp.add(m); }
     if (lamps.length && lampsOn) {
       const n = lamps.length;
       const pole = new THREE.InstancedMesh(poleGeo, MAT.pole, n), arm = new THREE.InstancedMesh(G1, MAT.pole, n), head = new THREE.InstancedMesh(headGeo, MAT.lamp, n), pool = new THREE.InstancedMesh(discGeo, MAT.pool2, n);
@@ -691,6 +713,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
       pole.castShadow = true;
       for (const m of [pole, arm, head, pool]) { m.computeBoundingSphere(); grp.add(m); }
     }
+    if (balls.length) grp.userData.lamps = [...(grp.userData.lamps || []), ...balls.map(([x, z, , k]) => [x, z, k])]; // третье число: какой фонарь
     // светофоры
     if (t.sig.length && opt.signals) for (const m of opt.signals.tile(t)) { grp.add(m); own.push(m.geometry); }
     return { grp, own };
@@ -719,7 +742,7 @@ void main() {
     float f = glass ? band(vW.y / 3.8, 0.2, 1.0, py / 3.8) * (0.86 + 0.14 * band(vW.x / 1.6, 0.06, 1.0, px / 1.6)) : band(vW.y / 3.3, 0.26, 0.8, py / 3.3) * band(vW.x / 3.0, 0.27, 0.73, px / 3.0);
     float F = 0.16 + 0.7 * pow(1.0 - clamp(-dot(vd, n), 0.0, 1.0), 3.0); vec3 g = glass ? mix(vC * 0.42 * amb, sky * mix(vec3(0.80), vC * 1.25, 0.55), 0.30 + 0.45 * F) : mix(vec3(0.035, 0.04, 0.05), sky, F * 0.8);
     c = mix(c, g, f); c += mix(vec3(1.0, 0.72, 0.42), vec3(0.85, 0.92, 1.0), step(0.8, fract(h * 7.0))) * f * step(glass ? 0.62 : 0.55, h) * uNight * (glass ? 0.42 : 0.6);
-  } else if (st >= 22.0) c += vC * vec3(1.0, 0.74, 0.46) * 0.34 * uNight;
+  } else if (st >= 22.0 && st < 27.5) c += vC * vec3(1.0, 0.74, 0.46) * 0.34 * uNight;
   c = min(c, uHor * 0.90 + uNight); float hz = 1.0 - exp(-vD * 0.00042);
   gl_FragColor = vec4(mix(c, mix(uHor, uZen, 0.3) * 0.97, hz * 0.86), 1.0);
 #include <tonemapping_fragment>
