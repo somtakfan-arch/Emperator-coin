@@ -17,5 +17,5 @@ export function createProbe(THREE, renderer, scene, U, size = 256) {
     renderer.setRenderTarget(rt); renderer.shadowMap.autoUpdate = auto; renderer.toneMapping = tm; use(true);
   }
   const use = (v) => { const y = v && full; U.tPr.value = y ? cube.texture : null; U.uPr.value = y ? 1 : 0; };
-  return { update, use, mark, LAYER, cube, cc, get tex() { return full ? out?.texture || null : null; } };
+  return { update, use, mark, LAYER, cube, cc, sheet: [sheet, lens], get tex() { return full ? out?.texture || null : null; } };
 }

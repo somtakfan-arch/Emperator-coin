@@ -361,7 +361,7 @@ export async function createCity(kit, api) {
   const signals = createSignals(THREE, G, TX.U), mesher = createMesher(THREE, art, cutAt, { signals, solid: (x, z) => !!G.buildingAt(x, z, 0.5) || !!G.wet?.(x, z) });
   const piro = createPirogovka(THREE, art, G, cutAt, cars3d, CAR_SPECS);
   TX.start(["asphalt", "asphalt2", "slab", "foot", "granite", "ped", "lawn", "meadow"]);
-  scene.add(mesher.warm); const sky = mesher.skyline(G.far);
+  mesher.warm.traverse((o) => (o.userData.big = true)); scene.add(mesher.warm); const sky = mesher.skyline(G.far);
   if (sky.mesh) { sky.mesh.castShadow = false; scene.add(sky.mesh); }
   const chunks = new Map(); // "i,j" → { grp, own } или null для пустого тайла
   // ───────── настоящие дома Google 3D ─────────
@@ -525,10 +525,25 @@ export async function createCity(kit, api) {
   function reveal() { load(1); const w = ui.wait; w.classList.add("go"); setTimeout(() => { w.hidden = true; w.classList.remove("still", "go"); }, 650); }
   TX.hold = () => post.waiting; post.grain = kit.HUM.dither || null;
   post.onWait = (k, n, ms, st) => {
-    if (n) { load(0.66 + 0.3 * (k / n), `Готовлю графику: ${k} из ${n},`); if (ms > 250 || waitGfx) { waitGfx = true; ui.wait.hidden = false; ui.wait.textContent = `Готовлю графику: ${k} из ${n}`; } return; }
+    if (n) { load(0.64 + 0.24 * (k / n), "Готовлю графику"); if (ms > 250 || waitGfx) { waitGfx = true; ui.wait.hidden = false; ui.wait.textContent = `Готовлю графику: ${Math.round((100 * k) / n)}%`; } return; }
     if (waitGfx) { waitGfx = false; ui.wait.textContent = WAIT; if (!menu.on) ui.wait.hidden = true; }
     if (st && st.ms > 400) window.pc?.note(`шейдеры: ${st.n} за ${(st.ms / 1000).toFixed(1)} с, дольше всех: ${st.slow.slice(0, 4).map(([t, k2]) => (t / 1000).toFixed(1) + " " + k2).join(" | ")}`);
   };
+  // Первый кадр двора показываем, когда всё на месте: предметы, люди и картинки. Картинки отдаём видеокарте понемногу: иначе первый кадр
+  // ждал бы их все разом, и полоса внизу стояла бы
+  let yardSeen = false, pics = null, picN = 1, from = 0;
+  function pictures() {
+    const S = new Set(), put = (t) => { if (t?.isTexture && !t.isRenderTargetTexture && t.version > 0 && t.image && renderer.properties.get(t).__version !== t.version) S.add(t); };
+    scene.traverseVisible((o) => { for (const m of o.material ? [].concat(o.material) : []) { for (const k in m) put(m[k]); const u = renderer.properties.get(m).uniforms; for (const k in u) { const v = u[k]?.value; if (Array.isArray(v)) v.forEach(put); else put(v); } } });
+    return [...S];
+  }
+  function yardReady() {
+    if (yardSeen) return true; const now = performance.now(); from ||= now; if (!menu.on) return (yardSeen = true);
+    if (!folk || (things.busy && now - from < 15000)) { load(0.88 + 0.05 * (kit.HUM.dressed?.() ?? 1), "Одеваю прохожих"); return false; }
+    if (!pics) { pics = pictures(); picN = pics.length || 1; } while (pics.length && performance.now() - now < 14) renderer.initTexture(pics.pop());
+    if (pics.length) { load(0.93 + 0.06 * (1 - pics.length / picN), "Крашу стены"); return false; }
+    return (yardSeen = true);
+  }
   function updateChunks(all) {
     const T = G.T, pi = Math.floor(P.x / T), pj = Math.floor(P.z / T), R = viewTiles;
     G.ensure(P.x, P.z, (R + 1.5) * T);
@@ -2916,7 +2931,7 @@ export async function createCity(kit, api) {
   online = createOnline(X);
   X.life = life; X.online = online;
   crowd = createCrowd(X);
-  X.crowd = crowd;
+  X.crowd = crowd; scene.add(things.samples(), signs.samples(), ...(crowdKit?.samples ? [crowdKit.samples()] : [])); cars3d.tick(scene, camera); post.more.push(probe.sheet);
   extras = createExtras(X);
   econ = createEcon(X);
   X.extras = extras; X.econ = econ;
@@ -3664,7 +3679,7 @@ export async function createCity(kit, api) {
     if (fitR) { fitR(now, Math.min(0.05, (now - (salonT || now)) / 1000)); salonT = now; return; }
     if (salon.opened) { salon.render(now, Math.min(0.05, (now - (salonT || now)) / 1000)); salonT = now; return; }
     if (inside) { art.setTime(gameHour(), P.x, P.z); renderInside(now); return; }
-    if (!post.gate(scene, camera)) return false; // отражения и тени рисуют тот же город: пускаем их, только когда шейдеры готовы
+    if (!post.gate(scene, camera) || !yardReady()) return false; // отражения и тени рисуют тот же город: пускаем их, только когда шейдеры готовы
     const ride = P.car?.bike ? P.car : null, inCab = fpv && !!P.car && !ride && !menu.on; if (!inCab) leaveCab();
     hero.root.visible = menu.on || !P.car || !!ride || inCab;
     if (!P.car || menu.on) {

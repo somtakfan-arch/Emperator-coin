@@ -280,5 +280,7 @@ export function createSigns(THREE, scene, neon) {
       for (const q of byTile.get(i + "," + j) || []) if (q.s && !q.hide && Math.abs(q.x - x) < r && Math.abs(q.z - z) < r) out.push(q);
     return out;
   }
-  return { hooks, nearby, update, clear, setOn, setQuality, get count() { return built.size; }, get meshes() { return [...built.values()].filter(Boolean).flatMap((b) => [b.mesh, b.letters]); } };
+  // образцы щита, букв и трубок: шейдеры собираются заранее, до первой вывески
+  function samples() { const g = new THREE.Group(), q = new THREE.PlaneGeometry(0.1, 0.1); for (const m of [...pair(), tubeM]) g.add(new THREE.Mesh(q, m)); g.visible = false; g.userData.still = true; return g; }
+  return { samples, hooks, nearby, update, clear, setOn, setQuality, get count() { return built.size; }, get meshes() { return [...built.values()].filter(Boolean).flatMap((b) => [b.mesh, b.letters]); } };
 }

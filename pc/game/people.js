@@ -15,16 +15,16 @@ const PART = META.parts, NAMES = META.bones, BI = Object.fromEntries(NAMES.map((
 const TYPE = { cloth: 0, skin: 1, hair: 2, eye: 3 };
 
 // ───────── текстуры: стопки картинок одного размера ─────────
-const turn = pool(6);
+const turn = pool(6), sum = { n: 0, k: 0 }; // сколько картинок всего и сколько уже у видеокарты
 function stack(THREE, renderer, w, h, names, dir, srgb, note) {
   const gl = renderer.getContext(), tex = new THREE.DataArrayTexture(null, 1, 1, names.length), p = renderer.properties.get(tex), t = gl.createTexture(), lv = Math.floor(Math.log2(Math.max(w, h))) + 1;
   const bind = () => { renderer.state.activeTexture(gl.TEXTURE0); renderer.state.bindTexture(gl.TEXTURE_2D_ARRAY, t); };
   p.__webglTexture = t; p.__webglInit = true; bind(); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, lv, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, w, h, names.length);
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
   const an = gl.getExtension("EXT_texture_filter_anisotropic"); if (an) gl.texParameterf(gl.TEXTURE_2D_ARRAY, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-  const one = (n, i) => turn(async () => {
+  sum.n += names.length; const one = (n, i) => turn(async () => {
     const b = await createImageBitmap(await (await fetch(`${BASE}${dir}${n}.webp`)).blob(), { premultiplyAlpha: "none", colorSpaceConversion: "none", imageOrientation: "flipY" });
-    bind(); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); b.close(); note?.();
+    bind(); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, b); b.close(); sum.k++; note?.();
   });
   const ready = Promise.all(names.map(one)).then(() => { bind(); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); renderer.resetState(); });
   return { tex, ready };
@@ -344,5 +344,5 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     g.translate(-o3[0], -o3[1], -o3[2]); col.set(typeof color === "string" ? color : "#e2ad3e"); const hsl = col.getHSL({}); const m = new THREE.Mesh(g, typeof color !== "string" ? TM.gold : hsl.l < 0.12 ? TM.black : hsl.s < 0.22 ? TM.steel : hsl.h < 0.07 || hsl.h > 0.9 ? TM.rose : TM.gold); m.castShadow = true; h.chest.add(m); const d = h.dispose; h.dispose = () => { g.dispose(); d(); };
   }
   const costume = createCostumes(THREE, SK, NAMES, { m: PART.m_under?.layer, f: PART.f_under?.layer }), crowdKit = createMob(THREE, { META, NAMES, SK, motion, weld, dress, bodyMat, wear: (g, s, kind, lod) => { const c = kind && costume(kind, s, lod); return c ? graft(g, s, c.items, c.paint) : g; } });
-  return { ...old, grip: (h, s, k, name) => (h.pc ? fingers.grip(h, s, k, name) : old.grip(h, s, k)), gripMix: (h, s, a, b, k) => h.pc && fingers.mix(h, s, a, b, k), knuckle: fingers.knuckle, dither: (v) => { U.uDith.value = v; }, make, pose, setBag, setEnv, motion, dress, crowdKit, blades, MATS: { ...old.MATS, people: MATS }, ready, old };
+  return { ...old, dressed: () => sum.k / Math.max(1, sum.n), grip: (h, s, k, name) => (h.pc ? fingers.grip(h, s, k, name) : old.grip(h, s, k)), gripMix: (h, s, a, b, k) => h.pc && fingers.mix(h, s, a, b, k), knuckle: fingers.knuckle, dither: (v) => { U.uDith.value = v; }, make, pose, setBag, setEnv, motion, dress, crowdKit, blades, MATS: { ...old.MATS, people: MATS }, ready, old };
 }

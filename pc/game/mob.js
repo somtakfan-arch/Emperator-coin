@@ -81,6 +81,8 @@ vec3 crowdV(vec3 p, float j) { vec3 q = (PM * vec4(p, j)).xyz; q *= mix(vec3(1.0
     const L = Math.min(lod, 2); if (dark) g.groups = []; const m = new THREE.Mesh(g, dark ? matOf(L)[0] : matOf(L)); m.customDepthMaterial = depthOf(L); if (dark) { m.castShadow = true; m.layers.set(3); } m.frustumCulled = false; m.visible = false;
     return { m, a: buf.array, n: 0, cap, begin() { this.n = 0; }, end() { g.instanceCount = this.n; m.visible = this.n > 0; if (this.n) { buf.clearUpdateRanges(); buf.addUpdateRange(0, this.n * 28); buf.needsUpdate = true; } } };
   }
+  // образцы: ближние и дальние люди и их тени. Шейдеры собираются заранее, а не когда первый прохожий вышел из-за угла
+  function samples() { const g = new THREE.Group(), q = new THREE.PlaneGeometry(0.1, 0.1); for (const L of [1, 2]) for (const m of matOf(L)) { const o = new THREE.Mesh(q, m); o.customDepthMaterial = depthOf(L); o.castShadow = true; g.add(o); } g.visible = false; g.userData.still = true; return g; }
   const pick = (a, r) => a[r % a.length], LEG = { m: META.skel.m.J[0][1], f: META.skel.f.J[0][1] };
   // какое движение у прохожего сейчас: имя клипа и доля; фаза ходьбы — по пройденному пути
   function act(p, now) {
@@ -99,5 +101,5 @@ vec3 crowdV(vec3 p, float j) { vec3 q = (PM * vec4(p, j)).xyz; q *= mix(vec3(1.0
   const row = (p, n) => ROWS[(p.female ? "f" : "m") + n], H = [0, 0, 0];
   function hand(p) { const c = CLIPS[p.clip], o = (row(p, p.clip) + Math.floor(p.ct * c.n) % c.n) * 3; H[0] = hands ? hands[o] : 0.2; H[1] = hands ? hands[o + 1] : 0.9; H[2] = hands ? hands[o + 2] : 0; return H; }
   function write(a, o, p, now) { const c = CLIPS[p.clip], w = Math.max(0, 1 - (now - p.fade) / 260); a[o] = row(p, p.clip); a[o + 1] = c.n; a[o + 2] = p.ct * c.n; a[o + 3] = 0; if (w > 0.02 && p.was) { const q = CLIPS[p.was]; a[o + 4] = row(p, p.was); a[o + 5] = q.n; a[o + 6] = p.wasT * q.n; a[o + 7] = w; } else a[o + 7] = 0; }
-  return { get PUPS() { return now0; }, setWinter(on) { now0 = on ? WINTER : PUPS; }, FAB: PUPS.map(() => [0]), MARCH: [4, 19], FEST: { ded: N0, sneg: N0 + 1, m: [2, 3, 4, 5].map((k) => N0 + k), f: [6, 7, 8, 9].map((k) => N0 + k) }, mesh, act, hand, write, pc: true };
+  return { get PUPS() { return now0; }, setWinter(on) { now0 = on ? WINTER : PUPS; }, FAB: PUPS.map(() => [0]), MARCH: [4, 19], FEST: { ded: N0, sneg: N0 + 1, m: [2, 3, 4, 5].map((k) => N0 + k), f: [6, 7, 8, 9].map((k) => N0 + k) }, mesh, samples, act, hand, write, pc: true };
 }

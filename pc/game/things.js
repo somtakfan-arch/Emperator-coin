@@ -11,11 +11,18 @@ export function createThings(THREE, scene, G, envMap) {
   // модель → список { geo, mat, m, lod, r }: положение узла внутри файла запоминаем, чтобы ставить копиями. lod: вблизи как есть, подальше четверть
   // треугольников, вдали одна шестнадцатая. Кондиционеры на стенах без этого были четвертью всей работы видеокарты
   const lods = (g) => { const n = (g.index ? g.index.count : g.attributes.position.count) / 3; return n < 300 ? [g, g, g] : [g, slim(THREE, g, 0.25, 0.02), slim(THREE, g, Math.max(0.06, 90 / n), 0.08)]; };
+  // Одинаковый набор картинок и одни и те же настройки: тогда на все предметы хватает четырёх шейдеров вместо пятнадцати, и каждый собирается заранее
+  const dot = (...c) => { const t = new THREE.DataTexture(new Uint8Array(c), 1, 1); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; }, WHITE = dot(255, 255, 255, 255), FLAT = dot(128, 128, 255, 255);
+  function same(s) {
+    const m = new THREE.MeshStandardMaterial(); for (const k of ["name", "map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "roughness", "metalness", "emissiveIntensity", "opacity", "transparent", "alphaTest", "depthWrite"]) if (s[k] !== undefined) m[k] = s[k];
+    m.color.copy(s.color); m.emissive.copy(s.emissive); if (s.normalScale) m.normalScale.copy(s.normalScale); m.map ||= WHITE; m.normalMap ||= FLAT; m.roughnessMap ||= WHITE; m.metalnessMap ||= m.roughnessMap; m.side = THREE.DoubleSide; m.userData.tr = s.transmission || 0; return m;
+  }
+  let busy = 0; // сколько моделей ещё в пути
   function load(id) {
-    if (!cache.has(id)) cache.set(id, L.loadAsync("/assets/things/" + id + ".glb").then((g) => {
-      const out = []; g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (!o.isMesh) return; const m = o.material; m.envMap = envMap; m.envMapIntensity = 0.75; if (m.transmission > 0) { m.transmission = 0; m.transparent = true; m.opacity = /wine_(red|light)/.test(m.name) ? 0.85 : 0.38; m.depthWrite = false; m.roughness = Math.min(m.roughness, 0.12); m.envMapIntensity = 1.4; m.userData.glass = 1; } if (m.transparent && m.map && !m.userData.glass) { m.transparent = false; m.alphaTest = 0.5; } for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = 8; out.push({ geo: o.geometry, mat: m, m: o.matrixWorld.clone(), name: o.name }); });
+    if (!cache.has(id)) busy++, cache.set(id, L.loadAsync("/assets/things/" + id + ".glb").then((g) => {
+      const out = []; g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (!o.isMesh) return; const m = same(o.material); m.envMap = envMap; m.envMapIntensity = 0.75; if (m.userData.tr > 0) { m.transparent = true; m.forceSinglePass = true; m.opacity = /wine_(red|light)/.test(m.name) ? 0.85 : 0.38; m.depthWrite = false; m.roughness = Math.min(m.roughness, 0.12); m.envMapIntensity = 1.4; m.userData.glass = 1; } if (m.transparent && m.map && !m.userData.glass) { m.transparent = false; m.alphaTest = 0.5; } for (const t of [m.map, m.normalMap, m.roughnessMap]) if (t) t.anisotropy = 8; out.push({ geo: o.geometry, mat: m, m: o.matrixWorld.clone(), name: o.name }); });
       const b = new THREE.Box3(), q = new THREE.Box3(); for (const p of out) { p.geo.computeBoundingBox(); q.copy(p.geo.boundingBox).applyMatrix4(p.m); b.union(q); p.r = q.getSize(new THREE.Vector3()).length() / 2; p.lod = lods(p.geo); } out.box = b; return out;
-    }).catch((e) => { console.warn("[hapuga] предмет", id, e.message || e); return Object.assign([], { box: new THREE.Box3() }); }));
+    }).catch((e) => { console.warn("[hapuga] предмет", id, e.message || e); return Object.assign([], { box: new THREE.Box3() }); }).finally(() => busy--));
     return cache.get(id);
   }
   // одна вещь: группа, в которую модель приедет, когда загрузится. part — номер куска, если в файле набор
@@ -71,7 +78,7 @@ export function createThings(THREE, scene, G, envMap) {
   }
   function drop(key) { if (tiles.delete(key)) dirty = true; }
   // свои модели в той же раскладке: define — из готовых частей, alias — другое имя для файла со своими пределами
-  function define(id, parts, K) { const box = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3()), L = parts.map((p) => { p.geo.computeBoundingSphere(); return { geo: p.geo, mat: p.mat, ns: p.ns, m: new THREE.Matrix4(), lod: [p.geo, p.geo, p.geo], r: Math.max(0.3, p.geo.boundingSphere.radius) }; }); L.box = box; cache.set(id, Promise.resolve(L)); KIND[id] = K; }
+  function define(id, parts, K) { const box = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3()), L = parts.map((p) => { p.geo.computeBoundingSphere(); return { geo: p.geo, mat: (own.push(p), p.mat), ns: p.ns, m: new THREE.Matrix4(), lod: [p.geo, p.geo, p.geo], r: Math.max(0.3, p.geo.boundingSphere.radius) }; }); L.box = box; cache.set(id, Promise.resolve(L)); KIND[id] = K; }
   function alias(id, file, K) { KIND[id] = K; const mk0 = () => load(file); Object.defineProperty(KIND[id], "file", { value: file }); return mk0; }
   async function mk(id) { const K = KIND[id], L = await load(K.file || id); return L.filter((_, i) => K.part == null || K.part === i).map((p) => ({ im: [0, 1, 2, 2].map((k, i) => { const q = new THREE.InstancedMesh(p.lod[k], p.mat, K.n); q.count = 0; q.frustumCulled = false; q.castShadow = i === 3; q.receiveShadow = i < 3; if (i === 3) { q.layers.set(3); q.customDepthMaterial = DARK; } q.userData.still = true; scene.add(q); return q; }), m: p.m.clone(), y: L.box.min.y, r: p.r, ns: p.ns })); }
   const DARK = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
@@ -89,5 +96,12 @@ export function createThings(THREE, scene, G, envMap) {
       }
     }
   }
-  return { load, make, place, tile, drop, front, update, define, alias, KIND, set on(v) { on = v; if (!v) for (const R of ims.values()) R?.forEach((q) => { for (const o of q.im) o.count = 0; }); dirty = true; } };
+  // Образцы всех видов: в кадр не попадают, нужны, чтобы их шейдеры собрались вместе со всеми, а не в кадре, где предмет показался впервые
+  const own = [];
+  function samples() {
+    const g = new THREE.Group(), geo = new THREE.BoxGeometry(0.1, 0.1, 0.1), put = (q, m, dark = true) => { for (const o of [new THREE.InstancedMesh(q, m, 1), ...(dark ? [new THREE.Mesh(q, m)] : [])]) { if (o.isInstancedMesh) o.customDepthMaterial = DARK; o.castShadow = true; o.matrixAutoUpdate = false; g.add(o); } };
+    for (const o of [{}, { alphaTest: 0.5 }, { transparent: true, forceSinglePass: true, opacity: 0.4 }, { emissive: "#ffffff", emissiveMap: WHITE }]) { const { emissive, ...r } = o, m = same(new THREE.MeshStandardMaterial(emissive ? { ...r, emissive } : r)); if (o.forceSinglePass) m.forceSinglePass = true; m.envMap = envMap; put(geo, m); }
+    for (const p of own) put(p.geo, p.mat, false); g.visible = false; g.userData.still = true; return g;
+  }
+  return { get busy() { return busy + (dirty ? 1 : 0) + [...ims.values()].filter((v) => !v).length; }, samples, load, make, place, tile, drop, front, update, define, alias, KIND, set on(v) { on = v; if (!v) for (const R of ims.values()) R?.forEach((q) => { for (const o of q.im) o.count = 0; }); dirty = true; } };
 }

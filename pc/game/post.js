@@ -146,31 +146,45 @@ void main() {
     const def = (m, o) => { m.defines = o; m.needsUpdate = true; }; def(mGI, { TAPS: Math.max(1, Q.ao), ...(Q.gi ? { GI: 1 } : {}) }); def(mSSR, { STEPS: Math.max(1, Q.ssr) }); def(mVol, { STEPS: Math.max(1, Q.vol) }); def(mComb, { ...(Q.ao ? { AO: 1 } : {}), ...(Q.ssr ? { SSR: 1 } : {}), ...(Q.vol ? { VOL: 1 } : {}) }); def(mOut, mode === "low" ? {} : { DOF: 1 });
   }
   // ───────── сборка шейдеров ─────────
-  // Новая сцена или другая графика: запускаем сборку всех шейдеров разом, драйвер раскладывает их по ядрам. Пока не готово,
-  // кадр не рисуем и говорим, сколько осталось. Иначе игра замирала бы на каждом шейдере по очереди.
-  let asked = null, dirty = true, wait = null, shadowRT = null; const depthM = {}, stat = [], known = new WeakSet();
-  function compileAll(scene, cam) {
-    const tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; cam.updateMatrixWorld(); renderer.setRenderTarget(main); renderer.compile(scene, cam);
-    for (const m of [mComb, mBright, mDown, mUp, ...(Q.ao ? [mGI, mBlur] : []), ...(Q.ssr ? [mSSR] : []), ...(Q.vol ? [mVol] : []), ...(Q.taa ? [mTAA, mCopy] : [])]) { quad.material = m; renderer.compile(qs, qc); }
-    if (api.fx) { renderer.setRenderTarget(comb); renderer.compile(api.fx.scene, cam); }
-    renderer.setRenderTarget(null); quad.material = mOut; renderer.compile(qs, qc);
-    // карты теней рисуются своими шейдерами: собираем и их, по одному на каждый вид предмета
-    const seen = new Set(), was = [], sideOf = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
-    scene.traverse((o) => { if (!o.isMesh || !o.castShadow) return; const m = Array.isArray(o.material) ? o.material[0] : o.material, side = m.shadowSide ?? sideOf[m.side], c = o.customDepthMaterial, k = (c ? c.uuid : side + "," + !!m.alphaMap + "," + (m.alphaTest > 0 ? m.map?.uuid || 1 : 0)) + !!o.isInstancedMesh + !!o.isSkinnedMesh + !!o.instanceColor; if (seen.has(k) || seen.size > 60 || (!c && m.alphaTest > 0)) return; seen.add(k); was.push([o, o.material]); o.material = c || (depthM[side] ||= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side })); });
-    if (scene.userData.pre) { let o = null; scene.traverse((q) => { if (!o && q.isMesh && q.layers.isEnabled(PRE)) o = q; }); if (o) { const m = o.material; o.material = preM; try { renderer.setRenderTarget(main); renderer.compile({ traverse: (f) => f(o), traverseVisible() {} }, cam, scene); } finally { o.material = m; } } }
-    try { renderer.setRenderTarget(shadowRT ||= new THREE.WebGLRenderTarget(4, 4)); renderer.compile({ traverse: (f) => { for (const [o] of was) f(o); }, traverseVisible() {} }, cam, scene); } finally { for (const [o, m] of was) o.material = m; }
-    renderer.setRenderTarget(null); renderer.toneMapping = tm;
+  // Новая сцена или другая графика: собираем все шейдеры заранее, драйвер раскладывает их по ядрам. Отдаём ему понемногу: так видеокарта
+  // успевает рисовать меню и счётчик идёт. Пока не готово, кадр не рисуем. Иначе игра замирала бы на каждом шейдере по очереди.
+  let asked = null, dirty = true, wait = null, shadowRT = null; const stat = [], known = new WeakSet(), PAR = Math.max(6, (navigator.hardwareConcurrency || 4) * 2);
+  const bare = new THREE.Scene(), shade = new THREE.Scene(), inkM = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), SIDE = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide };
+  { const l = new THREE.AmbientLight(0, 0); l.castShadow = true; shade.add(l); } // «тени есть, ламп нет»: именно в таком виде three.js рисует карты теней после прохода глубины
+  // шейдер зависит от материала и от того, как предмет его показывает: копиями, со скелетом, точками
+  const form = (o) => { const a = o.geometry?.attributes || {}; return (o.isInstancedMesh ? (o.instanceColor ? "c" : "i") : "") + (o.isSkinnedMesh ? "s" : "") + (o.isPoints ? "p" : "") + (a.tangent ? "t" : "") + (a.color?.itemSize === 4 ? "a" : "") + (a.uv ? "u" : ""); };
+  const only = (o, cam, sc, m) => { const was = o.material; if (m) o.material = m; try { renderer.compile({ traverse: (f) => f(o), traverseVisible() {} }, cam, sc); } finally { o.material = was; } };
+  function plan(scene, cam) {
+    const J = [], big = [], seen = new Set(), add = (k, L, f) => { if (!seen.has(k)) { seen.add(k); L.push(f); } }, first = pre && scene.userData.pre;
+    scene.traverse((o) => {
+      if (!o.material || !(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return; const f = form(o), L = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of L) add(m.uuid + f, o.userData.big ? big : J, () => { renderer.setRenderTarget(main); only(o, cam, scene, m); });
+      if (!o.isMesh) return; if (first && o.layers.isEnabled(PRE)) add("глубина" + f, J, () => { renderer.setRenderTarget(main); bare.fog = scene.fog; only(o, cam, bare, preM); bare.fog = null; });
+      // карты теней рисуются своими шейдерами, без тумана. Настройки материала теней three.js берёт у самого предмета,
+      // повторяем за ним
+      if (o.castShadow) for (const m of L) { const c = o.customDepthMaterial || inkM, set = { side: m.shadowSide ?? SIDE[m.side], map: m.map || null, alphaMap: m.alphaMap || null, alphaTest: m.alphaTest }; add([c.uuid, f, set.side, m.map?.channel, m.alphaMap?.channel, m.alphaTest > 0].join(), J, () => { const fog = scene.fog; scene.fog = null; try { Object.assign(c, set); renderer.setRenderTarget(shadowRT ||= new THREE.WebGLRenderTarget(4, 4)); only(o, cam, first ? shade : scene, c); } finally { scene.fog = fog; } }); }
+    });
+    for (const m of [mComb, mBright, mDown, mUp, ...(Q.ao ? [mGI, mBlur] : []), ...(Q.ssr ? [mSSR] : []), ...(Q.vol ? [mVol] : []), ...(Q.taa ? [mTAA, mCopy] : [])]) J.push(() => { renderer.setRenderTarget(main); quad.material = m; renderer.compile(qs, qc); });
+    if (api.fx) J.push(() => { renderer.setRenderTarget(comb); renderer.compile(api.fx.scene, cam); });
+    for (const [o, c] of api.more) J.push(() => { renderer.setRenderTarget(main); renderer.compile(o, c); });
+    J.push(() => { renderer.setRenderTarget(null); quad.material = mOut; renderer.compile(qs, qc); }); return [...J, ...big];
   }
   // Готовый шейдер сразу и расспрашиваем про его переменные: three.js делает это при первом показе, и тогда каждый вопрос ждёт,
   // пока карта дорисует всё, что ей уже отдали. Здесь очередь пустая, и ответ приходит сразу
   const warm = (p) => { if (known.has(p)) return; known.add(p); p.getUniforms(); p.getAttributes(); };
   function ready(scene, cam) {
-    const now = performance.now();
-    if (dirty || asked !== scene) { asked = scene; dirty = false; compileAll(scene, cam); const L = renderer.info.programs.filter((p) => !known.has(p)); wait = L.length ? { L, n: L.length, t: now, slow: [] } : null; }
-    if (!wait) return true; const ms = Math.round(now - wait.t), live = new Set(renderer.info.programs); // удалённый за это время шейдер готовым не станет никогда
-    wait.L = wait.L.filter((p) => { if (!live.has(p)) return false; if (performance.now() - now > 12 || !p.isReady()) return true; warm(p); if (ms) wait.slow.push([ms, String(p.cacheKey).slice(-46).replace(/\s+/g, " ")]); return false; });
-    if (wait.L.length && ms < 90000) { api.onWait?.(wait.n - wait.L.length, wait.n, ms); return false; }
-    stat.push({ n: wait.n, ms, slow: wait.slow.sort((a, b) => b[0] - a[0]).slice(0, 60) }); if (stat.length > 40) stat.shift(); wait = null; api.onWait?.(0, 0, ms, stat[stat.length - 1]); return true;
+    const now = performance.now(), P = renderer.info.programs;
+    if (dirty || asked !== scene) { asked = scene; dirty = false; const J = plan(scene, cam); wait = { J, L: P.filter((p) => !known.has(p)), n: J.length, k: 0, made: 0, t: now, slow: [] }; }
+    if (!wait) return true; const ms = Math.round(now - wait.t);
+    if (wait.J.length && ms < 90000) {
+      // лампы ищем один раз на всю пачку, а не обходим сцену ради каждого шейдера
+      const lamps = [], rt = renderer.getRenderTarget(), tm = renderer.toneMapping; scene.traverseVisible((o) => { if (o.isLight) lamps.push(o); }); scene.traverseVisible = (f) => lamps.forEach(f); renderer.toneMapping = THREE.NoToneMapping; cam.updateMatrixWorld();
+      try { while (wait.J.length && wait.L.length < PAR && performance.now() - now < (wait.made ? 12 : 150)) { const n = P.length; wait.J.pop()(); for (let i = n; i < P.length; i++) { wait.L.push(P[i]); wait.made++; } } } finally { delete scene.traverseVisible; renderer.setRenderTarget(rt); renderer.toneMapping = tm; }
+    }
+    const live = new Set(P); // удалённый за это время шейдер готовым не станет никогда
+    wait.L = wait.L.filter((p) => { if (!live.has(p)) return false; if (performance.now() - now > 24 || !p.isReady()) return true; warm(p); if (ms) wait.slow.push([ms, String(p.cacheKey).slice(-46).replace(/\s+/g, " ")]); return false; });
+    const left = wait.J.length + wait.L.length; if (left && ms < 90000) { wait.k = Math.max(wait.k, wait.n - left); api.onWait?.(wait.k, wait.n, ms); return false; }
+    stat.push({ n: wait.made, ms, slow: wait.slow.sort((a, b) => b[0] - a[0]).slice(0, 60) }); if (stat.length > 40) stat.shift(); wait = null; api.onWait?.(0, 0, ms, stat[stat.length - 1]); return true;
   }
   // Сначала только глубина стен, крыш и дорог, без раскраски: закрытое ими потом не считается вообще. Чуть отодвигаем, чтобы сама стена прошла проверку
   const PRE = 2, preM = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
@@ -209,6 +223,6 @@ void main() {
   const late = () => { const L = renderer.info.programs.filter((p) => !known.has(p)); return L.map((p) => p.name + " " + String(p.cacheKey).slice(-70).replace(/\s+/g, " ")); };
   // карты теней видят ещё слой 3: там упрощённые копии людей и предметов, сами они в кадр не попадают
   { const SM = renderer.shadowMap, f = SM.render; SM.render = function (l, s, c) { const m = c.layers.mask; c.layers.enable(3); try { f.call(this, l, s, c); } finally { c.layers.mask = m; } }; }
-  const api = { late, get main() { return main; }, PRE, set pre(v) { pre = v; }, set maxK(v) { maxK = v; }, render, gate: (scene, cam) => { alloc(); return ready(scene, cam); }, setMode, drop, info, PRESETS, stat, onWait: null, grain: null, fx: null, mark() { dirty = true; }, get waiting() { return !!wait; }, get mode() { return mode; }, get q() { return Q; }, set scaleK(v) { scaleK = v; }, get scaleK() { return scaleK; }, reset() { fr = 0; } };
+  const api = { late, more: [], get main() { return main; }, PRE, set pre(v) { pre = v; }, set maxK(v) { maxK = v; }, render, gate: (scene, cam) => { alloc(); return ready(scene, cam); }, setMode, drop, info, PRESETS, stat, onWait: null, grain: null, fx: null, mark() { dirty = true; }, get waiting() { return !!wait; }, get mode() { return mode; }, get q() { return Q; }, set scaleK(v) { scaleK = v; }, get scaleK() { return scaleK; }, reset() { fr = 0; } };
   return api;
 }
