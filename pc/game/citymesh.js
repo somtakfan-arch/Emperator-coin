@@ -52,6 +52,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     granite: TX.mat("granite", { color: "#9c918a", size: 1.6, snow: 0.8, macro: 0.6 }),
     railing: metal("#2a2c31", { bars: true }),
     wall: TX.mat("brick", { color: "#a2604a", snow: 0.8, macro: 0.8 }),
+    bort: TX.mat("granite", { color: "#8f8781", snow: 0.8, macro: 0.5 }), plast: TX.mat("plaster", { color: "#ffffff", snow: 0.8, macro: 0.8 }), cope: TX.mat("concrete", { color: "#b3ada3", snow: 1, macro: 0.4 }),
     fence: metal("#2e3136", { bars: true }),
     retain: TX.mat("concrete", { color: "#a39d94", snow: 0.8, macro: 0.8 }),
   };
@@ -635,19 +636,19 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     add(out.gran.build(), GM.granite, false);
     add(out.rails.build(), GM.railing, false);
     // заборы и стены
-    const bars = { 1: [], 2: [], 3: [] };
+    const bars = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] }, PAINT = ["#d8b67a", "#d6cbb5", "#dfcb95", "#b9b4ab", "#e0dbd0", "#c9a98a"];
     for (const r of t.bar) {
-      const P = r.pts;
-      for (let q = 2; q < P.length; q += 2) bars[r.k]?.push([P[q - 2], P[q - 1], P[q], P[q + 1], r.h]);
+      const P = r.pts, q0 = Math.abs(Math.sin(P[0] * 12.9898 + P[1] * 78.233) * 43758.5453) % 1, k = r.k === 1 && q0 > 0.38 ? 4 : r.low ? 5 : r.k; // 4 — крашеная штукатурка, 5 — гранитный борт, 6 — плита сверху
+      for (let q = 2; q < P.length; q += 2) { const s = [P[q - 2], P[q - 1], P[q], P[q + 1], r.h, PAINT[Math.floor(q0 * 97) % PAINT.length]]; bars[k]?.push(s); if ((k === 1 || k === 4 || k === 5) && r.h > 0.8) bars[6].push(s); }
     }
-    for (const k of [1, 2, 3]) {
+    for (const k of [1, 2, 3, 4, 5, 6]) {
       const list = bars[k];
       if (!list.length) continue;
-      const m = new THREE.InstancedMesh(G1, k === 1 ? GM.wall : k === 2 ? GM.fence : GM.retain, list.length);
-      list.forEach(([ax, az, bx, bz, h], i) => {
+      const m = new THREE.InstancedMesh(G1, [, GM.wall, GM.fence, GM.retain, GM.plast, GM.bort, GM.cope][k], list.length);
+      list.forEach(([ax, az, bx, bz, h, c], i) => {
         const L = Math.hypot(bx - ax, bz - az);
-        o3.position.set((ax + bx) / 2, h / 2, (az + bz) / 2); o3.rotation.set(0, -Math.atan2(bz - az, bx - ax), 0);
-        o3.scale.set(L + 0.05, h, k === 1 ? 0.45 : k === 2 ? 0.06 : 0.35); o3.updateMatrix(); m.setMatrixAt(i, o3.matrix);
+        o3.position.set((ax + bx) / 2, k === 6 ? h + 0.045 : h / 2, (az + bz) / 2); o3.rotation.set(0, -Math.atan2(bz - az, bx - ax), 0);
+        o3.scale.set(L + (k === 6 ? 0.14 : 0.05), k === 6 ? 0.09 : h, [0, 0.45, 0.06, 0.35, 0.42, 0.35, h > 1.2 ? 0.6 : 0.46][k]); o3.updateMatrix(); m.setMatrixAt(i, o3.matrix); if (k === 4) m.setColorAt(i, new THREE.Color(c));
       });
       m.castShadow = k !== 2; m.receiveShadow = true; m.computeBoundingSphere(); // у решётки тень была бы сплошной
       grp.add(m);

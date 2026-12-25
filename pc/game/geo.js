@@ -88,7 +88,9 @@ function readTile(dv, o, i, j, T) {
   n = u16();
   for (let k = 0; k < n; k++) { const kind = u8(); t.rail.push({ k: kind, pts: pts() }); }
   n = u16();
-  for (let k = 0; k < n; k++) { const kind = u8(), h = u8() / 10; t.bar.push({ k: kind, h, pts: pts() }); }
+  for (let k = 0; k < n; k++) { const kind = u8(), h = u8() / 10; const P = pts(); let L = 0; for (let q = 2; q < P.length; q += 2) L += Math.hypot(P[q] - P[q - 2], P[q + 1] - P[q - 1]);
+    // короткая стенка без высоты на карте — это борт перехода, лестницы или въезда: низкая и каменная, а не кирпичный забор
+    t.bar.push(kind === 1 && h === 2.2 && L < 30 ? { k: 3, h: 1.1, pts: P, low: 1 } : { k: kind, h, pts: P }); }
   n = u16();
   for (let k = 0; k < n; k++) { t.tree.push([cx + dv.getInt16(o, true) / 10, cz + dv.getInt16(o + 2, true) / 10, dv.getUint8(o + 4)]); o += 5; }
   n = u16();

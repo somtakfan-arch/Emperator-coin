@@ -1,18 +1,29 @@
 // Известные дома центра: каждый собран по фотографиям из настоящих деталей (facadekit.js), а не узором на плоской стене.
 // Карта даёт только контур, а цвет, высоту и сам фасад задаём здесь: в карте мэрия была сиреневой, а «Националь» кирпичным.
 import { facadeKit, M, K } from "./facadekit.js";
+import { draw } from "./reliefs.js";
 
 const PI = Math.PI, GR = M.granite, LM = M.lime, CR = M.ceramic, BR = M.brick;
 // что за дом: центр контура на карте, высота стен, цвет (для дворов и дальнего вида), крыша. st — чем рисовать дворовые стены,
 // drop — убрать части дома с карты: они уже учтены в фасаде
 export const ICONS = {
-  mos: { at: [-556.3, -1018.2], h: 29, wall: "#b5503f", roof: "#4d5257" },
+  mos: { at: [-556.3, -1018.2], h: 29, wall: "#ad5b4c", roof: "#4d5257" },
   metropol: { at: [255.2, -708.1], h: 26, wall: "#d5c6aa", roof: "#565a5e", lv: 6 },
   duma: { at: [-116.8, -657.4], h: 40, wall: "#c8c5bc", roof: "#6d6e70", lv: 10, st: 7, drop: 1 },
   lub1: { at: [670.9, -984.2], h: 33.6, wall: "#cfa866", roof: "#5a5d61", lv: 8 },
   lub2: { at: [706.8, -958.6], h: 33.6, wall: "#cfa866", roof: "#5a5d61", lv: 8 },
   detmir: { at: [461.4, -908.4], h: 30, wall: "#dccba6", roof: "#63666a", lv: 7 },
   tsum: { at: [148.8, -977.2], h: 25.6, wall: "#d6cfbf", roof: "#5d6266", lv: 6 },
+  telegraph: { at: [-380.4, -741.2], h: 27, wall: "#a9a7a0", roof: "#5a5d60", lv: 7, drop: 1 },
+  national: { at: [-253.5, -529.1], h: 26, wall: "#d8cfbd", roof: "#565a5e", lv: 6 },
+  soyuz: { at: [-75.4, -777.6], h: 16, wall: "#b7cbb8", roof: "#66706c", lv: 3, drop: 1 },
+  manege: { at: [-323.8, -162.8], ring: [-371.5, -86, -322.5, -72.7, -276.1, -239.7, -325.1, -252.9], h: 14, wall: "#ead9a8", roof: "#5b5f63", lv: 1, drop: 13.9, st: 20 },
+  maly: { at: [181.6, -861.1], h: 17, wall: "#dfc48a", roof: "#5f6a66", lv: 3, drop: 1 },
+  pechat: { at: [314.0, -624.4], h: 11.4, wall: "#a9c8c3", roof: "#5e6a6c", lv: 2, drop: 1 },
+  eliseev: { at: [-659.4, -1375.7], h: 15.6, wall: "#d8cfbd", roof: "#5e6266", lv: 3, drop: 1 },
+  tretyakov: { at: [184.4, 1183.3], h: 12, wall: "#ab6757", roof: "#5f6f69", lv: 2, drop: 1 },
+  gmii: { at: [-760.7, 529.0], h: 15.4, wall: "#e0ddd3", roof: "#8f979b", lv: 2, drop: 1 },
+  rgb: { at: [-550.4, 46.0], h: 21, wall: "#d6d0c2", roof: "#6d7073", lv: 5, drop: 1 },
 };
 const HEX = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), KEYS = Object.entries(ICONS);
 
@@ -23,17 +34,19 @@ export function iconFix(t) {
     for (const b of t.b) {
       if ((b.mh || 0) > 0.5 || b.flags & 2 || Math.abs(b.cx - o.at[0]) > 0.6 || Math.abs(b.cz - o.at[1]) > 0.6) continue;
       b.icon = k; b.h = o.h; b.st = o.st ?? 5; b.wall = HEX(o.wall); b.roof = HEX(o.roof); b.rs = 0; b.rh = 0; b.mat = o.mt || 1; b.kind = 0; b.flags &= ~1; if (o.lv) { b.lv = o.lv; b.fh = o.h / o.lv; }
-      if (o.drop) for (const q of t.b) if (q !== b && q.flags & 2 && inside(b.rings[0], q.cx, q.cz)) q.flags |= 1;
+      if (o.drop) hide(t, b.rings[0], o.drop, b);
     }
+    if (o.ring) hide(t, o.ring, o.drop);
   }
 }
+const hide = (t, R, d, b) => { for (const q of t.b) if (q !== b && q.flags & 2 && inside(R, q.cx, q.cz)) { if (d === 1 || q.mh < d) q.flags |= 1; else if (q.mh < d + 0.5) { q.st = 20; q.wall = HEX("#e6dcc0"); } } };
 const inside = (R, x, z) => { let c = false; for (let i = 0, j = R.length - 2; i < R.length; j = i, i += 2) if (R[i + 1] > z !== R[j + 1] > z && x < ((R[j] - R[i]) * (z - R[i + 1])) / (R[j + 1] - R[i + 1]) + R[i]) c = !c; return c; };
 
 const dot = (F, x, z) => F.nx * x + F.nz * z;
 
 // ───────── мэрия, Тверская, 13: красные стены, белые колонны, золотой герб на фронтоне ─────────
 function mos(k) {
-  const cream = "#e0d4b8", red = "#b5503f", base = "#cfc6b0";
+  const cream = "#e0d4b8", red = "#ad5b4c", base = "#cfc6b0";
   for (const F of k.faces) {
     const st = dot(F, 0.85, -0.53) > 0.9 && F.mx > -540, mid = st && F.L > 20, side = F.L > 60 || F.L < 6 || st, L = F.L; if (!side) continue;
     // общие тяги по всему периметру: цоколь, пояс над третьим этажом, антаблемент
@@ -182,7 +195,134 @@ function tsum(k) {
 // круглое готическое окно: спицы и лепестки поверх стекла
 function wheel(F, s, y, r, o, col = "#ddd6c7") { const g = [29, K.grid, 3, 1], N = 16, A = F.skin(LM); for (let i = 0; i < N; i++) { const a = (i / N) * PI * 2, b = ((i + 1) / N) * PI * 2, f = (t, k, z = o) => [s + Math.cos(t) * r * k, y + Math.sin(t) * r * k, z]; F.quad([[s, y, o], f(a, 1), f(b, 1)], [0, 0, 1], "#ffffff", g, [[r, r], [r + Math.cos(a) * r, r + Math.sin(a) * r], [r + Math.cos(b) * r, r + Math.sin(b) * r]], [r * 2, r * 2]); if (i % 2 === 0) { const w = 0.05, nx = -Math.sin(a) * w, ny = Math.cos(a) * w; F.quad([[s + nx, y + ny, o + 0.07], [s - nx, y - ny, o + 0.07], [s + Math.cos(a) * r - nx, y + Math.sin(a) * r - ny, o + 0.07], [s + Math.cos(a) * r + nx, y + Math.sin(a) * r + ny, o + 0.07]], [0, 0, 1], col, A); F.ring(s + Math.cos(a + PI / 8) * r * 0.72, y + Math.sin(a + PI / 8) * r * 0.72, 0.42, 0.52, o, o + 0.08, col, LM, 1, 5); } } F.medal(s, y, 0.4, o + 0.06, col, col, LM); }
 
-const MAKE = { mos, metropol, duma, lub1: lubyanka, lub2: lubyanka, detmir, tsum };
+// ───────── Центральный телеграф: тёмный гранит, высокие стеклянные полосы между пилонами, на углу башня со светящимся шаром ─────────
+function telegraph(k) {
+  const g = "#55555a", st = "#b0aea6", lt = "#c3c0b6", fr = "#8e8c86";
+  for (const F of k.faces) {
+    const L = F.L, tower = L < 5.2 && F.mz < -758, back = dot(F, -0.74, 0.67) > 0.97; if (L < 5.2 && !tower) { F.tiers([], [[0, 6.6, g, GR, 2], [6.6, 27, st, LM, 3]]); F.band(0, L, 26.2, 0.8, 0.4, lt, LM); continue; }
+    if (tower) { const c = L / 2, w = L - 1.3; F.tiers([c], [[0, 6.6, g, GR, 2, [[0.3, w - 0.3, 5.2, { kind: K.shop, fr: 1, rev: 0.7, sur: 0, sill: 0, rc: g, mt: GR }]]], [6.6, 24.4, st, LM, 3, [[7.6, w, 15.2, { kind: K.glass, fr: 1, rev: 0.5, sur: 0, sill: 0, rc: fr, mt: LM }]]], [24.4, 31.4, st, LM, 3, [[25.4, 1.3, 1.7, { fr: 1, col: lt, mt: LM }]]]]); F.box(0, 0.6, 0, 24.4, 0, 0.5, st, LM, "tb", 3); F.box(L - 0.6, L, 0, 24.4, 0, 0.5, st, LM, "tb", 3); F.cornice(0, L, 24.2, 0.8, 0.8, lt, { mt: LM, dent: 0 }); F.cornice(0, L, 30.6, 0.8, 0.6, lt, { mt: LM, dent: 0 }); F.band(0, L, 6.3, 0.5, 0.3, lt, LM); F.quad([[0, 31.4, 0], [L, 31.4, 0], [c, 31.4, -6]], [0, 1, 0], "#77777a", F.skin(M.bitumen)); continue; }
+    const N = Math.max(1, Math.round((L - 1.2) / 4.9)), q = (L - 1.2) / N, S = F.axes(0.6, L - 0.6, N), w = q - 1.7;
+    F.tiers(S, [[0, 6.6, g, GR, 2, [[1.3, w * 0.82, 3.7, { fr: 1, rev: 0.4, sur: 0.14, col: "#6a6a6f", mt: GR }]]], [6.6, 22.4, fr, LM, 0, [[7.5, w, 14.2, { kind: back ? K.grid : K.glass, fr: 1, rev: 0.45, sur: 0, sill: 0, rc: fr, mt: LM }]]]]); F.tiers(S.flatMap((s) => [s - 0.95, s + 0.95]), [[22.4, 27, st, LM, 3, [[23.5, 1.2, 1.7, { fr: 1, col: lt, mt: LM, sur: 0.1 }]]]]);
+    F.band(0, L, 6.3, 0.6, 0.6, lt, LM); for (const s of S) for (const y of [10.7, 14.3, 17.9]) F.box(s - w / 2, s + w / 2, y, y + 0.75, -0.44, -0.18, "#6f6e6a", M.shutter, "lr"); for (let i = 0; i <= N; i++) { const s = 0.6 + i * q, a = Math.max(0, s - 0.85), b = Math.min(L, s + 0.85); F.box(a, b, 6.9, 22.2, 0, 0.42, st, LM, "tb", 3); F.box(Math.max(0, s - 0.45), Math.min(L, s + 0.45), 6.9, 22.2, 0.42, 0.72, lt, LM, "tb", 3); }
+    F.band(0, L, 22.1, 0.7, 0.85, lt, LM); F.cornice(0, L, 25.9, 1.1, 0.7, lt, { mt: LM, dent: 0 }); F.box(0, L, 27, 27.7, -0.5, -0.1, st, LM, "b");
+  }
+}
+
+// ───────── «Националь»: арки ресторана, эркеры, на срезанном углу мозаика под крышей ─────────
+function national(k) {
+  const g = "#99948a", st = "#dcd3c1", tr = "#ebe4d4", iron = "#23282a";
+  for (const F of k.faces) {
+    const L = F.L, moh = F.mx > -240 && dot(F, 0.75, 0.66) > 0.98 && L > 25, tv = dot(F, 0.68, -0.73) > 0.98 && F.mx > -225, cor = L < 5 && F.mx > -197; if (!moh && !tv && !cor) continue;
+    const N = cor ? 1 : Math.round(L / 4.2), q = L / N, S = F.axes(0, L, N), W = { col: tr, mt: LM, sur: 0.18, fr: 0, rev: 0.28 }, bay = cor ? [] : S.filter((_, i) => i % 4 === 1);
+    F.tiers(S, [[0, 5.2, g, GR, 2, [[0.7, Math.min(2.8, q - 1.2), 4.0, { arch: 0.55, kind: K.shop, fr: 2, rev: 0.45, sur: 0.2, col: "#aaa599", rc: g, mt: GR, sill: 0, key: 1 }]]], [5.2, 10.2, st, LM, 2, [[5.9, 2.2, 3.7, { ...W, arch: 1, key: 1, sur: 0.24 }]]], [10.2, 22.6, st, LM, 0, [[11.0, 1.7, 2.6, { ...W, sand: cor ? 3 : 2, gap: 0.05 }], [15.2, 1.7, 2.4, { ...W, sand: 1, gap: 0.05 }], [19.0, 1.7, 2.2, W]]], [22.6, 26, st, LM, 0, [[23.0, 1.5, 1.6, { ...W, sur: 0.12 }]]]]);
+    F.band(0, L, 0, 0.8, 0.15, "#6f6a63", GR); F.cornice(0, L, 5.0, 0.6, 0.4, tr, { mt: LM, dent: 0 }); F.cornice(0, L, 9.9, 0.45, 0.5, tr, { mt: LM, dent: 0 }); F.band(0, L, 14.5, 0.25, 0.12, tr, LM); F.band(0, L, 22.2, 0.4, 0.22, tr, LM);
+    for (const s of bay) { const a = s - 1.55, b = s + 1.55, o = 0.95; F.wall(a, b, 10.4, 21.6, [[11.2, 2.4], [15.2, 2.4], [18.9, 2.1]].map(([y, h]) => F.win(s, y, 2.2, h, { ...W, b: o, sur: 0.1 })), st, LM, 0, o); F.box(a, b, 10.4, 21.6, 0, o, st, LM, "f"); for (const y of [10.4, 14.4, 18.2, 21.4]) F.box(a - 0.1, b + 0.1, y, y + 0.25, 0, o + 0.12, tr, LM); F.relief(a + 0.2, b - 0.2, 14.7, 15.1, o + 0.03, tr, 2); F.balcony(a, b, 21.85, 1.05, tr, { mt: LM, iron }); }
+    for (let i = 0; i <= N; i++) F.pil(Math.min(L - 0.3, Math.max(0.3, i * q)), 10.4, 22.2, 0.52, 0.14, tr, { mt: LM });
+    for (const s of S) F.relief(s - 0.9, s + 0.9, 13.75, 14.4, 0.04, tr, 2); F.cornice(0, L, 24.8, 1.2, 1.0, tr, { mt: LM, dent: 0.3, step: 0.75 }); F.balus(0, L, 26, 1.0, 0.1, tr, LM, q); for (let i = 0; i <= N; i += 2) finial(F, Math.min(L - 0.5, Math.max(0.5, i * q)), 26, 0.75, 2.6, 0.2, tr, LM, 1);
+    if (cor) { F.box(0, L, 26, 30.6, -0.8, 0.12, st, LM, "b"); F.relief(0.25, L - 0.25, 27.0, 29.8, 0.14, "#ffffff", 1); F.cornice(0, L, 30.2, 0.7, 0.5, tr, { mt: LM, dent: 0.2 }); F.column(0.1, 10.4, 17.9, 0.32, { col: tr, mt: LM, out: 0.5, cap: tr }); }
+  }
+}
+
+// ───────── Дом Союзов: светло-зелёные стены, белые коринфские колонны ─────────
+function soyuz(k) {
+  const gn = "#b9cdba", w = "#f0ece0", b0 = "#d9dccd";
+  for (const F of k.faces) {
+    const L = F.L, dm = dot(F, 0.81, -0.58) > 0.98, ok = dot(F, 0.66, 0.75) > 0.98 && F.mz > -735; if (L < 3.6) { F.tiers([], [[0, 4.6, b0, M.plaster, 1], [4.6, 16, gn]]); F.cornice(0, L, 14.6, 1.4, 0.8, w, { dent: 0 }); continue; } if (!dm && !ok && !(dot(F, -0.65, -0.76) > 0.97) && F.mz < -735) { F.tiers(F.axes(0.5, L - 0.5, Math.max(1, Math.round(L / 3.6))), [[0, 16, gn, M.plaster, 0, [[1.3, 1.3, 2.2, { col: w }], [6.2, 1.3, 2.7, { col: w }], [11, 1.3, 1.5, { col: w }]]]]); F.cornice(0, L, 14.9, 1.1, 0.6, w, { dent: 0 }); continue; }
+    const N = Math.max(1, Math.round(L / 3.5)), q = L / N, S = F.axes(0, L, N), port = (dm && L < 25) || (ok && L > 11), W = { col: w, sur: 0.18, sp: 0.07 }, a = S.filter((_, i) => i % 2), b = S.filter((_, i) => !(i % 2));
+    F.tiers(S, [[0, 4.6, b0, M.plaster, 1, [[1.0, 1.4, 2.7, { ...W, arch: 1, sur: 0.1, key: 1 }]]], [4.6, 13.2, gn, M.plaster, 0, [[5.9, 1.5, 3.1, { ...W, sand: 2 }, a], [5.9, 1.5, 3.1, { ...W, sand: 1 }, b], [10.8, 1.4, 1.5, W]]]]); F.band(0, L, 0, 0.8, 0.12, "#a9a79c", LM); F.cornice(0, L, 4.4, 0.5, 0.4, w, { dent: 0 });
+    F.box(0, L, 13.2, 14.6, 0, port ? 0.5 : 0.2, w, M.plaster, "tb"); F.relief(0.1, L - 0.1, 13.7, 14.4, port ? 0.52 : 0.22, w, 2); F.cornice(0, L, 14.6, 1.4, 0.8, w, { b: port ? 0.4 : 0.1, dent: 0.3, step: 0.7 }); F.box(0, L, 16, 16.4, -0.3, 0.1, w, M.plaster, "b"); F.balus(0, L, 16.4, 0.9, 0.05, w, M.plaster, q);
+    for (let i = 0; i <= N; i++) { const s = Math.min(L - 0.55, Math.max(0.55, i * q)); if (port || (ok && L > 9)) F.column(s, 4.9, 13.2, 0.46, { ord: "cor", col: w, out: 0.42 }); else F.pil(s, 4.9, 13.2, 0.62, 0.16, w); }
+  }
+}
+
+// ───────── Манеж: бледно-жёлтые стены, белые полуколонны по всему периметру, арочные окна ─────────
+function manege(k) {
+  const y = "#ecd9a2", w = "#f1ece0", b0 = "#cbc4b4";
+  for (const F of k.faces) {
+    const L = F.L, end = L < 60, N = end ? 9 : Math.round(L / 4.5), q = L / N, S = F.axes(0, L, N), mid = S[N >> 1];
+    F.tiers(S, [[0, 1.1, b0, LM, 3], [1.1, 11.4, y, M.plaster, 0, [[2.9, 2.1, 5.6, { arch: 1, col: w, sur: 0.2, key: 1, rev: 0.4 }, end ? S.filter((s) => s !== mid) : S], ...(end ? [[1.1, 2.9, 6.6, { arch: 1, kind: K.shop, fr: 2, col: w, sur: 0.3, sill: 0, rev: 0.6, key: 1 }, [mid]]] : [])]]]); F.band(0, L, 0.9, 0.3, 0.3, w); for (const s of S) if (s !== S[N >> 1] || !end) F.box(s - 0.95, s + 0.95, 1.5, 2.4, 0, 0.07, w); if (end) { F.box(mid - 2, mid + 2, 0.7, 1.1, 0, 1.0, b0, LM, "b"); F.box(mid - 2.4, mid + 2.4, 0.35, 0.7, 0, 1.4, b0, LM, "b"); F.box(mid - 2.8, mid + 2.8, 0, 0.35, 0, 1.8, b0, LM, "b"); F.door(mid, 1.1, 2.7, 3.6, -0.3, "#6b4a2a"); F.gable(-1.0, L + 1.0, 14, 9.75, 0.03, 1.3, 0.6, w, "#ecdcae", M.plaster, 0); F.lathe(mid, 0.25, [[0.02, 16.2], [1.7, 16.25], [1.7, 16.3]], w, M.plaster, true, 10); F.medal(mid, 18.3, 1.5, 0.35, w, "#d9c48e", M.plaster); }
+    for (let i = 0; i <= N; i++) { const s = Math.min(L - 0.5, Math.max(0.5, i * q)); F.box(s - 0.72, s + 0.72, 0, 1.2, 0, end ? 1.2 : 0.75, b0, LM, "b"); F.column(s, 1.2, 11.4, 0.5, { ord: "tus", col: w, half: !end, out: 0.62 }); }
+    const o = end ? 0.9 : 0.35; F.box(0, L, 11.4, 12.9, 0, o, w, M.plaster, "tb"); for (let i = 0; i < N * 2; i++) { const s = (i + 0.5) * (L / N / 2); F.box(s - 0.3, s + 0.3, 12.15, 12.85, o, o + 0.08, w); } F.band(0, L, 12.0, 0.12, o + 0.06, w); F.cornice(0, L, 12.9, 1.1, 0.8, w, { b: o, dent: 0.24, step: 0.6 });
+  }
+}
+
+// ───────── Малый театр: жёлтые стены, белые наличники и арки входов ─────────
+function maly(k) {
+  const y = "#e0c68c", w = "#f1ebdc", b0 = "#e6d6b0";
+  for (const F of k.faces) {
+    const L = F.L; if (L < 7) { F.tiers([], [[0, 5.2, b0, M.plaster, 1], [5.2, 17, y]]); F.cornice(0, L, 5.0, 0.5, 0.35, w, { dent: 0 }); F.cornice(0, L, 15.6, 1.4, 0.8, w, { dent: 0 }); continue; }
+    const N = Math.max(1, Math.round(L / 3.9)), q = L / N, S = F.axes(0, L, N), W = { col: w, sur: 0.18, sp: 0.07 }, west = dot(F, -0.95, 0.3) > 0.97, wing = west && L < 30, door = west && !wing ? S.filter((_, i) => i % 4 === 1) : [];
+    F.tiers(S, [[0, 5.2, b0, M.plaster, 1, [[0.9, 1.8, 3.5, { ...W, arch: 1, key: 1, sur: 0.14, sill: 0 }, S.filter((s) => !door.includes(s))], [0.2, 2.0, 4.2, { ...W, arch: 1, key: 1, sur: 0.2, sill: 0, kind: K.shop, fr: 2, rev: 0.5 }, door]]], [5.2, 15.6, y, M.plaster, 0, [[6.4, 1.6, 3.3, { ...W, sand: wing ? 3 : 1, arch: wing ? 1 : 0 }], [11.9, 1.45, 1.7, W]]]]);
+    F.band(0, L, 0, 0.7, 0.12, "#8f8a80", GR); F.cornice(0, L, 5.0, 0.5, 0.35, w, { dent: 0 }); F.band(0, L, 11.0, 0.25, 0.1, w); if (wing) for (let i = 0; i <= N; i++) F.pil(Math.min(L - 0.4, Math.max(0.4, i * q)), 5.5, 15.4, 0.7, 0.16, w); F.box(0, L, 14.6, 15.6, 0, 0.12, w, M.plaster, "tb"); F.cornice(0, L, 15.6, 1.4, 0.9, w, { dent: 0.3, step: 0.72 }); F.box(0, L, 17, 18.0, -0.4, 0.0, y, M.plaster, "b"); F.box(0, L, 18.0, 18.2, -0.5, 0.1, w);
+    if (west && L > 60) { const c = L / 2; F.box(c - 9, c + 9, 17, 19.4, -1, 0.15, y, M.plaster, "b"); F.gable(c - 9.6, c + 9.6, 19.4, 2.6, -0.6, 0.6, 0.45, w, y, M.plaster, 4); F.relief(c - 5, c + 5, 17.7, 18.9, 0.17, w, 2); F.box(c - 8, c + 8, 4.7, 4.95, 0, 2.4, "#4b4f50", M.shutter); }
+  }
+}
+
+// ───────── Печатный двор: бело-бирюзовая готика, над воротами лев и единорог ─────────
+function pechat(k) {
+  const t = "#a6c9c4", w = "#f2eee4", b0 = "#d5dcd6", st = k.faces.filter((F) => dot(F, 0.78, 0.63) > 0.98 && F.L > 20);
+  for (const F of st) {
+    const L = F.L, mid = L < 23, H = mid ? 14.6 : 11.4, N = mid ? 5 : Math.round(L / 3.7), q = L / N, S = F.axes(0, L, N), c = L / 2, W = { col: w, sur: 0.2, sp: 0.09, fr: 0 }, lan = (s, y, ww, h) => F.win(s, y, ww, h, { ...W, arch: 1.7, kind: K.arch }), out = mid ? S.filter((s) => Math.abs(s - c) > 1) : S;
+    const low = out.map((s) => F.win(s, 1.3, 1.4, 2.4, { ...W, arch: 0.8 })), up = out.map((s) => lan(s, 5.5, mid ? 1.7 : 1.6, 3.9)); if (mid) { low.push([c - 1.8, c + 1.8, 0, 5.0, 1]); up.push(...[-2.1, 0, 2.1].map((d) => lan(c + d, 7.0, 1.25, 4.4))); F.jamb(c - 1.8, c + 1.8, 0, 5.0, 0, 1.2, w, M.plaster, 1); F.door(c, 0, 3.6, 5.0, -1.2, "#4e3524"); F.ring(c, 3.2, 1.8, 2.4, 0, 0.25, w); F.ring(c, 3.2, 2.55, 2.75, 0, 0.16, w); }
+    F.wall(0, L, 0, 4.6, low, b0, M.plaster, 1); F.wall(0, L, 4.6, H, up, t); F.band(0, L, 0, 0.7, 0.12, "#9b9a92", LM); F.band(0, L, 4.45, 0.4, 0.2, w);
+    for (let i = 0; i <= N; i++) { const s = Math.min(L - 0.35, Math.max(0.35, i * q)); if (mid && Math.abs(s - c) < 3) continue; F.lathe(s, 0.3, [[0.3, 4.85], [0.22, 5.1], [0.17, 5.25], ...Array.from({ length: 12 }, (_, j) => [j % 2 ? 0.2 : 0.145, 5.4 + j * 0.34]), [0.2, 9.5], [0.32, 9.8]], w, M.plaster, false, 8); F.box(s - 0.34, s + 0.34, 9.8, H - 0.3, 0, 0.5, w, M.plaster, "t"); }
+    F.relief(0.1, L - 0.1, 9.95, 10.7, 0.05, w, 2); F.cornice(0, L, H - 0.7, 0.7, 0.45, w, { dent: 0.2, step: 0.5, c0: mid ? null : undefined, c1: mid ? null : undefined }); for (let i = 0; i < N * 3; i++) { const s = ((i + 0.5) * L) / (N * 3); F.box(s - 0.36, s + 0.36, H, H + 0.8, -0.25, 0.1, w, M.plaster, "b"); } for (let i = 0; i <= N; i++) finial(F, Math.min(L - 0.35, Math.max(0.35, i * q)), H, 0.6, mid ? 3.6 : 2.6, 0.3, w, M.plaster);
+    if (mid) { for (const d of [-1, 1]) { F.lathe(c + d * 3.1, 0.42, Array.from({ length: 16 }, (_, j) => [j % 2 ? 0.3 : 0.21, 5.2 + j * 0.4]), w, M.plaster, false, 8); F.box(c + d * 3.1 - 0.42, c + d * 3.1 + 0.42, 11.4, 12.0, 0, 0.8, w); } F.box(0, L, 11.4, H, -9, 0, t, M.plaster, "fb"); F.quad([[0, H, 0], [L, H, 0], [L, H, -9], [0, H, -9]], [0, 1, 0], "#7a7d80", F.skin(M.bitumen)); F.quad([[0, 11.4, -9], [L, 11.4, -9], [L, H, -9], [0, H, -9]], [0, 0, -1], t, F.skin(M.plaster)); }
+  }
+}
+
+// ───────── Елисеевский: большие витрины-арки и парные колонны второго этажа ─────────
+function eliseev(k) {
+  const st = "#d9d1c0", w = "#ece6d8", b0 = "#c9c2b2";
+  for (const F of k.faces) {
+    const L = F.L, tv = dot(F, -0.8, 0.6) > 0.98; if (!tv && !(dot(F, 0.56, 0.83) > 0.98)) continue; if (L < 4) { F.tiers([], [[0, 6, b0, LM, 1], [6, 15.6, st, LM]]); F.cornice(0, L, 14.2, 1.4, 0.9, w, { mt: LM, dent: 0 }); continue; }
+    const N = Math.max(1, Math.round(L / 4.8)), q = L / N, S = F.axes(0, L, N), W = { col: w, mt: LM, sur: 0.2 }; F.tiers(S, [[0, 6, b0, LM, 1, [[0.5, q - 1.5, 4.7, { ...W, arch: 0.8, kind: tv ? K.shop : K.arch, fr: 2, rev: 0.5, key: 1, sill: 0 }]]], [6, 14.2, st, LM, 0, [[7.0, 1.9, 4.0, { ...W, arch: 1, key: 1 }], [11.9, 1.5, 1.3, W]]]]);
+    F.band(0, L, 0, 0.5, 0.14, "#7f7a72", GR); F.cornice(0, L, 5.8, 0.6, 0.6, w, { mt: LM, dent: 0 }); if (tv) for (let i = 0; i <= N; i++) for (const d of i === 0 ? [0.5] : i === N ? [-0.5] : [-0.45, 0.45]) F.column(i * q + d, 6.4, 13.2, 0.3, { ord: "cor", col: w, mt: LM, out: 0.42 }); else for (let i = 0; i <= N; i++) F.pil(Math.min(L - 0.35, Math.max(0.35, i * q)), 6.4, 13.2, 0.6, 0.15, w, { mt: LM });
+    F.box(0, L, 13.2, 14.2, 0, tv ? 0.75 : 0.2, w, LM, "tb"); F.relief(0.1, L - 0.1, 13.4, 14.0, tv ? 0.77 : 0.22, w, 2); F.cornice(0, L, 14.2, 1.4, 0.7, w, { mt: LM, b: tv ? 0.7 : 0.1, dent: 0.26, step: 0.65 }); F.balus(0, L, 15.6, 1.0, tv ? 0.6 : 0.05, w, LM, q); if (tv) for (let i = 0; i <= N; i++) finial(F, Math.min(L - 0.4, Math.max(0.4, i * q)), 15.6, 0.6, 2.3, 0.6, w, LM, 1); for (const s of S) if (tv) F.balcony(s - 1.2, s + 1.2, 6.9, 0.7, w, { mt: LM, iron: "#23282a", ex: 1 });
+  }
+}
+
+// ───────── Третьяковка: васнецовский фасад, красные стены, белый пояс с вязью и кокошник ─────────
+function tretyakov(k) {
+  const r = "#ab6757", w = "#efe8d8", b0 = "#d6cdba", M0 = k.near(201.7, 1175.8);
+  for (const F of k.faces) {
+    const L = F.L; if (L < 1.2) { F.tiers([], [[0, 12, r]]); continue; } const N = Math.max(1, Math.round(L / 3.6)), S = F.axes(0, L, N), main = F === M0, front = dot(F, 0.94, -0.33) > 0.98 && F.mx > 190, c = L / 2, W = { col: w, sur: 0.22, sp: 0.1, fr: 2 }, X = main ? S.filter((s) => Math.abs(s - c) > 2.2) : S;
+    F.tiers(X, [[0, 1.2, b0, LM, 3], [1.2, 7.6, r, M.plaster, 0, [[2.3, 1.3, 2.7, { ...W, arch: 0.8, sand: front ? 3 : 0 }]]], [7.6, 9.4, w, M.plaster], [9.4, 12, r, M.plaster, 0, [[9.9, 0.9, 1.3, { ...W, sur: 0.14 }]]]]); F.band(0, L, 7.4, 0.3, 0.22, w); F.band(0, L, 9.3, 0.3, 0.22, w); F.cornice(0, L, 11.2, 0.8, 0.5, w, { dent: 0.26, step: 0.55 }); if (front || L > 10) F.relief(0.1, L - 0.1, 9.65, 9.85, 0.05, "#ffffff", 1); for (let i = 0; i <= N; i++) { const s = Math.min(L - 0.3, Math.max(0.3, (i * L) / N)); if (!main || Math.abs(s - c) > 1.6) F.box(s - 0.24, s + 0.24, 1.2, 7.4, 0, 0.14, w, M.plaster, "tb", 1); }
+    if (main) { // крыльцо с шатром и кокошник с Георгием
+      F.box(c - 2.6, c + 2.6, 0, 0.6, 0, 2.6, b0, LM, "b"); for (const d of [-1, 1]) F.lathe(c + d * 2.1, 2.1, [[0.36, 0.6], [0.3, 0.9], [0.24, 1.1], [0.42, 1.9], [0.46, 2.2], [0.24, 2.7], [0.3, 3.0], [0.36, 3.3]], w, M.plaster, false, 10); F.box(c - 2.7, c + 2.7, 3.3, 4.1, 0, 2.7, w); F.relief(c - 2.6, c + 2.6, 3.45, 3.95, 2.72, "#ffffff", 1); F.gable(c - 2.8, c + 2.8, 4.1, 2.2, 0, 2.7, 0.3, w, r, M.plaster, 0); F.jamb(c - 1.2, c + 1.2, 0.6, 3.6, 0.1, 0.4, w); F.door(c, 0.6, 2.2, 3.0, 0.08, "#5a3a22");
+      const kk = [[-4.4, 12], [-4.4, 13.2], [-3.8, 14.8], [-2.4, 16.2], [-1.0, 17.0], [0, 18.6], [1.0, 17.0], [2.4, 16.2], [3.8, 14.8], [4.4, 13.2], [4.4, 12]]; for (let i = 0; i + 1 < kk.length; i++) { const a = kk[i], b = kk[i + 1]; F.quad([[c, 12, 0.1], [c + a[0], a[1], 0.1], [c + b[0], b[1], 0.1]], [0, 0, 1], r, F.skin(M.plaster)); F.quad([[c, 12, -0.7], [c + a[0], a[1], -0.7], [c + b[0], b[1], -0.7]], [0, 0, -1], r, F.skin(M.plaster)); const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l, 0]; F.quad([[c + a[0], a[1], -0.7], [c + b[0], b[1], -0.7], [c + b[0], b[1], 0.42], [c + a[0], a[1], 0.42]], n, w, F.skin(M.plaster)); const g = 0.87, m = (p) => [c + p[0] * g, 12 + (p[1] - 12) * g]; const p = m(a), q = m(b); F.quad([[c + a[0], a[1], 0.42], [c + b[0], b[1], 0.42], [q[0], q[1], 0.42], [p[0], p[1], 0.42]], [0, 0, 1], w, F.skin(M.plaster)); }
+      F.medal(c, 14.5, 1.75, 0.12, w, r, M.plaster);
+    }
+  }
+}
+
+// ───────── Музей на Волхонке: белый мрамор, ионические колонны, портик с фронтоном ─────────
+function gmii(k) {
+  const w = "#e4e1d8", b0 = "#bdb9af", sh = "#d3cfc4", P0 = k.near(-728.6, 553);
+  for (const F of k.faces) {
+    const L = F.L, front = dot(F, 0.85, 0.53) > 0.98, porch = F === P0, ret = L < 6.6 && F.mx > -741; if (ret) { F.box(0, L, 12.3, 15.4, -1.2, 0, w, LM, "", 0); F.box(0, L, 0, 3.0, -0.5, 0, b0, GR, "b", 2); F.wall(0, 0.01, 0, 0.01, [], w); F.cornice(0, L, 14.2, 1.2, 0.9, w, { mt: LM, dent: 0.24, step: 0.6 }); continue; }
+    if (porch) { // открытый портик: стена в глубине, шесть колонн впереди, широкая лестница
+      const c = L / 2, X = Array.from({ length: 6 }, (_, i) => 1.0 + (i * (L - 2)) / 5), o = -5.3; F.wall(-0.6, L + 0.6, 3.0, 12.3, [F.win(c, 3.0, 2.6, 6.2, { kind: K.door, b: o, col: w, mt: LM, sur: 0.4, sp: 0.12, sand: 2, sill: 0 }), ...[c - 5.4, c + 5.4].map((s) => F.win(s, 4.2, 1.7, 4.6, { b: o, col: w, mt: LM, sand: 1 }))], sh, LM, 3, o); F.door(c, 3.0, 2.6, 6.2, o - 0.1, "#6a4b2c"); F.quad([[0, 12.3, -5.4], [L, 12.3, -5.4], [L, 12.3, 0], [0, 12.3, 0]], [0, -1, 0], w, F.skin(LM)); F.box(0, L, 12.3, 14.2, -1.3, 0, w, LM); F.relief(0.4, L - 0.4, 13.2, 14.0, 0.02, w, 2); F.box(-0.2, L + 0.2, 2.6, 3.0, -5.4, 0.2, b0, GR, "b");
+      for (let i = 0; i < 9; i++) F.box(-0.2, L + 0.2, 0, 3.0 - (i + 1) * 0.32, 0.2 + i * 0.36, 0.2 + (i + 1) * 0.36, b0, GR, "b"); for (const s of X) F.column(s, 3.0, 12.3, 0.62, { ord: "ion", col: w, mt: LM, out: -0.75 }); F.cornice(0, L, 14.2, 1.2, 0.9, w, { mt: LM, dent: 0.24, step: 0.6 }); F.gable(-0.9, L + 0.9, 15.4, 3.6, -0.5, 0.9, 0.55, w, sh, LM, 7); F.relief(c - 5, c + 5, 15.7, 16.9, -0.26, w, 0); finial(F, c, 19.2, 0.9, 2.2, 0.6, w, LM, 1); continue; }
+    const N = Math.max(1, Math.round(L / 3.3)), q = L / N, S = F.axes(0, L, N), col = (front && L > 25) || (L > 20 && L < 30); F.tiers(S, [[0, 3.0, b0, GR, 2, [[1.0, 1.3, 1.3, { fr: 1, col: b0, mt: GR, sur: 0.1, sill: 0 }]]], [3.0, 12.3, sh, LM, 3, col ? [[4.6, 1.5, 4.6, { col: w, mt: LM, fr: 1, sand: 1 }]] : [[5.4, 1.5, 3.4, { col: w, mt: LM, fr: 1, sand: 2 }]]]]); F.band(0, L, 2.7, 0.4, 0.4, w, LM);
+    const o = col ? 0.9 : 0.12; F.box(0, L, 12.3, 14.2, 0, o, w, LM, "tb"); F.relief(0.1, L - 0.1, 13.0, 14.0, o + 0.02, w, front ? 0 : 2); F.cornice(0, L, 14.2, 1.2, 0.8, w, { mt: LM, b: o, dent: 0.24, step: 0.6 }); for (let i = 0; i <= N; i++) { const s = Math.min(L - 0.6, Math.max(0.6, i * q)); if (col) F.column(s, 3.0, 12.3, 0.46, { ord: "ion", col: w, mt: LM, out: 0.42 }); else F.pil(s, 3.1, 12.3, 0.8, 0.12, w, { mt: LM, leaf: 0 }); } F.box(0, L, 15.4, 16.2, -0.5, -0.05, w, LM, "b");
+  }
+}
+
+// ───────── Ленинская библиотека: прямоугольные пилоны во всю высоту, чёрный гранит, фигуры на карнизе ─────────
+function rgb(k) {
+  const st = "#d8d2c5", lt = "#e3ded2", g = "#2f2f33", dk = "#5a5852", stood = [];
+  for (const F of k.faces) {
+    const L = F.L; if (L < 5) { F.tiers([], [[0, 2.4, g, GR, 0], [2.4, 21, st, LM, 3]]); F.band(0, L, 20.2, 0.8, 0.4, lt, LM); continue; }
+    const front = F.mx > -526 && F.nx > 0.2, N = Math.max(1, Math.round(L / 4.4)), q = L / N, S = F.axes(0, L, N), w = front ? q - 1.5 : 1.9; F.tiers(S, [[0, 2.4, g, GR, 0], [2.4, 16.8, front ? dk : st, LM, front ? 0 : 3, front ? [[2.7, w, 13.6, { kind: K.glass, fr: 1, rev: 0.5, sur: 0, sill: 0, rc: dk, mt: LM }]] : [[3.4, w, 2.6, { fr: 1, col: lt, mt: LM }], [7.4, w, 2.6, { fr: 1, col: lt, mt: LM }], [11.6, w, 2.6, { fr: 1, col: lt, mt: LM }]]], [16.8, 21, st, LM, 3]]);
+    F.band(0, L, 2.1, 0.4, 0.3, g, GR); if (front) { for (let i = 0; i <= N; i++) { const s = i * q, a = Math.max(0, s - 0.7), b = Math.min(L, s + 0.7); F.box(a, b, 0, 1.0, 0, 1.35, g, GR, "b"); F.box(a, b, 1.0, 16.8, 0, 1.2, st, LM, "tb", 3); } F.box(0, L, 16.8, 17.5, 0, 1.3, lt, LM, "", 0); F.relief(0.2, L - 0.2, 17.9, 19.9, 0.03, lt, 0); for (let i = 0; i <= N; i++) { const s = Math.min(L - 0.7, Math.max(0.7, i * q)); const p = F.at(s, 0, 0); if (i % 2 === 0 && !stood.some((e) => Math.hypot(e[0] - p[0], e[2] - p[2]) < 5)) stood.push(p), figure(F, s, 21.4, 3.0, 0.4, "#8a857a"); } }
+    F.cornice(0, L, 20.1, 0.9, 0.8, lt, { mt: LM, dent: 0 }); F.box(0, L, 21, 21.4, -0.9, 0.1, lt, LM, "b");
+  }
+}
+// каменная фигура на краю крыши: ноги под складками, корпус, голова, в руке свиток
+function figure(F, s, y, h, o, col, mt = LM) { const u = h / 3, z = o - 0.45 * u; F.lathe(s, z, [[0.42 * u, y], [0.44 * u, y + 0.1 * u], [0.34 * u, y + 0.2 * u], [0.36 * u, y + 0.9 * u], [0.30 * u, y + 1.5 * u], [0.40 * u, y + 2.0 * u], [0.34 * u, y + 2.28 * u], [0.13 * u, y + 2.42 * u], [0.12 * u, y + 2.5 * u], [0.2 * u, y + 2.66 * u], [0.19 * u, y + 2.86 * u], [0.02, y + 3 * u]], col, mt, false, 8); F.box(s + 0.26 * u, s + 0.46 * u, y + 1.3 * u, y + 2.2 * u, z - 0.1 * u, z + 0.14 * u, col, mt, "b"); F.box(s - 0.46 * u, s - 0.26 * u, y + 1.45 * u, y + 2.2 * u, z - 0.1 * u, z + 0.14 * u, col, mt, "b"); F.box(s - 0.3 * u, s + 0.3 * u, y + 1.35 * u, y + 1.75 * u, z + 0.2 * u, z + 0.36 * u, col, mt); }
+
+const MAKE = { telegraph, national, soyuz, manege, maly, pechat, eliseev, tretyakov, gmii, rgb, mos, metropol, duma, lub1: lubyanka, lub2: lubyanka, detmir, tsum };
 // собрать дом. Возвращает номера рёбер, которые уже нарисованы: остальные стены рисует citymesh.js как обычно
 export function iconBuild(THREE, b, fac, detail = 2) {
   const k = facadeKit(THREE, fac, b.rings[0], b.h, b.cx + b.cz, detail), done = new Set(); for (const F of k.faces) { const { quad, wall } = F; F.wall = (...a) => { done.add(F.i); wall(...a); }; } MAKE[b.icon](k); return done;
@@ -190,7 +330,7 @@ export function iconBuild(THREE, b, fac, detail = 2) {
 
 // ───────── вывески, мозаики, часы и флаги: отдельные плоскости поверх собранных стен ─────────
 export function createIconic(THREE, TX) {
-  const cache = new Map(), clocks = [];
+  const cache = new Map(), clocks = [], spins = [];
   // светится ночью: сила своя у каждого материала, а шейдер один на всех
   const lit = (o, k) => { const m = new THREE.MeshStandardMaterial(o); m.customProgramCacheKey = () => "iconic"; m.onBeforeCompile = (sh) => { sh.uniforms.uNight = TX.U.uNight; sh.uniforms.uK = { value: k }; sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uNight; uniform float uK;").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.88, 0.70) * uNight * uK;"); }; return m; };
   const canvas = (w, h, draw) => { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d", { willReadFrequently: true }), w, h); return c; };
@@ -237,7 +377,16 @@ export function createIconic(THREE, TX) {
   }
   // флаг на древке: полотнище волной
   function flag(grp, F, s, y, o, w, h, cols) { const g = new THREE.PlaneGeometry(w, h, 14, 1).translate(w / 2, 0, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, Math.sin(x * 1.9) * 0.16 * Math.min(1, x)); p.setY(i, p.getY(i) - x * x * 0.018); } g.computeVertexNormals(); const c = canvas(64, 48, (q, a, b) => cols.forEach((e, i) => { q.fillStyle = e; q.fillRect(0, (b * i) / cols.length, a, b / cols.length + 1); })); put(grp, F, s, y, o, new THREE.Mesh(g, lit({ map: tex(c), side: THREE.DoubleSide, roughness: 0.8 }, 0.5))); }
-  const RU = ["#f2f2f0", "#1f4aa0", "#c4281f"];
+  // лепная картинка на стене: тот же рисунок в три слоя, чтобы был виден край
+  function plate(grp, F, s, y, o, w, h, kind, col, k = 0.25, n = 3) { const t = tex(draw(kind, 512, Math.round((512 * h) / w), col)), g = new THREE.PlaneGeometry(w, h); for (let i = 0; i < n; i++) put(grp, F, s, y, o + i * 0.05, new THREE.Mesh(g, lit({ map: t, color: i === n - 1 ? "#ffffff" : "#8f8b82", alphaTest: 0.5, roughness: 0.8 }, i === n - 1 ? k : 0))); }
+  // надпись на белом поясе: узкие высокие буквы в две строки
+  function band(grp, F, s, y, o, w, h, lines, ink) { const W = 2048, H = Math.round((W * h) / w), c = canvas(W, H, (g) => { g.fillStyle = ink; g.textAlign = "center"; g.textBaseline = "middle"; const q = H / lines.length; lines.forEach((t, i) => { g.save(); g.translate(W / 2, q * (i + 0.54)); g.font = `700 ${q * 0.92}px Georgia, serif`; const m = g.measureText(t).width; g.scale(Math.min(0.8, (W * 0.98) / m), 1); g.fillText(t, 0, 0); g.restore(); }); }); put(grp, F, s, y, o, new THREE.Mesh(new THREE.PlaneGeometry(w, h), lit({ map: tex(c), alphaTest: 0.4, roughness: 0.7 }, 0.15))); }
+  // стеклянный глобус: светится изнутри и медленно крутится
+  function globe(grp, F, s, y, o, r) {
+    const g = new THREE.Group(), m = new THREE.Mesh(new THREE.SphereGeometry(r, 36, 22), lit({ map: tex(draw("globe", 1024, 512)), roughness: 0.18, metalness: 0.05 }, 1.5)); m.rotation.z = 0.41; const q = new THREE.Group(); q.add(m); g.add(q); spins.push(m); const br = lit({ color: "#b98a3a", roughness: 0.35, metalness: 0.7 }, 0.25);
+    const rg = new THREE.Mesh(new THREE.TorusGeometry(r * 1.09, r * 0.045, 8, 48), br); rg.rotation.y = 0; g.add(rg); const eq = new THREE.Mesh(new THREE.TorusGeometry(r * 1.05, r * 0.035, 8, 48), br); eq.rotation.x = PI / 2 - 0.2; g.add(eq); const ft = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.2, r * 0.5, r * 0.5, 12), br); ft.position.y = -r * 1.3; g.add(ft); const pl = new THREE.Mesh(new THREE.BoxGeometry(r * 2.3, r * 0.18, r * 2.1), lit({ color: "#8a8780", roughness: 0.8 }, 0)); pl.position.y = -r * 1.6; g.add(pl); put(grp, F, s, y, o, g);
+  }
+  const RU = ["#f2f2f0", "#1f4aa0", "#c4281f"], SERIF = "700 PXpx Georgia, serif", GOLD = "#e3bb62";
   const DECOR = {
     mos(k, grp) { const F = k.faces.find((f) => f.L > 20 && dot(f, 0.85, -0.53) > 0.9 && f.mx > -540); flag(grp, F, F.L / 2 + 0.05, 39.2, 0.4, 3.6, 2.4, RU); put(grp, F, F.L / 2, 37.4, 0.4, new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 6.4, 8), lit({ color: "#d9dbdd", roughness: 0.35 }, 0.3))); },
     metropol(k, grp) { const A = k.near(246.6, -768.8), D = k.near(223, -694.9); lunette(grp, A, A.L / 2, 27.1, -0.12, 8.62, 0.62, dream); lunette(grp, D, D.L / 2, 27.1, -0.12, 6.42, 0.62, garden); letters(grp, D, D.L * 0.16, 27.05, 0.3, "МЕТРОПОЛЬ", 1.15, "#f2dfae", 1.5, "700 PXpx Georgia, serif"); letters(grp, A, A.L * 0.80, 27.05, 0.3, "МЕТРОПОЛЬ", 1.15, "#f2dfae", 1.5, "700 PXpx Georgia, serif"); },
@@ -245,9 +394,19 @@ export function createIconic(THREE, TX) {
     lub1(k, grp) { const F = k.faces.find((f) => f.L < 8 && f.L > 4.6 && f.mz > -921 && f.mx < 632); clock(grp, F, F.L / 2, 37.0, 0.22, 1.5); },
     detmir(k, grp) { const E = k.near(533, -905), S = k.near(464.8, -867.6); for (const [F, t] of [[E, "ДЕТСКИЙ МИР"], [S, "ЦЕНТРАЛЬНЫЙ ДЕТСКИЙ МАГАЗИН"]]) letters(grp, F, F.L / 2, 31.3, -0.1, t, 1.9, "#f4efe2", 1.5); },
     tsum(k, grp) { const F = k.near(125.3, -907.6), W = k.near(116.8, -928); letters(grp, F, F.L / 2, 4.55, 0.75, "ЦУМ", 1.0, "#f6f3ea", 1.6); letters(grp, W, W.L / 2, 4.55, 0.75, "ЦУМ", 1.0, "#f6f3ea", 1.6); },
+    telegraph(k, grp) { const F = k.near(-372.4, -765.8), T = k.near(-349.8, -738.1); globe(grp, F, F.L / 2, 9.2, 1.7, 1.55); clock(grp, F, F.L / 2, 29.2, 0.1, 1.1); letters(grp, T, T.L / 2, 27.72, -0.25, "ЦЕНТРАЛЬНЫЙ ТЕЛЕГРАФ", 1.7, "#eef4ff", 1.7); },
+    national(k, grp) { const A = k.near(-226.5, -500.8), B = k.near(-209.7, -564.6); letters(grp, A, A.L * 0.62, 26.95, 0.5, "НАЦИОНАЛЬ", 1.35, "#f4e2b4", 1.6, SERIF); letters(grp, B, B.L * 0.4, 26.95, 0.5, "НАЦИОНАЛЬ", 1.35, "#f4e2b4", 1.6, SERIF); },
+    soyuz(k, grp) { const F = k.near(-42.2, -763.5); letters(grp, F, F.L / 2, 13.72, 0.58, "ДОМ СОЮЗОВ", 0.62, GOLD, 0.9, SERIF, 0.3); },
+    manege(k, grp) { for (const F of k.faces) if (F.L < 60) letters(grp, F, F.L / 2, 11.44, 0.95, "МАНЕЖ", 0.56, "#b98f43", 0.8, SERIF, 0.5); },
+    maly(k, grp) { const F = k.near(173.1, -858.7); letters(grp, F, F.L / 2, 4.98, 2.2, "МАЛЫЙ ТЕАТР", 0.85, "#f6e6b8", 1.5, SERIF, 0.2); },
+    pechat(k, grp) { const F = k.near(316.2, -590.5), c = F.L / 2; plate(grp, F, c - 4.05, 12.15, 0.1, 3.1, 3.1, "lion", "#f2eee4"); plate(grp, F, c + 4.05, 12.15, 0.1, 3.1, 3.1, "unicorn", "#f2eee4"); put(grp, F, c, 12.75, 0.12, new THREE.Mesh(new THREE.CircleGeometry(1.0, 36), lit({ map: tex(draw("sun", 384)), roughness: 0.5 }, 0.35))); },
+    eliseev(k, grp) { const F = k.near(-669.6, -1341.8); letters(grp, F, F.L / 2, 5.84, 0.66, "ЕЛИСЕЕВСКИЙ", 0.52, GOLD, 1.3, SERIF, 0.3); },
+    tretyakov(k, grp) { const F = k.near(201.7, 1175.8), c = F.L / 2; plate(grp, F, c, 14.5, 0.2, 2.7, 2.7, "george", "#f4eede"); band(grp, F, c, 8.5, 0.03, F.L - 0.5, 1.35, ["МОСКОВСКАЯ ГОРОДСКАЯ ХУДОЖЕСТВЕННАЯ ГАЛЕРЕЯ", "ИМЕНИ ПАВЛА И СЕРГЕЯ МИХАЙЛОВИЧЕЙ ТРЕТЬЯКОВЫХ"], "#5b3a26"); },
+    gmii(k, grp) { const F = k.near(-728.6, 553); letters(grp, F, F.L / 2, 12.46, 0.03, "МУЗЕЙ ИЗОБРАЗИТЕЛЬНЫХ ИСКУССТВ ИМЕНИ А. С. ПУШКИНА", 0.42, "#5d5240", 0.3, SERIF, 0.1, 2); },
+    rgb(k, grp) { for (const p of [[-480.7, 27.6], [-516, -4.5], [-503, 92]]) { const F = k.near(...p); letters(grp, F, F.L / 2, 16.86, 1.33, "БИБЛИОТЕКА ИМЕНИ В. И. ЛЕНИНА", 0.6, "#8a7340", 0.7, SERIF, 0.2, 3); } },
   };
   return {
     decorate(t, grp) { for (const b of t.b) { if (!b.icon || !DECOR[b.icon]) continue; let g = cache.get(b.icon); if (!g) { g = new THREE.Group(); DECOR[b.icon](facadeKit(THREE, null, b.rings[0], b.h), g); g.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } }); cache.set(b.icon, g); } grp.add(g); } },
-    update(hour) { for (const H of clocks) for (const m of H) { const a = m.userData.spin ? hour % 1 : (hour % 12) / 12, z = -a * PI * 2; if (Math.abs(m.rotation.z - z) < 0.004) continue; m.rotation.z = z; m.updateMatrix(); if (m.parent) m.updateMatrixWorld(true); } },
+    update(hour) { for (const m of spins) if (m.parent.parent?.parent?.parent) { m.rotation.y = (performance.now() / 9000) % (PI * 2); m.updateMatrix(); m.updateMatrixWorld(true); } for (const H of clocks) for (const m of H) { const a = m.userData.spin ? hour % 1 : (hour % 12) / 12, z = -a * PI * 2; if (Math.abs(m.rotation.z - z) < 0.004) continue; m.rotation.z = z; m.updateMatrix(); if (m.parent) m.updateMatrixWorld(true); } },
   };
 }
