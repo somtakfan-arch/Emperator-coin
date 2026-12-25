@@ -75,7 +75,10 @@ const LAND = [
 ];
 function globe(w, h) { const c = C(w, h), g = c.getContext("2d"); const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, "#9fd0e8"); q.addColorStop(0.5, "#4f9fd0"); q.addColorStop(1, "#8cc3e0"); g.fillStyle = q; g.fillRect(0, 0, w, h); g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = w / 520; for (let i = 0; i <= 24; i++) { g.beginPath(); g.moveTo((w * i) / 24, 0); g.lineTo((w * i) / 24, h); g.stroke(); } for (let i = 0; i <= 12; i++) { g.beginPath(); g.moveTo(0, (h * i) / 12); g.lineTo(w, (h * i) / 12); g.stroke(); } g.lineJoin = "round"; for (const L of LAND) { g.beginPath(); for (let i = 0; i < L.length; i += 2) { const x = ((L[i] + 180) / 360) * w, y = ((90 - L[i + 1]) / 180) * h; i ? g.lineTo(x, y) : g.moveTo(x, y); } g.closePath(); g.fillStyle = "#e9c56a"; g.fill(); g.strokeStyle = "#a9752e"; g.lineWidth = w / 260; g.stroke(); } return c; }
 
+// витраж небольшого купола: голубые стёкла секторами, к вершине светлее
+function cup(w, h) { const c = C(w, h), g = c.getContext("2d"), n = 24, T = ["#6fa9b8", "#86bcc4", "#5f97ae", "#94c4c0", "#77b0bd"]; for (let i = 0; i < n; i++) for (let j = 0; j < 7; j++) { g.fillStyle = T[(i * 7 + j * 3 + ((i * j) % 4)) % 5]; g.fillRect((w * i) / n, (h * j) / 7, w / n + 1, h / 7 + 1); } const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, "rgba(235,248,245,.55)"); q.addColorStop(0.6, "rgba(235,248,245,.05)"); q.addColorStop(1, "rgba(20,50,66,.35)"); g.fillStyle = q; g.fillRect(0, 0, w, h); g.strokeStyle = "rgba(236,240,238,.85)"; g.lineWidth = w / 420; for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo((w * i) / n, 0); g.lineTo((w * i) / n, h); g.stroke(); } for (let j = 1; j < 7; j++) { g.beginPath(); g.moveTo(0, (h * j) / 7); g.lineTo(w, (h * j) / 7); g.stroke(); } return c; }
+
 export function draw(kind, w, h = w, col = "#f2eee4", deep = 1) {
-  if (kind === "sun") return sun(w); if (kind === "globe") return globe(w, h);
+  if (kind === "sun") return sun(w); if (kind === "globe") return globe(w, h); if (kind === "cup") return cup(w, h);
   const m = C(w, h); ART[kind](m.getContext("2d"), w, h); return emboss(m, col, deep);
 }

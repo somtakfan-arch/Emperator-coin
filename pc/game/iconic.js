@@ -2,6 +2,7 @@
 // Карта даёт только контур, а цвет, высоту и сам фасад задаём здесь: в карте мэрия была сиреневой, а «Националь» кирпичным.
 import { facadeKit, M, K } from "./facadekit.js";
 import { draw } from "./reliefs.js";
+import { MORE, MAKE2, cupSize } from "./houses.js";
 
 const PI = Math.PI, GR = M.granite, LM = M.lime, CR = M.ceramic, BR = M.brick;
 // что за дом: центр контура на карте, высота стен, цвет (для дворов и дальнего вида), крыша. st — чем рисовать дворовые стены,
@@ -24,6 +25,7 @@ export const ICONS = {
   tretyakov: { at: [184.4, 1183.3], h: 12, wall: "#ab6757", roof: "#5f6f69", lv: 2, drop: 1 },
   gmii: { at: [-760.7, 529.0], h: 15.4, wall: "#e0ddd3", roof: "#8f979b", lv: 2, drop: 1 },
   rgb: { at: [-550.4, 46.0], h: 21, wall: "#d6d0c2", roof: "#6d7073", lv: 5, drop: 1 },
+  ...MORE,
 };
 const HEX = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)), KEYS = Object.entries(ICONS);
 
@@ -32,7 +34,10 @@ export function iconFix(t) {
   for (const [k, o] of KEYS) {
     if (Math.abs(o.at[0] - t.cx) > 180 || Math.abs(o.at[1] - t.cz) > 180) continue;
     for (const b of t.b) {
-      if ((b.mh || 0) > 0.5 || b.flags & 2 || Math.abs(b.cx - o.at[0]) > 0.6 || Math.abs(b.cz - o.at[1]) > 0.6) continue;
+      if (o.off && b.flags & 2) for (const [x, z, h] of o.off) if (Math.abs(b.cx - x) < 0.6 && Math.abs(b.cz - z) < 0.6 && Math.abs(b.h - h) < 0.3) b.flags |= 1;
+      if ((o.mh ? Math.abs(b.mh - o.mh) > 0.2 : (b.mh || 0) > 0.5) || (o.part ? Math.abs(b.h - o.part) > 0.2 : b.flags & 2) || Math.abs(b.cx - o.at[0]) > 0.6 || Math.abs(b.cz - o.at[1]) > 0.6) continue;
+      if (o.plain) { b.st = 20; b.wall = HEX(o.wall); b.roof = HEX(o.roof); b.rs = 0; b.rh = 0; b.h = o.h; continue; }
+      if (o.dome) { b.icon = k; b.wall = HEX(o.wall); b.roof = HEX(o.roof); b.rs = 4; b.rh = b.h; b.kind = 0; continue; }
       b.icon = k; b.h = o.h; b.st = o.st ?? 5; b.wall = HEX(o.wall); b.roof = HEX(o.roof); b.rs = 0; b.rh = 0; b.mat = o.mt || 1; b.kind = 0; b.flags &= ~1; if (o.lv) { b.lv = o.lv; b.fh = o.h / o.lv; }
       if (o.drop) hide(t, b.rings[0], o.drop, b);
     }
@@ -42,7 +47,7 @@ export function iconFix(t) {
 const hide = (t, R, d, b) => { for (const q of t.b) if (q !== b && q.flags & 2 && inside(R, q.cx, q.cz)) { if (d === 1 || q.mh < d) q.flags |= 1; else if (q.mh < d + 0.5) { q.st = 20; q.wall = HEX("#e6dcc0"); } } };
 const inside = (R, x, z) => { let c = false; for (let i = 0, j = R.length - 2; i < R.length; j = i, i += 2) if (R[i + 1] > z !== R[j + 1] > z && x < ((R[j] - R[i]) * (z - R[i + 1])) / (R[j + 1] - R[i + 1]) + R[i]) c = !c; return c; };
 
-const dot = (F, x, z) => F.nx * x + F.nz * z;
+export const dot = (F, x, z) => F.nx * x + F.nz * z;
 
 // ───────── мэрия, Тверская, 13: красные стены, белые колонны, золотой герб на фронтоне ─────────
 function mos(k) {
@@ -90,7 +95,7 @@ function seal(F, s, y, h, o, col, mt = LM) {
   const A = F.skin(mt), R = r * 0.3, Y = c + r * 1.12; for (let i = 0; i < 10; i++) { const a = PI / 2 + (i * PI) / 5, b = PI / 2 + ((i + 1) * PI) / 5, f = (t, k) => [s + Math.cos(t) * R * k, Y + Math.sin(t) * R * k, o + 0.04]; F.quad([[s, Y, o + 0.2], f(a, i % 2 ? 0.42 : 1), f(b, i % 2 ? 1 : 0.42)], [Math.cos((a + b) / 2) * 0.4, Math.sin((a + b) / 2) * 0.4, 0.8], col, A); }
 }
 // тумба с шаром или пиком на краю крыши
-function finial(F, s, y, w, h, o, col, mt = LM, ball = 0) { F.box(s - w / 2, s + w / 2, y, y + h * 0.4, o - w, o, col, mt, "b"); if (ball) F.lathe(s, o - w / 2, [[w * 0.2, y + h * 0.4], [w * 0.16, y + h * 0.5], [w * 0.5, y + h * 0.7], [w * 0.34, y + h * 0.92], [0.01, y + h]], col, mt, false, 8); else F.lathe(s, o - w / 2, [[w * 0.62, y + h * 0.4], [w * 0.5, y + h * 0.46], [w * 0.2, y + h * 0.78], [w * 0.26, y + h * 0.82], [0.01, y + h]], col, mt, false, 6); }
+export function finial(F, s, y, w, h, o, col, mt = LM, ball = 0) { F.box(s - w / 2, s + w / 2, y, y + h * 0.4, o - w, o, col, mt, "b"); if (ball) F.lathe(s, o - w / 2, [[w * 0.2, y + h * 0.4], [w * 0.16, y + h * 0.5], [w * 0.5, y + h * 0.7], [w * 0.34, y + h * 0.92], [0.01, y + h]], col, mt, false, 8); else F.lathe(s, o - w / 2, [[w * 0.62, y + h * 0.4], [w * 0.5, y + h * 0.46], [w * 0.2, y + h * 0.78], [w * 0.26, y + h * 0.82], [0.01, y + h]], col, mt, false, 6); }
 
 // ───────── «Метрополь»: гранитные арки внизу, длинные балконы, фриз с фигурами, майолика и стеклянные фонари башен ─────────
 function metropol(k) {
@@ -320,16 +325,16 @@ function rgb(k) {
   }
 }
 // каменная фигура на краю крыши: ноги под складками, корпус, голова, в руке свиток
-function figure(F, s, y, h, o, col, mt = LM) { const u = h / 3, z = o - 0.45 * u; F.lathe(s, z, [[0.42 * u, y], [0.44 * u, y + 0.1 * u], [0.34 * u, y + 0.2 * u], [0.36 * u, y + 0.9 * u], [0.30 * u, y + 1.5 * u], [0.40 * u, y + 2.0 * u], [0.34 * u, y + 2.28 * u], [0.13 * u, y + 2.42 * u], [0.12 * u, y + 2.5 * u], [0.2 * u, y + 2.66 * u], [0.19 * u, y + 2.86 * u], [0.02, y + 3 * u]], col, mt, false, 8); F.box(s + 0.26 * u, s + 0.46 * u, y + 1.3 * u, y + 2.2 * u, z - 0.1 * u, z + 0.14 * u, col, mt, "b"); F.box(s - 0.46 * u, s - 0.26 * u, y + 1.45 * u, y + 2.2 * u, z - 0.1 * u, z + 0.14 * u, col, mt, "b"); F.box(s - 0.3 * u, s + 0.3 * u, y + 1.35 * u, y + 1.75 * u, z + 0.2 * u, z + 0.36 * u, col, mt); }
+export function figure(F, s, y, h, o, col, mt = LM) { const u = h / 3, z = o - 0.45 * u; F.lathe(s, z, [[0.42 * u, y], [0.44 * u, y + 0.1 * u], [0.34 * u, y + 0.2 * u], [0.36 * u, y + 0.9 * u], [0.30 * u, y + 1.5 * u], [0.40 * u, y + 2.0 * u], [0.34 * u, y + 2.28 * u], [0.13 * u, y + 2.42 * u], [0.12 * u, y + 2.5 * u], [0.2 * u, y + 2.66 * u], [0.19 * u, y + 2.86 * u], [0.02, y + 3 * u]], col, mt, false, 8); F.box(s + 0.26 * u, s + 0.46 * u, y + 1.3 * u, y + 2.2 * u, z - 0.1 * u, z + 0.14 * u, col, mt, "b"); F.box(s - 0.46 * u, s - 0.26 * u, y + 1.45 * u, y + 2.2 * u, z - 0.1 * u, z + 0.14 * u, col, mt, "b"); F.box(s - 0.3 * u, s + 0.3 * u, y + 1.35 * u, y + 1.75 * u, z + 0.2 * u, z + 0.36 * u, col, mt); }
 
-const MAKE = { telegraph, national, soyuz, manege, maly, pechat, eliseev, tretyakov, gmii, rgb, mos, metropol, duma, lub1: lubyanka, lub2: lubyanka, detmir, tsum };
+const MAKE = { telegraph, national, soyuz, manege, maly, pechat, eliseev, tretyakov, gmii, rgb, mos, metropol, duma, lub1: lubyanka, lub2: lubyanka, detmir, tsum, ...MAKE2 };
 // собрать дом. Возвращает номера рёбер, которые уже нарисованы: остальные стены рисует citymesh.js как обычно
 export function iconBuild(THREE, b, fac, detail = 2) {
   const k = facadeKit(THREE, fac, b.rings[0], b.h, b.cx + b.cz, detail), done = new Set(); for (const F of k.faces) { const { quad, wall } = F; F.wall = (...a) => { done.add(F.i); wall(...a); }; } MAKE[b.icon](k); return done;
 }
 
 // ───────── вывески, мозаики, часы и флаги: отдельные плоскости поверх собранных стен ─────────
-export function createIconic(THREE, TX) {
+export function createIconic(THREE, TX, { envMap = null, statue = null } = {}) {
   const cache = new Map(), clocks = [], spins = [];
   // светится ночью: сила своя у каждого материала, а шейдер один на всех
   const lit = (o, k) => { const m = new THREE.MeshStandardMaterial(o); m.customProgramCacheKey = () => "iconic"; m.onBeforeCompile = (sh) => { sh.uniforms.uNight = TX.U.uNight; sh.uniforms.uK = { value: k }; sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uNight; uniform float uK;").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.88, 0.70) * uNight * uK;"); }; return m; };
@@ -386,8 +391,15 @@ export function createIconic(THREE, TX) {
     const g = new THREE.Group(), m = new THREE.Mesh(new THREE.SphereGeometry(r, 36, 22), lit({ map: tex(draw("globe", 1024, 512)), roughness: 0.18, metalness: 0.05 }, 1.5)); m.rotation.z = 0.41; const q = new THREE.Group(); q.add(m); g.add(q); spins.push(m); const br = lit({ color: "#b98a3a", roughness: 0.35, metalness: 0.7 }, 0.25);
     const rg = new THREE.Mesh(new THREE.TorusGeometry(r * 1.09, r * 0.045, 8, 48), br); rg.rotation.y = 0; g.add(rg); const eq = new THREE.Mesh(new THREE.TorusGeometry(r * 1.05, r * 0.035, 8, 48), br); eq.rotation.x = PI / 2 - 0.2; g.add(eq); const ft = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.2, r * 0.5, r * 0.5, 12), br); ft.position.y = -r * 1.3; g.add(ft); const pl = new THREE.Mesh(new THREE.BoxGeometry(r * 2.3, r * 0.18, r * 2.1), lit({ color: "#8a8780", roughness: 0.8 }, 0)); pl.position.y = -r * 1.6; g.add(pl); put(grp, F, s, y, o, g);
   }
+  // стекло купола: у большого карта северного полушария, у остальных витраж
+  function cup(k, grp) {
+    const { x, z, r } = cupSize(k), big = r > 6, g = new THREE.SphereGeometry(1, big ? 48 : 32, 14, 0, PI * 2, 0, PI / 2), uv = g.attributes.uv; if (big) for (let i = 0; i < uv.count; i++) uv.setY(i, 0.5 + uv.getY(i) * 0.5);
+    const m = new THREE.Mesh(g, lit({ map: tex(big ? draw("globe", 2048, 1024) : draw("cup", 1024, 512)), roughness: 0.09, metalness: 0.25, envMap, envMapIntensity: 1.3 }, big ? 0.9 : 0.6)); m.position.set(x, 0.62, z); m.scale.set(r, k.H - 0.62, r); m.rotation.y = PI / 6; grp.add(m);
+    if (big && statue) statue("spear@horse3", 2.1, (G) => { G.position.set(x, k.H + 0.84, z); G.rotation.y = 0.65; grp.add(G); G.traverse((q) => { q.updateMatrix(); }); G.updateMatrixWorld(true); });
+  }
   const RU = ["#f2f2f0", "#1f4aa0", "#c4281f"], SERIF = "700 PXpx Georgia, serif", GOLD = "#e3bb62";
   const DECOR = {
+    ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((i) => ["cup" + i, cup])),
     mos(k, grp) { const F = k.faces.find((f) => f.L > 20 && dot(f, 0.85, -0.53) > 0.9 && f.mx > -540); flag(grp, F, F.L / 2 + 0.05, 39.2, 0.4, 3.6, 2.4, RU); put(grp, F, F.L / 2, 37.4, 0.4, new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 6.4, 8), lit({ color: "#d9dbdd", roughness: 0.35 }, 0.3))); },
     metropol(k, grp) { const A = k.near(246.6, -768.8), D = k.near(223, -694.9); lunette(grp, A, A.L / 2, 27.1, -0.12, 8.62, 0.62, dream); lunette(grp, D, D.L / 2, 27.1, -0.12, 6.42, 0.62, garden); letters(grp, D, D.L * 0.16, 27.05, 0.3, "МЕТРОПОЛЬ", 1.15, "#f2dfae", 1.5, "700 PXpx Georgia, serif"); letters(grp, A, A.L * 0.80, 27.05, 0.3, "МЕТРОПОЛЬ", 1.15, "#f2dfae", 1.5, "700 PXpx Georgia, serif"); },
     duma(k, grp) { const F = k.faces.find((f) => f.L > 80 && dot(f, 0.73, 0.68) > 0.98); letters(grp, F, 34.5, 7.2, 1.52, "ГОСУДАРСТВЕННАЯ ДУМА", 0.72, "#e3bb62", 1.0, "700 PXpx Georgia, serif", 0.16); flag(grp, F, 34.56, 59.2, -5.04, 5.1, 3.4, RU); },

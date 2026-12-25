@@ -150,5 +150,5 @@ export function facadeKit(THREE, fac, ring, H, sd = 1, detail = 2) {
   for (let i = 0; i < n; i++) { const e = edge(i); if (e.L > 0.05) faces.push(face(e)); }
   // стена, середина которой ближе всего к точке
   const near = (x, z) => faces.reduce((a, f) => (Math.hypot(f.mx - x, f.mz - z) < Math.hypot(a.mx - x, a.mz - z) ? f : a));
-  return { faces, lin, next, near };
+  return { faces, lin, next, near, H };
 }

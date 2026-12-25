@@ -228,6 +228,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
       if (b.kind === KIND.wall) merlonsGeo(b, fac, top, wallC, facA);
       if (b.kind === KIND.domes) { const rh = Math.min(b.rs && b.rh ? Math.max(1.6, b.rh) : 9, 2.6, b.h * 0.22), hip = b.rings.length === 1 && !bent(R0); if (hip) hipRoof(roof, fac, { rs: 2, rh, cx: b.cx, cz: b.cz }, R0, top, roofC, wallC, facA); else flatRoof(fac, b.rings, top, roofC, facA); churchDomes(b, out, wallC, facA, top, hip ? rh * 0.55 : 0); continue; }
       if (!b.rs || (!pitched && !round)) { flatRoof(fac, b.rings, top, roofC, facA); continue; }
+      if (round && b.icon && bare) continue; // стеклянный купол собран отдельно
       if (round) { domeRoof(b, top, roofC, (b.flags & 4) || b.roof[0] > 150 ? dome : roof, b.flags & 4 && !t.b.some((o) => o !== b && o.mh >= b.h - 0.6 && Math.abs(o.cx - b.cx) < 0.6 && Math.abs(o.cz - b.cz) < 0.6)); continue; }
       hipRoof(roof, fac, b, R0, top, roofC, wallC, facA);
     }

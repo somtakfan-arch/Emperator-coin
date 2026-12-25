@@ -529,7 +529,8 @@ export async function createCity(kit, api) {
   const q3 = () => post.mode === "high" || post.mode === "ultra";
   const things = createThings(THREE, scene, G, cars3d.envMap), anyRoad = (e) => e.cl <= 9, forest = createForest(THREE, scene, art.TREES, probe.mark), grass = createGrass(THREE, scene, G, TX.U), drifts = createDrifts(THREE, scene, G, TX), street = createStreet(THREE, { scene, TX, things, envMap: cars3d.envMap, hour: () => gameHour() }), marks = createLandmarks(THREE, G, TX, scene, () => gameHour()), monuments = createMonuments(THREE, G, TX, scene, street, cars3d.envMap);
   const festive = createFestive(THREE, { neon, G, art, TX, envMap: cars3d.envMap, active: () => holidays() && season.winter });
-  const iconic = createIconic(THREE, TX), stucco = createStucco(THREE, TX, G, (x, z) => (markersByTile.get(Math.floor(x / G.T) + "," + Math.floor(z / G.T)) || []).some((m) => Math.hypot(m.x - x, m.z - z) < 5)); scene.add(stucco.root); Object.assign(signs.hooks, { ready: (k) => chunks.has(k), place: stucco.shops, gone: stucco.unshop });
+  const gilt = new THREE.MeshStandardMaterial({ color: "#d9a94a", metalness: 1, roughness: 0.32, envMap: cars3d.envMap, envMapIntensity: 1.2 });
+  const iconic = createIconic(THREE, TX, { envMap: cars3d.envMap, statue: (f, H, fn) => street.whenReady(() => fn(street.statue(f, H, gilt))) }), stucco = createStucco(THREE, TX, G, (x, z) => (markersByTile.get(Math.floor(x / G.T) + "," + Math.floor(z / G.T)) || []).some((m) => Math.hypot(m.x - x, m.z - z) < 5)); scene.add(stucco.root); Object.assign(signs.hooks, { ready: (k) => chunks.has(k), place: stucco.shops, gone: stucco.unshop });
   function buildTile(t) {
     const ch = mesher.build(t, true);
     decorate(t, ch.grp, ch.own);

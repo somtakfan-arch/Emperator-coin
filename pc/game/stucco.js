@@ -209,7 +209,7 @@ vec3 hall(vec3 p, vec3 d, float hw, float H, float sd, int kd, vec3 br) {
   else if (md == 10) { c = vT.rgb * 0.7; stEm = vT.rgb * (0.05 + 2.6 * uNight); stR = 0.3; } // лампа
   else if (md == 11) { vec3 vd = normalize(vWp - cameraPosition); float F = 0.05 + 0.95 * pow(1.0 - clamp(abs(dot(vd, n)), 0.0, 1.0), 4.0); stEm = skyRef(reflect(vd, n), 1.0) * F + vec3(1.0, 0.72, 0.42) * 0.55 * uNight; c = vec3(0.02); stR = 0.08; }
   else if (md == 13) { // витрина
-    vec3 vd = normalize(vWp - cameraPosition), r0 = vec3(n.z, 0.0, -n.x), ld = vec3(dot(vd, r0), vd.y, dot(vd, n)); float F = 0.06 + 0.94 * pow(1.0 - clamp(-ld.z, 0.0, 1.0), 4.0), sd = fract(vI.a); int kd = int(floor(vI.a)); vec3 warm = kd == 1 ? vec3(1.0, 0.74, 0.46) : mix(vec3(1.0, 0.86, 0.68), vec3(0.93, 0.97, 1.0), step(0.45, sd));
+    vec3 vd = normalize(vWp - cameraPosition), r0 = vec3(n.z, 0.0, -n.x), ld = vec3(dot(vd, r0), vd.y, dot(vd, n)); float F = 0.06 + 0.94 * pow(1.0 - clamp(-ld.z, 0.0, 1.0), 4.0), sd = floor(fract(vI.a) * 512.0 + 0.5) / 512.0; int kd = int(floor(vI.a)); vec3 warm = kd == 1 ? vec3(1.0, 0.74, 0.46) : mix(vec3(1.0, 0.86, 0.68), vec3(0.93, 0.97, 1.0), step(0.45, sd));
     stEm = hall(vec3(vQ.xy, 0.0), ld, vB.z, vB.w, sd, kd, vI.rgb) * warm * (kd == 1 ? 0.8 : 1.0) * (0.24 + 0.62 * uNight) * (1.0 - F) + skyRef(reflect(vd, n), 1.0) * F; c = vec3(0.015); stR = 0.06;
   } else if (md == 14) { float q = fract(vI.a * 5.3); c = (q < 0.62 ? vec3(0.035, 0.037, 0.04) : q < 0.8 ? vec3(0.55, 0.56, 0.56) : vec3(0.10, 0.062, 0.035)) * (0.85 + 0.3 * nz); stR = 0.4; stM = 0.3; }
   else if (md == 15) { float q = fract(vI.a * 3.1); vec3 b = max(vI.rgb, vec3(0.02)); c = vT.rgb * (q < 0.55 ? mix(b, vec3(0.80, 0.78, 0.73), step(0.5, fract(vQ.x / 0.44))) : b) * (0.86 + 0.24 * nz); stR = 0.85; }
@@ -319,7 +319,7 @@ vec3 hall(vec3 p, vec3 d, float hw, float H, float sd, int kd, vec3 br) {
         const s = r.hit[1], uc = w.u + s, bw = g ? g.bw : 1, lo = Math.max(free, Math.ceil((w.u + 0.15) / bw)), hi = Math.floor((w.u + w.l - 0.15) / bw), later = L.length - 1 - i;
         for (let n = g ? clamp(Math.round(r.w / bw), 1, Math.max(1, Math.floor(8.8 / bw))) : 0; n > 0; n--) {
           const b0 = clamp(Math.round(uc / bw - n / 2), lo, Math.max(lo, hi - n)); if (b0 + n > hi || (n > 1 && b0 + n + later > hi) || Math.abs((b0 + n / 2) * bw - uc) > Math.max(2.6, bw * 0.9)) continue;
-          const u = (b0 + n / 2) * bw, m = (u - w.u) / w.l; free = b0 + n; r.hw = (n * bw) / 2 - 0.05; r.hit[1] = u - w.u; r.x = w.ax + (w.bx - w.ax) * m; r.z = w.az + (w.bz - w.az) * m; r.w = Math.min(r.w, r.hw * 2); return;
+          const u = (b0 + n / 2) * bw, m = (u - w.u) / w.l; free = b0 + n; r.hw = (n * bw) / 2 - 0.05; r.hit[1] = u - w.u; r.x = w.ax + (w.bx - w.ax) * m; r.z = w.az + (w.bz - w.az) * m; r.w = r.hw * 2; return; // вывеска во всю витрину
         }
         const a = i ? (s - L[i - 1].hit[1]) / 2 : 1e9, b = i + 1 < L.length ? (L[i + 1].hit[1] - s) / 2 : 1e9; r.hw = Math.min(r.w / 2 + 0.3, a - 0.06, b - 0.06, s - 0.25, w.l - s - 0.25, 4.2); if (g && r.hw > 0) free = Math.max(free, Math.ceil((uc + r.hw) / bw));
       }); }
