@@ -21,23 +21,30 @@ export function createHud(X, o) {
   const icon = (d, s = 24) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true"><path d="${d}" fill="currentColor" fill-rule="evenodd"/></svg>`;
 
   // ───────── компас ─────────
-  let ck = "";
+  let ck = "", tape = null, tk = "";
+  document.fonts?.addEventListener?.("loadingdone", () => { tk = ck = ""; });
+  // лента делений на весь круг рисуется один раз, дальше только едет
+  function band(w, h, dpr, px) {
+    const k = w + "|" + h + "|" + dpr; if (tk === k) return tape; tk = k; tape ||= document.createElement("canvas"); tape.width = Math.round(360 * px * dpr); tape.height = Math.round(h * dpr);
+    const g = tape.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.textAlign = "center"; g.textBaseline = "middle"; g.shadowColor = "rgba(0,0,0,0.75)"; g.shadowBlur = 3;
+    for (let a = -10; a <= 370; a += 5) {
+      const x = a * px, q = ((a % 360) + 360) % 360, nm = NAMES.find((n) => n[0] === q); g.globalAlpha = nm ? 1 : 0.8;
+      if (nm) { g.font = `800 ${nm[1].length > 1 ? 16 : 20}px "Sofia Sans Extra Condensed", sans-serif`; g.fillStyle = "#fff"; g.fillText(nm[1], x, 12); }
+      else if (q % 15 === 0) { g.font = '600 12px "Sofia Sans Extra Condensed", sans-serif'; g.fillStyle = "#dcdcdf"; g.fillText(q, x, 13); }
+      g.fillStyle = "#fff"; g.fillRect(x - 0.75, 24, 1.5, nm ? 8 : q % 15 === 0 ? 6 : 3);
+    }
+    return tape;
+  }
   function compass(yaw) {
     const head = ((-yaw * R2D) % 360 + 360) % 360, t = o.currentTarget(), tb = t ? ((Math.atan2(t.x - P.x, -(t.z - P.z)) * R2D) % 360 + 360) % 360 : -1;
     const dpr = Math.min(2, devicePixelRatio || 1), w = el.comp.clientWidth, h = el.comp.clientHeight; if (!w) return;
     const key = Math.round(head * 4) + "|" + tb.toFixed(0) + "|" + w; if (key === ck) return; ck = key;
     if (el.comp.width !== Math.round(w * dpr) || el.comp.height !== Math.round(h * dpr)) { el.comp.width = Math.round(w * dpr); el.comp.height = Math.round(h * dpr); }
-    const g = cg, span = Math.max(100, Math.min(170, w / 2.7)), px = w / span; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
-    g.textAlign = "center"; g.textBaseline = "middle"; g.shadowColor = "rgba(0,0,0,0.75)"; g.shadowBlur = 3;
-    const fade = (x) => Math.max(0, Math.min(1, (Math.min(x, w - x) / w) * 5));
-    for (let a = Math.ceil((head - span / 2) / 5) * 5; a <= head + span / 2; a += 5) {
-      const x = w / 2 + (a - head) * px, q = ((a % 360) + 360) % 360, nm = NAMES.find((n) => n[0] === q); g.globalAlpha = fade(x) * (nm ? 1 : 0.8);
-      if (nm) { g.font = `800 ${nm[1].length > 1 ? 16 : 20}px "Sofia Sans Extra Condensed", sans-serif`; g.fillStyle = "#fff"; g.fillText(nm[1], x, 12); }
-      else if (q % 15 === 0) { g.font = '600 12px "Sofia Sans Extra Condensed", sans-serif'; g.fillStyle = "#dcdcdf"; g.fillText(q, x, 13); }
-      g.fillStyle = "#fff"; g.fillRect(x - 0.75, 24, 1.5, nm ? 8 : q % 15 === 0 ? 6 : 3);
-    }
-    if (tb >= 0) { let d = ((tb - head + 540) % 360) - 180; d = Math.max(-span / 2 + 3, Math.min(span / 2 - 3, d)); const x = w / 2 + d * px; g.globalAlpha = 1; g.fillStyle = "#ffd23f"; g.beginPath(); g.moveTo(x, 33); g.lineTo(x - 6, 24); g.lineTo(x + 6, 24); g.fill(); }
-    g.globalAlpha = 1; g.fillStyle = LIME; g.beginPath(); g.moveTo(w / 2, 24); g.lineTo(w / 2 - 4, 33); g.lineTo(w / 2 + 4, 33); g.fill(); g.shadowBlur = 0;
+    const g = cg, span = Math.max(100, Math.min(170, w / 2.7)), px = w / span, T = band(w, h, dpr, px), full = T.width / dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, w, h);
+    const x0 = w / 2 - head * px; for (const x of [x0 - full, x0, x0 + full]) if (x < w && x + full > 0) { const a = Math.max(0, -x), b = Math.min(full, w - x); g.drawImage(T, a * dpr, 0, (b - a) * dpr, T.height, x + a, 0, b - a, h); }
+    const f = g.createLinearGradient(0, 0, w, 0); f.addColorStop(0, "transparent"); f.addColorStop(0.2, "#000"); f.addColorStop(0.8, "#000"); f.addColorStop(1, "transparent"); g.globalCompositeOperation = "destination-in"; g.fillStyle = f; g.fillRect(0, 0, w, h); g.globalCompositeOperation = "source-over"; // к краям тает
+    if (tb >= 0) { let d = ((tb - head + 540) % 360) - 180; d = Math.max(-span / 2 + 3, Math.min(span / 2 - 3, d)); const x = w / 2 + d * px; g.fillStyle = "#ffd23f"; g.beginPath(); g.moveTo(x, 33); g.lineTo(x - 6, 24); g.lineTo(x + 6, 24); g.fill(); }
+    g.fillStyle = LIME; g.beginPath(); g.moveTo(w / 2, 24); g.lineTo(w / 2 - 4, 33); g.lineTo(w / 2 + 4, 33); g.fill();
   }
 
   // ───────── лента событий ─────────

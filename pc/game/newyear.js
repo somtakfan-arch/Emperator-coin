@@ -18,7 +18,7 @@ const COAT = [0x7a2a2a, 0x27405f, 0x3f4630, 0xb9b3a4, 0xd9d4ca, 0x6b3a4a, 0x5e62
 export function createNewYear(X, { crowd, life, hour, dayNo, placeWalker, walkStep }) {
   const { THREE, scene, G, P, C, api, fmt } = X, K = crowd, solids = { off: true }, robbed = {};
   const calendar = () => holidays(), wanted = () => calendar() && seasonOf(C.settings).winter;
-  let sq = null, on = false, folk = [], skaters = [], deds = [], lastH = hour(), salute = 0, tick = 0, rent = false, race = null, raceT = 0, lx = 1e9, lz = 0, fresh = 0;
+  let sq = null, on = false, folk = [], skaters = [], deds = [], lastH = hour(), salute = 0, tick = 0, rent = false, race = null, raceT = 0, lx = 1e9, lz = 0, fresh = 0, hello = 25;
 
   // ───────── полосы катка: точки через полметра ─────────
   const R0 = PLAN.rink, lanes = LANES.map((l) => {
@@ -146,6 +146,8 @@ export function createNewYear(X, { crowd, life, hour, dayNo, placeWalker, walkSt
   // ───────── кадр ─────────
   function update(dt, now) {
     if ((tick -= dt) <= 0) { tick = 1; const want = wanted(); if (want !== on) want ? open() : close(); } if (!on) return;
+    // первый раз за праздники: сказать, что площадь открылась
+    if (C.nySeen !== true && (hello -= dt) <= 0) { C.nySeen = true; X.news?.("На Красной площади ёлка, каток и ярмарка"); if (!X.busy?.()) api.toast("На Красной площади ёлка, каток и ярмарка. Место есть на карте", 3200); api.persist(); }
     const far = Math.hypot(MID[0] - P.x, MID[1] - P.z), k = K(); sq.root.visible = far < 900; if (far < 900) sq.update(dt, X.neon.lit, far);
     // только что оказался здесь (загрузка, такси, телепорт): все уже на местах
     fresh = Math.hypot(P.x - lx, P.z - lz) > 25 ? 1 : 0; lx = P.x; lz = P.z;
@@ -156,6 +158,8 @@ export function createNewYear(X, { crowd, life, hour, dayNo, placeWalker, walkSt
   }
   const hud = () => { for (const p of deds) if (p.state === "run") return ["Ряженый Дед Мороз с твоими деньгами", `Догони и сорви бороду, ${Math.ceil(p.t)} с`]; if (race) return race.ready ? ["Заезд на время", "Выезжай на лёд через калитку и держись ближе к бортам"] : [`Заезд: круг ${Math.min(2, Math.floor(Math.max(0, race.a) / TAU) + 1)} из 2`, `${race.t.toFixed(1)} с. Приз быстрее 60 с, большой быстрее 36 с`]; return null; };
   function drawMap(c, mx, mz) { if (!on) return; c.fillStyle = "#3fd66a"; c.beginPath(); c.arc(mx(TREE[0]), mz(TREE[1]), 6, 0, TAU); c.fill(); for (const p of deds) if (p.state === "run") { c.fillStyle = "#ffcc00"; c.fillRect(mx(p.x) - 4, mz(p.z) - 4, 8, 8); } }
+  // где взять коньки: сюда ведёт метка на карте
+  const RENT = (() => { const s = STALLS.find((q) => q.kind === "skate") || STALLS[0]; return world(s.x + Math.sin(s.a) * 3, s.z + Math.cos(s.a) * 3); })();
   if (wanted()) open();
-  return { update, acts, hud, drawMap, ice, slid, calendar, get on() { return on; }, get deds() { return deds; }, get skaters() { return skaters; }, get folk() { return folk; }, get square() { return sq; }, tree: TREE, world, local, get rent() { return rent; }, set rent(v) { rent = v; }, startRace };
+  return { update, acts, hud, drawMap, ice, slid, calendar, get on() { return on; }, get deds() { return deds; }, get skaters() { return skaters; }, get folk() { return folk; }, get square() { return sq; }, tree: TREE, gate: RENT, world, local, get rent() { return rent; }, set rent(v) { rent = v; }, startRace };
 }

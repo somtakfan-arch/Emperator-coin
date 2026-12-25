@@ -56,6 +56,7 @@
 ## Шрифты
 
 - Golos Text, Russo One, Sofia Sans Extra Condensed: SIL Open Font License 1.1
+- на вывесках: Montserrat, Oswald, Rubik, Unbounded, Golos Text, Playfair Display, Yeseva One, Forum, Lobster, Pacifico, Marck Script, Comfortaa, Russo One, Tenor Sans, Kelly Slab, Ruslan Display. SIL Open Font License 1.1, авторы и текст лицензии в `assets/fonts/OFL.txt`
 
 ## Программы
 

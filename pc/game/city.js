@@ -14,7 +14,7 @@ import { createProbe } from "./probe.js";
 import { createNeon } from "./neon.js";
 import { createHub } from "./hub.js";
 import { createMeters } from "./meters.js";
-import { createMapView, glyph } from "./mapview.js";
+import { createMapView, glyph, signIcon } from "./mapview.js";
 import { createHud } from "./hud.js";
 import { createKnock } from "./knock.js";
 import { createSalon } from "./salon.js";
@@ -219,7 +219,7 @@ export async function createCity(kit, api) {
   // ночной свет: ближние фонари светят по-настоящему, у тачки фары.
   // Источников всегда одно и то же число, днём они просто гаснут, чтобы шейдеры не пересобирались.
   const neon = createNeon(THREE, TX);
-  const signs = createSigns(THREE, scene, neon);
+  const signs = createSigns(THREE, scene, neon); signs.hooks.icon = signIcon;
   const LAMP_N = 6;
   const lampLights = [];
   for (let i = 0; i < LAMP_N; i++) {
@@ -2672,7 +2672,7 @@ export async function createCity(kit, api) {
     scene.fog.near = 50;
     scene.fog.far = q === "low" ? 420 : q === "mid" ? 700 : 1100;
     fogFar0 = scene.fog.far;
-    TX.setQuality(q === "ultra" ? "high" : q); post.setMode(q);
+    TX.setQuality(q === "ultra" ? "high" : q); signs.setQuality(q === "low" ? 0 : q === "mid" ? 1 : 2); post.setMode(q);
     scene.traverse((m) => { if (m.material) m.material.needsUpdate = true; }); post.mark();
   }
 
@@ -3540,7 +3540,7 @@ export async function createCity(kit, api) {
     mapv.arrow(c, S / 2, S / 2, P.car ? P.dir : look.yaw, 9 * q);
   }
   // свои и особые места на карте
-  const mapExtra = () => { const L = hub ? [{ kind: "bar", style: "mine", x: hub.door.x, z: hub.door.z, name: "Бар «Хапуга»", sub: "Свои люди, скупка, тачки", quick: "Бар" }] : []; if (ownCar && ownCar !== P.car) L.push({ kind: "taxi", style: "mine", x: ownCar.x, z: ownCar.z, name: ownCar.name, sub: "Твоя тачка", quick: "Тачка" }); if (C.drop) L.push({ kind: "drop", x: C.drop.x, z: C.drop.z, name: "Закладка", sub: "Забери заказ" }); return L; };
+  const mapExtra = () => { const L = hub ? [{ kind: "bar", style: "mine", x: hub.door.x, z: hub.door.z, name: "Бар «Хапуга»", sub: "Свои люди, скупка, тачки", quick: "Бар" }] : []; if (ownCar && ownCar !== P.car) L.push({ kind: "taxi", style: "mine", x: ownCar.x, z: ownCar.z, name: ownCar.name, sub: "Твоя тачка", quick: "Тачка" }); if (C.drop) L.push({ kind: "drop", x: C.drop.x, z: C.drop.z, name: "Закладка", sub: "Забери заказ" }); if (extras.ny?.on) L.push({ kind: "tree", style: "ink", x: extras.ny.gate[0], z: extras.ny.gate[1], name: "Ёлка на Красной площади", sub: "Каток, ярмарка, карусель", quick: "Ёлка" }); return L; };
 
   // все входы в метро; несколько спусков одной станции рядом — один значок
   let metroPts = null;

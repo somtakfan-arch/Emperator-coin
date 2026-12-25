@@ -263,11 +263,11 @@ vec3 hall(vec3 p, vec3 d, float hw, float H, float sd, int kd, vec3 br) {
     const st = w.st, rich = g.rich, trim = lerp3(w.col, WHITE, 0.75).map((v) => v * 0.95), top = w.top;
     // продольные детали: начало у левого края, как видно с улицы
     const rev = dx * rx + dz * rz < 0, lx = rev ? w.bx : w.ax, lz = rev ? w.bz : w.az, kl = rev ? w.kb : w.ka, kr = rev ? w.ka : w.kb, line = (k, y, col, s = 1) => { uAt = rev ? w.u + w.l : w.u; uDir = rev ? -1 : 1; add(k, lx, y, lz, w.l, kl, kr, col, s); };
-    if (rich) { const c = lerp3(w.col, [0.92, 0.9, 0.85], 0.62).map((v) => v * 0.9); line("corn", top - 0.56 * g.corn / 1.2, c, g.corn / 1.2); for (let f = Math.floor(w.y0 / g.fh) + 1; f * g.fh < g.band - 0.8; f++) if (f * g.fh > w.y0 + 0.4 && belt(g, f)) line("course", f * g.fh, trim); } else line("cap", top - 0.02, W);
+    if (rich) { const c = lerp3(w.col, [0.92, 0.9, 0.85], 0.62).map((v) => v * 0.9); if (!w.sl) line("corn", top - 0.56 * g.corn / 1.2, c, g.corn / 1.2); for (let f = Math.floor(w.y0 / g.fh) + 1; f * g.fh < g.band - 0.8; f++) if (f * g.fh > w.y0 + 0.4 && belt(g, f)) line("course", f * g.fh, trim); } else if (!w.sl) line("cap", top - 0.02, W); // под односкатной крышей край стены идёт наискось: ровный карниз туда не ложится
     if (rich && low) line("plinth", 0.55, lerp3(w.col, [0.42, 0.41, 0.4], 0.85));
     const P = (u, o = 0) => { uAt = u; uDir = rev ? -1 : 1; return [w.ax + dx * (u - w.u) + w.nx * o, w.az + dz * (u - w.u) + w.nz * o]; }, inside = (u, h) => u - h > w.u + 0.06 && u + h < w.u + w.l - 0.06;
-    if ((rich || st === 1 || st === 8) && low && w.len > 8) for (const u of [0.75, w.len - 0.75]) if (inside(u, 0.1) && !over(w.fr, u - 0.25, u + 0.25)) { const [x, z] = P(u); add("pipe", x, 0, z, 0, g.band + (rich ? 0.1 : 0.35), 0, rnd(sd, 3) < 0.6 ? ZINC : lerp3(w.col, [0.3, 0.3, 0.3], 0.2)); }
-    if (rich && g.corn > 0.85) { const n = Math.max(1, Math.round(w.l / 0.96)); for (let i = 0; i < n; i++) { const u = w.u + (w.l * (i + 0.5)) / n, [x, z] = P(u); add("mod", x, top - 0.46 * g.corn / 1.2, z, 0, 0, 0, lerp3(w.col, [0.92, 0.9, 0.85], 0.62).map((v) => v * 0.9)); } }
+    if ((rich || st === 1 || st === 8) && low && !w.sl && w.len > 8) for (const u of [0.75, w.len - 0.75]) if (inside(u, 0.1) && !over(w.fr, u - 0.25, u + 0.25)) { const [x, z] = P(u); add("pipe", x, 0, z, 0, g.band + (rich ? 0.1 : 0.35), 0, rnd(sd, 3) < 0.6 ? ZINC : lerp3(w.col, [0.3, 0.3, 0.3], 0.2)); }
+    if (rich && !w.sl && g.corn > 0.85) { const n = Math.max(1, Math.round(w.l / 0.96)); for (let i = 0; i < n; i++) { const u = w.u + (w.l * (i + 0.5)) / n, [x, z] = P(u); add("mod", x, top - 0.46 * g.corn / 1.2, z, 0, 0, 0, lerp3(w.col, [0.92, 0.9, 0.85], 0.62).map((v) => v * 0.9)); } }
     // отделка окон: у богатых домов второй этаж самый нарядный
     const hw = g.hw, wh = (g.y1 - g.y0) * g.fh, arch = st === 5 || st === 8, rise = arch ? 0.1 * g.fh : 0, f0 = Math.floor((w.y0 + 0.05) / g.fh), top1 = g.floors, pick = rnd(sd, 1), door = doors(w);
     const hood = (f, bi) => { if (st !== 2 && st !== 5) return null; if (f === 1) return pick < 0.28 ? "tri" : pick < 0.46 ? (bi % 2 ? "seg" : "tri") : pick < 0.58 ? "seg" : pick < 0.86 ? "hood" : null; if (f === 2) return pick < 0.62 ? "hood" : null; return f === 3 && pick < 0.2 && top1 > 4 ? "hood" : null; };
@@ -349,9 +349,21 @@ vec3 hall(vec3 p, vec3 d, float hw, float H, float sd, int kd, vec3 br) {
         const a = i ? (s - L[i - 1].hit[1]) / 2 : 1e9, b = i + 1 < L.length ? (L[i + 1].hit[1] - s) / 2 : 1e9; r.hw = Math.min(r.w / 2 + 0.3, a - 0.06, b - 0.06, s - 0.25, w.l - s - 0.25, 4.2); if (g && r.hw > 0) free = Math.max(free, Math.ceil((uc + r.hw) / bw));
       }); }
     for (const r of recs) {
-      if (r.hide) continue; const nx = Math.sin(r.a), nz = Math.cos(r.a); if (r.mk) { place(r, nx, nz, put, look); continue; } if (!r.s) continue; const [bg] = look(r.kind, r.name), col = LIN(bg), sd = fract(Math.abs(r.x * 3.17 + r.z * 7.31)) * 0.98 + 0.01, w = r.hit?.[0]; put("plate", r, nx, nz, r.x, r.y, r.z, Math.max(Math.min(r.w, 26) / 2, w && !busy(r.x + nx * 1.5, r.z + nz * 1.5, true) ? r.hw : 0) + 0.02, 0, 0, col, sd);
-      if (!w || !(r.hw > 0.95) || busy(r.x + nx * 1.5, r.z + nz * 1.5, true)) continue; const kd = LK(r.kind), h = r.y - 0.47, uc = w.u + r.hit[1]; (w.shops ||= []).push([uc - r.hw, uc + r.hw]); w.g = null; for (const q of w.sib) q.g = null; w.sib.doors = null;
+      if (r.hide) continue; const nx = Math.sin(r.a), nz = Math.cos(r.a); if (r.mk) { place(r, nx, nz, put, look); continue; } if (!r.s) continue; const [bg] = look(r.kind, r.name), col = LIN(bg), sd = fract(Math.abs(r.x * 3.17 + r.z * 7.31)) * 0.98 + 0.01, w = r.hit?.[0], open = w && !busy(r.x + nx * 1.5, r.z + nz * 1.5, true), win = open && r.hw > 0.95;
+      if (r.let) { // объёмные буквы: место между витриной и вторым этажом, на богатом доме выше пояса
+        const g = w && grid(w); if (!g) r.let = false; else { const lo = Math.max(win ? r.y - 0.36 : Math.min(3.2, g.y1 * g.fh) + 0.16, g.rich && g.fh < g.band - 0.8 ? g.fh + 0.14 : 0), hi = Math.min((1 + g.y0) * g.fh - (g.rich ? 0.24 : 0.14), g.band - 0.08, w.top - 0.3); if (hi - lo < 0.4) r.let = false; else { r.hl = Math.min(hi - lo, 0.95); r.yl = lo + r.hl / 2 + (hi - lo - r.hl) * 0.35; } }
+      }
+      if (!r.let) put("plate", r, nx, nz, r.x, r.y, r.z, Math.max(Math.min(r.w, 26) / 2, open ? r.hw : 0) + 0.02, 0, 0, col, sd);
+      if (!win) continue; const kd = LK(r.kind), h = r.y - 0.47, uc = w.u + r.hit[1]; (w.shops ||= []).push([uc - r.hw, uc + r.hw]); w.g = null; for (const q of w.sib) q.g = null; w.sib.doors = null;
       r.vit = true; put("vit", r, nx, nz, r.x, 0, r.z, r.hw, h, 0, col.map((v) => v * 0.8 + 0.02), kd + sd); if (fract(sd * 7.7) < (kd === 1 ? 0.55 : 0.12) && r.hw > 1.2) put("awn", r, nx, nz, r.x, h + 0.02, r.z, r.hw, 0, 0, col, sd);
+    }
+    // табличка с адресом висит на простенке, а не за витриной и не на окне
+    for (const r of recs) {
+      if (r.s || r.mk) continue; r.at ||= [r.x, r.z, 0, r.a]; [r.x, r.z, , r.a] = r.at; r.y = 2.6; r.hide = false; const hit = wallAt(r.x, r.z, Math.sin(r.a), Math.cos(r.a)); if (!hit) continue; const [w, s] = hit, g = grid(w), u0 = w.u + s, a = w.u + 0.72, b = w.u + w.l - 0.72; if (b < a) continue;
+      const near = (L) => { let u = null; for (const v of L) { const q = clamp(v, a, b); if (!taken(w, q - 0.42, q + 0.42) && (u === null || Math.abs(q - u0) < Math.abs(u - u0))) u = q; } return u; }, bays = (o) => { const L = []; for (let n = Math.floor(w.u / g.bw); n <= Math.ceil((w.u + w.l) / g.bw); n++) L.push((n + o) * g.bw); return L; }; let u = null;
+      if (!g) u = near([0, 0.6, -0.6, 1.2, -1.2, 2, -2, 3, -3, 4.5, -4.5, 6, -6, 9, -9].map((d) => u0 + d));
+      else { if (2 * g.wx * g.bw > 0.72) u = near(bays(0)); const lo = Math.min(3.2, g.y1 * g.fh), hi = (1 + g.y0) * g.fh; if (u === null && hi - lo > 0.46) { u = near([...bays(0), ...bays(0.5)]); r.y = (lo + hi) / 2; } }
+      if (u === null) { r.hide = true; continue; } const m = (u - w.u) / w.l; r.x = w.ax + (w.bx - w.ax) * m; r.z = w.az + (w.bz - w.az) * m; r.a = Math.atan2(w.nx, w.nz);
     }
     fronts?.(key, recs.filter((r) => !r.hide && (r.mk || r.vit)).map((r) => [r.x, r.z, Math.sin(r.a), Math.cos(r.a), r.mk && r.f.kind !== 1 ? 1.1 : r.hw, r.mk && r.f.kind !== 1 ? r.f.top + 0.1 : r.y + 0.62]));
     const o = { recs, look, g: {}, x: 0, z: 0 }; for (const k in by) o.g[k] = new Float32Array(by[k]); shopsOf.set(key, o); dirty = true;

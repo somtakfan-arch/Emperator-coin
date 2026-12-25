@@ -208,7 +208,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
             wall.push(start + q); q++;
           }
           // обычный дом: запоминаем стену, на неё stucco.js ставит наличники, карнизы и балконы. На стеклянный — только витрины и входы
-          const plain = b.st < 10 && !t.far && !b.kind && (!slope || b.st === 4 || b.st === 7) && !bare && top - y0 > 2.7 && len > 1.6;
+          const plain = b.st < 10 && !t.far && !b.kind && !bare && top - y0 > 2.7 && len > 1.6;
           let u = 0;
           for (const ei of wall) {
             const e = ei % n, f = (e + 1) % n;
@@ -216,7 +216,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
             const dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
             const nx = (dz / l) * sgn, nz = (-dx / l) * sgn;
             if (done && outer && done.has(e)) { u += l; continue; }
-            if (plain && l > 0.4) { const k = (q0, q1) => { let d = dir(q1) - dir(q0); while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return Math.max(-1.2, Math.min(1.2, Math.tan((d * sgn) / 2))); }; const w = { sib, ax, az, bx, bz, l, nx, nz, u, len, y0, top, st: b.st, gfl, sd: Math.floor(sd + 0.5), fh: b.fh || 3.2, col: wallC, ka: k(e + n - 1, e), kb: k(e, e + 1) }; sib.push(w); walls.push(w); }
+            if (plain && l > 0.4) { const k = (q0, q1) => { let d = dir(q1) - dir(q0); while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return Math.max(-1.2, Math.min(1.2, Math.tan((d * sgn) / 2))); }; const w = { sib, ax, az, bx, bz, l, nx, nz, u, len, y0, top, sl: !!slope, st: b.st, gfl, sd: Math.floor(sd + 0.5), fh: b.fh || 3.2, col: wallC, ka: k(e + n - 1, e), kb: k(e, e + 1) }; sib.push(w); walls.push(w); }
             if (slope) wallQuad(fac, ax, az, bx, bz, y0, slope(ax, az), nx, nz, wallC, u, (p) => [[p[3], p[4], len, b.h], facA], slope(bx, bz));
             else wallQuad(fac, ax, az, bx, bz, y0, top, nx, nz, wallC, u, (p) => [[p[3], p[4], len, top], facA]);
             u += l;

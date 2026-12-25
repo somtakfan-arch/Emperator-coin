@@ -40,6 +40,22 @@ export async function loadFix(url, T) {
     const n = u8(), R = new Float32Array(n * 2); for (let q = 0; q < n * 2; q++) { R[q] = dv.getInt16(o, true) / 10 + (q & 1 ? z : x); o += 2; } b.rings = [R]; box(b); FAR.push(b);
   }
 }
+// ───────── недостающие куски домов (tools/map/rest.py) ─────────
+// У части домов на карте расписана одна башенка или крыло, а сам дом только контуром. Контур минус части — это остальной дом
+let REST = null;
+async function loadRest(url) {
+  const res = await fetch(url); if (!res.ok) return; REST = await res.json();
+  for (const [n, st, wall, roof, fh] of REST.far) for (const g of REST.rest[n][4]) { const b = { rings: ringsOf(REST.rest[n], g), h: REST.rest[n][2] / 10, mh: 0, st, flags: 2, rs: 0, rh: 0, wall, roof, fh: fh / 10, kind: 0, up: null, mat: 0 }; b.lv = Math.round(b.h / b.fh); box(b); FAR.push(b); }
+}
+const ringsOf = (e, g) => g.map((r) => Float32Array.from(r, (v, q) => (v + e[q & 1]) / 100));
+function addRest(t) {
+  const add = []; for (const b of t.b) {
+    const X = b.cx * 100, Z = b.cz * 100, at = (e) => Math.abs(e[0] - X) < 3 && Math.abs(e[1] - Z) < 3, low = (e) => at(e) && Math.abs(e[2] - b.mh * 10) < 1;
+    if ((b.flags & 3) === 1) { const e = REST.rest.find(at); if (e) for (const g of e[4]) add.push({ ...b, rings: ringsOf(e, g), h: e[2] / 10, h0: e[2] / 10, mh: 0, flags: 2 | (b.flags & 4), rs: e[3] ? b.rs : 0, rh: e[3] ? b.rh : 0, lv: Math.max(1, Math.round(e[2] / 10 / (b.fh || 3.3))), street: 0, house: 0, name: 0, rest: true }); }
+    else if (b.flags & 2) { if (REST.hide.some(low)) b.flags |= 1; else { const e = REST.lift.find(low); if (e) b.mh = e[3] / 10; } }
+  }
+  for (const b of add) { box(b); b.tile = t; b.idx = t.b.length; t.b.push(b); }
+}
 function applyFix(t) {
   for (const b of t.b) {
     const x = (b.box[0] + b.box[2]) / 2, z = (b.box[1] + b.box[3]) / 2, w = b.box[2] - b.box[0], d = b.box[3] - b.box[1], i = Math.floor(x / 4), j = Math.floor(z / 4); let f = null, best = 1e9;
@@ -48,6 +64,7 @@ function applyFix(t) {
   }
   // невысокий «дом-стройка» в центре на деле стоит на реставрации, под полотном
   for (const b of t.b) if (b.st === 21 && b.h <= 24 && b.mh < 0.2 && b.rings[0][0] ** 2 + b.rings[0][1] ** 2 < 2700 ** 2) b.st = 28;
+  if (REST) addRest(t);
   for (const b of MINI.get(t.i + "," + t.j) || []) { box(b); if (b.st === 23 || ((b.rs === 5 || b.rs === 4) && b.st === 20)) b.flags |= 4; b.tile = t; b.idx = t.b.length; t.b.push(b); }
   iconFix(t);
 }
@@ -150,7 +167,7 @@ export async function loadGeo(base) {
   const [idxBuf, graphBuf, addrBuf] = await Promise.all([fetchGz(base + "index.txt"), fetchGz(base + "graph.txt"), fetchGz(base + "addr.txt")]);
   const I = JSON.parse(new TextDecoder().decode(idxBuf));
   const T = I.tile, SUP = I.sup;
-  const [, street, under] = await Promise.all([loadFix("/assets/fix.bin", T).catch((e) => console.warn("fix", e)), loadStreet("/assets/street.bin", T).catch((e) => console.warn("street", e)), loadUnder("/assets/under.json", T).catch((e) => console.warn("under", e))]);
+  const [, street, under] = await Promise.all([loadFix("/assets/fix.bin", T).catch((e) => console.warn("fix", e)), loadStreet("/assets/street.bin", T).catch((e) => console.warn("street", e)), loadUnder("/assets/under.json", T).catch((e) => console.warn("under", e)), loadRest("/assets/rest.json").catch((e) => console.warn("rest", e))]);
   const STR = I.strings;
   const G = { I, T, STR, under, pitAt: (x, z, m) => under?.pitAt(x, z, m) || null, far: FAR, tiles: new Map(), sups: new Map(), pending: new Map() };
 

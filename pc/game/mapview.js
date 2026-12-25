@@ -38,12 +38,16 @@ const GLYPH = {
   outpost: "M12 1.8 21.5 6.5v11L12 22.2 2.5 17.5v-11zm0 2.7L7 7l5 2.5L17 7zM4.7 9v7.2l6.2 3.1v-7.2z",
   skull: "M12 1.5a9 9 0 0 0-9 9c0 3.2 1.6 5.6 3.7 7v3.2a1.6 1.6 0 0 0 1.6 1.6h7.4a1.6 1.6 0 0 0 1.6-1.6v-3.2c2.1-1.4 3.7-3.8 3.7-7a9 9 0 0 0-9-9zM8.3 9a2.4 2.4 0 1 1 0 4.8 2.4 2.4 0 0 1 0-4.8zm7.4 0a2.4 2.4 0 1 1 0 4.8 2.4 2.4 0 0 1 0-4.8zM12 14.3l1.3 2.6h-2.6z",
   flag: "M5 1.5h2.5V3H21l-3.5 4.8L21 12.5H7.5v10H5z",
+  tree: "M12 1 17.6 8.6h-2.9l5 6.4h-3.3l5.1 5.6h-7.9V23h-3.2v-2.4H2.5L7.6 15H4.3l5-6.4H6.4z",
   drop: "M12 1.5 21.5 7v10L12 22.5 2.5 17V7zm-1.5 5v6h3v-6zm0 8v3h3v-3z",
   auto: "M12 1.8 21.5 6.5v11L12 22.2 2.5 17.5v-11zm0 6a4.2 4.2 0 1 0 0 8.4 4.2 4.2 0 0 0 0-8.4z",
 };
 const SHOPG = { cafe: "coffee", pharmacy: "pill", grocery: "grocery", alcohol: "alcohol", gold: "gem", tech: "tech", wear: "wear", care: "care", bank: "bank", books: "books", outpost: "outpost", auto: "auto" };
 const paths = {};
 const P2 = (k) => (paths[k] ||= new Path2D(GLYPH[k] || GLYPH.flag));
+// значок рода заведения для боковой панели вывески; у кого его нет, там первая буква названия
+const PANEL = { cafe: "coffee", "shop:coffee": "coffee", bar: "bar", pub: "bar", nightclub: "bar", pharmacy: "pill", bank: "bank", "shop:hairdresser": "care", "shop:beauty": "care", "shop:alcohol": "alcohol", "shop:wine": "alcohol", "shop:books": "books", "shop:jewelry": "gem", "shop:watches": "watches", "shop:mobile_phone": "tech", "shop:electronics": "tech", "shop:clothes": "wear", "shop:supermarket": "grocery", "shop:convenience": "grocery" };
+export const signIcon = (kind) => (PANEL[kind] ? P2(PANEL[kind]) : null);
 const sprites = new Map();
 // значок: тёмный с белой кромкой, свой — на лаймовой плашке
 export function glyph(kind, px, style = "ink") {
