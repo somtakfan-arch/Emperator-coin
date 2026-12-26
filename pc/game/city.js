@@ -3723,7 +3723,7 @@ export async function createCity(kit, api) {
     if (!P.car || menu.on) {
       if (hero.root.parent !== scene) { scene.add(hero.root); eye.on = false; } hero.root.position.set(P.x, 0, P.z); hero.root.rotation.set(0, P.dir, 0);
       pose(hero, P.phase, false, false, bag.fill(), P.moving ? (P.running ? 1 : 0.45) : 0); hud.pose(hero, now, P.moving); knock.pose(hero, P.phase, P.moving);
-      const eyes = fpv && !menu.on; falls.pose(P, hero); if (eyes) eyeCam(camera, P.x, P.z, lastDt, P.moving, P.running); guns.poseHero(hero, P.moving, P.running, P.phase, eyes ? camera : null); reachOut(eyes ? camera : null);
+      const eyes = fpv && !menu.on; if (eyes) { falls.pose(P, hero); eyeCam(camera, P.x, P.z, lastDt, P.moving, P.running); } guns.poseHero(hero, P.moving, P.running, P.phase, eyes ? camera : null); reachOut(eyes ? camera : null); if (!eyes) falls.pose(P, hero); // лёжа поза оружия не нужна
     }
     if (P.car) { P.car.x = P.x; P.car.z = P.z; P.car.dir = P.dir; crash.pose(P.car); if (menu.on) ; else if (inCab) cabCam(now, lastDt); else if (ride) { ride.sit?.(hero, { steer: P.steer || 0, v: P.cv || 0, now }); if (fpv) bikeCam(lastDt); } }
     if (!fpv) { if (P.car) carCam(lastDt); else { const F = falls.eye(lastDt); shoulderCam(camera, F ? F.x : P.x, (P.knocked ? -0.2 : 0) - (F ? F.k * 0.55 : 0), F ? F.z : P.z, lastDt, footHit); } if (!P.car && !photo && !menu.on && !P.doll && tp.dist <= 0.55) hero.root.visible = false; }
