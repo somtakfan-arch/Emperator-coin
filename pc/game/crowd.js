@@ -743,7 +743,7 @@ export function createCrowd(X) {
     // колонки
     for (const sx of [-12.8, 12.8]) { const sp = new THREE.Mesh(new THREE.BoxGeometry(2.2, 6, 2), dark); sp.position.set(sx, 3, -2); g.add(sp); }
     // лучи света: мягкие, видны в дыму над толпой; днём почти пропадают. Одни и те же на все концерты
-    const beams = []; rays ||= [0xff3fa4, 0x3fd6cf, 0xffd23f, 0x7b4dff, 0xff7a2f, 0x5b8cff].map((c) => createBeam(THREE, X.fall, { half: 0.085, len: 38, color: c, air: 2.6, pool: false }));
+    const beams = []; rays ||= [0xff3fa4, 0x3fd6cf, 0xffd23f, 0x7b4dff, 0xff7a2f, 0x5b8cff].map((c) => createBeam(THREE, X.fall, { half: 0.034, len: 64, color: c, air: 42, thin: 1, pool: false }));
     for (let k = 0; k < 6; k++) {
       const piv = new THREE.Group(); piv.position.set(-9 + k * 3.6, 9.6, -3.5);
       g.add(piv); beams.push(piv);
@@ -884,8 +884,9 @@ export function createCrowd(X) {
       drawScreen(c, now);
       for (let k = 0; k < c.st.beams.length; k++) {
         const b = c.st.beams[k];
-        b.rotation.x = -0.5 + Math.sin(now * 0.0011 + k) * 0.45;
-        b.rotation.z = Math.sin(now * 0.0017 + k * 1.7) * 0.6; b.getWorldPosition(rayA); rayB.set(0, -30, 0).applyQuaternion(b.quaternion).applyQuaternion(c.st.g.quaternion).add(rayA); rays[k].set(rayA.x, rayA.y, rayA.z, rayB.x, rayB.y, rayB.z, X.inside() ? 0 : 0.12 + 1.1 * X.art.night);
+        // через один: в небо веером и по толпе; на сильную долю веер раскрывается
+        const up = k % 2, w = Math.sin(now * 0.00085 + k * 1.7) * 0.55 + (k - 2.5) * 0.13, a = up ? 0.5 + 0.3 * Math.sin(now * 0.0007 + k * 2.1) : -0.2 - 0.09 * Math.sin(now * 0.0012 + k), ca = Math.cos(a) * 40;
+        b.getWorldPosition(rayA); rayB.set(rayA.x + (c.fx * Math.cos(w) - c.fz * Math.sin(w)) * ca, rayA.y + Math.sin(a) * 40, rayA.z + (c.fz * Math.cos(w) + c.fx * Math.sin(w)) * ca); rays[k].set(rayA.x, rayA.y, rayA.z, rayB.x, rayB.y, rayB.z, X.inside() ? 0 : 0.12 + 1.1 * X.art.night);
       }
       c.st.lamp.color.setHSL(((now / 4000) % 1), 0.9, 0.6);
       c.st.lamp.intensity = 30 + Math.pow(1 - (((now / 1000) * 124 / 60) % 1), 3) * 60;

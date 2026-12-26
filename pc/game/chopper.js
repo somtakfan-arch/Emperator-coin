@@ -13,11 +13,11 @@ export function loft(THREE, secs, n = 22) {
 // ───────── луч ─────────
 // fall — сцена поверх готового кадра, там видна глубина. pool: false — без пятна. Возвращает { set(x, y, z, tx, ty, tz, сила), hide() }
 export function createBeam(THREE, fall, o = {}) {
-  const half = o.half || 0.115, len = o.len || 90, tan = Math.tan(half), U = { ...fall.common, uA: { value: new THREE.Vector3() }, uD: { value: new THREE.Vector3(0, -1, 0) }, uCone: { value: new THREE.Vector3(Math.cos(half) ** 2, tan, len) }, uK: { value: 0 }, uCol: { value: new THREE.Color(o.color || "#fff1cf") }, uAir: { value: o.air ?? 1 } };
+  const half = o.half || 0.115, len = o.len || 90, tan = Math.tan(half), U = { ...fall.common, uA: { value: new THREE.Vector3() }, uD: { value: new THREE.Vector3(0, -1, 0) }, uCone: { value: new THREE.Vector3(Math.cos(half) ** 2, tan, len) }, uK: { value: 0 }, uCol: { value: new THREE.Color(o.color || "#fff1cf") }, uAir: { value: o.air ?? 1 }, uThin: { value: o.thin ?? 0 } };
   const geo = new THREE.ConeGeometry(tan * len * 1.02, len, 28, 1, false).rotateX(Math.PI).translate(0, len / 2, 0); // вершина в нуле, раскрывается вверх по y
   const VS = "varying vec3 vP; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }";
   // отрезок взгляда внутри конуса: вход и выход из квадратного уравнения, концы — плоскость лампы, дно и поверхность за ним
-  const GL = `uniform sampler2D tD; uniform vec4 uCam; uniform vec2 uPx; uniform vec3 uA; uniform vec3 uD; uniform vec3 uCone; uniform float uK; uniform vec3 uCol; uniform float uAir; uniform float uT; varying vec3 vP;
+  const GL = `uniform sampler2D tD; uniform vec4 uCam; uniform vec2 uPx; uniform vec3 uA; uniform vec3 uD; uniform vec3 uCone; uniform float uK; uniform vec3 uCol; uniform float uAir; uniform float uThin; uniform float uT; varying vec3 vP;
 vec3 V; float zS; float t0; float t1; vec3 co; float dv; float dc;
 bool span() { V = vP - cameraPosition; V /= max(1e-4, dot(V, -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]))); float d = texture2D(tD, gl_FragCoord.xy * uPx).r; zS = (2.0 * uCam.x * uCam.y) / (uCam.y + uCam.x - (d * 2.0 - 1.0) * (uCam.y - uCam.x));
   co = cameraPosition - uA; dv = dot(V, uD); dc = dot(co, uD); float a = dv * dv - uCone.x * dot(V, V), b = dv * dc - uCone.x * dot(V, co), c = dc * dc - uCone.x * dot(co, co), q = b * b - a * c; t0 = 0.0; t1 = 1e4;
@@ -30,7 +30,7 @@ float core(vec3 p, out float h) { h = dot(p, uD); float r = length(p - uD * h) /
 void main() { if (!span() || zS > uCam.y * 0.98) discard; float h; vec3 p = co + V * zS; float e = core(p, h); if (e <= 0.0 || h > uCone.z || h < 0.5) discard; e = smoothstep(0.0, 0.42, e) * (0.72 + 0.28 * e); gl_FragColor = vec4(uCol * e * uK * 5.0, 0.0); }` }));
   // столб света в воздухе: плотнее у лампы и по оси, к краям сходит на нет
   const shaft = new THREE.Mesh(geo, new THREE.ShaderMaterial({ ...base, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, fragmentShader: `${GL}
-void main() { if (!span()) discard; t1 = min(t1, zS); if (t1 <= t0) discard; float s = 0.0, dt = (t1 - t0) / 10.0, h; for (int i = 0; i < 10; i++) { vec3 p = co + V * (t0 + (float(i) + 0.5) * dt); float e = core(p, h); s += e * e * (0.25 + 1.0 / (1.0 + h * h * 0.0035)) * smoothstep(uCone.z, uCone.z * 0.8, h); }
+void main() { if (!span()) discard; t1 = min(t1, zS); if (t1 <= t0) discard; float s = 0.0, dt = (t1 - t0) / 10.0, h; for (int i = 0; i < 10; i++) { vec3 p = co + V * (t0 + (float(i) + 0.5) * dt); float e = core(p, h); s += e * e * (0.25 + 1.0 / (1.0 + h * h * 0.0035) + uThin / (0.15 + h * h * 0.03)) * smoothstep(uCone.z, uCone.z * 0.8, h); }
   s *= dt * length(V); gl_FragColor = vec4(uCol * (1.0 - exp(-s * 0.02 * uAir)) * uK * 0.5, 0.0); }` }));
   const g = new THREE.Group(); g.add(pool, shaft); g.visible = false; pool.visible = o.pool !== false; for (const m of [pool, shaft]) m.frustumCulled = false; pool.renderOrder = 1; shaft.renderOrder = 2; fall.scene.add(g);
   const was = fall.also; fall.also = () => g.visible || !!was?.(); const up = new THREE.Vector3(0, 1, 0);

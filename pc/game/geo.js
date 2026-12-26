@@ -56,7 +56,10 @@ function addRest(t) {
   }
   for (const b of add) { box(b); b.tile = t; b.idx = t.b.length; t.b.push(b); }
 }
+// под землёй, а карта поднимала их над площадями и дворами: торговый центр под Манежной, гаражи, бункеры. Середина рамки, метры
+const SUNK = [[-181.5, -420], [-1757.2, 2681.2], [2534.1, -3560.3], [5574.6, -3910.5], [-6666.2, -5267.5], [2117.4, -3859.9], [1772.9, -4713.6], [-6598.6, -521.3], [-1094.5, -4975.9], [-1710.3, 2542.2], [5537.5, -6059.1], [5558.3, -5997.7], [-6586.4, -4591.1]];
 function applyFix(t) {
+  if (t.b.some((b) => SUNK.some(([x, z]) => Math.abs((b.box[0] + b.box[2]) / 2 - x) < 0.4 && Math.abs((b.box[1] + b.box[3]) / 2 - z) < 0.4))) { t.b = t.b.filter((b) => !SUNK.some(([x, z]) => Math.abs((b.box[0] + b.box[2]) / 2 - x) < 0.4 && Math.abs((b.box[1] + b.box[3]) / 2 - z) < 0.4)); t.b.forEach((b, i) => (b.idx = i)); }
   for (const b of t.b) {
     const x = (b.box[0] + b.box[2]) / 2, z = (b.box[1] + b.box[3]) / 2, w = b.box[2] - b.box[0], d = b.box[3] - b.box[1], i = Math.floor(x / 4), j = Math.floor(z / 4); let f = null, best = 1e9;
     for (let a = -1; a < 2; a++) for (let c = -1; c < 2; c++) for (const q of FIX.get(fixKey(i + a, j + c)) || []) { const e = Math.abs(q.x - x) + Math.abs(q.z - z); if (e > 0.5 || Math.abs(Math.min(127, w) - q.w) > 0.6 || Math.abs(Math.min(127, d) - q.d) > 0.6) continue; const s = e + Math.abs(q.h - b.h0) + Math.abs(q.mh - b.mh); if (s < best && s < 1) { best = s; f = q; } }
