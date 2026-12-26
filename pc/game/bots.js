@@ -63,7 +63,7 @@ const TALK = {
   shop: ["я за покупками", "касса зовёт", "кто на шухере?", "две минуты и валим"], loot: ["валим валим", "полный мешок", "скидка сто процентов", "я богат"], cops: ["менты!", "атас", "это не моё", "я просто мимо шёл"], cuff: ["звоните адвокату", "за что??", "я выйду и найду", "ну всё, приехали"], mug: ["телефон гони", "карманы выверни", "спокойно, просто грабёж"], heal: ["дайте подышать", "лечусь, не стреляйте"], back: ["я вернулся", "где он?", "реванш"],
 };
 // свои ребята у каждого: сколько ботов рядом и как часто лезут к игроку, секунды
-const MOOD = { calm: [1e9, 1e9], norm: [230, 380], bold: [80, 140] }, CROWD = { low: 10, mid: 13, high: 16, ultra: 17 };
+const MOOD = { calm: [1e9, 1e9], norm: [230, 380], bold: [80, 140] }, CROWD = { low: 12, mid: 15, high: 18, ultra: 20 };
 
 export function createBots(X, Q) {
   const { THREE, P, C, G, api, npcs, scene, fmt } = X, list = [], tags = [], used = new Set(), V = new THREE.Vector3();
@@ -209,7 +209,7 @@ export function createBots(X, Q) {
   // ───────── появление ─────────
   function spot(r0, r1) { for (let i = 0; i < 6; i++) { const s = X.spotNear(P.x, P.z, r0, r1, Q.walkRoad); if (!s) continue; const p = G.along(s.e, s.s), k = (Math.random() < 0.5 ? 1 : -1) * (s.e.w / 2 + 2), x = p.x - p.dz * k, z = p.z + p.dx * k; if (G.buildingAt(x, z, 0.6) || Q.shown(x, z, 1.5, 2.6)) continue; return [x, z]; } return null; }
   function* sew(r, skin) {
-    const rig = yield* Q.sew(dressed(r, skin)); sewing--; const at = spot(55, 130); if (!at) { rig.dispose?.(); used.delete(r.i); return; }
+    const rig = yield* Q.sew(dressed(r, skin)); sewing--; const at = spot(42, 100); if (!at) { rig.dispose?.(); used.delete(r.i); return; }
     const lvl = Math.max(1, Math.min(30, Math.round((X.life?.level?.() || 1) * rnd(0.6, 1.5) + rnd(0, 5)))), n = { type: "bot", bot: true, cop: false, thief: false, goon: false, gang: null, dir: rnd(-3, 3), phase: Math.random() * 6, speed: 1.4, state: "bot", t: 0, cool: 0, x: at[0], z: at[1], rig };
     const b = hands(n); Object.assign(b, { r, lvl, skill: clamp(0.3 + lvl * 0.02 + rnd(-0.12, 0.16), 0.2, 0.88), react: rnd(0.16, 0.42), max: 90 + lvl * 2, heat: 0, cash: Math.round(rnd(80, 420) * (1 + lvl * 0.12) / 10) * 10, loot: [], goal: null, foe: null, foeT: 0, frags: 0, bag: dressed(r, skin).bag }); b.hp = b.max; arm(n);
     scene.add(rig.root); npcs.push(n); list.push(n); team(n);
@@ -221,7 +221,7 @@ export function createBots(X, Q) {
   function quit(n) { if (n.b.car) rides.leave(n); n.b.pass = null; }
   // убежал далеко или убит: появляется снова за углом, иногда вместо него другой игрок
   function recycle(n) {
-    const b = n.b; quit(n); if (n.doll) X.falls.drop(n); n.state = "bot"; n.t = 0; n.fallT = undefined; if (Math.random() < 0.3) { drop(n); return; } const at = spot(60, 135); if (!at) { b.gone = 2; n.x = P.x + 150; n.z = P.z; return; }
+    const b = n.b; quit(n); if (n.doll) X.falls.drop(n); n.state = "bot"; n.t = 0; n.fallT = undefined; if (Math.random() < 0.3) { drop(n); return; } const at = spot(45, 105); if (!at) { b.gone = 2; n.x = P.x + 150; n.z = P.z; return; }
     n.x = at[0]; n.z = at[1]; Object.assign(b, { y: 0, air: null, way: null, goal: null, foe: null, gone: 0, hp: b.max, heat: 0, tired: false, st: 100, cuff: 0, stuck: 0, away: null, live: 0 }); if (n.rig.an) n.rig.an.x = null; if (b.dead) { b.dead = false; b.cash = Math.round(rnd(60, 300) / 10) * 10; b.loot = []; X.setBag(n.rig, b.bag); if (b.killer && busy(b.killer) && Math.random() < 0.5) { b.grudge = b.killer; b.grudgeT = T + 90; } b.back = 1; }
   }
   function fill(dt) {
@@ -236,7 +236,7 @@ export function createBots(X, Q) {
   function hurt(n, dmg, o = {}) {
     const b = n.b, by = o.by || P, me = by === P; if (b.gone > 0 || n.state === "down") return; b.hp = (b.hp ?? b.max) - dmg; b.hurtT = 4; n.hurtT = 0.25; if (me) b.seen = 6;
     if (b.hp > 0 && !o.stun) { if (b.foe !== by && (!b.foe || me || Math.random() < 0.5)) anger(n, by); for (const q of mates(n)) if (!q.b.foe && Math.random() < 0.6) anger(q, by, 11); return; }
-    const first = b.foe === P && b.mad; b.hp = null; b.dead = true; b.killer = by; say(n, "dead", 0.8); n.looted = false; n.after = "bot"; b.foe = null; b.goal = null; b.aim = 0; const e = X.falls.down(n, X.falls.blow(o, { lie: o.stun || rnd(20, 32), hard: 2, loot: true })); if (!e) { n.state = "down"; n.t = o.stun || 24; } else if (o.stun) X.zap?.man(e, true);
+    const first = b.foe === P && b.mad; b.hp = null; b.dead = true; b.killer = by; say(n, "dead", 0.8); n.looted = false; n.after = "bot"; b.foe = null; b.goal = null; b.aim = 0; stat.kill++; const e = X.falls.down(n, X.falls.blow(o, { lie: o.stun || rnd(20, 32), hard: 2, loot: true })); if (!e) { n.state = "down"; n.t = o.stun || 24; } else if (o.stun) X.zap?.man(e, true);
     if (o.by?.b) { o.by.b.frags++; if (o.by.bot) say(o.by, "kill", 0.6); if (o.by.b.foe === n) o.by.b.foe = null; }
     if (me) {
       const duty = X.shiftKind() === "cop", wanted = b.heat >= 1; C.stats.bots = (C.stats.bots || 0) + 1; tell(`Ты вырубил ${nick(n)}`, "good", true); X.onXp?.(6);
@@ -252,21 +252,21 @@ export function createBots(X, Q) {
 
   // ───────── голова ─────────
   const near = (n, L, r, ok) => { let m = null, bd = r; for (const q of L) { if (q === n || !ok(q)) continue; const d = hyp(q.x - n.x, q.z - n.z); if (d < bd) { bd = d; m = q; } } return m; };
-  const place = () => { const s = X.spotNear(P.x, P.z, 10, Math.random() < 0.6 ? 70 : 120, Q.walkRoad); if (!s) return null; const p = G.along(s.e, s.s), k = (Math.random() < 0.5 ? 1 : -1) * (s.e.w / 2 + 1.8); return { x: p.x - p.dz * k, z: p.z + p.dx * k }; };
+  const place = () => { const s = X.spotNear(P.x, P.z, 8, Math.random() < 0.75 ? 52 : 110, Q.walkRoad); if (!s) return null; const p = G.along(s.e, s.s), k = (Math.random() < 0.5 ? 1 : -1) * (s.e.w / 2 + 1.8); return { x: p.x - p.dz * k, z: p.z + p.dx * k }; };
   function choose(n) {
     const b = n.b, like = CREWS[b.r.crew].like, L = [["roam", 3], ["hang", 1.1 * like.hang]]; if (b.lead && out(b.lead)) return { k: "pack", t: rnd(12, 26), a: rnd(0, TAU), r: rnd(1.8, 3.6) };
     if (b.grudge && T < b.grudgeT && busy(b.grudge) && hyp(b.grudge.x - n.x, b.grudge.z - n.z) < 90 && b.grudge !== P) { anger(n, b.grudge, 12); b.grudge = null; }
     if (T > mugT && b.heat < 2) L.push(["mug", 2.2 * like.mug]); if (T > shopT && b.heat < 1.5) L.push(["shop", 2.2 * like.shop]); if (T > fightT) L.push(["beef", 2.4 * like.fight]); if (T > carT && T > (b.rideOff || 0) && rides.count < (Q.mode() === "low" ? 2 : 3)) L.push(["jack", 1.7 * (like.car || 0.9)]);
-    let r = Math.random() * L.reduce((a, q) => a + q[1], 0), k = "roam"; for (const q of L) if ((r -= q[1]) <= 0) { k = q[0]; break; }
+    let r = Math.random() * L.reduce((a, q) => a + q[1], 0), k = "roam"; for (const q of L) if ((r -= q[1]) <= 0) { k = q[0]; break; } if (k in stat) stat[k]++;
     if (k === "mug") { const v = near(n, npcs, 55, (q) => q.type === "walk" && q.state === "walk" && !q.robbed && !q.doll); if (v) { mugT = T + rnd(14, 30); return { k, v, t: 16, st: 0 }; } const p = near(n, X.crowd?.list?.(n.x, n.z, 45) || [], 45, (q) => q.mode === "walk" && q.kind === "amb"); if (p) { mugT = T + rnd(14, 30); return { k, v: p, amb: true, t: 16, st: 0 }; } k = "roam"; }
     if (k === "shop") { const D0 = X.signs.nearby(P.x, P.z, 85).filter((s) => Q.shopCat(s.kind) && !s.vit && hyp(s.x - n.x, s.z - n.z) < 120 && T > (shut.get(s) || 0)); if (D0.length) { const s = pick(D0); shopT = T + rnd(35, 70); shut.set(s, T + 240); return { k, s, x: s.x + Math.sin(s.a) * 1.2, z: s.z + Math.cos(s.a) * 1.2, t: 40 }; } k = "roam"; }
     if (k === "jack") { const c = rides.pick(n); if (c) { carT = T + rnd(16, 34); return { k, c, t: 22 }; } k = "roam"; }
     if (k === "beef") { const e = near(n, list, 60, (q) => out(q) && q.b.r.crew !== b.r.crew && !q.b.foe && G.sees(n.x, n.z, q.x, q.z)); if (e) { fightT = T + rnd(24, 55); anger(n, e, 16); for (const m of mates(n, 30)) if (Math.random() < 0.7) anger(m, e, 13); say(n, "beef", 0.8); say(e, "beef", 0.4); if (ear(n) > 0.3) tell(`${nick(n)} ${by(n, "наехал", "наехала")} на ${nick(e)}`); return null; } fightT = T + 5; k = "roam"; }
     if (k === "hang") return { k, t: rnd(4, 11), em: pick([null, null, "dance", "squat", "wave", "point"]), j: Math.random() < 0.35 }; const p = place(); return p ? { k: "roam", ...p, t: 45 } : { k: "hang", t: 3 };
   }
-  const shut = new Map();
+  const shut = new Map(), stat = { mug: 0, rob: 0, shop: 0, loot: 0, jack: 0, beef: 0, hero: 0, kill: 0 }; // счётчики для проверок
   function rob(n, g) { // отобрал у прохожего
-    const b = n.b, v = Math.round((50 + Math.random() * 150) * (X.districtAt(n.x, n.z).wealth || 1) / 10) * 10; b.cash += v; if (Math.random() < 0.5 && b.loot.length < 5) b.loot.push(pick(LOOT.slice(0, 4))); b.heat = Math.max(b.heat, 1.6); if (g.amb) { g.v.mode = "flee"; g.v.t = 6; g.v.dir = yawTo(g.v.x - n.x, g.v.z - n.z); } else { const p = g.v; p.robbed = 1; p.hands = false; p.state = "flee"; p.t = 6; p.dir = yawTo(p.x - n.x, p.z - n.z); if (p.bag) { p.hasBag = false; p.bag.visible = false; } }
+    stat.rob++; const b = n.b, v = Math.round((50 + Math.random() * 150) * (X.districtAt(n.x, n.z).wealth || 1) / 10) * 10; b.cash += v; if (Math.random() < 0.5 && b.loot.length < 5) b.loot.push(pick(LOOT.slice(0, 4))); b.heat = Math.max(b.heat, 1.6); if (g.amb) { g.v.mode = "flee"; g.v.t = 6; g.v.dir = yawTo(g.v.x - n.x, g.v.z - n.z); } else { const p = g.v; p.robbed = 1; p.hands = false; p.state = "flee"; p.t = 6; p.dir = yawTo(p.x - n.x, p.z - n.z); if (p.bag) { p.hasBag = false; p.bag.visible = false; } }
     if (ear(n) > 0.25) tell(`${nick(n)} ${by(n, "обчистил", "обчистила")} прохожего на ${fmt(v)}`); b.goal = { k: "flee", x: n.x, z: n.z, t: rnd(7, 13) };
   }
   function goal(n, dt) {
@@ -304,7 +304,7 @@ export function createBots(X, Q) {
   // ───────── лезут к герою ─────────
   function hunters(dt) {
     if (T < heroT) return; const [a, b] = mood(); heroT = T + 6; if (a > 1e8) return; const hub = Q.hub(); if (!heroOk() || P.car || X.heat() >= 2 || X.shift() || X.missionRisky?.() || X.paused() || C.hp < 60 || hyp(P.x - hub.x, P.z - hub.z) < 45) return; if (!C.hands.some(Boolean) && Q.mood?.() !== "bold") return;
-    const n = near(P, list, 55, (q) => out(q) && !q.b.foe && !q.b.lead && q.b.cuff !== 1 && G.sees(q.x, q.z, P.x, P.z)); if (!n) return; heroT = T + rnd(a, b); n.b.mad = 1; anger(n, P, 12); for (const m of mates(n, 26)) if (Math.random() < 0.55) { anger(m, P, 10); m.b.mad = 1; } say(n, "hero"); tell(`${nick(n)} идёт за твоим мешком`, "bad", true);
+    const n = near(P, list, 60, (q) => out(q) && !q.b.foe && !q.b.lead && !(q.b.cuff > 0)); if (!n) return; stat.hero++; heroT = T + rnd(a, b); n.b.mad = 1; anger(n, P, 12); for (const m of mates(n, 26)) if (Math.random() < 0.55) { anger(m, P, 10); m.b.mad = 1; } say(n, "hero"); tell(`${nick(n)} идёт за твоим мешком`, "bad", true);
   }
 
   // ───────── кадр: один бот ─────────
@@ -376,5 +376,5 @@ export function createBots(X, Q) {
     for (; k < tags.length; k++) if (!tags[k].hidden) { tags[k].hidden = true; tags[k].n = null; }
   }
   const dot = (n) => (n.b.gone > 0 || n.state === "down" ? null : n.b.foe === P ? "#ff2f2c" : CREWS[n.b.r.crew].dot);
-  return { list, tick, step, police, settle, rides, pull, unseat: rides.unseat, patrol: rides.patrol, duel, run, evade, stand, hands, hurt, frisk, pose, labels, recycle, drop, dot, nick, anger, spawn: (i) => { const r = ROSTER[i]; if (r && !used.has(r.i)) { used.add(r.i); sewing++; X.chores.add("бот " + r.i, 0.1, sew(r, 0)); } }, CREWS, ROSTER, dressed, get T() { return T; }, set: (o) => { if ("hero" in o) heroT = T + o.hero; if ("fight" in o) fightT = T + o.fight; if ("shop" in o) shopT = T + o.shop; if ("mug" in o) mugT = T + o.mug; } };
+  return { list, stat, tick, step, police, settle, rides, pull, unseat: rides.unseat, patrol: rides.patrol, duel, run, evade, stand, hands, hurt, frisk, pose, labels, recycle, drop, dot, nick, anger, spawn: (i) => { const r = ROSTER[i]; if (r && !used.has(r.i)) { used.add(r.i); sewing++; X.chores.add("бот " + r.i, 0.1, sew(r, 0)); } }, CREWS, ROSTER, dressed, get T() { return T; }, set: (o) => { if ("hero" in o) heroT = T + o.hero; if ("fight" in o) fightT = T + o.fight; if ("shop" in o) shopT = T + o.shop; if ("mug" in o) mugT = T + o.mug; } };
 }
