@@ -833,10 +833,11 @@ export function createLife(X) {
     if (hot && !heli.visible) { heli.visible = true; hp.x = P.x + 120; hp.z = P.z + 120; api.toast("Вертолёт в небе. Прячься под мостами и во дворах", 2400); }
     if (!hot && X.heat() < 3 && heli.visible) { heli.visible = false; heli.userData.glow.visible = false; }
     if (heli.visible) {
-      const k = Math.min(1, dt * 0.6);
-      hp.x += (P.x - hp.x) * k; hp.z += (P.z - hp.z) * k;
+      // потерял из виду — кружит над тем местом, где видел
+      const k = Math.min(1, dt * 0.6), T = X.hunt?.trail, lost = T && T.t > 2.5 && T.t < 90; hp.a = (hp.a || 0) + dt * 0.4; const tx = lost ? T.x + Math.cos(hp.a) * 48 : P.x, tz = lost ? T.z + Math.sin(hp.a) * 48 : P.z;
+      hp.x += (tx - hp.x) * k; hp.z += (tz - hp.z) * k;
       heli.position.set(hp.x, 34, hp.z);
-      heli.rotation.y = Math.atan2(-(P.x - hp.x), -(P.z - hp.z));
+      heli.rotation.y = Math.atan2(-(tx - hp.x), -(tz - hp.z));
       heli.userData.rotor.rotation.y += dt * 30; heli.userData.rotor2.rotation.y += dt * 30;
       heli.userData.glow.visible = true; heli.userData.glow.position.set(hp.x, 0.08, hp.z);
     }
@@ -1023,7 +1024,7 @@ export function createLife(X) {
   return {
     update, render, drawMap, hud, onEvent, onJail, onEnter,
     level, rank, levelProgress, gainXp, bigJob, carLevel, houseLevel, carMul, lockTol, fightPow, heatMul, skillLvl, skillXp,
-    night, heliOn, issueOptions, resolveIssue, ISSUES,
+    night, heliOn, heliAt: hp, issueOptions, resolveIssue, ISSUES,
     dailyList, get daily() { return C.daily; }, ensureDaily, STREAK,
     heists: heistSpots, HS, selectHeist, heistSel, crewCut, get run() { return run; },
     buyKit: (id) => { const h = heistSpots.find((q) => q.id === id), st = HS(id); if (st.kit || !X.pay(h.kit)) return false; st.kit = true; api.persist(); return true; },

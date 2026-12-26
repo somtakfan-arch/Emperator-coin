@@ -264,7 +264,7 @@ export function createGuns(X) {
     const hit = Math.random() < chance, to = new V3(me.x + (hit ? 0 : rnd(-1.1, 1.1)), y1 + (hit ? rnd(-0.2, 0.3) : rnd(-0.6, 0.9)), me.z + (hit ? 0 : rnd(-1.1, 1.1)));
     if (!hit) to.addScaledVector(a1.copy(to).sub(mz).normalize(), 6);
     flash(mz, 0.9); tracer(mz, to); sound(w.cls, 0.8, d);
-    if (hit) hurtPlayer(w.pel ? rnd(14, 24) : clamp(w.dmg * 0.42, 6, 14) * rnd(0.8, 1.2), n.x, n.z, n.cop ? "мент" : n.gang ? "боец из банды «" + (X.OWNERS[n.gang]?.gang || "") + "»" : n.guard ? "охранник" : "стрелок");
+    if (hit) hurtPlayer(w.pel ? rnd(14, 24) : clamp(w.dmg * 0.42, 6, 14) * (w.auto ? 0.42 : 1) * rnd(0.8, 1.2), n.x, n.z, n.cop ? "мент" : n.gang ? "боец из банды «" + (X.OWNERS[n.gang]?.gang || "") + "»" : n.guard ? "охранник" : "стрелок");
   }
   function poseNpc(n, mv) {
     const f = foes.get(n); if (n.hands) { handsUp(n.rig); return; }

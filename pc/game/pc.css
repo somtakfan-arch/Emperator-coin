@@ -132,3 +132,6 @@ body:has(#map-wait:not([hidden], .still)) #city-hud { opacity: 0; }
 
 .metro-list .btn { position: relative; }
 .metro-list i { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; }
+/* ушёл из виду: полиция ещё ищет, звёзды мигают */
+.heat.lost i.on { animation: heat-lost 1s steps(1) infinite; }
+@keyframes heat-lost { 50% { opacity: 0.3; } }

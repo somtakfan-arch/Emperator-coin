@@ -137,7 +137,7 @@ export function createHud(X, o) {
   function update(dt, yaw, cam) {
     compass(yaw); money(dt); slots(); goal(cam);
     const nk = save.nick || "Хапуга"; if (el.nick.textContent !== nk) el.nick.textContent = nk; const hp = String(Math.ceil(C.hp)); if (el.hpN.textContent !== hp) el.hpN.textContent = hp;
-    const h = X.heat() > 0.05; if (el.heat.hidden === h) el.heat.hidden = !h;
+    const h = X.heat() > 0.05; if (el.heat.hidden === h) el.heat.hidden = !h; const ls = h && X.hunt.lost(); if (ls !== el.lost) { el.lost = ls; el.heat.classList.toggle("lost", ls); } // ушёл из виду: звёзды мигают
   }
   return { update, feed, zone, radial, play, pose, stop, get emo() { return emo; }, get opened() { return opened; }, icon };
 }
