@@ -60,7 +60,7 @@ export function createArmory(X, o) {
     const S = studio(THREE), renderer = X.kit.renderer, first = X.market.points()[0]; if (at) { tab = at; const g = TABS.find((t) => t[0] === at)?.[2][0]; if (g) cur = g[1][0]; } o.onOpen();
     const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
     const btn = (label, fn, main) => { const b = el("button", "map-btn" + (main ? " on" : ""), label); b.addEventListener("click", fn); return b; };
-    const root = el("section", "salon fitr arms"); root.setAttribute("role", "dialog"); root.setAttribute("aria-label", "Арсенал, онлайн-магазин");
+    const root = el("section", "salon fitr arms cover"); root.setAttribute("role", "dialog"); root.setAttribute("aria-label", "Арсенал, онлайн-магазин");
     const head = el("div", "salon-head"), tabs = el("div", "salon-tabs"); tabs.setAttribute("role", "tablist"); head.append(el("h2", "", "Арсенал"), tabs);
     const cash = el("span", "salon-cash"), list = el("div", "salon-list"), card = el("div", "salon-card"), foot = el("div", "salon-foot"), close = btn("Закрыть", () => shut()); close.prepend(el("kbd", "", "Esc")); foot.append(close, el("span", "fitr-hint", "Крути мышкой, колесо приближает. Заказ забираешь у любого барыги"));
     root.append(head, cash, list, card, foot); document.body.append(root); document.body.classList.add("salon-on");
@@ -86,7 +86,7 @@ export function createArmory(X, o) {
       if (hold.id && S.hero) { const w = WEAPONS[hold.id]; raise = Math.max(0, raise - dt); aim += ((raise > 0 && w.cls !== "melee" ? 1 : 0) - aim) * Math.min(1, dt * 7); if (sw > 0) { sw += dt * 1.9; if (sw >= 1) sw = 0; } if (aim > 0.3) S.hero.head.rotation.x *= 1 - aim; X.guns.holdPose(S.hero, hold, { aim, pitch: 0, kick: 0, mv: false, ph: now / 900, run: false, sw, rel: 0, dt }); }
       const V = VIEW[prop ? "prop" : i.t] || VIEW.full, F = VIEW.full; for (const q of [0, 1]) view[q] += (F[q] + (V[q] - F[q]) * zoom - view[q]) * k;
       const w = innerWidth, h = innerHeight, cam = S.cam, x0 = list.getBoundingClientRect().right, x1 = card.getBoundingClientRect().left, y1 = h - 58, y0 = innerWidth < 1700 ? 112 : 64, fh = Math.max(160, y1 - y0), D = (view[1] / 2 / Math.tan((cam.fov * Math.PI) / 360)) * (h / fh), mid = x1 > x0 + 160 ? (x0 + x1) / 2 : x0 + (w - x0) * 0.42;
-      cam.aspect = w / h; cam.setViewOffset(w, h, w / 2 - mid, h / 2 - (y0 + fh / 2), w, h); cam.position.set(0, view[0] * T + D * 0.07, -D); cam.lookAt(0, view[0] * T, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); post.render(S.s, cam, LK);
+      cam.aspect = w / h; cam.setViewOffset(w, h, w / 2 - mid, h / 2 - (y0 + fh / 2), w, h); cam.position.set(0, view[0] * T + D * 0.07, -D); cam.lookAt(0, view[0] * T, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); if (post.render(S.s, cam, LK) !== false) root.classList.remove("cover");
       if (TX.U.uWet) TX.U.uWet.value = wet; if (TX.U.uSnow) TX.U.uSnow.value = snow;
     }
     root.addEventListener("pointerdown", (e) => { if (e.target !== root) return; aimTo = null; drag = { x: e.clientX, id: e.pointerId }; try { root.setPointerCapture(e.pointerId); } catch { /* не страшно */ } });

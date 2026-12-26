@@ -167,3 +167,5 @@ body:has(#map-wait:not([hidden], .still)) #city-hud { opacity: 0; }
 #c-kmh[hidden] { display: none; }
 #c-kmh b { font: italic 800 50px/0.9 var(--font-cond); color: #fff; font-variant-numeric: tabular-nums; }
 #c-kmh.fast b { color: var(--sodium); }
+/* пока студия собирается, за карточками ровный серый зал, а не улица */
+.salon.cover::before { content: "Готовлю студию"; position: absolute; inset: 0; z-index: -1; display: grid; place-items: center; padding-left: 24vw; background: radial-gradient(circle at 62% 42%, #a6a5a2, #7d7e80 55%, #5b5d62); color: #2a2c31; font: 800 26px/1 var(--font-cond); }

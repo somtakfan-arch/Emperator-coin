@@ -64,7 +64,7 @@ export function openFitting(o) {
   // ───────── разметка ─────────
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const btn = (label, fn, main) => { const b = el("button", "map-btn" + (main ? " on" : ""), label); b.addEventListener("click", fn); return b; };
-  const root = el("section", "salon fitr"); root.setAttribute("role", "dialog"); root.setAttribute("aria-label", "Примерочная");
+  const root = el("section", "salon fitr cover"); root.setAttribute("role", "dialog"); root.setAttribute("aria-label", "Примерочная");
   const head = el("div", "salon-head"), tabs = el("div", "salon-tabs"), filters = el("div", "fitr-f"); tabs.setAttribute("role", "tablist"); head.append(el("h2", "", o.mode === "shop" ? "Примерочная" : "Шкаф"), tabs, filters);
   const cash = el("span", "salon-cash", fmt(o.money())), list = el("div", "salon-list"), card = el("div", "salon-card"), foot = el("div", "salon-foot"), close = btn("Закрыть", () => shut()); close.prepend(el("kbd", "", "Esc")); foot.append(close, el("span", "fitr-hint", "Крути мышкой, колесо приближает")); root.append(head, cash, list, card, foot); document.body.append(root); document.body.classList.add("salon-on");
 
@@ -81,7 +81,7 @@ export function openFitting(o) {
     if (!drag) { vel *= Math.exp(-dt * 3); spin += vel * dt; } S.turn.rotation.y = spin; if (S.hero) pose(S.hero, 0, false, false, 0, 0); const T = S.hero ? tall(S.hero) : 1;
     const V = VIEW[tab]?.[0] || FULL, want = [FULL[0] + (V[0] - FULL[0]) * (1 - zoom), FULL[1] + (V[1] - FULL[1]) * (1 - zoom)], k = 1 - Math.exp(-dt * 6); cur[0] += (want[0] - cur[0]) * k; cur[1] += (want[1] - cur[1]) * k;
     const w = innerWidth, h = innerHeight, cam = S.cam, x0 = list.getBoundingClientRect().right, y1 = h - 58, y0 = 40, fh = Math.max(160, y1 - y0), D = (cur[1] / 2 / Math.tan((cam.fov * Math.PI) / 360)) * (h / fh);
-    cam.aspect = w / h; cam.setViewOffset(w, h, w / 2 - (x0 + (w - x0) * 0.42), h / 2 - (y0 + fh / 2), w, h); cam.position.set(0, cur[0] * T + D * 0.07, -D); cam.lookAt(0, cur[0] * T, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); post.render(S.s, cam, LK);
+    cam.aspect = w / h; cam.setViewOffset(w, h, w / 2 - (x0 + (w - x0) * 0.42), h / 2 - (y0 + fh / 2), w, h); cam.position.set(0, cur[0] * T + D * 0.07, -D); cam.lookAt(0, cur[0] * T, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); if (post.render(S.s, cam, LK) !== false) root.classList.remove("cover");
     if (TX.U.uWet) TX.U.uWet.value = wet; if (TX.U.uSnow) TX.U.uSnow.value = snow;
   }
   root.addEventListener("pointerdown", (e) => { if (e.target !== root) return; drag = { x: e.clientX, id: e.pointerId }; try { root.setPointerCapture(e.pointerId); } catch { /* не страшно */ } });

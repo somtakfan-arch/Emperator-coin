@@ -89,7 +89,7 @@ export function createSalon(X, o) {
     const far = 10.5, wide = Math.max(1, D / far); D = Math.min(D, far); cam.fov = (Math.atan(t * wide) * 360) / Math.PI;
     cam.setViewOffset(W, H, W / 2 - (x0 + fw / 2), H / 2 - (y0 + fh / 2), W, H); cam.position.set(0, show.y + D * 0.2, D * 0.98); cam.lookAt(0, show.y, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     const wet = TX.U.uWet?.value, snow = TX.U.uSnow?.value; if (TX.U.uWet) TX.U.uWet.value = 0; if (TX.U.uSnow) TX.U.uSnow.value = 0; cars3d.setEnv(1, 0);
-    post.render(S.s, cam, LK); if (TX.U.uWet) TX.U.uWet.value = wet; if (TX.U.uSnow) TX.U.uSnow.value = snow;
+    if (post.render(S.s, cam, LK) !== false) ui.box.classList.remove("cover"); if (TX.U.uWet) TX.U.uWet.value = wet; if (TX.U.uSnow) TX.U.uSnow.value = snow;
   }
 
   // ───────── карточки ─────────
@@ -157,7 +157,7 @@ export function createSalon(X, o) {
   function pickTab(k) { if (k === "me") { close(); o.openWardrobe(); return; } tab = k; pre = null; dirty = true; ui.list.scrollTop = 0; draw(); }
 
   function open(t = "cars", k) {
-    if (opened) return; opened = true; id = k || C.ride || C.garage[0] || RIDES[0].id; if (!ride()) id = RIDES[0].id; tab = t; pre = null; dirty = true; spin = 2.45; X.pause(true); ui.box.hidden = false; document.body.classList.add("salon-on"); draw(); setShow();
+    if (opened) return; opened = true; id = k || C.ride || C.garage[0] || RIDES[0].id; if (!ride()) id = RIDES[0].id; tab = t; pre = null; dirty = true; spin = 2.45; X.pause(true); ui.box.classList.add("cover"); ui.box.hidden = false; document.body.classList.add("salon-on"); draw(); setShow();
   }
   function close() { if (!opened) return; opened = false; ui.box.hidden = true; document.body.classList.remove("salon-on"); X.pause(false); api.resetClock?.(); if (S?.car) { S.turn.remove(S.car); S.car = null; } if (S?.key.shadow.map) { S.key.shadow.map.dispose(); S.key.shadow.map = null; } }
   $("#salon-close").addEventListener("click", close);
