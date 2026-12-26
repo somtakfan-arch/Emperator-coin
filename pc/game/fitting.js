@@ -27,8 +27,8 @@ export const tall = (h) => { h.root.updateMatrixWorld(true); return (S.hv.setFro
 
 // ───────── картинка вещи: надеваем её на манекен и снимаем крупно ─────────
 // o: { THREE, makeHuman, pose, look(wear, body), kit: { renderer, TX } }. Нужна и примерочной, и магазину в телефоне. root — что прокручивается
-const half = (x) => { const e = (x >> 10) & 31, m = x & 1023; return x & 0x8000 ? 0 : e === 0 ? m * 2 ** -24 : e === 31 ? 65504 : (1 + m / 1024) * 2 ** (e - 15); };
-const tone = (v) => { v *= 0.88; v = (v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14); return Math.max(0, Math.min(255, Math.round((v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055) * 255))); };
+export const half = (x) => { const e = (x >> 10) & 31, m = x & 1023; return x & 0x8000 ? 0 : e === 0 ? m * 2 ** -24 : e === 31 ? 65504 : (1 + m / 1024) * 2 ** (e - 15); };
+export const tone = (v) => { v *= 0.88; v = (v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14); return Math.max(0, Math.min(255, Math.round((v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055) * 255))); };
 export function createShots(o, root) {
   const { THREE, makeHuman, pose } = o, { renderer, TX, HUM } = o.kit, B = HUM.brands, queue = []; let wait = 0; studio(THREE);
   function shoot(k, wear, b, view, cv) {

@@ -220,7 +220,7 @@ vD1 = texelFetch(tDim, ivec2(0, ci), 0); vD2 = texelFetch(tDim, ivec2(1, ci), 0)
 varying vec3 vCP; varying vec3 vCN; varying vec4 vQ; varying vec3 vT; flat varying vec4 vD1; flat varying vec4 vD2; flat varying vec4 vD3; flat varying vec4 vD4; flat varying vec4 vD5;
 uniform sampler2D tNoise; uniform sampler2D tFas; uniform sampler2D tFasM; uniform sampler2D tLiv; uniform float uWet; uniform float uSnow; uniform float uNight;
 flat varying vec4 vCL; uniform vec3 uHor; uniform vec3 uZen;
-float cR; float cM; float cK; vec3 cE; float cPx; varying float vDm;
+float cR; float cM; float cK; float cS = 1.0; vec3 cE; float cPx; varying float vDm;
 #if LIV == 3
 uniform vec4 uOa; uniform vec4 uOb; uniform vec3 uLp; uniform vec3 uC2; uniform sampler2D tWr; uniform vec4 uWr; uniform vec3 uWa; uniform vec3 uWb; uniform vec3 uWc; uniform vec4 uWm; uniform vec3 uAr; uniform mat3 normalMatrix; vec3 cT;
 ${WEAVE}
@@ -259,7 +259,7 @@ void wrap(vec3 p, vec3 n, float q, float yB, float E, float xE, float ax, float 
   float k = uWr.x; if (k < 0.5 || (q > -0.5 && q < 0.94)) return; vec3 a = vec3(0.0);
   float u = q < -0.5 || vT.z > 1.5 ? uAr.x + fz - 1.6 : p.z < 0.0 ? vT.z : uAr.z - vT.z; bool up = q >= 3.0 || (q < -0.5 && abs(n.y) > 0.8);
   if (k < 1.5) { vec2 m = up ? vec2(fz, 1.3 + hw - p.x) : vec2(u, p.y + (p.x < 0.0 ? 3.37 : 0.0)); a = texture2D(tWr, m / uWr.yz).rgb; }
-  else if (k < 2.5) { vec2 m = vec2(u / uAr.z, (q >= 3.0 ? E + xE - ax : p.y) / 2.1); a = texture2D(tWr, m).rgb; }
+  else if (k < 2.5) { vec2 m = vec2(u / uAr.z, clamp((((q >= 3.0 ? E + xE - ax : p.y) - uWr.y) * uWr.z + 0.15) / 2.1, 0.004, 0.996)); a = texture2D(tWr, m).rgb; }
   else if (k < 3.5) { if (q > 2.05 || abs(vT.z) < 0.9 || q < -0.5) { float x = uWr.w > 0.5 ? abs(p.x + hw * 0.36) : ax; a.r = uWr.w > 0.5 ? inn(uWr.z - x) : inn(uWr.z * 0.5 - abs(ax - uWr.y)); a.g = uWr.w > 0.5 ? inn(0.011 - abs(x - uWr.z - 0.034)) : inn(0.009 - abs(abs(ax - uWr.y) - uWr.z * 0.5 - 0.022)); } }
   else if (k < 4.5) { float t = uWr.w > 0.5 ? (p.y - gc) / (vD5.w * 0.0 + 1.05) : fz / (2.0 * L2); t += (texture2D(tNoise, vec2(p.z, p.y + p.x) * 0.23).r - 0.5) * 0.10; a.r = smoothstep(uWr.y, uWr.z, t); }
   else { float t = (p.y - gc) / max(0.1, yB - gc), v = p.y - gc - uWr.y * (yB - gc) - 0.05 * sin(u * 1.1), w = uWr.z * smoothstep(0.0, 1.4, u) * smoothstep(0.0, 0.5, uAr.z - u + 0.3); if (q < 2.0) { a.r = inn(w * 0.5 - abs(v)); a.g = inn(w * 0.09 - abs(v - w * 0.72)); a.b = inn(w * 0.05 - abs(v + w * 0.66)); } }
@@ -281,10 +281,11 @@ void wrap(vec3 p, vec3 n, float q, float yB, float E, float xE, float ax, float 
   if (fin > 4.5 && fin < 5.5) { float f = 1.0 - fcs; col = mix(mix(col, uC2, smoothstep(0.10, 0.62, f)), col * 0.35 + uC2.brg * 0.5, smoothstep(0.6, 1.0, f)); cM = 0.62; cR = 0.3; }
   wrap(p, n, q, yB, E, xE, ax, fz, L2, hw, gc, col);
   if (fin > 0.5 && fin < 1.5) { cM = 0.0; cR = 0.3; flk = 0.0; } else if (fin > 1.5 && fin < 2.5) { cM = max(cM, 0.35); cR = 0.46; cK = 0.12; flk = 0.35; } else if (fin > 2.5 && fin < 3.5) { cM = 0.12; cR = 0.74; cK = 0.0; flk = 0.0; } else if (fin > 3.5 && fin < 4.5) { cM = 1.0; cR = 0.045; cK = 0.0; flk = 0.0; col = mix(col, vec3(1.0), 0.32) * 0.92; }
-  // карбоновый капот и крыша, чёрная или белая крыша, жабры на капоте
+  // карбоновый капот и крыша, чёрная или белая крыша, жабры на капоте. ov: здесь заводская вторая краска уже не нужна
+  float ov = (uWr.x > 0.5 && uWr.x < 2.5) || (uWr.x > 3.5 && uWr.x < 4.5) ? 1.0 : 0.0;
   if (q > -0.5) {
     float cb = 0.0, hx = xE * 0.93, nose = -L2 + 0.16 + 0.5 * pow(ax / hw, 3.0), hd = q > 2.05 && p.z < vD1.x - 0.05 && p.z > nose ? inn(hx - ax) : 0.0, rf = q > 2.0 && p.z > vD1.x - 0.02 && p.z < vD1.w + 0.02 ? 1.0 : 0.0;
-    if (uOa.x > 0.5 && uOa.x < 1.5) cb = hd; if (uOa.y > 1.5 && uOa.y < 2.5) cb = max(cb, rf); if (uOb.z > 0.5 && q > 2.05 && p.z > vD1.w + 0.05) cb = max(cb, inn(xE * 0.9 - ax));
+    if (uOa.x > 0.5 && uOa.x < 1.5) cb = hd; if (uOa.y > 1.5 && uOa.y < 2.5) cb = max(cb, rf); if (uOb.z > 0.5 && q > 2.05 && p.z > vD1.w + 0.05) cb = max(cb, inn(xE * 0.9 - ax)); ov = max(ov, max(cb, rf * step(0.5, uOa.y)));
     if (rf > 0.5 && uOa.y > 0.5 && uOa.y < 1.5) { col = vec3(0.006); cM = 0.0; cR = 0.2; cK = 1.0; flk = 0.0; } if (rf > 0.5 && uOa.y > 2.5) { col = vec3(0.80, 0.80, 0.78); cM = 0.0; cR = 0.3; cK = 1.0; flk = 0.0; }
     if (uOa.x > 1.5 && uOa.x < 2.5 && hd > 0.0) { float len = vD1.x + L2, vz = p.z + L2 - len * 0.5, vx = ax - xE * 0.46, b = rc(xE * 0.17 - abs(vx), len * 0.16 - abs(vz), 0.03); if (b > -0.02) { float r = fract((vz + 0.35 * vx) / 0.042), lv = smoothstep(0.02, 0.16, r) * smoothstep(1.0, 0.55, r); col = mix(col, mix(vec3(0.004), vec3(0.03), lv), inn(b)); cM *= 1.0 - inn(b); cR = mix(cR, 0.5, inn(b)); cK *= 1.0 - inn(b) * 0.8; col = mix(col, vec3(0.02), gap(b, 0.004)); } }
     if (cb > 0.0) { vec4 w = weave(p.xz, cPx); col = mix(col, mix(vec3(0.007, 0.008, 0.010), vec3(0.046, 0.049, 0.056), w.z), cb); cT = vec3(w.x, 0.0, w.y) * cb; cM = mix(cM, 0.3, cb); cR = mix(cR, 0.3, cb); cK = mix(cK, 1.0, cb); flk *= 1.0 - cb; }
@@ -292,8 +293,13 @@ void wrap(vec3 p, vec3 n, float q, float yB, float E, float xE, float ax, float 
 #endif
   if (q > -0.5) {
     // крыша другого цвета и полосы
+#if LIV == 3
+    if ((fl & 64) != 0 && ov < 0.5 && q > 2.0 && p.z > vD1.x - 0.02 && p.z < vD1.w + 0.02) col = vD5.rgb;
+    if ((fl & 8) != 0 && uWr.x < 0.5 && q > 2.2) col = mix(col, vD5.rgb, inn(0.075 - abs(ax - 0.17)) * (1.0 - ov));
+#else
     if ((fl & 64) != 0 && q > 2.0 && p.z > vD1.x - 0.02 && p.z < vD1.w + 0.02) col = vD5.rgb;
     if ((fl & 8) != 0 && q > 2.2) col = mix(col, vD5.rgb, inn(0.075 - abs(ax - 0.17)));
+#endif
 #if LIV == 1 || LIV == 2
     {
       float zm = (vD4.x + vD4.z) * 0.5, v = clamp((p.y - gc - 0.1) / max(0.1, yB - gc - 0.1), 0.0, 1.0); vec4 lv = vec4(0.0);
@@ -356,6 +362,7 @@ void wrap(vec3 p, vec3 n, float q, float yB, float E, float xE, float ax, float 
     col = mix(col, vec3(0.010, 0.014, 0.018), glass); cR = mix(cR, 0.03, glass); cK = mix(cK, 1.0, glass);
 #if LIV == 3
     if (uOb.x > 0.5) { float g = glass * (q > 2.99 && p.z < 0.0 ? 0.35 : 1.0); col = mix(col, uOb.x > 1.5 ? vec3(0.52, 0.30, 0.07) : vec3(0.36, 0.40, 0.44), g); cM = mix(cM, 1.0, g); cR = mix(cR, 0.05, g); }
+    else { cS = 1.0 - 0.75 * glass; cK *= mix(1.0, mix(0.3, 0.8, uOa.z), glass); } // плёнка гасит блеск: тонировка читается и под белым небом
 #endif
     if (glass > 0.02 && dist < 45.0) { vec3 e = normalize(p - vCL.xyz); float fr = 0.05 + 0.95 * pow(1.0 - max(0.0, dot(-e, n)), 5.0), tint = q < 3.02 && p.z > vD4.y && (fl & 4) != 0 ? 0.22 : p.z > vD4.y ? 0.5 : 0.72;
 #if LIV == 3
@@ -401,7 +408,7 @@ void wrap(vec3 p, vec3 n, float q, float yB, float E, float xE, float ax, float 
 }`)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = cR;").replace("#include <metalnessmap_fragment>", "float metalnessFactor = cM;")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += cE;")
-        .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= cK;\n#endif");
+        .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= cK;\n#endif\nmaterial.specularColor *= cS; material.specularF90 *= cS;");
       if (liv === 3) sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(normal + normalMatrix * cT * 0.6);");
     };
     m.defines = { ...(m.defines || {}), LIV: liv };

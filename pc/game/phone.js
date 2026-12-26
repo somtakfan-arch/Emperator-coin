@@ -658,7 +658,7 @@ export function createPhone(x) {
         if (own) c.append(row(
           btn(x.C.ride === r.id ? "Ездишь на ней" : "Выбрать", () => { x.C.ride = r.id; x.api.persist(); refresh(); }, { disabled: x.C.ride === r.id }),
           btn("Подать сюда", () => leaveTo(() => { x.C.ride = r.id; x.callCar(); })),
-          btn("Тюнинг", () => leaveTo(() => x.openSalon("tune", r.id))),
+          btn("Стайлинг", () => leaveTo(() => x.openSalon("style", r.id))), btn("Тюнинг", () => leaveTo(() => x.openSalon("tune", r.id))),
         ));
         else { const need = x.life.carLevel(r.price); c.append(row(btn(x.life.level() < need ? `С ${need} уровня` : "Купить", () => { if (x.buyCar(r)) refresh(); }, { main: true, disabled: x.life.level() < need || x.money() < r.price }))); }
         body.append(c);

@@ -10,8 +10,8 @@ const LABEL = { backquote: "Ё", minus: "−", equal: "=", bracketleft: "Х", br
 // на эти клавиши вешать нельзя: на них держится игра
 const TAKEN = new Set(["w", "a", "s", "d", "e", "i", "arrowup", "arrowdown", "arrowleft", "arrowright", "enter", "numpadenter", "escape", "space", "tab", "shiftleft", "shiftright", "controlleft", "controlright", "altleft", "altright", "metaleft", "metaright", "contextmenu", "f11", "f12", "numlock", "printscreen", "scrolllock", "pause"]);
 // что было на клавише раньше: переезжает на свободную, чтобы ничего не потерять
-const BUILT = [["r", "Перезарядка"], ["q", "Смена оружия"], ["x", "Маска"], ["v", "Вид от первого лица"], ["m", "Карта"], ["t", "Телефон"], ["g", "Жесты"], ["c", "Осмотреться"], ["h", "Помощь в нокауте"], ["f", "«Сдаться» в нокауте"], ["1", "Первый слот"], ["2", "Второй слот"], ["3", "Третий слот"], ["4", "Кулаки"]];
-const SPARE = ["z", "b", "n", "j", "k", "l", "y", "u", "o", "p"];
+const BUILT = [["r", "Перезарядка"], ["q", "Смена оружия"], ["x", "Маска"], ["v", "Вид от первого лица"], ["m", "Карта"], ["t", "Телефон"], ["g", "Жесты"], ["c", "Осмотреться"], ["b", "Гудок"], ["h", "Помощь в нокауте"], ["f", "«Сдаться» в нокауте"], ["1", "Первый слот"], ["2", "Второй слот"], ["3", "Третий слот"], ["4", "Кулаки"]];
+const SPARE = ["z", "n", "j", "k", "l", "y", "u", "o", "p"];
 const NONE = { medkit: "Аптечки кончились", bandage: "Бинты кончились", vest1: "Запасного броника нет", vest2: "Запасного броника нет", smoke: "Шашки кончились", energy: "Энергетики кончились", turbo: "«Турбина» кончилась", cap: "Кепки с очками больше нет" };
 const codeOf = (e) => { const k = keyOf(e); return /^[a-z0-9]$/.test(k) || /^f\d+$/.test(k) ? k : (e.code || "").toLowerCase() || k; };
 export const keyLabel = (k) => LABEL[k] || k.toUpperCase();

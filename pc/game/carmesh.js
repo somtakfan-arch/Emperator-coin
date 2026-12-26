@@ -8,7 +8,7 @@ import { slim, slimIndex } from "./slim.js";
 import { finish } from "./chores.js";
 import { createDents } from "./dents.js";
 import { createCarKit, WEAVE } from "./carkit.js";
-import { WRAPS } from "./carlook.js";
+import { WRAPS, LAMPS } from "./carlook.js";
 
 export function createCars(THREE, renderer, TX) {
   const V3 = THREE.Vector3, M4 = THREE.Matrix4;
@@ -56,7 +56,7 @@ export function createCars(THREE, renderer, TX) {
     return m;
   }
   // железо и пластик одним куском: тёмное матовое, светлое блестит как хром
-  const hardM = (o) => { const m = reg(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.5, envMap, envMapIntensity: 1, ...o })); m.customProgramCacheKey = () => "hard2"; m.onBeforeCompile = (sh) => {
+  const hardM = (o) => { const m = reg(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.5, envMap, envMapIntensity: 1, ...o })); m.customProgramCacheKey = () => "hard3"; m.onBeforeCompile = (sh) => {
     sh.uniforms.uNight = TX.U.uNight;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vHP; varying vec3 vHN;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvHP = position; vHN = normal;");
     // к красному прибавлено 2 × номер материала: 0 как раньше, 1 полированный металл, 2 глянцевая краска, 3 карбон, 4 светится, 5 матовый металл, 6 резина и пластик
@@ -65,8 +65,9 @@ export function createCars(THREE, renderer, TX) {
 if (hI > 2.5 && hI < 3.5) { vec3 a = abs(vHN); float px = max(length(dFdx(vHP)), length(dFdy(vHP))); vec4 w = a.y > max(a.x, a.z) ? weave(vHP.xz, px) : a.x > a.z ? weave(vHP.zy, px) : weave(vHP.xy, px); hT = a.y > max(a.x, a.z) ? vec3(w.x, 0.0, w.y) : a.x > a.z ? vec3(0.0, w.y, w.x) : vec3(w.xy, 0.0); hC = mix(vec3(0.010, 0.011, 0.013), vec3(0.052, 0.055, 0.062), w.z); }
 diffuseColor.rgb *= hC;`)
       .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nif (hI > 2.5 && hI < 3.5) normal = normalize(normal + normalMatrix * hT * 0.55);")
-      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = hI < 0.5 ? hL : hI < 1.5 ? 1.0 : hI < 2.5 ? 0.0 : hI < 3.5 ? 0.1 : hI < 4.5 ? 0.0 : hI < 5.5 ? 0.9 : 0.0;")
-      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = hI < 0.5 ? mix(0.72, 0.2, hL) : hI < 1.5 ? 0.13 : hI < 2.5 ? 0.12 : hI < 3.5 ? 0.34 : hI < 4.5 ? 0.35 : hI < 5.5 ? 0.42 : 0.82;")
+      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = hI < 0.5 ? hL : hI < 1.5 ? 1.0 : hI < 2.5 ? 0.0 : hI < 3.5 ? 0.0 : hI < 4.5 ? 0.0 : hI < 5.5 ? 0.9 : 0.0;")
+      .replace("#include <roughnessmap_fragment>", "float roughnessFactor = hI < 0.5 ? mix(0.72, 0.2, hL) : hI < 1.5 ? 0.13 : hI < 2.5 ? 0.12 : hI < 3.5 ? 0.4 : hI < 4.5 ? 0.35 : hI < 5.5 ? 0.42 : 0.82;")
+      .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\nif (hI > 2.5 && hI < 3.5) radiance *= 0.55;")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\nif (hI > 3.5 && hI < 4.5) totalEmissiveRadiance += hC * mix(0.8, 3.2, uNight);");
   }; return m; };
   const MAT = { trim: reg(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1, envMap, envMapIntensity: 0.5 })), hard: hardM(), roll: hardM() };
@@ -78,11 +79,11 @@ diffuseColor.rgb *= hC;`)
   const users = [];
   Promise.all([TX.envMap("env_day"), TX.envMap("env_night")]).then(([d, n]) => { envs.day = d; envs.night = n; }).catch(() => {});
   // probe — живое отражение улицы вокруг героя (probe.js), если оно есть
-  function setEnv(k, night = 0, probe = null) {
+  function setEnv(k, night = 0, probe = null, dim = 1) {
     const e = probe || (envs.day ? (night > 0.55 ? envs.night : envs.day) : envMap);
-    const mul = probe ? 1.35 : envs.day ? (night > 0.55 ? 0.72 : 0.95 * (1 - night)) : k;
+    const mul = probe ? 1.35 : envs.day ? (night > 0.55 ? 0.72 : 0.95 * (1 - night)) : k, lit = mul * dim;
     if (e !== cur) { cur = e; for (const m of allEnv) { m.envMap = e; m.needsUpdate = true; } for (const f of users) f(e); }
-    for (const m of allEnv) m.envMapIntensity = (K.get(m) || 0.74) * mul; envK = 0.74 * mul;
+    for (const m of allEnv) m.envMapIntensity = (K.get(m) || 0.74) * lit; envK = 0.74 * lit;
     return mul;
   }
 
@@ -192,24 +193,26 @@ diffuseColor.rgb *= hC;`)
   // ───────── внешний тюнинг: детали, колёса и краска одной конкретной тачки (carkit.js, carlook.js) ─────────
   const CK = createCarKit(THREE, { T, PR, Bucket, put, toGeo, turn, arm, lathe }), kits = new Map(), bares = new Map();
   // свой спойлер, крыша или обвес вместо заводского: та же модель, но без него
-  const bareOf = (S, look) => { if (!look || (!(look.wing && S.spoiler) && !(look.top && S.rack) && !(look.kit === "trail" && S.bull))) return S; const k = `${S.id}-${look.wing ? 1 : 0}${look.top ? 1 : 0}${look.kit === "trail" ? 1 : 0}`; let b = bares.get(k); if (!b) bares.set(k, (b = { ...S, key: k, spoiler: look.wing ? null : S.spoiler, rack: look.top ? null : S.rack, bull: look.kit === "trail" ? null : S.bull })); return b; };
-  function kitOf(S, look) {
-    const key = [S.id, look.kit, look.wing, look.hood, look.top, look.pipe].join(); let k = kits.get(key); if (k) return k; const F = bodies.shape(S), p = CK.parts(S, F, look), any = (B, f) => (B.pos.length ? f(toGeo(B)) : null);
-    k = { paint: any(p.paint, (g) => bodies.part(g, S)), hard: any(p.hard, (g) => g), wide: p.wide, pipes: p.pipes }; k.dark = k.paint || k.hard ? shadeOf({ body: k.paint, hard: k.hard }) : null; kits.set(key, k); return k;
+  const bareOf = (S, look) => { if (!look) return S; const w = look.wing && S.spoiler, t = look.top && S.rack, l = look.kit === "trail" && S.bull, r = look.rims && S.spare; if (!w && !t && !l && !r) return S; const k = `${S.id}-${w ? 1 : 0}${t ? 1 : 0}${l ? 1 : 0}${r ? 1 : 0}`; let b = bares.get(k); if (!b) bares.set(k, (b = { ...S, key: k, spoiler: w ? null : S.spoiler, rack: t ? null : S.rack, bull: l ? null : S.bull, spare: r ? null : S.spare })); return b; };
+  function kitOf(S, look, full = S) {
+    const key = [S.id, look.kit, look.wing, look.hood, look.top, look.pipe, look.cal, full.spare && look.rims ? look.rims + look.rimc + look.line : ""].join(); let k = kits.get(key); if (k) { kits.delete(key); kits.set(key, k); return k; } const F = bodies.shape(S), p = CK.parts(full, F, look), any = (B, f) => (B.pos.length ? f(toGeo(B)) : null);
+    k = { paint: any(p.paint, (g) => bodies.part(g, S)), hard: any(p.hard, (g) => g), wide: p.wide, pipes: p.pipes }; k.dark = k.paint || k.hard ? shadeOf({ body: k.paint, hard: k.hard }) : null; kits.set(key, k);
+    // в примерочной деталей перебирают много: самые старые наборы выгружаем. Если такой ещё где-то стоит, рендер зальёт его заново
+    if (kits.size > 90) { const [k0, q] = kits.entries().next().value; kits.delete(k0); for (const g of [q.paint, q.hard, q.dark]) g?.dispose(); } return k;
   }
   // колесо тачки: свой диск или заводской
   const rimOf = (S, look) => (look?.rims ? CK.wheel(look.rims, look.rimc || "silver", look.line) : null);
   // краска со всеми настройками. into — перекрасить готовый материал (витрина салона), без него — свой на каждый набор настроек
-  const skins = new Map(), LAMPS = { "": [1, 1, 1], ice: [0.62, 0.82, 1.35], gold: [1.3, 0.95, 0.28], red: [1.5, 0.12, 0.08], violet: [0.85, 0.35, 1.5], green: [0.3, 1.35, 0.4] };
+  const skins = new Map();
   const wrapTex = new Map(), wrapOf = (n) => { let t = wrapTex.get(n); if (!t) { t = new THREE.TextureLoader().load("tex/wraps/" + n + ".webp", () => { t.ready = true; for (const f of t.wait) f(); t.wait = []; }); t.wait = []; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; wrapTex.set(n, t); } return t; };
   function skin(S, hex, look, into) {
-    const key = [S.id, hex, look.hood, look.top, look.tint, look.wrap, look.wrc, look.fin, look.lamp, look.smoke, look.wing, look.pipe].join(); let m = into || skins.get(key);
+    const key = [S.id, hex, look.hood, look.roof, look.tint, look.wrap, look.wrc, look.fin, look.lamp, look.smoke, look.wing, look.pipe].join(); let m = into === true ? null : into || skins.get(key);
     if (!m) { const U = { uOa: { value: new THREE.Vector4() }, uOb: { value: new THREE.Vector4() }, uLp: { value: new V3() }, uC2: { value: new THREE.Color() }, tWr: { value: blank }, uWr: { value: new THREE.Vector4() }, uWa: { value: new THREE.Color() }, uWb: { value: new THREE.Color() }, uWc: { value: new THREE.Color() }, uWm: { value: new THREE.Vector4() }, uAr: { value: new V3() } }; m = reg(bodies.dress(new THREE.MeshPhysicalMaterial({ color: hex, metalness: 0.42, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.04, envMap: cur, envMapIntensity: envK }), 3, U)); m.look = U; if (!into) skins.set(key, m); }
     if (m.lookKey === key) return m; m.lookKey = key; const U = m.look, c = m.color.set(hex), h = { h: 0, s: 0, l: 0 }; c.getHSL(h);
-    U.uOa.value.set({ carbon: 1, vents: 2 }[look.hood] || 0, { black: 1, carbon: 2, white: 3 }[look.top] || 0, { light: 0.62, mid: 0.3, dark: 0.07, mirror: 0.12, gold: 0.16 }[look.tint] ?? 1, { gloss: 1, satin: 2, matte: 3, chrome: 4, cham: 5, spark: 6 }[look.fin] || 0);
-    U.uOb.value.set({ mirror: 1, gold: 2 }[look.tint] || 0, look.smoke ? 1 : 0, look.hood === "carbon" && (look.wing === "gt" || look.wing === "bi") ? 1 : 0, look.pipe && look.pipe !== "stack" ? ({ kruzak: 0.5, urus: 0.5, ferrari: 0.41, lambo: 0.38, gelik: 0, niva: 0, pickup: 0, kopeyka: 0, diga: 0 }[S.id] ?? 0.345) : 0); U.uLp.value.set(...(LAMPS[look.lamp || ""] || LAMPS[""])); U.uC2.value.setHSL((h.h + (h.s < 0.1 ? 0.72 : 0.36)) % 1, Math.max(0.75, h.s), 0.34);
+    U.uOa.value.set({ carbon: 1, vents: 2 }[look.hood] || 0, { black: 1, carbon: 2, white: 3 }[look.roof] || 0, { light: 0.62, mid: 0.3, dark: 0.07, mirror: 0.12, gold: 0.16 }[look.tint] ?? 1, { gloss: 1, satin: 2, matte: 3, chrome: 4, cham: 5, spark: 6 }[look.fin] || 0);
+    U.uOb.value.set({ mirror: 1, gold: 2 }[look.tint] || 0, look.smoke ? 1 : 0, look.hood === "carbon" && (look.wing === "gt" || look.wing === "bi") ? 1 : 0, look.pipe && look.pipe !== "stack" ? ({ kruzak: 0.5, urus: 0.5, ferrari: 0.41, lambo: 0.38, gelik: 0, niva: 0, pickup: 0, kopeyka: 0, diga: 0 }[S.id] ?? 0.345) : 0); U.uLp.value.set(...(LAMPS[look.lamp]?.k || [1, 1, 1])); U.uC2.value.setHSL((h.h + (h.s < 0.1 ? 0.72 : 0.36)) % 1, Math.max(0.75, h.s), 0.34);
     U.uAr.value.set(...bodies.arcs(S)); const w = look.wrap && WRAPS[look.wrap]; U.uWr.value.set(0, 1, 1, 0);
-    if (w) { const pal = w.pal[look.wrc] || w.pal[Object.keys(w.pal)[0]], lay = () => { if (m.lookKey === key) U.uWr.value.set(...w.k); }; U.uWa.value.set(pal.c[0]); U.uWb.value.set(pal.c[1] || pal.c[0]); U.uWc.value.set(pal.c[2] || pal.c[0]); U.uWm.value.set(...(pal.m || [0, 0, 0]), pal.a ?? 1); if (w.tex) { const t = wrapOf(w.tex); U.tWr.value = t; if (t.ready) lay(); else t.wait.push(lay); } else lay(); }
+    if (w) { const pal = w.pal[look.wrc] || w.pal[Object.keys(w.pal)[0]], k = [...w.k], lay = () => { if (m.lookKey === key) U.uWr.value.set(...k); }; if (k[0] === 2) { const F = bodies.shape(S), s0 = F.gc + 0.03; k[1] = s0; k[2] = 0.8 / (F.belt(F.L * 0.5) - s0); } U.uWa.value.set(pal.c[0]); U.uWb.value.set(pal.c[1] || pal.c[0]); U.uWc.value.set(pal.c[2] || pal.c[0]); U.uWm.value.set(...(pal.m || [0, 0, 0]), pal.a ?? 1); if (w.tex) { const t = wrapOf(w.tex); U.tWr.value = t; if (t.ready) lay(); else t.wait.push(lay); } else lay(); }
     return m;
   }
   const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1); blank.needsUpdate = true;
@@ -237,7 +240,13 @@ diffuseColor.rgb *= hC;`)
     yield "перед колёсами"; const wg = yield* wheelSteps(styleOf(S), !!lo);
     for (const [x, y, zz, sx] of W4) { yield "колёса"; put(whl, wg, T(x, y, zz, wheelW(S), wr, wr, 0, sx < 0 ? Math.PI : 0, 0), "own"); }
     // диск и суппорт за спицами
-    if (!lo) for (const [x, y, zz, sx] of W4) { yield "диски"; const dk = Bucket(); turn(dk, [[0.6, 0.012], [0.598, 0.02], [0.42, 0.021], [0.4, 0.02]], "#a4a9af", 40); turn(dk, [[0.4, 0.02], [0.36, 0.06], [0.22, 0.066], [0, 0.066]], "#4a4d52", 28); for (let k = 0; k < 20; k++) { const a = (k / 20) * 6.2832; put(dk, PR.cyl8, T(0.021, Math.cos(a) * (0.47 + (k % 3) * 0.035), Math.sin(a) * (0.47 + (k % 3) * 0.035), 0.012, 0.004, 0.012, 0, 0, Math.PI / 2), "#26282b"); } put(h, toGeo(dk), T(x + sx * 0.01, y, zz, 1, wr, wr, 0, sx < 0 ? Math.PI : 0, 0), "own"); put(h, PR.rbox, T(x + sx * 0.03, y + wr * 0.3, zz + wr * 0.26, 0.075, wr * 0.2, wr * 0.44, 0.72, 0, 0), S.price > 60000 ? "#a01616" : "#2a2c30"); }
+    // внутренние стенки ниш: без них сквозь арки видно другую сторону улицы
+    if (!lo) for (const [i, a] of q.a.entries()) {
+      const r = F.R * 0.995, zz = z(a), x = hw - (i ? 0.31 : 0.44), C2 = [[zz - r, gc + 0.02]], P2 = [], N2 = []; for (let k = 0; k <= 14; k++) { const t = (k / 14) * Math.PI; C2.push([zz - Math.cos(t) * r, wr + Math.sin(t) * r]); } C2.push([zz + r, gc + 0.02]);
+      for (const s of [-1, 1]) for (let k = 1; k < C2.length - 1; k++) for (const p of s > 0 ? [C2[0], C2[k], C2[k + 1]] : [C2[0], C2[k + 1], C2[k]]) { P2.push(s * x, p[1], p[0]); N2.push(s, 0, 0); }
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P2, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N2, 3)); put(h, g, new M4(), "#08090a");
+    }
+    if (!lo) for (const [x, y, zz, sx] of W4) { yield "диски"; const dk = Bucket(); turn(dk, [[0.6, 0.012], [0.598, 0.02], [0.42, 0.021], [0.4, 0.02]], "#a4a9af", 40); turn(dk, [[0.4, 0.02], [0.36, 0.034], [0.22, 0.038], [0, 0.038]], "#3a3d42", 28); for (let k = 0; k < 20; k++) { const a = (k / 20) * 6.2832; put(dk, PR.cyl8, T(0.021, Math.cos(a) * (0.47 + (k % 3) * 0.035), Math.sin(a) * (0.47 + (k % 3) * 0.035), 0.012, 0.004, 0.012, 0, 0, Math.PI / 2), "#26282b"); } put(h, toGeo(dk), T(x + sx * 0.01, y, zz, 1, wr, wr, 0, sx < 0 ? Math.PI : 0, 0), "own"); put(h, PR.rbox, T(x + sx * 0.03, y + wr * 0.3, zz + wr * 0.26, 0.075, wr * 0.2, wr * 0.44, 0.72, 0, 0), S.price > 60000 ? "#a01616" : "#2a2c30"); }
     yield;
     // зеркала
     const dm = w0 + (F.sq > 0.4 ? 0.34 : 0.5) + (q.sl > 1 ? 0.12 : 0), my = F.belt(dm) + 0.085, mx = F.plan(dm) * kb;
@@ -293,27 +302,28 @@ diffuseColor.rgb *= hC;`)
   const pool = [], copPool = [];
   const anyPlate = (cop) => { const L = cop ? copPool : pool; if (L.length < (cop ? 4 : 20)) { const m = cop ? plateMat(rl() + rn(4), "77", true) : plateMat(rl() + rn(3) + rl() + rl(), REG[Math.floor(Math.random() * REG.length)], false); L.push(m); return m; } return L[Math.floor(Math.random() * L.length)]; };
   const plateGeos = new Map();
-  function plateGeo(S, D) {
-    let g = plateGeos.get(S.id); if (g) return g; const w = 0.255, h = 0.056, P = [], N = [], U = [], q = (y, z, s) => { const v = [[-w, -h, 0, 0], [w, -h, 1, 0], [w, h, 1, 1], [-w, -h, 0, 0], [w, h, 1, 1], [-w, h, 0, 1]]; for (const [x, yy, u, t] of v) { P.push(x * s, y + yy, z); N.push(0, 0, s); U.push(u, t); } };
-    q(D.pf[0], D.pf[1], -1); q(D.pr[0], D.pr[1], 1); g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.computeBoundingSphere(); plateGeos.set(S.id, g); return g;
+  function plateGeo(S, D, trail) {
+    const key = S.id + (trail ? "+" : ""); let g = plateGeos.get(key); if (g) return g; const w = 0.255, h = 0.056, P = [], N = [], U = [], q = (y, z, s) => { const v = [[-w, -h, 0, 0], [w, -h, 1, 0], [w, h, 1, 1], [-w, -h, 0, 0], [w, h, 1, 1], [-w, h, 0, 1]]; for (const [x, yy, u, t] of v) { P.push(x * s, y + yy, z); N.push(0, 0, s); U.push(u, t); } };
+    if (trail) q(bodies.shape(S).gc + 0.37, -S.L / 2 - 0.145, -1); else q(D.pf[0], D.pf[1], -1); q(D.pr[0], D.pr[1], 1); g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.computeBoundingSphere(); plateGeos.set(key, g); return g;
   }
 
   // ───────── сборка машины ─────────
-  // opts: cop, taxi, still (мигалки горят без анимации), num (свой номер), look (внешний тюнинг), skin (чем красить витринную машину)
+  // opts: cop, taxi, still (мигалки горят без анимации), num (свой номер), look (внешний тюнинг), skin (чем красить витринную машину), free (колёса
+  // стоящей машины можно крутить: g.userData.roll(перед, зад, поворот, вертушка))
   function build(S0, color, opts = {}) {
-    const look = opts.look && Object.keys(opts.look).length ? opts.look : null, S = bareOf(S0, look), kit = look && kitOf(S, look), rim = rimOf(S, look), drop = look ? CK.drop(S, look) : 0, wide = kit?.wide || 0, camber = look?.drop === "stance" ? 0.085 : 0;
+    const look = opts.look && Object.keys(opts.look).length ? opts.look : null, S = bareOf(S0, look), kit = look && kitOf(S, look, S0), rim = rimOf(S, look), drop = look ? CK.drop(S, look) : 0, wide = kit?.wide || 0, camber = look?.drop === "stance" ? 0.085 : 0;
     const md = model(S), far = model(S, true), g = new THREE.Group(), D = md.dims;
     g.userData.shape = S.id; g.userData.look = look; g.userData.pipes = kit?.pipes?.map(([x, y, z]) => [x, y - drop, z]) || null;
-    const liv = opts.cop ? 1 : opts.taxi || S.taxi ? 2 : 0, pm = look && !liv ? skin(S, color || S.color, look, opts.skin) : paint(opts.cop ? "#f2f4f7" : color || S.color, liv);
+    const liv = opts.cop ? 1 : opts.taxi || S.taxi ? 2 : 0, pm = (look || opts.skin) && !liv ? skin(S, color || S.color, look || {}, opts.skin) : paint(opts.cop ? "#f2f4f7" : color || S.color, liv);
     // близко подробная, дальше простая: окна, фары и щели у обеих рисует шейдер
     const lod = new THREE.LOD(); g.add(lod); const dist = opts.lodDist || 60, seats = []; let who = false;
     g.userData.driver = (v) => { if (v === who) return; who = v; for (const [b, m] of seats) b.geometry = v ? m.withDriver : m.body; };
     const level = (m, d, wheels) => {
       const grp = new THREE.Group(), add = (geo, mat, shadow = true) => { const x = new THREE.Mesh(geo, mat); x.castShadow = false; grp.add(x); };
-      add(m.body, pm); const b = grp.children[0]; seats.push([b, m]); add(m.hard, MAT.hard); if (wheels && !rim && !drop && !wide) add(m.wheels, MAT.hard);
+      add(m.body, pm); const b = grp.children[0]; seats.push([b, m]); add(m.hard, MAT.hard); const loose = wheels && (rim || drop || wide || opts.free); if (wheels && !loose) add(m.wheels, MAT.hard);
       if (kit?.paint) add(kit.paint, pm); if (kit?.hard) add(kit.hard, MAT.hard); if (drop) for (const x of grp.children) if (x.geometry !== m.wheels) x.position.y = -drop;
-      if (wheels && (rim || drop || wide)) { const w = wheelSet(S, D, rim, wide, camber); for (const q of w) { const x = new THREE.Mesh(q.geo, MAT.hard); x.matrixAutoUpdate = false; x.matrix.copy(q.m); x.userData.wheel = true; grp.add(x); } }
-      if (m === md) add(plateGeo(S, D), opts.num ? plateMat(opts.num, "777", false) : anyPlate(!!opts.cop), false);
+      if (loose) { const W = []; for (const q of wheelSet(S, D, rim, wide, camber)) { const x = new THREE.Mesh(q.geo, MAT.hard); x.matrixAutoUpdate = false; x.matrix.copy(q.m); x.userData.wheel = true; grp.add(x); W.push([x, q]); } if (opts.free && m === md) g.userData.roll = (f, r, st, bl) => { for (const [x, { at: [px, py, pz, sx, rear], blade }] of W) { const a = blade ? bl : rear ? r : f; x.matrix.compose(pw.set(px + sx * wide, py, pz), qw.setFromEuler(eul.set(-sx * a, (sx < 0 ? Math.PI : 0) + (rear ? 0 : st), camber)), sw.set(wheelW(S), S.wr, S.wr)); x.matrixWorldNeedsUpdate = true; } }; }
+      if (m === md) add(plateGeo(S, D, look?.kit === "trail"), opts.num ? plateMat(opts.num, "777", false) : anyPlate(!!opts.cop), false);
       if (drop) grp.children[grp.children.length - 1].position.y = grp.children[grp.children.length - 1].userData.wheel ? 0 : -drop;
       lod.addLevel(grp, d); for (const x of grp.children) if (x !== b && x.geometry !== m.wheels && !x.userData.wheel) iron.push(x);
     }, iron = [];
@@ -343,7 +353,7 @@ diffuseColor.rgb *= hC;`)
 
   // ───────── колёса на ходу: крутятся по пройденному пути, передние поворачивают ─────────
   // четыре колеса стоящей машины по одному: диск, шире колея, развал
-  function wheelSet(S, D, rim, wide, camber) { const L = [], geo = rim ? rim.geo : wheelGeo(styleOf(S)); for (const [x, y, z, sx] of D.wheels) for (const q of rim?.spin ? [geo, rim.spin] : [geo]) L.push({ geo: q, m: new M4().compose(new V3(x + sx * wide, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4 * sx, sx < 0 ? Math.PI : 0, camber, "YZX")), new V3(wheelW(S), S.wr, S.wr)) }); return L; }
+  function wheelSet(S, D, rim, wide, camber) { const L = [], geo = rim ? rim.geo : wheelGeo(styleOf(S)); for (const at of D.wheels) for (const q of rim?.spin ? [geo, rim.spin] : [geo]) { const [x, y, z, sx] = at; L.push({ geo: q, at, blade: q !== geo, m: new M4().compose(new V3(x + sx * wide, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4 * sx, sx < 0 ? Math.PI : 0, camber, "YZX")), new V3(wheelW(S), S.wr, S.wr)) }); } return L; }
   const own = new Map(); // сцена → геометрия → набор
   function rigOf(scene, geo) { let R = own.get(scene); if (!R) own.set(scene, (R = new Map())); let m = R.get(geo); if (!m) { m = new THREE.InstancedMesh(geo, MAT.roll, 24); m.frustumCulled = false; m.count = 0; m.visible = false; m.userData.still = true; scene.add(m); R.set(geo, m); } return m; }
   const moving = new Set(), rigs = new Map(), mw = new M4(), ml = new M4(), eul = new THREE.Euler(0, 0, 0, "YZX"), qw = new THREE.Quaternion(), pw = new V3(), sw = new V3();
@@ -393,5 +403,5 @@ diffuseColor.rgb *= hC;`)
     return { body: m.body, rest, dark: shadeOf(m) };
   }
 
-  return { build, prepare, setEnv, paint, skin, kit: (S, look) => kitOf(bareOf(S, look), look), wrapOf, parked, tick, shape: (S) => bodies.shape(S), MAT, envMap, init: (R) => bodies.init(R), relabel: () => bodies.relabel(), mend: (ms) => dents.run(ms), onEnv(f) { users.push(f); if (cur) f(cur); } };
+  return { build, prepare, setEnv, paint, skin, kit: (S, look) => kitOf(bareOf(S, look), look, S), wrapOf, wrapOk: (n) => !WRAPS[n]?.tex || !!wrapOf(WRAPS[n].tex).ready, parked, tick, shape: (S) => bodies.shape(S), MAT, envMap, init: (R) => bodies.init(R), relabel: () => bodies.relabel(), mend: (ms) => dents.run(ms), onEnv(f) { users.push(f); if (cur) f(cur); } };
 }

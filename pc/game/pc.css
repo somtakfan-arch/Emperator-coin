@@ -175,3 +175,17 @@ body:has(#map-wait:not([hidden], .still)) #city-hud { opacity: 0; }
 .slot u { position: absolute; left: 4px; top: 4px; min-width: 18px; padding: 4px 5px 2px; border-radius: 3px; background: #f4f4f4; color: #17181c; font: 800 14px/1 var(--font-cond); text-align: center; text-decoration: none; } .slot-gun u { left: auto; right: 5px; }
 .inv-acts .btn.wait { background: var(--sodium); color: #17181c; }
 .pcs-k small { display: block; margin: 10px 0 22px; max-width: 300px; font: 500 15px/1.35 var(--font-body, inherit); color: #b9b9be; } .pcs-off { margin-left: auto; padding: 4px 9px; border: 0; border-radius: 4px; background: rgba(255, 255, 255, 0.12); color: #f0f0ee; font: 700 15px/1.1 var(--font-cond); cursor: pointer; } .pcs-off:hover { background: rgba(255, 255, 255, 0.24); }
+/* стайлинг: разделы в две строки, карточки с фото тачки, ползунки своего цвета */
+.s-cats { flex-wrap: wrap; overflow: visible; } .s-cats[hidden] { display: none; }
+.fitr-f.s-cats button { background: rgba(196, 197, 201, 0.78); transition: background-color 0.25s, color 0.25s; } .fitr-f.s-cats button:hover { background: rgba(222, 223, 226, 0.95); } .fitr-f.s-cats button.on { background: #17181c; }
+/* свет в студии погас: надписи светлеют */
+#salon .salon-head h2, #salon .salon-list h3 { transition: color 0.25s; }
+#salon.dark .salon-head h2, #salon.dark .salon-list h3, #salon.dark .s-note { color: #f4f4f4; } #salon.dark .salon-list h3 small { color: rgba(244, 244, 244, 0.66); }
+#salon.dark .fitr-f.s-cats button { background: rgba(244, 244, 244, 0.15); color: #f4f4f4; } #salon.dark .fitr-f.s-cats button:hover { background: rgba(244, 244, 244, 0.28); } #salon.dark .fitr-f.s-cats button.on { background: #f4f4f4; color: #17181c; }
+#salon:not(.fitr) .fitr-hint { display: none; }
+#salon.fitr .s-card canvas { aspect-ratio: 1.6; } #salon.fitr .s-card p { margin: 3px 0 5px; color: #c9c9cd; font: 500 13px/1.35 var(--font-body); }
+#salon.fitr .s-sw { font-size: 17px; } #salon.fitr .salon-list h3 small { margin-left: 9px; color: rgba(23, 24, 28, 0.62); font: 700 17px/1 var(--font-cond); }
+.s-who { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; } .s-who button { width: 34px; height: 34px; padding: 0 0 4px; border: 0; border-radius: 4px; background: rgba(244, 244, 244, 0.14); color: #f4f4f4; font: 800 26px/1 var(--font-cond); cursor: pointer; } .s-who button:hover { background: rgba(244, 244, 244, 0.28); }
+.s-mix { display: grid; gap: 11px; padding: 13px 14px 15px; border-radius: 6px; background: rgba(23, 24, 28, 0.86); } .s-mix label { display: grid; gap: 7px; color: #f4f4f4; font: 700 16px/1 var(--font-cond); }
+.s-mix input { -webkit-appearance: none; appearance: none; width: 100%; height: 14px; margin: 0; border-radius: 7px; cursor: pointer; } .s-mix input::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; border: 3px solid #f4f4f4; border-radius: 50%; background: #17181c; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
+#salon .fitr-sw { width: 40px; height: 40px; border-color: rgba(244, 244, 244, 0.22); } #salon .fitr-sw.on { border-color: var(--sodium); box-shadow: none; }

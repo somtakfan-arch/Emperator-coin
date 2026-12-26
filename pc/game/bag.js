@@ -26,7 +26,9 @@ export function createBag(X) {
   const bagSlots = () => clean(C.bag.slots, BAGS[bagKind(C)].slots);
   const stashSize = () => 24 + (C.home || 0) * 12;
   const stashSlots = () => clean(C.stash, stashSize());
-  const trunkSize = (id) => TRUNK[id] ?? 12;
+  const trunkSize = (id) => (TRUNK[id] ?? 12) + (C.carLook?.[id]?.top === "box" ? 4 : 0); // бокс на крыше: ещё четыре места
+  // снимают бокс: вещи из него перекладываем в багажник. Не влезли — бокс остаётся
+  function shrinkTrunk(id) { const S = C.trunk[id], n = TRUNK[id] ?? 12; if (!S || S.length <= n) return true; const extra = S.slice(n).filter(Boolean), free = S.slice(0, n).filter((q) => !q).length; if (extra.length > free) return false; S.length = n; for (const q of extra) S[S.indexOf(null)] = q; return true; }
   const trunkSlots = (id) => clean(C.trunk[id] = C.trunk[id] || [], trunkSize(id));
 
   function put(slots, id, n = 1, extra) {
@@ -235,7 +237,7 @@ export function createBag(X) {
     api.sfx.coin?.(); take(id, 1); return true;
   }
   return {
-    add, take, count, put, room, bagSlots, stashSlots, trunkSlots, trunkSize, used, size, fill, lootValue, dropLoot, confiscate, giveWeapon, hasWeapon, addAmmo, ammoRoom, setBag, useGear, isLoot,
+    add, take, count, put, room, bagSlots, stashSlots, trunkSlots, trunkSize, shrinkTrunk, used, size, fill, lootValue, dropLoot, confiscate, giveWeapon, hasWeapon, addAmmo, ammoRoom, setBag, useGear, isLoot,
     open, close, get opened() { return opened; }, redraw: () => { if (opened) draw(); }, picked,
     openStash: () => open({ title: "Схрон", slots: stashSlots }),
     openTrunk: (id, name) => open({ title: "Багажник «" + name + "»", slots: () => trunkSlots(id) }),

@@ -10,7 +10,15 @@ export function createSound({ audio, out }) {
     // эхо улицы: шум, который затухает за полторы секунды
     const L = Math.floor(a.sampleRate * 1.5), ir = a.createBuffer(2, L, a.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let s = 0; for (let i = 0; i < L; i++) { s += (Math.random() * 2 - 1 - s) * 0.35; d[i] = s * Math.pow(1 - i / L, 3.2) * (i < 900 ? i / 900 : 1); } } const cv = a.createConvolver(); cv.buffer = ir; wet = a.createGain(); wet.gain.value = 0.5; wet.connect(cv).connect(out(a));
     inside = a.createBiquadFilter(); inside.type = "lowpass"; inside.frequency.value = 20000; inside.connect(out(a)); // улица слышна сквозь стены глухо
+    synth(a);
     await Promise.all(NAMES.map(async (n) => { try { buf[n] = await a.decodeAudioData(await (await fetch(DIR + n + ".ogg")).arrayBuffer()); } catch (e) { console.warn("[hapuga] звук", n, e.message || e); } }));
+  }
+  // закись и хлопки в выхлопе собираем из шума, записей таких нет
+  function synth(a) {
+    const sr = a.sampleRate, R = () => Math.random() * 2 - 1, mk = (n, sec, f) => { const N = Math.floor(sr * sec), b = a.createBuffer(1, N, sr); f(b.getChannelData(0), N); buf[n] = b; };
+    mk("whoosh", 1.3, (d, N) => { let l = 0, h = 0; for (let i = 0; i < N; i++) { const t = i / N; l += (R() - l) * (0.03 + 0.34 * Math.sin(Math.min(1, t * 2.4) * 1.57)); h += (l - h) * 0.014; d[i] = (l - h) * 1.5 * Math.min(1, t * 16) * Math.pow(1 - t, 1.5); } });
+    mk("hiss", 1.6, (d, N) => { const M = 3000, x = new Float32Array(N + M); let l = 0, h = 0; for (let i = 0; i < N + M; i++) { l += (R() - l) * 0.46; h += (l - h) * 0.07; x[i] = (l - h) * 0.8; } for (let i = 0; i < N; i++) d[i] = i < M ? x[i] * (i / M) + x[N + i] * (1 - i / M) : x[i]; }); // конец перетекает в начало
+    for (let k = 0; k < 3; k++) mk("pop" + k, 0.24, (d, N) => { let l = 0; for (let i = 0; i < N; i++) { const t = i / sr; l += (R() - l) * 0.38; d[i] = Math.min(1, t * 900) * (Math.sin(6.283 * (62 + k * 11 + 150 * Math.exp(-t * 60)) * t) * Math.exp(-t * 26) * 0.75 + l * Math.exp(-t * 44) * 1.5); } });
   }
   const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   // громкость и сторона для точки в городе
@@ -46,7 +54,7 @@ export function createSound({ audio, out }) {
     // шаги: по фазе ног героя, поэтому попадают в касание
     if (S.on && !S.car && S.moving) { const n = Math.floor(S.phase * 2 + 0.04); if (n !== stepN) { stepN = n; const k = I ? "wood" + (n % 3 + 3) % 3 : S.wet > 0.35 ? "wet" + (n % 3 + 3) % 3 : S.grass ? "grass" + (n & 3) : "step" + ((n % 6) + 6) % 6; play(k, { v: S.run ? 0.55 : S.sneak ? 0.1 : 0.34, rate: S.run ? 1.04 : 0.94, pan: n & 1 ? 0.12 : -0.12 }); } }
     // своя тачка и те, что едут рядом
-    const c = S.car; engine("me", c ? c.sp : 0, c ? c.gas : 0, c ? 0.5 : 0, 0, c ? c.sport : 1); level("road", "road", c ? clamp(Math.abs(c.sp) / 30, 0, 1) * 0.4 : 0, { rate: c ? 0.75 + Math.abs(c.sp) / 60 : 1 });
+    const c = S.car; engine("me", c ? c.sp : 0, c ? c.gas : 0, c ? 0.5 * (c.loud || 1) : 0, 0, c ? c.sport : 1); level("nos", "hiss", c?.nos ? 0.34 : 0, { rate: 0.8 + Math.abs(c?.sp || 0) / 90, t: 0.07 }); level("road", "road", c ? clamp(Math.abs(c.sp) / 30, 0, 1) * 0.4 : 0, { rate: c ? 0.75 + Math.abs(c.sp) / 60 : 1 });
     for (let k = 0; k < 3; k++) { const q = S.cars[k], p = q && place(q.x, q.z, 4.5); engine("n" + k, q ? q.sp : 0, 0.15, p && !I ? 0.3 * p.v : 0, p ? p.pan : 0, 0.92 + k * 0.07); }
     // визг шин и скрежет железа
     level("skid", "skid", S.on ? clamp(S.skid || 0, 0, 1) * (S.winter > 0.35 ? 0.12 : 0.5) : 0, { rate: 0.86 + clamp(S.skid || 0, 0, 1) * 0.22, t: 0.05 }); scr = Math.max(S.scrape || 0, scr - dt * 5); level("scrape", "scrape", S.on ? scr * 0.5 : 0, { rate: 0.85 + scr * 0.4, t: 0.04 });
@@ -55,5 +63,5 @@ export function createSound({ audio, out }) {
   const GUN = { pistol: ["pistol", 0.8, 1], auto: ["rifle", 0.85, 1.12], shot: ["shotgun", 1, 1] };
   function gun(cls, vol = 1, far = 0, x = null, z = null) { const g = GUN[cls]; if (!g || !buf[g[0]]) return false; play(g[0], { v: g[1] * vol, rate: g[2], ...(x != null ? { x, z, ref: 16 } : { pan: 0 }), echo: 0.55 }); return true; }
   function hush() { if (ctx) for (const k in loops) loops[k].g.gain.setTargetAtTime(0, ctx.currentTime, 0.2); siren(null); }
-  return { start, play, update, gun, hush, get ready() { return !!buf.step0; }, get dbg() { return { ctx, buf, loops, dry, inside }; }, any: (n, k) => n + Math.floor(Math.random() * k) };
+  return { start, play, update, gun, hush, get ready() { return !!buf.step0; }, get bus() { return ctx && ctx.state === "running" ? { ctx, out: dry } : null; }, get dbg() { return { ctx, buf, loops, dry, inside }; }, any: (n, k) => n + Math.floor(Math.random() * k) };
 }

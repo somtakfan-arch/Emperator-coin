@@ -4,6 +4,7 @@
 // Для теста без сервера: ?mp=local — вкладки одного браузера видят друг друга через localStorage.
 
 import { ITEM_BY_ID, modelOf } from "./fashion.js";
+import { cleanLook } from "./carlook.js";
 
 const V = "12.19.0";
 const CDN = `https://www.gstatic.com/firebasejs/${V}`;
@@ -158,7 +159,7 @@ export function createOnline(X) {
     S.set("hapuga_live", me(), {
       nick: nick(), x: Math.round(P.x * 10) / 10, z: Math.round(P.z * 10) / 10, dir: Math.round(P.dir * 100) / 100,
       car, carColor: P.car?.color || P.car?.g?.userData?.color || "#888", cell: cellOf(P.x, P.z), t: now,
-      tag: crew?.tag || "", lvl: X.life.level(), look: look(),
+      tag: crew?.tag || "", lvl: X.life.level(), look: look(), lk: P.car?.own && P.car.look ? JSON.stringify(P.car.look) : "",
     }).catch(() => {});
   }
   function watchLive() {
@@ -179,6 +180,8 @@ export function createOnline(X) {
       for (const [id, o] of others) if (!seen.has(id)) { drop(o); others.delete(id); }
     });
   }
+  // чужой стайлинг приходит строкой: берём из неё только то, что есть в магазине и подходит к кузову
+  function styleOf(d) { if (!d.lk || typeof d.lk !== "string" || d.lk.length > 900) return null; try { const r = X.RIDES.find((q) => q.id === d.car); return r ? cleanLook(JSON.parse(d.lk), r) : null; } catch { return null; } }
   function drop(o) {
     if (o.rig) { scene.remove(o.rig.root); o.rig.dispose?.(); o.rig = null; }
     if (o.car) { scene.remove(o.car); o.car = null; }
@@ -205,10 +208,10 @@ export function createOnline(X) {
       const mv = Math.hypot(d.x - o.x, d.z - o.z);
       if (mv > 60) { o.x = d.x; o.z = d.z; } else { o.x += (d.x - o.x) * k; o.z += (d.z - o.z) * k; }
       let dd = (d.dir || 0) - o.dir; while (dd > Math.PI) dd -= Math.PI * 2; while (dd < -Math.PI) dd += Math.PI * 2; o.dir += dd * k;
-      const lk = JSON.stringify(d.look) + d.car + d.carColor;
+      const lk = JSON.stringify(d.look) + d.car + d.carColor + (d.lk || "");
       if (lk !== o.lk) {
         drop(o); o.lk = lk;
-        if (d.car) { const { g } = X.buildCar(d.carColor || "#888", false, d.car); o.car = g; }
+        if (d.car) { const { g } = X.buildCar(d.carColor || "#888", false, d.car, undefined, false, undefined, styleOf(d)); o.car = g; }
         else {
           const q = d.look || {}, w = {}, f = !!q.female; for (const k of ["top", "pants", "shoes", "hat"]) { const it = ITEM_BY_ID.get(q.w?.[k]); if (it?.slot === k) w[k] = it; } // чужим номерам вещей не верим на слово
           o.rig = X.makeHuman({ ...q, w: undefined, wear: w, uid: "p" + d.id, ids: { top: modelOf(w.top, f), legs: modelOf(w.pants, f), feet: modelOf(w.shoes, f) }, lodDist: 90 }); scene.add(o.rig.root);

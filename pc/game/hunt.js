@@ -74,7 +74,7 @@ export function createHunt(Q) {
     n.wayT = (n.wayT ?? 0.35) - dt; if (n.wayT <= 0 && ways.n < 1) { ways.n++; n.wayT = 2.2 + Math.random(); n.way = G.path(n.x, n.z, tx, tz, walkRoad, 350); n.wi = 0; }
     const L = n.way; if (!L) return [tx, tz]; while (n.wi < L.length - 1 && hyp(L[n.wi][0] - n.x, L[n.wi][1] - n.z) < 1.8) n.wi++; return L[n.wi];
   }
-  const fade = (dt) => { ways.n = 0; if (trail.t < 2.5) return 0; return dt * (Q.crowded() ? 0.16 : 0.04 + clamp((trail.t - 14) / 25, 0, 1) * 0.05); }; // сколько розыска спадает за кадр
+  const fade = (dt) => { ways.n = 0; if (trail.t < 2.5) return 0; return dt * (Q.tinted?.() ? 1.35 : 1) * (Q.crowded() ? 0.16 : 0.04 + clamp((trail.t - 14) / 25, 0, 1) * 0.05); }; // сколько розыска спадает за кадр
   function drawMap(c, mx, mz, q, now) {
     if (!wanted() || trail.t < 2.5 || trail.t > 80 || Q.heat() < 1.5) return; const r = Math.abs(mx(trail.x + 30 + Math.min(90, trail.t * 4)) - mx(trail.x)); c.save(); c.beginPath(); c.arc(mx(trail.x), mz(trail.z), r, 0, 7); c.fillStyle = "rgba(47,95,224,0.13)"; c.fill(); c.setLineDash([6 * q, 5 * q]); c.lineDashOffset = -now / 60; c.lineWidth = 2 * q; c.strokeStyle = "#2f5fe0"; c.stroke(); c.restore();
   }
