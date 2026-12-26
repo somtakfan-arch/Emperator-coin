@@ -30,14 +30,20 @@ export function createMarket(X) {
     const src = sources(), by = new Map();
     for (const [, S] of src) for (const s of S) if (s && LOOT[s.id]) { const c = LOOT[s.id].cat; const v = LOOT[s.id].v * s.n * rate * (dealer ? demand(c) : 1); const q = by.get(c) || { v: 0, n: 0 }; q.v += v; q.n += s.n; by.set(c, q); }
     const old = Math.round(C.goods * (dealer ? 0.8 : rate)); // хабар с карманок и домов
+    // стволы и снятые с людей рюкзаки берёт только барыга и только отдельно: вместе с товаром их не продашь случайно
+    const guns = []; if (dealer) for (const [, S] of src) S.forEach((s, i) => { if (s && WEAPONS[s.id]) guns.push([S, i, Math.round(WEAPONS[s.id].price * 0.25)]); });
+    const bags = dealer ? Object.entries(C.spare || {}).filter(([k, n]) => n > 0 && BAGS[k]) : [], bagV = bags.reduce((a, [k, n]) => a + BAGS[k].price * 0.3 * n, 0), bagN = bags.reduce((a, [, n]) => a + n, 0), gunV = guns.reduce((a, g) => a + g[2], 0);
+    const cashIn = (v, t) => { v = Math.round(v); C.cash += v; C.stats.fenced = (C.stats.fenced || 0) + v; X.onBag(); api.persist(); api.sfx.big(); api.toast(`${t}, +${fmt(v)} налом`, 1700); X.event("fence"); sell(rate, title, dealer); };
     const total = Math.round([...by.values()].reduce((a, q) => a + q.v, 0)) + old;
     const doSell = (cat) => {
       let v = 0; for (const [, S] of src) for (let i = 0; i < S.length; i++) { const s = S[i]; if (s && LOOT[s.id] && (!cat || LOOT[s.id].cat === cat)) { v += LOOT[s.id].v * s.n * rate * (dealer ? demand(LOOT[s.id].cat) : 1); S[i] = null; } }
       if (!cat) { v += old; C.goods = 0; } v = Math.round(v); C.cash += v; C.stats.fenced = (C.stats.fenced || 0) + v; X.onBag(); api.persist(); api.sfx.big(); api.toast(`Продал, +${fmt(v)} налом`, 1700); X.event("fence"); if (cat) sell(rate, title, dealer);
     };
-    X.dialog({ title, text: total ? `Беру всё${src.length > 1 ? ", и из багажника тоже" : ""}. ${dealer ? `Сегодня в цене ${CATS[hot()]}.` : "Полцены, зато без вопросов."}` : "Пустой пришёл? Неси товар, поговорим.", options: [
+    X.dialog({ title, text: total || guns.length || bagN ? `Беру всё${src.length > 1 ? ", и из багажника тоже" : ""}. ${dealer ? `Сегодня в цене ${CATS[hot()]}.` : "Полцены, зато без вопросов."}` : "Пустой пришёл? Неси товар, поговорим.", options: [
       { label: `Продать всё за ${fmt(total)}`, main: true, disabled: total < 1, fn: () => doSell(null) },
       ...[...by].sort((a, b) => b[1].v - a[1].v).map(([c, q]) => ({ label: `${CATS[c][0].toUpperCase() + CATS[c].slice(1)}: ${fmt(Math.round(q.v))}`, sub: `${q.n} шт.${dealer ? (demand(c) > 1.2 ? ", цена сегодня отличная" : demand(c) < 0.92 ? ", сегодня берут плохо" : "") : ""}`, keep: true, fn: () => doSell(c) })),
+      ...(guns.length ? [{ label: `Стволы из сумки: ${fmt(gunV)}`, sub: `${guns.length} шт. Те, что в руках, останутся у тебя`, keep: true, fn: () => { for (const [S, i] of guns) S[i] = null; cashIn(gunV, "Сдал стволы"); } }] : []),
+      ...(bagN ? [{ label: `Снятые рюкзаки: ${fmt(Math.round(bagV))}`, sub: `${bagN} шт.`, keep: true, fn: () => { C.spare = {}; cashIn(bagV, "Сдал рюкзаки"); } }] : []),
       { label: "Уйти" },
     ] });
   }

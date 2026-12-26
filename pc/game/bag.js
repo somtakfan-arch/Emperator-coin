@@ -1,5 +1,5 @@
 // Инвентарь слотами: сумка на спине, оружие в руках, багажник тачки и схрон дома. Вещи таскаются пальцем или тапом.
-import { LOOT, WEAPONS, AMMO, AMMO_MAX, GEAR, BAGS, CATS, itemOf, nameOf, valueOf, stackOf, endless, MASKS, bagKind } from "./items.js";
+import { LOOT, WEAPONS, AMMO, AMMO_MAX, GEAR, BAGS, CATS, itemOf, nameOf, valueOf, stackOf, endless, MASKS, bagKind, STUFF } from "./items.js";
 import { ITEMS } from "./story.js";
 import { keyOf } from "./keys.js";
 
@@ -32,7 +32,10 @@ export function createBag(X) {
   function shrinkTrunk(id) { const S = C.trunk[id], n = TRUNK[id] ?? 12; if (!S || S.length <= n) return true; const extra = S.slice(n).filter(Boolean), free = S.slice(0, n).filter((q) => !q).length; if (extra.length > free) return false; S.length = n; for (const q of extra) S[S.indexOf(null)] = q; return true; }
   const trunkSlots = (id) => clean(C.trunk[id] = C.trunk[id] || [], trunkSize(id));
 
+  // деньги, патроны и отмычки места в сумке не занимают
+  function gain(id, n) { if (id === "cash") C.cash += n; else if (id === "picks") C.picks = (C.picks || 0) + n; else if (id.startsWith("am_")) return addAmmo(id.slice(3), n); else C.inv[id] = (C.inv[id] || 0) + n; return n; }
   function put(slots, id, n = 1, extra) {
+    if (STUFF[id]) return slots === C.bag.slots ? gain(id, n) : 0;
     const st = stackOf(id);
     let left = n;
     if (!WEAPONS[id]) for (const s of slots) if (s && s.id === id && s.n < st && left > 0) { const k = Math.min(left, st - s.n); s.n += k; left -= k; }
@@ -68,6 +71,8 @@ export function createBag(X) {
     if (i >= 0) { C.hands[i] = { id, mag }; api.persist(); X.guns?.select(i); return true; }
     return add(id, 1, { mag }) > 0;
   }
+  // забрать находку: новый ствол в свободную руку, остальное в сумку. Вернёт, сколько взял
+  function grab(s) { if (WEAPONS[s.id] && !hasWeapon(s.id)) { const i = C.hands.indexOf(null); if (i >= 0) { C.hands[i] = { id: s.id, mag: s.mag || 0 }; return 1; } } return put(bagSlots(), s.id, s.n || 1, s.mag !== undefined ? { mag: s.mag } : undefined); }
   const hasWeapon = (id) => C.hands.some((h) => h?.id === id) || count(id) > 0;
   const ammoRoom = (t) => Math.max(0, AMMO_MAX - (C.ammo[t] || 0)); // сколько ещё унесём
   const addAmmo = (t, n) => { const k = Math.min(n, ammoRoom(t)); C.ammo[t] = (C.ammo[t] || 0) + k; api.persist(); return k; };
@@ -81,11 +86,11 @@ export function createBag(X) {
 
   // ───────── окно ─────────
   const $ = (s) => document.querySelector(s);
-  const ui = { wrap: $("#inv"), title: $("#inv-title"), sub: $("#inv-sub"), hands: $("#inv-hands"), bag: $("#inv-bag"), other: $("#inv-other"), otherBox: $("#inv-other-box"), otherTitle: $("#inv-other-title"), pocket: $("#inv-pocket"), info: $("#inv-info"), wear: $("#inv-wear"), pocketT: $("#inv-pocket-t"), all: $("#inv-all"), back: $("#inv-back") };
+  const ui = { wrap: $("#inv"), title: $("#inv-title"), sub: $("#inv-sub"), hands: $("#inv-hands"), bag: $("#inv-bag"), other: $("#inv-other"), otherBox: $("#inv-other-box"), otherTitle: $("#inv-other-title"), pocket: $("#inv-pocket"), info: $("#inv-info"), wear: $("#inv-wear"), pocketT: $("#inv-pocket-t"), all: $("#inv-all"), back: $("#inv-back"), oSub: $("#inv-other-sub"), oPic: $("#inv-other-pic"), oBag: $("#inv-other-bag") };
   let opened = false, other = null, sel = null; // sel: {box:"bag"|"hands"|"other"|"pocket", i}
   const boxOf = (b) => (b === "bag" ? bagSlots() : b === "hands" ? C.hands : b === "other" ? other?.slots() : null);
   // цвет ячейки по цене: сразу видно, что тащить первым
-  const rar = (id) => { const v = LOOT[id]?.v ?? GEAR[id]?.v ?? (WEAPONS[id] ? WEAPONS[id].price / 6 : 0); return v < 100 ? 0 : v < 320 ? 1 : v < 800 ? 2 : v < 2000 ? 3 : 4; };
+  const rar = (id) => { if (STUFF[id]) return id === "cash" ? 1 : 0; const v = LOOT[id]?.v ?? GEAR[id]?.v ?? (WEAPONS[id] ? WEAPONS[id].price / 6 : 0); return v < 100 ? 0 : v < 320 ? 1 : v < 800 ? 2 : v < 2000 ? 3 : 4; };
   const FULL = 30, XS = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
   const tile = (id, icon, label, count) => { const b = document.createElement("button"); b.className = "slot" + (sel?.box === "pocket" && sel.i === id ? " on" : ""); b.setAttribute("aria-label", label); b.title = label; const im = document.createElement("img"); im.src = icon.includes("/") ? icon : X.items.icon(icon); im.alt = ""; im.draggable = false; b.append(im); if (count !== undefined) { const n = document.createElement("i"); n.textContent = count; b.append(n); } return b; };
   function cell(box, i, s) {
@@ -96,7 +101,7 @@ export function createBag(X) {
       b.setAttribute("aria-label", nameOf(s.id) + (s.n > 1 ? ", " + s.n : "")); b.title = nameOf(s.id);
       const im = document.createElement("img"); im.src = X.items.icon(s.id); im.alt = ""; im.draggable = false; b.append(im);
       const W = WEAPONS[s.id];
-      if (s.n > 1 || (W && W.mag)) { const n = document.createElement("i"); n.textContent = W ? `${s.mag ?? 0}/${C.ammo[W.ammo] || 0}` : s.n; b.append(n); }
+      if (s.n > 1 || (W && W.mag)) { const n = document.createElement("i"); n.textContent = W ? `${s.mag ?? 0}/${C.ammo[W.ammo] || 0}` : s.n.toLocaleString("ru"); b.append(n); }
     } else b.setAttribute("aria-label", "Пустой слот");
     if (box === "hands") { const k = document.createElement("small"); k.textContent = i + 1; b.append(k); }
     if (s && box !== "other") bound(b, X.binds?.id("bag", s.id));
@@ -120,14 +125,20 @@ export function createBag(X) {
     ui.otherBox.hidden = !other; ui.wrap.classList.toggle("two", !!other);
     if (other) {
       const O = other.slots();
-      ui.otherTitle.textContent = `${other.title}, ${O.filter(Boolean).length} из ${O.length}`;
+      const pk = other.pack, sum = pk ? O.reduce((a, s) => a + (s ? (s.id === "cash" ? s.n : STUFF[s.id] ? 0 : valueOf(s.id) * s.n) : 0), 0) : 0;
+      ui.otherTitle.textContent = pk ? other.title : `${other.title}, ${O.filter(Boolean).length} из ${O.length}`;
+      ui.oSub.hidden = !pk; if (pk) ui.oSub.textContent = [other.sub, sum ? `внутри на ${fmt(sum)}` : "пусто"].filter(Boolean).join(". ").replace(/\. (.)/, (m, c) => ". " + c.toUpperCase());
+      ui.oPic.hidden = !pk?.kind; if (pk?.kind) ui.oPic.src = X.items.icon(pk.kind, 256);
+      ui.oBag.hidden = !pk?.kind; if (pk?.kind) ui.oBag.textContent = pk.up() ? `Надеть, ${BAGS[pk.kind].slots} слотов` : "Рюкзак на продажу";
+      ui.wrap.classList.toggle("pack", !!pk);
       ui.other.replaceChildren(...O.map((s, i) => cell("other", i, s)));
-      ui.all.textContent = other.takeOnly ? "Забрать всё" : "Сложить товар"; ui.back.hidden = !!other.takeOnly;
+      if (pk) { const k = document.createElement("kbd"); k.textContent = "E"; ui.all.replaceChildren(k, "Забрать всё"); } else ui.all.textContent = other.takeOnly ? "Забрать всё" : "Сложить товар"; ui.back.hidden = !!other.takeOnly;
     }
     // мелочь: отмычки, снаряжение, сюжетные вещи
     const P = [];
     const pk = (id, name, n, desc, use, icon) => { const b = tile(id, icon, name, n > 1 ? n : undefined); if (id.startsWith("it-")) bound(b, X.binds?.id("i", id.slice(3))); b.addEventListener("click", () => { sel = { box: "pocket", i: id, name, desc, use }; draw(); }); P.push(b); };
     if (C.picks) pk("picks", "Отмычки", C.picks, "Вскрывают двери, витрины, багажники и сейфы. Ломаются.", null, "picks");
+    for (const [k, n] of Object.entries(C.spare || {})) if (n > 0 && BAGS[k]) pk("sp-" + k, BAGS[k].n, n, "Снял с кого-то, лежит сложенный. Барыга возьмёт.", null, k);
     if (C.watches) pk("watches", "Поддельные часы", C.watches, "Впарить туристу с фотоаппаратом.", null, "swiss");
     if (C.goods) pk("goods", "Хабар", 1, `Мелочь с карманки на ${fmt(C.goods)}. Сдаёшь в ломбард или на чёрный рынок.`, null, "chain");
     for (const [t, n] of Object.entries(C.ammo)) if (n > 0 && AMMO[t]) pk("am-" + t, AMMO[t].n, n, "Патроны на поясе, слоты не занимают.", null, "am_" + t);
@@ -147,7 +158,7 @@ export function createBag(X) {
       name.textContent = nameOf(s.id); p.append(name, " ");
       if (L) p.append(`${CATS[L.cat]}, новая стоит ${fmt(L.v)}${s.n > 1 ? " за штуку" : ""}. Продаётся на чёрном рынке, дешевле в ломбарде.`);
       if (W) p.append(W.cls === "melee" ? `Урон ${W.dmg}. ${W.note ? W.note[0].toUpperCase() + W.note.slice(1) + "." : ""}` : `Урон ${W.pel ? W.dmg + "×" + W.pel : W.dmg || "нет, только валит"}, магазин ${W.mag}, ${AMMO[W.ammo].n.toLowerCase()}: ${C.ammo[W.ammo] || 0}.`);
-      if (Q) p.append(Q.desc[0].toUpperCase() + Q.desc.slice(1) + ".");
+      if (Q) p.append(Q.desc[0].toUpperCase() + Q.desc.slice(1) + "."); if (STUFF[s.id]) p.append(STUFF[s.id].desc);
       if (other && sel.box !== "hands") { const to = sel.box === "bag" ? other.slots() : bagSlots(); if (!(other.takeOnly && sel.box === "bag")) row.append(btn(sel.box === "bag" ? "Положить" : "Забрать", () => shift(S, i, to), true)); }
       if (W && sel.box === "bag") row.append(btn("В руки", () => { let k = C.hands.findIndex((h) => !h); if (k < 0) k = 0; const old = C.hands[k]; C.hands[k] = { id: s.id, mag: s.mag || 0 }; S[i] = old ? { ...old, n: 1 } : null; sel = { box: "hands", i: k }; X.guns?.select(k); }, !other));
       if (W && sel.box === "hands") { row.append(btn("Достать", () => { X.guns?.select(i); close(); }, true)); row.append(btn("Убрать в сумку", () => { if (put(bagSlots(), s.id, 1, { mag: s.mag })) { C.hands[i] = null; X.guns?.select(-1); sel = null; } else api.toast("В сумке нет места", 1200); })); }
@@ -175,6 +186,7 @@ export function createBag(X) {
     if (b === "hands" && !WEAPONS[s.id]) { api.toast("В руки берут только оружие", 1100); return; }
     if (a === "hands" && t && !WEAPONS[t.id]) return;
     if (other?.takeOnly && b === "other") return;
+    if (a === "other" && (STUFF[s.id] || (t && b === "bag" && other?.takeOnly))) { shift(A, i, bagSlots()); api.persist(); look(); draw(); return; } // чужое поверх своего не кладёт
     if (t && t.id === s.id && !WEAPONS[s.id]) { const k = Math.min(s.n, stackOf(s.id) - t.n); t.n += k; s.n -= k; if (!s.n) A[i] = null; }
     else { A[i] = t || null; B[j] = b === "hands" ? { id: s.id, mag: s.mag || 0 } : { ...s, n: s.n || 1 }; }
     if (a === "hands" || b === "hands") X.guns?.select(b === "hands" ? j : -1);
@@ -215,8 +227,17 @@ export function createBag(X) {
     draw();
   };
   window.addEventListener("pointerup", drop); window.addEventListener("pointercancel", drop);
+  // из чужого рюкзака одним нажатием: сначала сам рюкзак, если он больше своего, потом всё, что влезет
+  function grabAll() {
+    const A = other.slots(), L = []; let cash = 0, n = 0, left = 0; const w = other.pack.kind ? other.pack.wear() : ""; if (w) L.push(w);
+    for (let i = 0; i < A.length; i++) { const s = A[i]; if (!s) continue; const k = grab(s); if (!k) { left++; continue; } if (s.id === "cash") cash += k; else if (WEAPONS[s.id]) L.unshift(WEAPONS[s.id].n); else if (!s.id.startsWith("am_")) n += k; s.n -= k; if (s.n < 1) A[i] = null; else left++; }
+    if (cash) L.unshift(`+${fmt(cash)}`); if (n) L.push(`${n} шт. добычи`); sel = null; if (L.length) api.sfx.big?.(); api.persist(); look();
+    api.toast(left ? `Не влезло: ${left}. Освободи место или возьми сумку побольше` : L.length ? L.join(", ") : "Тут уже пусто", left ? 2200 : 2400); if (left) draw(); else close();
+  }
+  addEventListener("keydown", (e) => { if (!opened || !other?.pack || X.binds?.want || keyOf(e) !== "e") return; e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) grabAll(); }, true);
+  ui.oBag.addEventListener("click", () => { if (!other?.pack?.kind) return; const t = other.pack.wear(); api.toast(t[0].toUpperCase() + t.slice(1), 1500); look(); draw(); });
   ui.all.addEventListener("click", () => {
-    if (!other) return;
+    if (!other) return; if (other.pack) { grabAll(); return; }
     const A = other.takeOnly ? other.slots() : bagSlots(), B = other.takeOnly ? bagSlots() : other.slots(); let k = 0;
     for (let i = 0; i < A.length; i++) if (A[i] && (other.takeOnly || isLoot(A[i]))) { const s = A[i], n = put(B, s.id, s.n, s.mag !== undefined ? { mag: s.mag } : undefined); s.n -= n; k += n; if (s.n < 1) A[i] = null; }
     sel = null; api.toast(k ? `Переложено вещей: ${k}` : "Нечего или некуда класть", 1200); api.persist(); look(); draw();
@@ -239,7 +260,7 @@ export function createBag(X) {
     api.sfx.coin?.(); take(id, 1); return true;
   }
   return {
-    add, take, count, put, room, bagSlots, stashSlots, trunkSlots, trunkSize, shrinkTrunk, used, size, fill, lootValue, dropLoot, confiscate, giveWeapon, hasWeapon, addAmmo, ammoRoom, setBag, useGear, isLoot,
+    add, take, grab, count, put, room, bagSlots, stashSlots, trunkSlots, trunkSize, shrinkTrunk, used, size, fill, lootValue, dropLoot, confiscate, giveWeapon, hasWeapon, addAmmo, ammoRoom, setBag, useGear, isLoot,
     open, close, get opened() { return opened; }, redraw: () => { if (opened) draw(); }, picked,
     openStash: () => open({ title: "Схрон", slots: stashSlots }),
     openTrunk: (id, name) => open({ title: "Багажник «" + name + "»", slots: () => trunkSlots(id) }),

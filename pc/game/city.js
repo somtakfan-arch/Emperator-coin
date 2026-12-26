@@ -26,6 +26,7 @@ import { createHunt } from "./hunt.js";
 import { createFx } from "./fx.js";
 import { createSmash } from "./smash.js";
 import { createFalls } from "./falls.js";
+import { createSpoils } from "./spoils.js";
 import { createSalon } from "./salon.js";
 import { createItems, nameOf, WEAPONS } from "./items.js";
 import { createBag } from "./bag.js";
@@ -3062,15 +3063,15 @@ export async function createCity(kit, api) {
     L.forEach((n, i) => { const s = i ? 1 : -1; n.x = pc.x + Math.cos(pc.dir) * s * 1.5; n.z = pc.z - Math.sin(pc.dir) * s * 1.5; n.e = null; n.state = "chase"; n.cool = 0; n.armed = true; n.hp = null; });
     if (L.length) api.toast(L.some((n) => n.heavy) ? "ОМОН на месте. На них броня" : "Экипаж вышел, стреляют", 1500);
   }
-  // обыскать лежачего и обчистить того, кто на мушке
+  // у кого есть ствол и рюкзак, того обыскивают окном, у прохожих просто карманы
+  const packed = (n) => n.bot || n.cop || n.gang || n.goon || n.thief;
   function frisk(n) {
-    if (n.bot) { bots.frisk(n); return; }
-    n.looted = true; const D = districtAt(P.x, P.z), v = Math.round((n.heavy ? 180 : n.cop ? 60 : n.gang || n.goon ? 160 : 45) * (0.6 + Math.random()) * Math.max(0.8, n.gang ? 1 : D.wealth || 1));
-    C.cash += v; let t = `+${fmt(v)}`;
-    if (n.cop || n.gang || n.goon) { const k = (n.heavy ? 20 : 6) + Math.floor(Math.random() * 14); bag.addAmmo(n.heavy ? "r5" : "p9", k); t += `, патроны +${k}`; if (n.gunId && Math.random() < 0.3 && bag.giveWeapon(n.gunId, 0)) t += `, ${WEAPONS[n.gunId].n}`; }
-    else if (Math.random() < 0.45 && bag.add("phone", 1)) t += ", телефон";
+    if (packed(n)) { X.spoils.frisk(n); return; }
+    n.looted = true; const v = Math.round(45 * (0.6 + Math.random()) * Math.max(0.8, districtAt(P.x, P.z).wealth || 1));
+    C.cash += v; let t = `+${fmt(v)}`; if (Math.random() < 0.45 && bag.add("phone", 1)) t += ", телефон";
     api.sfx.big(); api.toast(`В карманах: ${t}`, 1700); api.persist(); addHeat(0.3);
   }
+  // обчистить того, кто на мушке
   function mug(n) {
     n.robbed = 1; n.fear = 1.2; const D = districtAt(P.x, P.z), v = Math.round((40 + Math.random() * 110) * Math.max(0.8, D.wealth || 1));
     C.cash += v; let t = `+${fmt(v)}`;
@@ -3166,7 +3167,8 @@ export async function createCity(kit, api) {
     busy: (x, z, r, me) => [traffic, pcars, cars].some((L) => L.some((o) => o !== me && !o.off && o.g.visible && Math.hypot(o.x - x, o.z - z) < r)),
     put(c, sp) { crash.forget(c); c.dmg = c.dead = c.rev = c.stuck = c.crew = 0; c.path = c.seek = null; putOn(c, { e: sp.e, s: sp.s }, 1); const [x, z, hx, hz] = aim(c, laneOff(c.e)); c.x = x; c.z = z; c.dir = Math.atan2(-hx, -hz); },
     snap(o, foot) { snapTo(o, foot ? walkRoad : carRoad); o.legs = 0; } });
-  X.crash = crash; falls = X.falls = createFalls(THREE, { P, G, C, X, crash, npcs, api, renderer, kit: { crowdKit, rig: kit.HUM.rig }, crowd: () => crowd, hero: () => hero, dots, shown, frisk, respawn: respawnNpc, spec: crash.spec, winter: () => season.winter, duty: () => shift?.kind === "cop", jolt(k, h) { shake = Math.max(shake, Math.min(0.9, k)); jolt.set(h.nx, h.ny, h.nz).multiplyScalar(Math.min(1, k)); }, face: (a) => { if (fpv) look.yaw = a; }, view: (down) => { if (down) { if (fpv) { eyesBack = true; setView(false); } } else if (eyesBack) { eyesBack = false; setView(true); } } });
+  X.spoils = createSpoils(THREE, X, { dots, shown, crew: (k) => bots.CREWS[k].n });
+  X.crash = crash; falls = X.falls = createFalls(THREE, { P, G, C, X, crash, npcs, api, renderer, kit: { crowdKit, rig: kit.HUM.rig }, crowd: () => crowd, hero: () => hero, dots, shown, frisk, who: (n) => { if (!packed(n)) return undefined; const t = X.spoils.title(n).who; return t[0].toUpperCase() + t.slice(1); }, spill: (n, v) => { if (packed(n)) X.spoils.spill(n, v); }, respawn: respawnNpc, spec: crash.spec, winter: () => season.winter, duty: () => shift?.kind === "cop", jolt(k, h) { shake = Math.max(shake, Math.min(0.9, k)); jolt.set(h.nx, h.ny, h.nz).multiplyScalar(Math.min(1, k)); }, face: (a) => { if (fpv) look.yaw = a; }, view: (down) => { if (down) { if (fpv) { eyesBack = true; setView(false); } } else if (eyesBack) { eyesBack = false; setView(true); } } });
   // шокер по машине (zap.js): водитель вываливается, пустую можно забрать
   zap = X.zap = createZap(THREE, X, { crash, shown, resetTraffic, resetPcar, arc: (a, b, w) => guns.arc(a, b, w), arcEnd: () => guns.arcEnd(), muzzle: (v) => guns.muzzle(v), speedOf: (c) => CAR_SPECS[c.g.userData.shape]?.speed || 15, priceOf: (c) => Math.round((260 + Math.sqrt(CAR_SPECS[c.g.userData.shape]?.price || 6000) * 8.2) / 50) * 50 });
   // руль: джойстик вперёд — газ, назад — тормоз и задний ход, вбок — поворот. С клавиатуры W/S и A/D, пробел — ручник
@@ -3357,7 +3359,7 @@ export async function createCity(kit, api) {
         if (n.doll || (n.fallT === undefined && falls.down(n, { lie: n.t, hard: 1, v: [Math.sin(n.dir) * 2.4, 0.6, Math.cos(n.dir) * 2.4] }))) continue; n.fallT ??= 0;
         n.t -= dt;
         if (!P.car && n.looted === false) dots.add(n.x, 0.45, n.z, dp, 14);
-        if (!P.car && dp < 1.7 && n.looted === false) near(dp, { label: "Обыскать", fn: () => frisk(n) });
+        if (!P.car && dp < 1.7 && n.looted === false) near(dp, { title: packed(n) ? X.spoils.title(n).who : undefined, label: "Обыскать", fn: () => frisk(n) });
         if (n.t <= 0) { n.hp = null; if (n.t > -1e6 && dp > 30 && !n.goon) respawnNpc(n); n.state = "walk"; n.cool = 15; n.fallT = undefined; }
         continue;
       }
@@ -3544,7 +3546,7 @@ export async function createCity(kit, api) {
     shops.outside(dt, near); market.outside(dt, near); hub.update(dt, near); meters.update(dt, near);
     life.update(dt, near);
     online.update(dt, near);
-    falls.step(dt, near); zap.step(dt, near); crowd.update(dt, near, now); masks.step(dt, near); if (P.doll) action = null;
+    falls.step(dt, near); X.spoils.step(dt, near); zap.step(dt, near); crowd.update(dt, near, now); masks.step(dt, near); if (P.doll) action = null;
     extras.update(dt, near, now);
     econ.update(dt, near);
     if (paused) return;

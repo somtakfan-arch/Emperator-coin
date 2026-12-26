@@ -3,6 +3,8 @@
 //
 // createBags(THREE, TX, torsoPt) → { make(kind, { female, puff, ghost }) } → Group с userData.set(заполнено 0…1, фаза шага, ход)
 
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+
 export function createBags(THREE, TX, torsoPt) {
   const V3 = THREE.Vector3, Y0 = 1.27; // кость груди, от неё считаются координаты
   const mats = new Map(), geos = new Map();
@@ -215,6 +217,18 @@ export function createBags(THREE, TX, torsoPt) {
       else if (heist) for (const s of [-1, 1]) { strap(() => shoulderPath(s, f, puff, 0.093, 0.016), 0.055, "sh" + s); const p = skin(s * 0.62, 1.2, f, puff, 0.026); buckle(p[0], p[1], p[2], g, 0, -s * 0.6, 0); }
       else { strap(() => crossPath(-1, f, puff, 0.016), 0.05, "x"); const p = skin(-0.25, 1.33, f, puff, 0.024); buckle(p[0], p[1], p[2], g, 0, 0.2, 0.75, 0.055); add(once(geos, "pad" + f + puff, () => ribbon(crossPath(-1, f, puff, 0.019).slice(0, 4), 0.066, 0.014, radial, 24)), dark); }
     }
+    // сшить по материалам: иначе у рюкзака тридцать отдельных сеток, а с рюкзаками ходит полгорода
+    const fuse = (P, key) => {
+      const by = new Map(); for (const q of [...P.children]) if (q.isMesh && !q.name) { if (!by.has(q.material)) by.set(q.material, []); by.get(q.material).push(q); P.remove(q); } let i = 0;
+      for (const [m, S] of by) {
+        const geo = once(geos, "fuse" + key + "." + i++, () => mergeGeometries(S.map((q) => {
+          q.updateMatrix(); const e = q.geometry.clone().applyMatrix4(q.matrix), n = e.attributes.position.count; e.morphAttributes = {}; for (const k of Object.keys(e.attributes)) if (!["position", "normal", "uv"].includes(k)) e.deleteAttribute(k);
+          if (!e.attributes.uv) e.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 2), 2)); if (!e.index) e.setIndex(Array.from({ length: n }, (_, k) => k)); return e;
+        })));
+        const q = new THREE.Mesh(geo, m); q.castShadow = q.receiveShadow = !gh; P.add(q);
+      }
+    };
+    fuse(body, kind + (gh ? "g" : "")); fuse(g, kind + (gh ? "g" : "") + f + puff + (Hit ? "h" : ""));
     const y0 = { pack: -0.02, sling: 0.0, sport: -0.13, heist: -0.05, huge: 0.03 }[kind], z0 = zc, rz = body.rotation.z;
     // пустая сумка плоская и обвисшая, полная — тугая
     g.userData.set = (fill, phase = 0, gait = 0) => {

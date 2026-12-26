@@ -78,7 +78,12 @@ export const BAG_ORDER = ["pockets", "sling", "pack", "sport", "heist", "huge"];
 // какая сумка на спине. Экспедиционный рюкзак есть только на компе: в общем сохранении он числится сумкой налётчика с пометкой
 export const bagKind = (C) => (C.bag?.big ? "huge" : C.bag?.kind || "pockets");
 
-export const itemOf = (id) => LOOT[id] || GEAR[id] || WEAPONS[id] || null;
+// что в чужом рюкзаке лежит, а в сумку не ложится: деньги уходят в карман, патроны на пояс, отмычки к отмычкам
+export const STUFF = {
+  cash: { n: "Наличка", desc: "Уйдёт прямо в карман." }, picks: { n: "Отмычки", desc: "Вскрывают двери, витрины, багажники и сейфы." }, energy: { n: "Энергетик", desc: "С ним какое-то время не устаёшь." },
+  ...Object.fromEntries(Object.entries(AMMO).map(([t, a]) => ["am_" + t, { n: a.n, desc: "Патроны уйдут на пояс, слоты не занимают." }])),
+};
+export const itemOf = (id) => LOOT[id] || GEAR[id] || WEAPONS[id] || STUFF[id] || null;
 export const nameOf = (id) => itemOf(id)?.n || id;
 export const valueOf = (id) => LOOT[id]?.v || GEAR[id]?.v || WEAPONS[id]?.price || 0;
 export const stackOf = (id) => LOOT[id]?.st || GEAR[id]?.st || 1;

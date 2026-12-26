@@ -91,7 +91,7 @@ export function createFalls(THREE, Q) {
     if (kind === "crowd") { row = LIVE.lend(); if (row < 0) return null; sx = w.female ? "f" : "m"; sw = 1 + (w.w - 1) * 0.55; sh = w.h; p0 = rag.fromClip(sx, sw, sh, w.clip || "idle", w.ct || 0, w.x, w.y || 0, w.z, w.dir); free(w); w.kind = "doll"; w.mode = "down"; w.prop = null; }
     else { const h = kind === "hero" ? Q.hero() : w.rig; sx = h.female ? "f" : "m"; h.root.position.set(w.x, 0, w.z); h.root.rotation.set(0, w.dir, 0); p0 = rag.fromRig(h); } if (o.up && !o.clip) for (let i = 1; i < p0.T.length; i += 3) p0.T[i] += o.up;
     if (o.clip) { p0 = rag.fromClip(sx, sw, sh, o.clip, 0, w.x, o.up || 0, w.z, w.dir); } // упал не стоя: сидел в машине
-    const v = o.v || [0, 0, 0], e = { d: rag.make({ sx, w: sw, h: sh, ...p0, vx: v[0], vy: v[1], vz: v[2] }), w, kind, row, st: "fall", lie: o.lie ?? 20, rest: 0, quick: o.quick || 1.3, hard: o.hard || 0, wall: 0, thud: 0, t: 0, ox: w.x, oz: w.z, stay: !!o.stay, skip: o.skip || null }; e.d.gy = ROAD; e.d.mu = winter ? 0.5 : 0.8; dolls.push(e); w.doll = e; w.looted = !(o.hard === 2 || o.loot);
+    const v = o.v || [0, 0, 0], e = { d: rag.make({ sx, w: sw, h: sh, ...p0, vx: v[0], vy: v[1], vz: v[2] }), w, kind, row, st: "fall", lie: o.lie ?? 20, rest: 0, quick: o.quick || 1.3, hard: o.hard || 0, wall: 0, thud: 0, t: 0, ox: w.x, oz: w.z, stay: !!o.stay, skip: o.skip || null }; e.d.gy = ROAD; e.d.mu = winter ? 0.5 : 0.8; dolls.push(e); w.doll = e; w.looted = !(o.hard === 2 || o.loot); if (kind === "npc" && !w.looted) Q.spill(w, v);
     if (o.at) push(e, o.at); if (kind === "npc") { w.back = w.state === "chase" ? "chase" : "walk"; w.state = "down"; w.t = 1e9; w.hands = false; w.cuffT = 0; } if (kind === "crowd") lay(e); return e;
   }
   // толчок в одну точку тела: пуля, кулак
@@ -111,7 +111,7 @@ export function createFalls(THREE, Q) {
       for (const n of npcs) if (!n.dead && !n.doll && n.state !== "down" && n.rig && !n.b?.car && !n.b?.pass && abs(n.x - P.x) < 62 && abs(n.z - P.z) < 62) check(n, dt); if (!P.car && !P.doll && !X.inside()) check(P, dt);
     }
     if (!P.car && !P.doll && P.running && P.speed > 6.4) barge();
-    let k = 0; for (const e of [...dolls]) { const w = e.w; if (w.dead && e.kind !== "hero") { end(e); continue; } if (e.st === "fall" && !e.d.asleep && e.kind !== "hero" && ++k > SOLVE) { e.d.v.fill(0); } move(e, dt); if (e.w.doll === e && near && !P.car && !P.doll && w.looted === false && e.st !== "rise") { const d = hyp(P.x - w.x, P.z - w.z); if (d < 16) Q.dots.add(w.x, 0.4, w.z, d, 14); if (d < 1.8) near(d, { label: "Обыскать", fn: () => Q.frisk(w) }); } }
+    let k = 0; for (const e of [...dolls]) { const w = e.w; if (w.dead && e.kind !== "hero") { end(e); continue; } if (e.st === "fall" && !e.d.asleep && e.kind !== "hero" && ++k > SOLVE) { e.d.v.fill(0); } move(e, dt); if (e.w.doll === e && near && !P.car && !P.doll && w.looted === false && e.st !== "rise") { const d = hyp(P.x - w.x, P.z - w.z); if (d < 16) Q.dots.add(w.x, 0.4, w.z, d, 14); if (d < 1.8) near(d, { title: Q.who(w), label: "Обыскать", fn: () => Q.frisk(w) }); } }
     LIVE.flush(Q.renderer);
   }
   // на полном бегу врезался в прохожего
