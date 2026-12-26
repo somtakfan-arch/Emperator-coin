@@ -496,6 +496,8 @@ export async function createCity(kit, api) {
   const q3 = () => post.mode === "high" || post.mode === "ultra";
   const chores = createChores(); signs.hooks.chores = chores; signs.hooks.upload = (t) => renderer.initTexture(t); kit.HUM.chores.on = chores;
   const things = createThings(THREE, scene, G, cars3d.envMap), anyRoad = (e) => e.cl <= 9, forest = createForest(THREE, scene, art.TREES), grass = createGrass(THREE, scene, G, TX.U), drifts = createDrifts(THREE, scene, G, TX, sight), street = createStreet(THREE, { scene, TX, things, envMap: cars3d.envMap, hour: () => gameHour() }), marks = createLandmarks(THREE, G, TX, scene, () => gameHour()), monuments = createMonuments(THREE, G, TX, scene, street, cars3d.envMap, chores);
+  // плакаты брендов: рисуем, когда город уже ожил, и ещё раз, когда игрок открыл свой бренд
+  const ads = () => street.ads(kit.HUM.brands, C.brand, (t) => renderer.initTexture(t)).catch((e) => console.warn("[hapuga] плакаты", e.message || e)); setTimeout(ads, 5000);
   const festive = createFestive(THREE, { neon, G, art, TX, envMap: cars3d.envMap, active: () => holidays() && season.winter });
   const gilt = new THREE.MeshStandardMaterial({ color: "#d9a94a", metalness: 1, roughness: 0.32, envMap: cars3d.envMap, envMapIntensity: 1.2 });
   const iconic = createIconic(THREE, TX, { envMap: cars3d.envMap, statue: (f, H, fn) => street.whenReady(() => fn(street.statue(f, H, gilt))) }), stucco = createStucco(THREE, TX, G, (x, z, plain) => (markersByTile.get(Math.floor(x / G.T) + "," + Math.floor(z / G.T)) || []).some((m) => !(plain && FRONT[m.kind] === 1) && Math.hypot(m.x - x, m.z - z) < 5), things.front); scene.add(stucco.root); // дом у точки может лежать в соседнем квартале: вывески и витрины игровых мест ставим, когда построены все кварталы вокруг
@@ -2920,7 +2922,7 @@ export async function createCity(kit, api) {
     + C.garage.reduce((a, id) => a + (RIDES.find((r) => r.id === id)?.price || 0), 0)
     + HOME_LEVELS.slice(0, C.home + 1).reduce((a, l) => a + l.price, 0);
   const dots = createDots({ THREE }), dotsOn = () => active && !P.car && !P.knocked && !P.doll && !guns.aiming() && ui.dlg.hidden;
-  const X = { art, sight, street, festive, fall, syncSeason, chores, moreLights: new Set(), bikes, dt: () => lastDt,
+  const X = { art, sight, street, ads, festive, fall, syncSeason, chores, moreLights: new Set(), bikes, dt: () => lastDt,
     things, dot: dots.add,
     THREE, scene, camera, crowdKit, G, P, C, save, api, fmt, RIDES, GANGS, OWNERS, HOUSES, ALLBIZ, markers, homeMarker, TURF_FOR,
     buildCar, people, makeHuman, pose, labelTex, stripeTex, spotNear, putOn, aim, stepAgent, walk, follow, carRoad, laneOff, walkRoad, curbRoad, collide,

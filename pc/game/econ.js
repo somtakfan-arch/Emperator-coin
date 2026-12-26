@@ -108,7 +108,7 @@ export function createEcon(X) {
     if (!X.pay(BRAND_PRICE)) return false;
     C.brand = { name: name || "HAPUGA", color: color ?? BRAND_COLORS[0], sold: 0, stock: 0, till: 0, last: Date.now() };
     X.news?.(`Новый московский бренд одежды: ${C.brand.name}`);
-    api.sfx.big(); api.persist(); syncBrand();
+    api.sfx.big(); api.persist(); syncBrand(); X.ads?.();
     return true;
   }
   function batch() {
@@ -119,7 +119,7 @@ export function createEcon(X) {
   }
   const brandShare = () => (C.brand ? Math.min(0.22, C.brand.sold / 15000) : 0);
   function collectBrand() { if (!C.brand) return 0; const v = Math.floor(C.brand.till); C.brand.till = 0; C.cash += v; api.sfx.big(); api.persist(); syncBrand(); return v; }
-  function syncBrand() { X.crowd?.ext?.setBrand(C.brand ? { color: C.brand.color, share: brandShare() } : null); }
+  function syncBrand() { X.crowd?.ext?.setBrand(C.brand ? { name: C.brand.name, color: C.brand.color, share: Math.max(0.02, brandShare()) } : null); }
   function updBrand(dtMin) {
     const b = C.brand;
     if (!b || b.stock <= 0) return;

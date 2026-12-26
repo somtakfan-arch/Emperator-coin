@@ -184,7 +184,7 @@ void main() { float t = vJ.y, e = 1.0 - abs(vJ.x); float n = texture2D(tNoise, v
   const flows = new Set();
 
   // ───────── мелочи: одна модель на вид, рисуются копиями через things ─────────
-  const iron = std({ vertexColors: true, roughness: 0.48, metalness: 0.55 }), plain = std({ vertexColors: true, roughness: 0.62, metalness: 0.0 }), glass = std({ color: "#a9c4c9", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.26, depthWrite: false, envMapIntensity: 1.3 , forceSinglePass: true});
+  let ad = null; const iron = std({ vertexColors: true, roughness: 0.48, metalness: 0.55 }), plain = std({ vertexColors: true, roughness: 0.62, metalness: 0.0 }), glass = std({ color: "#a9c4c9", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.26, depthWrite: false, envMapIntensity: 1.3 , forceSinglePass: true});
   const canvas = (w, h, draw) => { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
   const flat = (w, h, m4, uv = [0, 0, 1, 1]) => { const q = new THREE.PlaneGeometry(w, h), a = q.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, uv[0] + a.getX(i) * (uv[2] - uv[0]), uv[1] + a.getY(i) * (uv[3] - uv[1])); return q.applyMatrix4(m4); }, M = (x, y, z, ry = 0) => new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z);
   const join = (L) => { const p = [], n = [], u = [], ix = []; for (const g of L) { const o = p.length / 3; p.push(...g.attributes.position.array); n.push(...g.attributes.normal.array); u.push(...g.attributes.uv.array); for (const i of g.index.array) ix.push(i + o); } const q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); q.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); q.setAttribute("uv", new THREE.Float32BufferAttribute(u, 2)); q.setIndex(ix); return q; };
@@ -193,8 +193,20 @@ void main() { float t = vJ.y, e = 1.0 - abs(vJ.x); float n = texture2D(tNoise, v
     // остановка: крыша на стойках, стекло сзади и сбоку, светящийся щит, лавка
     const f = S(); f.box(0, 0, 0, 4.5, 0.05, 1.9, "#8b8a88"); for (const x of [-2.02, -0.68, 0.68, 2.02]) f.box(x, 0.05, -0.66, 0.07, 2.42, 0.07, DK); f.box(-2.02, 0.05, 0.62, 0.07, 2.42, 0.07, DK); f.box(0, 2.46, 0.02, 4.5, 0.12, 1.86, DK); f.box(0, 2.47, 0.86, 4.0, 0.30, 0.05, DK); f.box(0, 0.32, -0.66, 4.1, 0.05, 0.04, DK); f.box(2.02, 0.12, 0.0, 0.17, 2.0, 1.36, DK); for (const x of [-1.5, -0.1]) f.box(x, 0.05, -0.36, 0.06, 0.40, 0.34, DK);
     const w = S(); for (let k = 0; k < 4; k++) w.box(-0.8, 0.45, -0.52 + k * 0.105, 1.9, 0.035, 0.085, "#8a5a34"); const gl = join([flat(1.27, 1.95, M(-1.35, 1.42, -0.66)), flat(1.27, 1.95, M(0, 1.42, -0.66)), flat(1.27, 1.95, M(1.35, 1.42, -0.66)), flat(1.2, 1.95, M(-2.02, 1.42, 0, Math.PI / 2))]); glass.side = THREE.DoubleSide;
-    const ad = canvas(512, 384, (g, W, H) => { const card = (x, a, b, t1, t2, t3) => { const q = g.createLinearGradient(x, 0, x + W / 2, H); q.addColorStop(0, a); q.addColorStop(1, b); g.fillStyle = q; g.fillRect(x, 0, W / 2, H); g.fillStyle = "#fff"; g.textAlign = "center"; g.font = '800 34px "Segoe UI", system-ui, sans-serif'; g.fillText(t1, x + W / 4, 70); g.font = '500 20px "Segoe UI", system-ui, sans-serif'; g.fillText(t2, x + W / 4, 106); g.font = '700 26px "Segoe UI", system-ui, sans-serif'; g.fillText(t3, x + W / 4, H - 34); }; card(0, "#e4572e", "#7b1e3a", "Кофе у дома", "с шести утра", "160 ₽"); g.fillStyle = "#f7ead6"; g.beginPath(); g.moveTo(88, 170); g.lineTo(168, 170); g.lineTo(156, 300); g.lineTo(100, 300); g.fill(); g.fillStyle = "#5a2f1c"; g.fillRect(84, 156, 88, 18); g.fillStyle = "#c98d4e"; g.fillRect(94, 205, 68, 44); card(256, "#1c3f6e", "#0d1a33", "Ночной кинотеатр", "три фильма до утра", "сегодня"); g.fillStyle = "#ffd36b"; for (let k = 0; k < 7; k++) g.fillRect(290 + k * 27, 170, 15, 20); g.fillStyle = "#e9eef5"; g.fillRect(284, 200, 200, 100); g.fillStyle = "#1c3f6e"; g.beginPath(); g.moveTo(366, 222); g.lineTo(412, 250); g.lineTo(366, 278); g.fill(); });
-    const adM = std({ map: ad, emissive: "#ffffff", emissiveMap: ad, emissiveIntensity: 0.55, roughness: 0.25 }), adG = join([flat(1.18, 1.76, M(2.108, 1.12, 0, Math.PI / 2), [0, 0, 0.5, 1]), flat(1.18, 1.76, M(1.932, 1.12, 0, -Math.PI / 2), [0.5, 0, 1, 1])]);
+    // щиты: восемь плакатов на одной картинке, у каждой остановки свои два. Кофе и кино всегда, остальные места у брендов одежды (ads ниже)
+    const AW = 320, AH = 480; ad = canvas(AW * 4, AH * 2, (g) => {
+      const card = (i, a, b, t1, t2, t3, art) => { g.save(); g.translate((i % 4) * AW, Math.floor(i / 4) * AH); const q = g.createLinearGradient(0, 0, AW, AH); q.addColorStop(0, a); q.addColorStop(1, b); g.fillStyle = q; g.fillRect(0, 0, AW, AH); g.scale(1.25, 1.25); g.fillStyle = "#fff"; g.textAlign = "center"; for (const [f, t, y] of [["800 32px", t1, 70], ["500 20px", t2, 106], ["700 26px", t3, 350]]) { g.font = f + ' "Golos Text", "Segoe UI", system-ui, sans-serif'; g.fillText(t, 128, y, 236); } art(); g.restore(); };
+      const cup = () => { g.fillStyle = "#f7ead6"; g.beginPath(); g.moveTo(88, 170); g.lineTo(168, 170); g.lineTo(156, 300); g.lineTo(100, 300); g.fill(); g.fillStyle = "#5a2f1c"; g.fillRect(84, 156, 88, 18); g.fillStyle = "#c98d4e"; g.fillRect(94, 205, 68, 44); }, film = () => { g.fillStyle = "#ffd36b"; for (let k = 0; k < 7; k++) g.fillRect(34 + k * 27, 170, 15, 20); g.fillStyle = "#e9eef5"; g.fillRect(28, 200, 200, 100); g.fillStyle = "#1c3f6e"; g.beginPath(); g.moveTo(110, 222); g.lineTo(156, 250); g.lineTo(110, 278); g.fill(); };
+      for (let i = 0; i < 8; i++) if (i % 2) card(i, "#1c3f6e", "#0d1a33", "Ночной кинотеатр", "три фильма до утра", "сегодня", film); else card(i, "#e4572e", "#7b1e3a", "Кофе у дома", "с шести утра", "160 ₽", cup);
+    });
+    const adM = std({ map: ad, emissive: "#ffffff", emissiveMap: ad, emissiveIntensity: 0.55, roughness: 0.25 }), adG = join([flat(1.18, 1.76, M(2.108, 1.12, 0, Math.PI / 2)), flat(1.18, 1.76, M(1.932, 1.12, 0, -Math.PI / 2))]);
+    adM.customProgramCacheKey = () => "ads1"; adM.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace("#include <uv_vertex>", `#include <uv_vertex>
+#ifdef USE_INSTANCING
+float aK = floor(fract(sin(dot(floor(instanceMatrix[3].xz), vec2(12.9898, 78.233))) * 43758.5453) * 8.0);
+#else
+float aK = 2.0;
+#endif
+aK = mod(aK + (normal.x > 0.0 ? 0.0 : 3.0), 8.0); vMapUv = (vec2(mod(aK, 4.0), 1.0 - floor(aK / 4.0)) + uv) * vec2(0.25, 0.5); vEmissiveMapUv = vMapUv;`); };
     const def = (id, n, d, parts) => things.define(id, parts.map(([geo, mat, o]) => ({ geo, mat, ...o })), { n, d });
     def("sstop", 14, 170, [[f.geo(), iron], [w.geo(), plain], [gl, glass, { ns: 1 }], [adG, adM, { ns: 1 }]]);
     // знак остановки там, где павильон не встаёт
@@ -226,5 +238,12 @@ void main() { float t = vJ.y, e = 1.0 - abs(vJ.x); float n = texture2D(tNoise, v
     const h = hour(), m = Math.floor(h * 60); if (clock && clock.last !== m) { clock.last = m; const g = clock.cv.getContext("2d"); g.fillStyle = "#f4f1e6"; g.fillRect(0, 0, 256, 256); g.translate(128, 128); g.strokeStyle = "#23262b"; for (let k = 0; k < 12; k++) { g.lineWidth = k % 3 ? 5 : 10; g.beginPath(); g.moveTo(0, -114); g.lineTo(0, k % 3 ? -100 : -92); g.stroke(); g.rotate(Math.PI / 6); } const hand = (a, l, w) => { g.save(); g.rotate(a); g.lineWidth = w; g.lineCap = "round"; g.beginPath(); g.moveTo(0, 16); g.lineTo(0, -l); g.stroke(); g.restore(); }; hand(((h % 12) / 12) * Math.PI * 2, 62, 12); hand((h % 1) * Math.PI * 2, 94, 7); g.setTransform(1, 0, 0, 1, 0, 0); clock.t.needsUpdate = true; }
     const off = U.uSnow.value > 0.3; for (const f of flows) f.visible = !off; // зимой фонтаны стоят
   }
-  return { decorate, update, statue, figure, ready, bronze, stone, shaper: () => shaper(THREE), get figs() { return figs; }, then: undefined, whenReady: (fn) => (figs ? fn() : waiting.push(fn)) };
+  // плакаты брендов на остановках: B — вешалка брендов, own — бренд игрока, если он есть
+  let adRun = 0;
+  async function ads(B, own, send) {
+    if (!B) return; const run = ++adRun, L = [...B.pool].sort(() => Math.random() - 0.5).slice(0, 6).map((b) => b.id); if (own) { B.mine(own.name, "#" + own.color.toString(16).padStart(6, "0")); L[0] = L[3] = 101; }
+    const g = ad.image.getContext("2d"), at = [2, 3, 4, 5, 6, 7]; for (let i = 0; i < 6; i++) { const c = await B.poster(L[i], 320, 480, L[i] + i).done; if (run !== adRun) return; g.drawImage(c, (at[i] % 4) * 320, Math.floor(at[i] / 4) * 480); await new Promise((r) => setTimeout(r, 60)); }
+    ad.needsUpdate = true; send?.(ad);
+  }
+  return { decorate, update, statue, figure, ads, ready, bronze, stone, shaper: () => shaper(THREE), get figs() { return figs; }, then: undefined, whenReady: (fn) => (figs ? fn() : waiting.push(fn)) };
 }

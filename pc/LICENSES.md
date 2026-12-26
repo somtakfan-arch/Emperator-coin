@@ -64,6 +64,7 @@
 ## Шрифты
 
 - Golos Text, Russo One, Sofia Sans Extra Condensed: SIL Open Font License 1.1
+- в знаках брендов одежды: Rubik (Wet Paint, Mono One, Glitch, Bubbles, Spray Paint, 80s Fade, Dirt), Press Start 2P, Ruslan Display, Stalinist One, Poiret One, Neucha, Caveat, Dela Gothic One, Amatic SC, Bad Script, Tektur, Cormorant, Seymour One, Prosto One, PT Mono, Podkova, Underdog, Kurale, Oi. SIL Open Font License 1.1, файлы из набора Fontsource (fontsource.org), сами буквы в игру не входят: знаки напечатаны картинками, `tools/people/brands`
 - на вывесках: Montserrat, Oswald, Rubik, Unbounded, Golos Text, Playfair Display, Yeseva One, Forum, Lobster, Pacifico, Marck Script, Comfortaa, Russo One, Tenor Sans, Kelly Slab, Ruslan Display. SIL Open Font License 1.1, авторы и текст лицензии в `assets/fonts/OFL.txt`
 
 ## Программы

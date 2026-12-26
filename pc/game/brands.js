@@ -6,10 +6,12 @@ import { PAL } from "./brandpal.js";
 
 const BASE = "/assets/people/brand/", PW = 32, LW = 512, LAYERS = 40, TAU = Math.PI * 2;
 export const HOUSE = 100; // сотый знак — сама «Хапуга»: в её худи начинают игру
-const NB = HOUSE + 1, HOUSE_PAL = { bg: "#15161a", a: "#c6ff2e", b: "#f1ede2", c: "#6c727c", f: 3 };
-const pal = (b) => PAL[b] || HOUSE_PAL;
-const FIRST = []; { let n = 1; for (const b of BRANDS) { FIRST[b.id] = n; n += b.items.length; } FIRST[HOUSE] = n; }
-const TOTAL = FIRST[HOUSE] + 16; // шестнадцать своих строк у «Хапуги»
+export const MINE = 101; // бренд самого игрока: название и цвет он придумывает в телефоне
+let my = null;
+const NB = MINE + 1, HOUSE_PAL = { bg: "#15161a", a: "#c6ff2e", b: "#f1ede2", c: "#6c727c", f: 3 };
+const pal = (b) => PAL[b] || (b === MINE && my?.pal) || HOUSE_PAL;
+const FIRST = []; { let n = 1; for (const b of BRANDS) { FIRST[b.id] = n; n += b.items.length; } FIRST[HOUSE] = n; FIRST[MINE] = n + 16; }
+const TOTAL = FIRST[MINE] + 16; // по шестнадцать своих строк у «Хапуги» и у бренда игрока
 const num = (it) => FIRST[it.brand] + +it.id.split("-")[1];
 export const kindOf = (it) => it.name.split(",")[0];
 
@@ -240,7 +242,7 @@ export function createBrands(THREE, renderer, TX) {
   // листы брендов: сорок мест, лишний раз не грузим. Кто дольше всех не нужен, уступает место
   const slot = new Array(LAYERS).fill(-1), used = new Float64Array(LAYERS), pins = new Map(), wait = new Map(), uLay = Array.from({ length: Math.ceil((NB + 3) / 4) }, () => new THREE.Vector4(-1, -1, -1, -1)); let clock = 1;
   const pinned = (b) => { for (const s of pins.values()) if (s.has(b)) return true; return false; }, set = (b, l) => { at[b] = l; uLay[b >> 2].setComponent(b & 3, l); };
-  const data = (b) => { let p = sheetPx.get(b); if (!p) { p = pixels(String(b).padStart(2, "0"), 512, 256).then((d) => new Uint8Array(d)); sheetPx.set(b, p); if (sheetPx.size > 12) sheetPx.delete(sheetPx.keys().next().value); } return p; };
+  const data = (b) => { if (b === MINE && my) return my.px; let p = sheetPx.get(b); if (!p) { p = pixels(String(b).padStart(2, "0"), 512, 256).then((d) => new Uint8Array(d)); sheetPx.set(b, p); if (sheetPx.size > 12) sheetPx.delete(sheetPx.keys().next().value); } return p; };
   function need(b) {
     if (at[b] >= 0) { used[at[b]] = clock++; return null; } if (wait.has(b)) return wait.get(b);
     const p = data(b).then((d) => { wait.delete(b); if (at[b] >= 0) return; let l = slot.indexOf(-1); if (l < 0) { let m = Infinity; for (let i = 0; i < LAYERS; i++) if (used[i] < m && !pinned(slot[i])) { m = used[i]; l = i; } if (l < 0) return; set(slot[l], -1); } prints.put(l, d); slot[l] = b; used[l] = clock++; set(b, l); }).catch((e) => { wait.delete(b); console.warn("[hapuga] лист бренда", b, e?.message); });
@@ -270,7 +272,7 @@ export function createBrands(THREE, renderer, TX) {
   const LINES = { hoodie: ["Худи"], tee: ["Футболка оверсайз", "Футболка"], polo: ["Футболка"], jacket: ["Бомбер", "Олимпийка"], puffer: ["Пуховик"], coat: ["Пальто", "Парка"], suit: ["Пиджак"], suit2: ["Пиджак"], knit: ["Флиска", "Свитер"], sweater: ["Свитер", "Флиска"], shirt: ["Рубашка"], stripe: ["Рубашка с принтом"], lace: ["Рубашка с принтом"], blouse: ["Рубашка"], jeans: ["Джинсы широкие"], jeans1: ["Джинсы широкие"], jeans5: ["Джинсы рваные"], ripped: ["Джинсы рваные"], track: ["Спортивки"], tight: ["Спортивки", "Чиносы"], cargo: ["Карго", "Карго утеплённые"], trousers: ["Брюки", "Чиносы"], shorts: ["Шорты"], run: ["Кроссовки", "Кроссовки беговые"], comfy: ["Кроссовки беговые", "Кроссовки"], tennis: ["Кеды", "Кроссовки"], boots: ["Ботинки"], oxford: ["Оксфорды", "Лоферы"], flat: ["Лоферы", "Оксфорды"], beanie: ["Шапка", "Шапка с отворотом"], cap: ["Кепка", "Бейсболка"] };
   const racks = new Map(), RACK = 18;
   // как часто такой цвет встречается на улице: тёмное и бежевое часто, яркое изредка
-  const calm = (hex) => { const [l, a, b] = lab(lin(hex)), c = Math.hypot(a, b); return c < 0.045 ? (l < 0.36 ? 3 : l < 0.62 ? 2.2 : l < 0.86 ? 1.1 : 0.5) : l < 0.43 ? 1.4 : c < 0.085 ? 1.2 : 0.07; };
+  const calm = (hex) => { const [l, a, b] = lab(lin(hex)), c = Math.hypot(a, b); return c < 0.045 ? (l < 0.36 ? 3 : l < 0.62 ? 2.2 : l < 0.86 ? 1.1 : 0.5) : l < 0.43 ? 1.4 : c < 0.085 ? (l < 0.62 ? 1.2 : 0.28) : 0.07; };
   // вешалка: полтора десятка вещей на каждую модель одежды
   function rack(part, sx) {
     const k = part + sx; let r = racks.get(k); if (r) return r; const T = LINES[part]; if (!T) return []; const L = pool.flatMap((b) => b.items.filter((it) => T.includes(kindOf(it)))).map((it) => { const w = calm(it.color); return [Math.random() ** (1 / w), it, w]; }).sort((a, b) => b[0] - a[0]);
@@ -281,6 +283,23 @@ export function createBrands(THREE, renderer, TX) {
   function near(part, sx, color, lim = 0.11) { const c = lin(color); let r = null, m = lim; for (const q of rack(part, sx)) { const g = gap(lin(q.it.color), c); if (g < m) { m = g; r = q; } } return r; }
   function* stock() { hold("crowd", pool.map((b) => b.id)); for (const part in LINES) for (const sx of [0, 1]) { rack(part, sx); yield part; } }
 
+  // ───────── бренд игрока ─────────
+  // Знак с первой буквой, надпись и большой принт рисуем прямо тут: красный, зелёный и синий потом станут красками бренда
+  const TYPES = [["Худи", "top", "hoodie"], ["Футболка", "top", "tee"], ["Пуховик", "top", "puffer"], ["Парка", "top", "coat"], ["Бомбер", "top", "jacket"], ["Свитер", "top", "knit"], ["Рубашка", "top", "shirt"], ["Шапка", "hat", "beanie"]];
+  function mine(name, color) {
+    const key = name + color; if (my?.key === key) return my; const h = Math.floor(hash([...key].reduce((a, c) => (a * 33 + c.charCodeAt(0)) >>> 0, 7) % 1e6, 5) * 2 ** 30), c0 = lin(color), dark = lab(c0)[0] < 0.6, up = String(name).trim().toUpperCase() || "ХАПУГА", one = [...up][0];
+    const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true }); c.width = 512; c.height = 256; g.fillStyle = "#000"; g.fillRect(0, 0, 512, 256); g.textAlign = "center"; g.textBaseline = "middle"; const F = ["900 # sign-unb, sans-serif", "700 # sign-mont, sans-serif", "700 # sign-osw, sans-serif", "400 # sign-rus, sans-serif", "700 # sign-play, serif"][h % 5];
+    const text = (t, x, y, w, hh, col) => { g.font = F.replace("#", hh + "px"); const m = g.measureText(t).width, k = Math.min(1, w / m), s = Math.max(0.45, k) === k ? k : k; g.save(); g.translate(x, y + hh * 0.04); g.scale(s, Math.min(1, Math.max(s, s * 1.25))); g.fillStyle = col; g.fillText(t, 0, 0); g.restore(); };
+    const mark = (x, y, r) => { g.fillStyle = "#f00"; g.beginPath(); const n = [0, 6, 4, 8, 5][(h >>> 4) % 5]; if (!n) g.arc(x, y, r, 0, TAU); else for (let i = 0; i < n * (n === 5 ? 2 : 1); i++) { const a = -Math.PI / 2 + (i / (n * (n === 5 ? 2 : 1))) * TAU, q = n === 5 && i % 2 ? r * 0.72 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); g.fill(); g.strokeStyle = "#0f0"; g.lineWidth = r * 0.09; g.beginPath(); g.arc(x, y, r * (n === 4 ? 0.56 : 0.76), 0, TAU); g.stroke(); g.globalCompositeOperation = "source-over"; text(one, x, y, r, r * 0.98, "#000"); };
+    mark(320, 128, 60); mark(128, 104, 86); text(up, 128, 218, 240, 54, "#f00"); g.fillStyle = "#0f0"; g.fillRect(28, 246, 200, 4); text(up, 384, 33, 246, 50, "#f00"); text(up + " · МОСКВА · " + up, 384, 224, 250, 26, "#f00");
+    g.fillStyle = "#f00"; g.beginPath(); g.roundRect(388, 84, 120, 88, 14); g.fill(); text(up, 448, 117, 104, 34, "#000"); text("МОСКВА", 448, 150, 80, 18, "#000"); // знак 256–384, метка 384–512
+    const d = g.getImageData(0, 0, 512, 256).data; my = { key, name, color, pal: { bg: color, a: dark ? "#f3f0e8" : "#141517", b: ["#e0503a", "#c6ff2e", "#f2c230", "#4aa3df"][(h >>> 8) % 4], c: dark ? "#9aa0a8" : "#5b6068", f: [0, 1, 3, 2][(h >>> 11) % 4] }, px: Promise.resolve(new Uint8Array(d)) };
+    my.items = TYPES.flatMap(([t, slot, look], i) => [0, 1].map((k) => ({ id: `${MINE}-${i * 2 + k}`, brand: MINE, name: `${t}, свой бренд`, slot, look, color, price: 0, style: 0 }))); for (let i = FIRST[MINE] * 2; i < TOTAL * 2; i++) made[i] = 0;
+    if (at[MINE] >= 0) { slot[at[MINE]] = -1; set(MINE, -1); } for (const k of [...arts.keys()]) if (k.startsWith(MINE + ",")) arts.delete(k); hold("mine", [MINE]); return my;
+  }
+  // вещь своего бренда для такой модели одежды
+  const mineFor = (part, r = Math.random()) => { if (!my) return null; const T = LINES[part] || [], L = my.items.filter((q) => T.includes(kindOf(q)) || (part === "coat" && kindOf(q) === "Парка")); return L.length ? L[Math.floor(r * L.length)] : null; };
+
   const U = { tLook: { value: tLook }, tPrint: { value: prints.tex }, tTile: { value: tiles.tex }, uLay: { value: uLay }, uDark: TX?.U?.uNight || { value: 0 } };
 
   // ───────── знак бренда для экранов: цветной, на своём фоне или на прозрачном ─────────
@@ -290,8 +309,22 @@ export function createBrands(THREE, renderer, TX) {
     const hex = (q) => [1, 3, 5].map((i) => parseInt(q.slice(i, i + 2), 16)), K = [o.a || P.a, o.b || P.b, o.c || P.c].map(hex), bg = hex(o.bg || P.bg);
     c.done = data(b).then((d) => { const im = new ImageData(w, h), q = im.data; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((y0 + y) * 512 + x0 + x) * 4, u = (y * w + x) * 4, r = d[i] / 255, g = d[i + 1] / 255, l = d[i + 2] / 255, s = Math.min(1, r + g + l), z = s > 0 ? s / (r + g + l) : 0; for (let k = 0; k < 3; k++) { const v = (K[0][k] * r + K[1][k] * g + K[2][k] * l) * z; q[u + k] = o.clear ? (s > 0 ? v / s : 0) : v + bg[k] * (1 - s); } q[u + 3] = o.clear ? s * 255 : 255; } c.getContext("2d").putImageData(im, 0, 0); }).catch(() => {}); return c;
   }
+  // плакат бренда: светящиеся щиты на остановках, рамы над полками
+  const SLOG = ["Новая коллекция", "Зима 2027", "Скидки до 50%", "Сшито в Москве", "Тёплое уже в магазинах", "Успей до Нового года", "Тираж сто штук", "Вторая вещь дешевле"];
+  function poster(b, w = 320, h = 480, n = b) {
+    const P = pal(b), c = document.createElement("canvas"), g = c.getContext("2d"), B0 = lin(P.bg), hex = (v) => "#" + v.map((q) => Math.round(Math.max(0, Math.min(1, l2s(q))) * 255).toString(16).padStart(2, "0")).join(""), wide = w > h; c.width = w; c.height = h; const bg = g.createLinearGradient(0, 0, w * 0.3, h); bg.addColorStop(0, hex(tone(B0, 0.05))); bg.addColorStop(1, hex(tone(B0, -0.09))); g.fillStyle = bg; g.fillRect(0, 0, w, h);
+    const big = art(b, "big", { clear: 1 }), word = art(b, "word", { clear: 1 }), mk = art(b, "mark", { clear: 1 }), small = `600 ${Math.round(Math.min(w, h) * 0.062)}px "Golos Text", "Segoe UI", sans-serif`;
+    c.done = Promise.all([big.done, word.done, mk.done]).then(() => {
+      g.imageSmoothingQuality = "high"; const put = (im, x, y, ww) => { const hh = (ww * im.height) / im.width; g.drawImage(im, x - ww / 2, y - hh / 2, ww, hh); }, say = (t, x, y) => { g.font = small; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = P.a; g.globalAlpha = 0.92; g.fillText(t, x, y, w * 0.9); g.globalAlpha = 1; };
+      if (wide) { put(mk, h * 0.52, h / 2, h * 0.70); put(word, h * 0.95 + (w - h * 1.05) / 2, h * 0.5, Math.min(w - h * 1.15, h * 3)); }
+      else if (n % 3 === 0) { put(big, w / 2, h * 0.43, w * 0.98); say(SLOG[(n * 5) % 8], w / 2, h * 0.89); }
+      else if (n % 3 === 1) { put(word, w / 2, h * 0.13, w * 0.80); g.save(); g.beginPath(); g.rect(0, h * 0.22, w, h * 0.78); g.clip(); put(mk, w * 0.60, h * 0.60, w * 1.12); g.restore(); g.fillStyle = hex(tone(B0, -0.09)); g.fillRect(0, h * 0.88, w, h * 0.12); say(SLOG[(n * 5 + 1) % 8], w / 2, h * 0.94); }
+      else { g.strokeStyle = P.b; g.lineWidth = w * 0.016; g.strokeRect(w * 0.07, w * 0.07, w * 0.86, h - w * 0.14); put(mk, w / 2, h * 0.34, w * 0.58); put(word, w / 2, h * 0.62, w * 0.72); say(SLOG[(n * 5 + 2) % 8], w / 2, h * 0.77); }
+      return c; });
+    return c;
+  }
   // то же самое картинкой для страницы
   const urls = new Map();
   function logo(b, what = "mark", o = {}) { const im = document.createElement("img"), k = [b, what, JSON.stringify(o)].join(); im.alt = ""; im.draggable = false; im.className = "b-logo"; im.decoding = "async"; const u = urls.get(k); if (u) im.src = u; else { const c = art(b, what, o); c.done.then(() => { let v = urls.get(k); if (!v) urls.set(k, (v = c.toDataURL("image/png"))); im.src = v; }); } return im; }
-  return { U, row, need, hold, ready, art, logo, pal, data, house, pool, any, near, stock, HOUSE, has: (b) => at[b] >= 0, look, stat: () => ({ листов: slot.filter((b) => b >= 0).length, строк: made.reduce((a, v) => a + v, 0) }) };
+  return { U, row, need, hold, ready, art, logo, pal, data, house, mine, mineFor, poster, pool, any, near, stock, HOUSE, has: (b) => at[b] >= 0, look, stat: () => ({ листов: slot.filter((b) => b >= 0).length, строк: made.reduce((a, v) => a + v, 0) }) };
 }

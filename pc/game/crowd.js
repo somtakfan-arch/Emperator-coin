@@ -108,7 +108,7 @@ export function createCrowd(X) {
     if (!chores) return hang(lod, i, finish(sew(lod, i))); if (!chores.has("прохожий")) chores.add("прохожий", 0.5, hurry());
     for (const l of OTHER[lod]) if (packs[l][i]) return packs[l][i]; return null; // самый первый раз человек выйдет на пару кадров позже
   }
-  const sew = (lod, i) => KIT.mesh(i, lod > 3 ? lod - 2 : lod, CAP[lod], lod > 3), half = new Map();
+  let hung = false; const sew = (lod, i) => KIT.mesh(i, lod > 3 ? lod - 2 : lod, CAP[lod], lod > 3), half = new Map();
   function hang(lod, i, k) { packs[lod][i] = k; if (lod < 4) { k.m.castShadow = false; k.m.receiveShadow = lod < 2; } k.m.userData.still = true; scene.add(k.m); k.begin(); return k; }
   // Модель вида собирается до двадцати миллисекунд. Готовим их заранее по одной вещи за шаг, а не когда прохожий вышел из-за угла
   function* prepare() {
@@ -116,12 +116,12 @@ export function createCrowd(X) {
   }
   function* one(lod, i) { const key = lod * 100 + i; let it = half.get(key); if (!packs[lod][i] && !it) half.set(key, (it = sew(lod, i))); while (!packs[lod][i]) { const r = it.next(); if (r.done) { half.delete(key); hang(lod, i, r.value); } yield lod + (r.done ? " готов" : ""); } }
   function* hurry() { while (wish.length) { const key = wish.shift(); yield* one(Math.floor(key / 100), key % 100); } }
-  const warm = () => { chores?.drop((j) => j.key === "прохожие" || j.key === "прохожий"); half.clear(); wish.length = 0; chores?.add("прохожие", 4, prepare()); };
+  const warm = () => { chores?.drop((j) => j.key === "прохожие" || j.key === "прохожий"); half.clear(); wish.length = 0; chores?.add("прохожие", 4, prepare()); if (KIT.stock && !hung) { hung = true; chores?.add("вешалки", 3.5, KIT.stock()); } };
 
   // ───────── люди ─────────
   // каждый человек занимает постоянный слот; свободные слоты прячем нулевым масштабом
   const people = [];
-  function redress() { for (const L of packs) { for (const k of L) if (k) { scene.remove(k.m); k.m.geometry.dispose(); } L.length = 0; } SITTERS = sitters(); warm(); } // сменилось время года
+  function redress() { for (const L of packs) { for (const k of L) if (k) { scene.remove(k.m); k.m.geometry.dispose(); } L.length = 0; } SITTERS = sitters(); warm(); for (const p of people) { if (p.kind === "spot" && p.mode === "sit" && !SITTERS[p.female ? 1 : 0].includes(p.va)) p.va = pickR(SITTERS[p.female ? 1 : 0]); wear(p, p.own); } } // сменилось время года
   const free = [];
   for (let i = MAX - 1; i >= 0; i--) free.push(i);
   const col = new THREE.Color();
@@ -139,13 +139,14 @@ export function createCrowd(X) {
     };
     if (o?.mode === "march" || o?.mode === "drum") p.va = KIT.MARCH[female ? 1 : 0];
     { const u = KIT.PUPS[p.va]; if (u.face === (female ? 5 : 7)) p.hair = 0x0f0c0a; else if (u.old) p.hair = pickR([0x8a8a88, 0xa9a7a2, 0x6e6a66, 0x5e4229]); }
-    KIT.clothe?.(p, { ...o?.look, ...(o?.top !== undefined && { top: 1 }), ...(o?.pants !== undefined && { pants: 1 }), ...(o?.shoes !== undefined && { shoes: 1 }) });
+    wear(p, (p.own = { ...o?.look, ...(o?.top !== undefined && { top: 1 }), ...(o?.pants !== undefined && { pants: 1 }), ...(o?.shoes !== undefined && { shoes: 1 }) }));
     if (o?.look) Object.assign(p, o.look);
-    else if (brand && p.kind === "amb" && Math.random() < brand.share) { p.top = brand.color; p.dt = 0; }
     if (p.kind === "amb" && umbrella && Math.random() < umbrella) { p.prop = "umbrella"; p.propCol = pickR([0x16171b, 0x2a5fb0, 0xc8352e, 0x55603a, 0xe8609a, 0xf2c230]); }
     people.push(p);
     return p;
   }
+  // одеваем: кто-то в фирменном, а часть народа в вещах бренда игрока, с его названием на спине
+  function wear(p, own) { KIT.clothe?.(p, own); if (brand && !own?.top && (p.kind === "amb" || p.kind === "spot") && Math.random() < brand.share) { p.top = brand.color; p.dt = KIT.mine?.(p, brand) || 0; } }
   function release(p) {
     if (p.dead) return;
     free.push(p.slot);
@@ -355,7 +356,7 @@ export function createCrowd(X) {
   const SEATS = { bench: [[-0.62, 0.02], [0, 0.02], [0.62, 0.02]], bench2: [[-0.68, 0.03], [0, 0.03], [0.68, 0.03]], bench3: [[-0.75, 0.04], [0, 0.04], [0.75, 0.04], [-0.4, -0.04, 1], [0.4, -0.04, 1]] };
   const ALONE = ["sit", "sitPhone", "sitFold", "sitSmoke", "sit", "sitEat", "sitPhone"], sitters = () => [0, 1].map((f) => (f ? FEM : MALE).filter((i) => KIT.PUPS[i].look !== "coat" && KIT.PUPS[i].ids?.legs !== "skirt")), busyAt = new Map(); let spotT = 0, fresh = 0, SITTERS = sitters();
   function seat(it, L, x, z, back, o) {
-    const p = alloc({ kind: "spot" }); if (!p) return null; const sn = Math.sin(it.a), cs = Math.cos(it.a); p.va = pickR(SITTERS[p.female ? 1 : 0]); p.h = clamp(p.h, 0.97, 1.04); p.x = it.x + x * cs + z * sn; p.z = it.z - x * sn + z * cs; p.dir = it.a + (back ? 0 : Math.PI) + rnd(-0.06, 0.06); p.mode = "sit"; p.act = pickR(ALONE); p.prop = null; { const u = KIT.PUPS[p.va]; if (u.old) p.hair = 0x8a8a88; } Object.assign(p, o); L.push(p); return p;
+    const p = alloc({ kind: "spot" }); if (!p) return null; const sn = Math.sin(it.a), cs = Math.cos(it.a); p.va = pickR(SITTERS[p.female ? 1 : 0]); wear(p, p.own); p.h = clamp(p.h, 0.97, 1.04); p.x = it.x + x * cs + z * sn; p.z = it.z - x * sn + z * cs; p.dir = it.a + (back ? 0 : Math.PI) + rnd(-0.06, 0.06); p.mode = "sit"; p.act = pickR(ALONE); p.prop = null; { const u = KIT.PUPS[p.va]; if (u.old) p.hair = 0x8a8a88; } Object.assign(p, o); L.push(p); return p;
   }
   function wait(it, L, x, z) {
     const sn = Math.sin(it.a), cs = Math.cos(it.a), wx = it.x + x * cs + z * sn, wz = it.z - x * sn + z * cs; if (G.buildingAt(wx, wz, 0.3) || G.tileAt(wx, wz)?.onRoad(wx, wz, 0.1) || tight(wx, wz, 0.65)) return; const p = alloc({ kind: "spot" }); if (!p) return;
