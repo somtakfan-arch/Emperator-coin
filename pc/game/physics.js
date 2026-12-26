@@ -19,7 +19,7 @@ export function createPhysics(W = {}) {
     const b = {
       m, im: 1 / m, iix: 1 / (k1 * (4 * hy * hy + 4 * hz * hz)), iiy: 1 / (k1 * (4 * hx * hx + 4 * hz * hz)), iiz: 1 / (k1 * (4 * hx * hx + 4 * hy * hy) * 1.25),
       x: o.x || 0, y: GY + ch, z: o.z || 0, qx: 0, qy: 0, qz: 0, qw: 1, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, R: new Float64Array(9), J: new Float64Array(6),
-      hx, hy, hz, ch, oy: o.gc + hy - ch, roof: o.h - ch, top0: o.L, wb: o.ax[1] - o.ax[0], wr: o.wr, acc: o.acc || 9, top: o.top || 15, rwd: !!o.rwd, grip: 1,
+      hx, hy, hz, ch, oy: o.gc + hy - ch, roof: o.h - ch, top0: o.L, wb: o.ax[1] - o.ax[0], wr: o.wr, acc: o.acc || 9, top: o.top || 15, rwd: !!o.rwd, grip: 1, aero: 0, tc: 0, drift: 0, held: 0, wh: 0,
       gas: 0, steer: 0, hand: false, st: 0, vf: 0, vr: 0, dir: o.dir || 0, on: 0, slip: 0, loose: 0, firm: false, up: 1, still: 0, asleep: false, car: true, who: o.who || null, wheels: [], hits: new Map(), scrape: null, walls: [], ks: 0, near0: null,
       F: { cx: 0, cy: 0, cz: 0, fx: 0, fz: -1, rx: 1, rz: 0, ex: hx, ey: hy, ez: hz }, Cr: null,
     };
@@ -69,7 +69,7 @@ export function createPhysics(W = {}) {
   // ───────── колёса: пружина, мотор, тормоз, занос ─────────
   const MU = 1.72;
   function roll(b, h) {
-    const R = b.R, ux = R[3], uy = R[4], uz = R[5]; let sum = 0, on = 0;
+    const R = b.R, ux = R[3], uy = R[4], uz = R[5]; let sum = 0, on = 0; const down = b.aero && b.on > 1 ? b.aero * Math.min(1, (b.vf * b.vf) / 1600) : 0; if (down) b.vy -= G9 * down * h; // прижим: на скорости воздух давит машину к дороге
     for (const w of b.wheels) {
       const ax = R[0] * w.lx + R[3] * w.ly + R[6] * w.lz, ay = R[1] * w.lx + R[4] * w.ly + R[7] * w.lz, az = R[2] * w.lx + R[5] * w.ly + R[8] * w.lz, free = b.ray + b.sag; w.N = 0; w.on = false; let d = uy > 0.2 ? (b.y + ay - GY) / uy : 1e9;
       if (d < free) {
@@ -78,30 +78,38 @@ export function createPhysics(W = {}) {
       } else d = free;
       w.y = b.wr + b.ray - d; // насколько колесо ушло в арку
     }
-    b.on = on; const F = b.F; b.vf = b.vx * F.fx + b.vz * F.fz; b.vr = b.vx * F.rx + b.vz * F.rz; const vf = b.vf, sp = hyp(b.vx, b.vz), gr = b.grip * (1 - b.loose * (b.firm ? 0.42 : 0.7)), mg = MU * gr * G9; if (b.loose) b.loose = Math.max(0, b.loose - h * (b.firm ? 1.15 : 0.7));
-    // руль: на скорости полный поворот колёс невозможен, шины всё равно не удержат
-    const lim = Math.min(0.56, Math.atan((b.wb * mg * 1.02) / Math.max(1, vf * vf)) + 0.035), beta = sp > 3 ? Math.atan2(b.vr, abs(vf)) : 0; let want = -b.steer * lim; if (vf > 4 && !b.hand && (b.firm || b.loose < 0.15)) want -= clamp(beta, -0.5, 0.5) * 0.75; // сам ловит занос рулём
+    b.on = on; const F = b.F; b.vf = b.vx * F.fx + b.vz * F.fz; b.vr = b.vx * F.rx + b.vz * F.rz; const vf = b.vf, sp = hyp(b.vx, b.vz), gr = b.grip * (1 - b.loose * (b.firm ? 0.42 : 0.7)), mg = MU * gr * G9 * (1 + down); if (b.loose) b.loose = Math.max(0, b.loose - h * (b.firm ? 1.15 : 0.7));
+    // куда сносит заднюю ось: ноль, пока колёса держат, и растёт в заносе. В обычном повороте кузов и так стоит под углом к пути, это не занос
+    const rs = vf > 0 && sp > 3 ? Math.atan2(b.vr + b.wy * b.wheels[2].lz, vf) : 0, tk = Math.min(1, abs(b.steer));
+    // руль: на скорости колёса повернуть до упора нельзя, шины всё равно не удержат. Занос руль ловит сам
+    const lim = Math.min(0.56, Math.atan((b.wb * mg) / Math.max(1, vf * vf)) + 0.035 / (1 + Math.max(0, abs(vf) - 6) * 0.12)); let want = -b.steer * lim; if (vf > 4 && (b.firm || b.loose < 0.15)) want -= clamp(rs, -0.55, 0.55) * 0.85;
     b.st += clamp(want - b.st, -h * 3.4, h * 3.4); if (!on) { for (const w of b.wheels) w.rate *= 0.995; b.slip = 0; return; }
+    // ручник срывает зад. Дальше занос держат газ и руль в ту же сторону: отпустил любое — тачка выравнивается
+    if (b.hand && sp > 4.5 && tk > 0.1) { b.drift = Math.min(1, b.drift + h * 6); b.held += h; } else { b.held = 0; if (b.drift) b.drift = Math.max(0, b.drift - h * (b.gas > 0.3 && tk > 0.25 && b.steer * rs < 0 && abs(rs) > 0.1 && sp > 6.5 ? 0.35 : 4)); }
     // мотор и тормоза: ускорение вдоль машины
     const g = b.gas; let a = 0, brake = 0; if (g > 0.02) { if (vf < -0.4) brake = 18; else { a = clamp((b.top * g - vf) * 1.25, -6, b.acc * Math.min(1, 30 / Math.max(1, vf))); if (a > 0) a = Math.max(a, Math.min(1.2, (b.top * g - vf) * 4)); } } else if (g < -0.02) { if (vf > 0.6) brake = 19 * -g * (b.brk || 1); else a = -clamp((vf + 6.5) * 1.6, 0, 6.5) * -g; } else brake = Math.min(3 + abs(vf) * 0.22, abs(vf) / h);
-    if (b.dead) { a = 0; brake = Math.max(brake, 2.5); } const M = b.m, cs = Math.cos(b.st), sn = Math.sin(b.st); let slipMax = 0;
+    if (b.dead) { a = 0; brake = Math.max(brake, 2.5); } const M = b.m, cs = Math.cos(b.st), sn = Math.sin(b.st); let slipMax = 0, sx = 0, sz = 0;
+    // сколько сцепления отдать газу или тормозу: чем круче руль, тем больше остаётся повороту
+    const part = 0.96 - tk * (brake ? 0.16 + 0.22 * b.tc : 0.16 + 0.46 * b.tc * (1 - b.drift * 0.6));
     for (const w of b.wheels) {
       if (!w.on) { w.slip = 0; w.rate *= 0.99; continue; } const share = w.N / sum, c = w.rear ? 1 : cs, s = w.rear ? 0 : sn, fx = F.fx * c - F.rx * s, fz = F.fz * c - F.rz * s, rx = -fz, rz = fx; // куда смотрит колесо
       const wx = b.vx + b.wy * w.rz - b.wz * w.ry, wz = b.vz + b.wx * w.ry - b.wy * w.rx, vl = wx * fx + wz * fz, vs = wx * rx + wz * rz, lock = b.hand && w.rear, cap = MU * gr * w.N * h; let jl, js = -vs * M * share, sl = 0;
-      if (lock) { const v = hyp(vl, vs) || 1; jl = (-vl / v) * cap * 0.62; js = (-vs / v) * cap * 0.42; if (abs(vl) * M * share < abs(jl)) jl = -vl * M * share; if (abs(vs) * M * share < abs(js)) js = -vs * M * share; sl = Math.min(1, v / 5); w.rate = 0; } else {
+      if (lock) { const v = hyp(vl, vs) || 1; jl = (-vl / v) * cap * 0.55; js = (-vs / v) * cap * 0.45; if (abs(vl) * M * share < abs(jl)) jl = -vl * M * share; if (abs(vs) * M * share < abs(js)) js = -vs * M * share; sl = Math.min(1, v / 5); w.rate = 0; } else {
         const drive = b.rwd ? (w.rear ? 1 : 0) : 1, k = b.rwd ? (drive ? share / Math.max(0.05, rearShare(b, sum)) : 0) : share; jl = a * M * k * h * (drive || 0); if (brake) jl += -Math.sign(vl) * Math.min(brake * h, abs(vl)) * M * share;
-        const most = cap * (abs(b.steer) > 0.2 ? 0.8 : 0.96), over = abs(jl) / Math.max(1, most); if (over > 1) { jl /= over; if (brake) sl = Math.min(1, (over - 1) * 2 + 0.25) * Math.min(1, abs(vl) / 4); else sl = Math.min(1, (over - 1) * 1.5); }
-        const side = Math.sqrt(Math.max(0, cap * cap - jl * jl)); if (abs(js) > side) { sl = Math.max(sl, Math.min(1, (abs(vs) - 0.25) / 2.2)); js = Math.sign(js) * side * (abs(vs) > 2.5 ? 0.9 : 1); }
-        const spin = !brake && over > 1 ? 1 + (over - 1) * 1.4 : 1; w.rate = (brake && over > 1.6 ? 0 : (vl / b.wr) * spin) + (spin > 1 && abs(vl) < 3 ? (Math.sign(a) * 9) / b.wr : 0);
+        const most = cap * part, over = abs(jl) / Math.max(1, most); if (over > 1) { jl /= over; if (brake) sl = Math.min(1, (over - 1) * 2 + 0.25) * Math.min(1, abs(vl) / 4); else sl = Math.min(1, (over - 1) * 1.5) * (1 - 0.75 * tk * b.tc); }
+        const side = Math.sqrt(Math.max(0, cap * cap - jl * jl)) * (w.rear ? 1 - 0.28 * b.drift : 1); if (abs(js) > side) { sl = Math.max(sl, Math.min(1, (abs(vs) - 0.25) / 2.2)); js = Math.sign(js) * side * (abs(vs) > 2.5 ? 0.9 : 1); }
+        const spin = !brake && over > 1 ? 1 + (over - 1) * 1.4 * (1 - 0.8 * tk * b.tc) : 1; w.rate = (brake && over > 1.6 ? 0 : (vl / b.wr) * spin) + (spin > 1 && abs(vl) < 3 ? (Math.sign(a) * 9) / b.wr : 0);
       }
       w.spin = (w.spin + w.rate * h) % 6.2831853; w.slip = sl; if (sl > slipMax) slipMax = sl; w.dx = fx; w.dz = fz;
-      w.jx = fx * jl; w.jz = fz * jl; w.kx = rx * js; w.kz = rz * js;
+      w.jx = fx * jl; w.jz = fz * jl; w.kx = rx * js; w.kz = rz * js; sx += w.jx + w.kx; sz += w.jz + w.kz;
     }
     for (const w of b.wheels) if (w.on) { push(b, w.jx, 0, w.jz, w.rx, w.ry * 0.85, w.rz); push(b, w.kx, 0, w.kz, w.rx, w.ry * 0.42, w.rz); }
     b.slip = slipMax;
-    // не даём закрутиться волчком, если водитель не дёргал ручник
-    if (!b.hand && sp > 3 && on > 2) { const over = abs(beta) - 0.22; if (over > 0) { const turn = (vf * Math.tan(b.st)) / b.wb, k = Math.min(1, over * 3.2) * (vf > 0 ? 1 : 0.4) * (b.firm ? 1 - b.loose * 0.6 : Math.max(0, 1 - b.loose * 4)); b.wy += (clamp(turn, -1.2, 1.2) - b.wy) * Math.min(1, h * 7 * k * (0.4 + 0.6 * gr)); } }
-    if (b.hand && sp > 3 && on > 2 && abs(b.steer) > 0.1) { const t = -b.steer * (1.5 + Math.min(1, sp / 12) * 0.7); if (Math.sign(t) !== Math.sign(b.wy) || abs(b.wy) < abs(t)) b.wy += clamp(t - b.wy, -h * 7, h * 7) * Math.min(1, 0.5 + b.grip * 0.5); }
+    // занос под контролем: в заносе держим угол, который просит руль, без ручника возвращаем зад на место. Волчком не закрутит
+    if (sp > 3 && on > 2 && vf > 0.5) {
+      const dr = b.drift, aim = -b.steer * dr * (b.hand ? Math.min(2.9, 0.62 + Math.max(0, b.held - 0.3) * 4.5) : 0.52), off = rs - aim, over = abs(off) - (dr > 0.05 ? 0.03 : 0.10);
+      if (over > 0) { const path = (sz * b.vx - sx * b.vz) / (M * h * sp * sp), w = clamp(-off * (b.hand ? 4.2 : 5) - path, -2.7, 2.7), k = Math.min(1, over * 5) * (b.firm ? 1 - b.loose * 0.6 : Math.max(0, 1 - b.loose * 4)); b.wy += (w - b.wy) * Math.min(1, h * 9 * k * (0.4 + 0.6 * Math.min(1.2, gr))); }
+    } else if (vf < -3 && on > 2) b.wy *= 1 - h * 1.2;
   }
   function rearShare(b, sum) { let r = 0; for (const w of b.wheels) if (w.rear) r += w.N; return r / sum; }
 

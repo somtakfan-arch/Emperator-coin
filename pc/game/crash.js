@@ -3,6 +3,7 @@
 //
 // createCrash(THREE, Q) → { drive, step, pose, take, drop, chase, traffic, block, … }: Q — всё, что нужно от города (city.js)
 import { createPhysics } from "./physics.js";
+import { handle, wheel, winter } from "./handling.js";
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), abs = Math.abs, hyp = Math.hypot, TAU = Math.PI * 2;
 const wrap = (a) => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
@@ -55,10 +56,11 @@ export function createCrash(THREE, Q) {
     if (on && !P.burn) Q.whoosh?.(c); P.burn = on; P.nosMax = T.nos; P.nos = Math.max(0, Math.min(1, (P.nos ?? 1) + (on ? -dt / T.nos : dt / 13))); if (on) Q.flame?.(c); return on;
   }
   const stiff = (b, k) => { const r = k / (b.stf || 1); if (r === 1) return; b.stf = k; b.ks *= r; b.sag /= r; b.cs *= Math.sqrt(r); }; // пружины жёстче или мягче, высота та же
-  function drive(gas, steer, hand) {
-    const c = P.car, b = take(c), moved = was.c === c && (abs(P.x - was.x) + abs(P.z - was.z) > 0.03); if (was.c !== c) { b.asleep = false; was.c = c; } else if (moved) { const v = b.vf, far = abs(P.x - was.x) + abs(P.z - was.z) > 6; phys.put(b, P.x, P.z, P.dir); if (!far && P.cv === was.cv) { b.vx = -Math.sin(P.dir) * v; b.vz = -Math.cos(P.dir) * v; } }
+  // soft: руль с геймпада, он и так плавный
+  function drive(gas, steer, hand, soft) {
+    const c = P.car, b = take(c), moved = was.c === c && (abs(P.x - was.x) + abs(P.z - was.z) > 0.03); if (was.c !== c) { b.asleep = false; was.c = c; b.wh = b.drift = 0; } else if (moved) { const v = b.vf, far = abs(P.x - was.x) + abs(P.z - was.z) > 6; phys.put(b, P.x, P.z, P.dir); if (!far && P.cv === was.cv) { b.vx = -Math.sin(P.dir) * v; b.vz = -Math.cos(P.dir) * v; } }
     if (P.cv !== was.cv) { const k = was.cv ? clamp(P.cv / was.cv, -1, 1) : 0; b.vx *= k; b.vz *= k; } // остановили снаружи: кортеж, перекрытый мост
-    b.firm = true; b.dead = c.hp <= 0; const T = Q.tune(c), N = nitro(c, T, gas); stiff(b, T.stiff || 1); b.brk = T.brk; b.acc0 ??= b.acc; b.acc = b.acc0 * T.acc * (N ? 1.45 : 1); b.top = (c.speed || 15) * T.top * (N ? 1.15 : 1) * Q.carMul() * (c.hp < 25 ? 0.62 : c.hp < 50 ? 0.85 : 1); b.grip = Q.grip() * T.grip * (c.flat ? 0.75 : 1); b.gas = gas; b.steer = steer; b.hand = hand; if (gas || steer || hand) phys.wakeUp(b);
+    b.firm = true; b.tc = 1; b.dead = c.hp <= 0; const T = Q.tune(c), K = handle(c.bike || spec(c).id, T, c.look), N = nitro(c, T, gas); b.aero = K.aero; stiff(b, T.stiff || 1); b.brk = T.brk; b.acc0 ??= b.acc; b.acc = b.acc0 * T.acc * (N ? 1.45 : 1); b.top = (c.speed || 15) * T.top * (N ? 1.15 : 1) * Q.carMul() * (c.hp < 25 ? 0.62 : c.hp < 50 ? 0.85 : 1); b.grip = winter(Q.grip()) * T.grip * K.grip * (c.flat ? 0.75 : 1); b.gas = gas; b.hand = hand; wheel(b, steer, Math.min(0.05, Q.dt()), K.h, soft, Q.helm()); if (gas || steer || hand) phys.wakeUp(b);
   }
   function sync(c) { const b = c.body; c.x = b.x; c.z = b.z; c.dir = b.dir; c.v = b.vf; }
 
@@ -82,7 +84,7 @@ export function createCrash(THREE, Q) {
 
   // ───────── погоня: менты рулят по-настоящему, таранят и застревают ─────────
   function chase(pc, tx, tz, sp, dt, ram) {
-    const b = take(pc, pc.v || 8); if (pc.hp <= 0) { b.gas = b.steer = 0; b.dead = true; return false; } b.dead = false; b.firm = true; b.grip = Math.min(1, Q.grip() + 0.1); b.acc = 10; b.hand = false; phys.wakeUp(b);
+    const b = take(pc, pc.v || 8); if (pc.hp <= 0) { b.gas = b.steer = 0; b.dead = true; return false; } b.dead = false; b.firm = true; b.tc = 0.5; b.grip = Math.min(1, Q.grip() + 0.1); b.acc = 10; b.hand = false; phys.wakeUp(b);
     if (b.up < 0.6) { b.gas = 0; pc.lay = (pc.lay || 0) + dt; if (pc.lay > 6) { pc.lay = 0; phys.right(b); } return true; } pc.lay = 0;
     const dx = tx - pc.x, dz = tz - pc.z, d = hyp(dx, dz), err = wrap(Math.atan2(-dx, -dz) - pc.dir), a = abs(err); if (pc.rev > 0) { pc.rev -= dt; b.gas = -1; b.top = 6; b.steer = clamp(err * 2.2, -1, 1) * (pc.revS || 1); return true; }
     if (a > 2.1 && d < 16 && b.vf < 5) { pc.rev = 0.8; pc.revS = 1; return true; } b.steer = clamp(-err * 2, -1, 1); b.top = sp * (a > 1.1 ? 0.42 : a > 0.5 ? 0.66 : 1); b.gas = 1; if (a > 0.7 && b.vf > 9) b.gas = -0.7; if (!ram && blocked(pc, 5) && b.vf > 3) b.gas = -0.4;
@@ -96,7 +98,7 @@ export function createCrash(THREE, Q) {
     for (let i = loose.length - 1; i >= 0; i--) if (hyp(loose[i].x - P.x, loose[i].z - P.z) > 170) forget(loose[i]);
     phys.step(dt); for (const c of loud) { if ((c.alarm -= dt) <= 0 || c.hp <= 0) { loud.delete(c); continue; } if ((c.beep = (c.beep || 0) - dt) <= 0) { c.beep = 0.56; c.tick = !c.tick; Q.alarm(c, c.tick); } }
     let sk = 0; for (const c of [...live]) { const b = c.body; if (!b) continue; sync(c); if (b.hits.size) hits(c, b, dt); if (c.fire) burn(c, dt); if (!b.asleep && fx) { const q = fx.tyres(c, b, dt, c === P.car) || 0; sk = Math.max(sk, q * clamp(1.15 - hyp(c.x - P.x, c.z - P.z) / 50, 0, 1)); } } skid += (sk - skid) * Math.min(1, dt * 12);
-    if (P.car?.body) { const b = P.car.body; P.x = b.x; P.z = b.z; P.dir = b.dir; P.cv = b.vf; P.steer = (P.steer || 0) + (b.steer - (P.steer || 0)) * Math.min(1, dt * 7); P.moving = hyp(b.vx, b.vz) > 0.3; P.gas = Math.min(1, abs(b.gas)); was.x = P.x; was.z = P.z; was.cv = P.cv; } else was.c = null;
+    if (P.car?.body) { const b = P.car.body; P.x = b.x; P.z = b.z; P.dir = b.dir; P.cv = b.vf; P.steer = (P.steer || 0) + (b.steer - (P.steer || 0)) * Math.min(1, dt * 14); P.moving = hyp(b.vx, b.vz) > 0.3; P.gas = Math.min(1, abs(b.gas)); was.x = P.x; was.z = P.z; was.cv = P.cv; } else was.c = null;
     for (const c of [...live]) {
       const b = c.body; if (!b || c === P.car) continue; b.firm = c.state === "chase"; const far = hyp(c.x - P.x, c.z - P.z); if (far > 170) { const was = c; if (Q.traffic.includes(c)) { forget(c); Q.resetTraffic(c); } else if (loose.includes(c)) forget(c); else drop(was); continue; }
       if (!b.asleep) continue; // спит и стоит на колёсах: тело больше не нужно
