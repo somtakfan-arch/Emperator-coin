@@ -3637,6 +3637,18 @@ export async function createCity(kit, api) {
     }
     return best;
   }
+  // камера пешехода упирается и в машины: низкая коробка на всю длину и кабина повыше. 0…1 — где упёрлась, 2 — свободно
+  function carHit(x0, y0, z0, x1, y1, z1) {
+    let best = 2; for (const L of [crash.live, crash.list]) for (const c of L) {
+      if (c.bike || c === P.car || Math.abs(c.x - x0) > 8 || Math.abs(c.z - z0) > 8 || (c.body && c.body.up < 0.6)) continue; const S = crash.dims(crash.spec(c)), s = Math.sin(c.dir), k = Math.cos(c.dir), ax = x0 - c.x, az = z0 - c.z, bx = x1 - x0, bz = z1 - z0, dy = y1 - y0;
+      const u = k * ax - s * az, v = s * ax + k * az, du = k * bx - s * bz, dv = s * bx + k * bz;
+      for (const [hw, z2, z3, top] of [[S.W / 2 + 0.15, -S.L / 2 - 0.15, S.L / 2 + 0.15, 1.08], [S.W / 2 + 0.05, -S.L * 0.24, S.L * 0.4, S.h + 0.16]]) {
+        let a = 0, z = 1; for (const [o, d, lo, hi] of [[u, du, -hw, hw], [v, dv, z2, z3], [y0, dy, 0, top]]) { if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) { a = 2; break; } continue; } let p = (lo - o) / d, q = (hi - o) / d; if (p > q) [p, q] = [q, p]; a = Math.max(a, p); z = Math.min(z, q); }
+        if (a > 0.001 && a <= z && a < best) best = a;
+      }
+    } return best;
+  }
+  const footHit = (...a) => Math.min(streetHit(...a), carHit(...a));
   function shoulderCam(cam, x, y, z, dt, hit) {
     // приближает только кнопка прицела; стрельба от бедра камеру не трогает
     const aim = aiming() && guns.scoped(), narrow = cam.aspect < 0.8;
@@ -3707,7 +3719,7 @@ export async function createCity(kit, api) {
       const eyes = fpv && !menu.on; falls.pose(P, hero); if (eyes) eyeCam(camera, P.x, P.z, lastDt, P.moving, P.running); guns.poseHero(hero, P.moving, P.running, P.phase, eyes ? camera : null); reachOut(eyes ? camera : null);
     }
     if (P.car) { P.car.x = P.x; P.car.z = P.z; P.car.dir = P.dir; crash.pose(P.car); if (menu.on) ; else if (inCab) cabCam(now, lastDt); else if (ride) { ride.sit?.(hero, { steer: P.steer || 0, v: P.cv || 0, now }); if (fpv) bikeCam(lastDt); } }
-    if (!fpv) { if (P.car) carCam(lastDt); else { const F = falls.eye(lastDt); shoulderCam(camera, F ? F.x : P.x, (P.knocked ? -0.2 : 0) - (F ? F.k * 0.55 : 0), F ? F.z : P.z, lastDt, streetHit); } if (!P.car && !photo && !menu.on && !P.doll && tp.dist <= 0.55) hero.root.visible = false; }
+    if (!fpv) { if (P.car) carCam(lastDt); else { const F = falls.eye(lastDt); shoulderCam(camera, F ? F.x : P.x, (P.knocked ? -0.2 : 0) - (F ? F.k * 0.55 : 0), F ? F.z : P.z, lastDt, footHit); } if (!P.car && !photo && !menu.on && !P.doll && tp.dist <= 0.55) hero.root.visible = false; }
     cutAt.value.set(P.x, 1e6, P.z);
     if (menu.on) { menuCam(); cutAt.value.set(P.x, 1e6, P.z); }
     sight.on = !real3d; sight.look(camera, TX.U.uSun.value); gather();
@@ -3723,7 +3735,6 @@ export async function createCity(kit, api) {
     // что вокруг, то и отражается: каждую третью картинку переснимаем одну сторону
     if (q3() && !real3d) { if (!probeN) { scene.traverse((o) => { if (o.isLight) o.layers.enable(probe.LAYER); }); probe.mark(art.dome); probe.mark(hub.root); probe.mark(under); } const px = P.x, pz = P.z, jump = Math.hypot(px - probeAt.x, pz - probeAt.z) > 40; probeAt.set(px, 1.5, pz); probe.every = Math.abs(P.speed || 0) > 7 ? 3 : 6; if (probeN > 2 || jump) probe.update(probeAt, jump && probeN > 1); else probe.use(true); probeN++; }
     cars3d.setEnv(1 - art.night * 0.85, art.night, q3() && !real3d ? probe.tex : null);
-    cars3d.tick(scene, camera, shown);
     TX.U.uTime.value = (now * 0.001) % 3600;
     if (extras) { art.setWeather(extras.weather, lastDt, scene.background, season.winter); fall.flash.value = extras.flash; frost.update(lastDt, season.winter && !real3d); fall.update(lastDt, now, camera, extras.weather, !real3d, post.mode); }
     art.leafCut.value.copy(cutAt.value);
@@ -3740,6 +3751,7 @@ export async function createCity(kit, api) {
       pc.lights[0].emissiveIntensity = on ? (blink ? 3 : 0.2) : 0.5;
       pc.lights[1].emissiveIntensity = on ? (blink ? 0.2 : 3) : 0.5;
     }
+    cars3d.tick(scene, camera, shown); // колёса и стёкла ставим после кузовов, иначе они отстают на кадр
     for (const n of npcs) {
       const far = Math.abs(n.x - camera.position.x) > 200 || Math.abs(n.z - camera.position.z) > 200;
       if (!far && (n.wallT = (n.wallT || 0) - 1) <= 0) { n.wallT = 9; n.wall = n.state !== "hunt" && n.state !== "chase" && !!G.buildingAt(n.x, n.z, 0.25); } // зашёл в стену: наружу торчала бы рука

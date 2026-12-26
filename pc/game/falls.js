@@ -96,7 +96,7 @@ export function createFalls(THREE, Q) {
   // толчок в одну точку тела: пуля, кулак
   function push(e, a) { const d = e.d; let b = 0, bd = 9; for (let i = 0; i < rag.N; i++) { const l = hyp(d.x[i * 3] - a.x, d.x[i * 3 + 1] - a.y, d.x[i * 3 + 2] - a.z); if (l < bd) { bd = l; b = i; } } rag.kick(d, a.v[0], a.v[1], a.v[2], b, a.rest ?? 0.28); if (e.st !== "fall") again(e); }
   // лежал или вставал, а его снова задели
-  function again(e) { const d = e.d; if (e.st === "rise" || e.st === "end") { const n = rag.make({ sx: d.S.sx, w: d.S.w, h: d.S.h, R: d.R, T: d.T, vx: 0, vy: 0, vz: 0 }); n.gy = d.gy; n.mu = d.mu; e.d = n; } e.st = "fall"; e.rest = 0; e.d.asleep = false; e.d.still = 0; e.d.rise = null; }
+  function again(e) { const d = e.d; if (e.st === "rise" || e.st === "end") { const n = rag.make({ sx: d.S.sx, w: d.S.w, h: d.S.h, R: d.R, T: d.T, vx: 0, vy: 0, vz: 0 }); n.gy = d.gy; n.mu = d.mu; e.d = n; } e.st = "fall"; e.rest = 0; e.clear = false; e.side = 0; e.d.asleep = false; e.d.still = 0; e.d.rise = null; }
   function spare() { let b = null, m = 45; for (const e of dolls) { if (e.kind === "hero" || e.st !== "lie") continue; const l = hyp(e.w.x - P.x, e.w.z - P.z); if (l > m) { m = l; b = e; } } if (!b) return false; if (b.kind === "crowd") Q.crowd().release(b.w); else { b.w.state = "walk"; b.w.hp = null; Q.respawn(b.w); } end(b); return true; }
   // кто-то забрал человека из-под физики: переселили, увезли, убрали
   function drop(w) { const e = w.doll; if (!e) return; end(e); if (w.rig && w.state === "down") w.state = "walk"; }
@@ -125,7 +125,7 @@ export function createFalls(THREE, Q) {
         for (const h of d.hulls) { const b = h.who.body; if (b && !b.asleep && (h.jx || h.jz)) { b.vx += clamp(h.jx / b.m, -0.25, 0.25); b.vz += clamp(h.jz / b.m, -0.25, 0.25); } }
         if (hyp(d.v[0], d.v[2]) > 5 && e.t < 3) bowl(e); if (d.asleep || e.t > 14) { e.st = "lie"; d.v.fill(0); } if (e.row >= 0) lay(e);
       } else if (e.st === "lie") {
-        e.rest += dt; if (e.stay) return; const far = hyp(w.x - P.x, w.z - P.z); if (e.kind !== "hero" && !w.goon && !w.runner && far > 85 && e.rest > 6 && !Q.shown(w.x, w.z, 1.2, 1)) { if (e.kind === "crowd") { Q.crowd().release(w); end(e); } else { w.hp = null; w.state = "walk"; end(e); Q.respawn(w); } return; }
+        e.rest += dt; if (e.rest > (e.then ? 0.04 : 0.25) && out(e, dt)) return; if (e.stay) return; const far = hyp(w.x - P.x, w.z - P.z); if (e.kind !== "hero" && !w.goon && !w.runner && far > 85 && e.rest > 6 && !Q.shown(w.x, w.z, 1.2, 1)) { if (e.kind === "crowd") { Q.crowd().release(w); end(e); } else { w.hp = null; w.state = "walk"; end(e); Q.respawn(w); } return; }
         if (e.rest < e.lie) return; if (e.kind === "hero" && e.then) { const f = e.then, b = rag.P, x = d.x; e.then = null; e.fade = 0.7; e.st = "gone"; e.k = 0; w.dir = Math.atan2(x[0] - x[b.NK * 3], x[2] - x[b.NK * 3 + 2]); Q.face(w.dir); rag.keep(d, [w.x, 0, w.z, w.dir]); f(); return; }
         if (!rag.rise(d, null, e.quick)) return; const r = d.root, to = X.collide(r[0], r[2], 0.36, null); d.rise.sx = to[0] - r[0]; d.rise.sz = to[1] - r[2]; e.st = "rise"; w.looted = true;
       }
@@ -136,6 +136,12 @@ export function createFalls(THREE, Q) {
       e.k += dt / 0.38; if (e.kind === "crowd") { if (e.k >= 1) { end(e); return; } } else if (e.k >= 1) end(e); return;
     }
     if (e.st === "gone") { e.k = (e.k || 0) + dt / (e.fade || 0.6); if (e.k >= 1) end(e); }
+  }
+  // остался под машиной: выползает вбок. true — ещё под ней
+  function out(e, dt) {
+    const d = e.d, x = d.x, n = rag.P.NK * 3, k = rag.P.KL * 3, cx = (x[0] + x[n] + x[k]) / 3, cz = (x[2] + x[n + 2] + x[k + 2]) / 3; if (e.clear) return false;
+    for (const h of hulls) { if (h.sp > 1.5 || abs(h.x - cx) > 4 || abs(h.z - cz) > 4) continue; const [u, v] = local(h, cx, cz); if (abs(u) > h.hw + 0.32 || abs(v) > h.L / 2 + 0.3) continue; e.side ||= Math.sign(u) || 1; const a = h.R[0] * e.side * dt * 1.7, b = h.R[2] * e.side * dt * 1.7; for (let i = 0; i < rag.N; i++) { x[i * 3] += a; x[i * 3 + 2] += b; d.p[i * 3] += a; d.p[i * 3 + 2] += b; } for (let i = 0; i < rag.NB; i++) { d.T[i * 3] += a; d.T[i * 3 + 2] += b; } e.w.x = e.ox = d.T[0]; e.w.z = e.oz = d.T[2]; if (e.row >= 0) lay(e); return true; }
+    e.clear = true; return false;
   }
   // дальше он живёт сам
   function stand(e) {
