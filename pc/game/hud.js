@@ -6,7 +6,7 @@ const R2D = 180 / Math.PI;
 // Подписи обновляются каждый кадр, но почти всегда теми же словами, а браузер после каждой записи заново раскладывает и рисует экран.
 // Поэтому пишем, только когда и правда что-то сменилось
 const RAW = [["textContent", Node.prototype, String], ["hidden", HTMLElement.prototype, Boolean]].map(([k, p, to]) => [k, Object.getOwnPropertyDescriptor(p, k), to]);
-export function calm(list) { for (const e of Object.values(list)) if (e instanceof HTMLElement) for (const [k, d, to] of RAW) Object.defineProperty(e, k, { configurable: true, get() { return d.get.call(this); }, set(v) { v = to(v ?? ""); if (d.get.call(this) !== v) d.set.call(this, v); } }); return list; }
+export function calm(list) { for (const e of Object.values(list)) if (e instanceof HTMLElement) for (const [k, d, to] of RAW) Object.defineProperty(e, k, { configurable: true, get() { return d.get.call(this); }, set(v) { v = to(v ?? ""); if (d.get.call(this) !== v || (k === "textContent" && this.firstElementChild)) d.set.call(this, v); } }); return list; } // внутри картинка или кнопка без слов: текст тот же, а очистить надо
 const NAMES = [[0, "С"], [45, "СВ"], [90, "В"], [135, "ЮВ"], [180, "Ю"], [225, "ЮЗ"], [270, "З"], [315, "СЗ"]];
 // жесты: значок, подпись, поза
 const EMOTES = [

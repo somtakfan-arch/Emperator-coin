@@ -39,14 +39,14 @@ export function createSalon(X, o) {
   const light = (d) => { for (const [L, a, b] of S.lamps) L.intensity = a + (b - a) * d; };
   function puffTex() { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d"); for (let k = 0; k < 26; k++) { const a = Math.random() * 6.3, d = Math.random() * 26, r = 16 + Math.random() * 24, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, "rgba(255,255,255,0.2)"); q.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = q; g.fillRect(0, 0, 128, 128); } return new THREE.CanvasTexture(c); }
   // мягкое пятно света: одно и то же в студии и в городе
-  const glowTex = (() => { const c = document.createElement("canvas"); c.width = 128; c.height = 256; const g = c.getContext("2d"), im = g.createImageData(128, 256); for (let y = 0; y < 256; y++) for (let x = 0; x < 128; x++) { const u = Math.abs(x / 63.5 - 1), v = Math.abs(y / 127.5 - 1), e = Math.max(0, Math.hypot(Math.max(0, u - 0.52), Math.max(0, v - 0.7)) / 0.42), k = Math.pow(Math.max(0, 1 - e), 2) * 255; const i = (y * 128 + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = k; im.data[i + 3] = 255; } g.putImageData(im, 0, 0); return new THREE.CanvasTexture(c); })();
+  const glowTex = (() => { const c = document.createElement("canvas"); c.width = 128; c.height = 256; const g = c.getContext("2d"), im = g.createImageData(128, 256); for (let y = 0; y < 256; y++) for (let x = 0; x < 128; x++) { const u = Math.abs(x / 63.5 - 1), v = Math.abs(y / 127.5 - 1), e = Math.hypot(Math.max(0, u - 0.52) / 0.46, Math.max(0, v - 0.68) / 0.31), k = Math.pow(Math.max(0, 1 - e), 2) * 255; const i = (y * 128 + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = k; im.data[i + 3] = 255; } g.putImageData(im, 0, 0); return new THREE.CanvasTexture(c); })();
   const glowMats = new Map();
-  function glowMat(c) { let m = glowMats.get(c); if (!m) { m = new THREE.MeshBasicMaterial({ map: glowTex, color: new THREE.Color(c).multiplyScalar(1.5), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -16 }); glowMats.set(c, m); } return m; }
+  function glowMat(c) { let m = glowMats.get(c); if (!m) { m = new THREE.MeshBasicMaterial({ map: glowTex, color: new THREE.Color(c).multiplyScalar(1.5), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }); glowMats.set(c, m); } return m; }
   const glowGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   // повесить подсветку на свою тачку в городе
   function dressCar(car) {
     const r = ride(car.id); if (!r) return; const c = C.glow[car.id], g = car.g; if (g.userData.glow) { g.remove(g.userData.glow); g.userData.glow = null; }
-    if (!c) return; const m = new THREE.Mesh(glowGeo, glowMat(c)); m.scale.set((r.Wd || 1.8) * 1.75, 1, (r.L || 4.4) * 1.28); m.position.y = 0.07; m.renderOrder = 3; g.add(m); g.userData.glow = m;
+    if (!c) return; const m = new THREE.Mesh(glowGeo, glowMat(c)); m.scale.set((r.Wd || 1.8) * 1.75, 1, (r.L || 4.4) * 1.28); m.position.y = 0.045; m.renderOrder = 3; g.add(m); g.userData.glow = m;
   }
   function setShow() {
     if (!S) S = studio(); if (S.car) { S.turn.remove(S.car); S.car = null; } S.gl.visible = false; dirty = false;

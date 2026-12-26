@@ -40,7 +40,7 @@ export function createFlex(THREE, X, Q) {
   function scare() {
     const fx = -Math.sin(P.dir), fz = -Math.cos(P.dir); for (const p of X.crowd?.people || []) { if (p.dead || p.doll || p.kind !== "amb" || p.mode === "flee" || (p.y || 0) > 0.5) continue; const dx = p.x - P.x, dz = p.z - P.z, f = dx * fx + dz * fz, s = dx * fz - dz * fx; if (f < 0.5 || f > 11 || Math.abs(s) > 2.4) continue; off(p); p.mode = "flee"; p.t = rnd(0.7, 1.3); p.rush = 4.2; p.dir = Math.atan2(-fz * (s < 0 ? -1 : 1), fx * (s < 0 ? -1 : 1)) + rnd(-0.3, 0.3); }
   }
-  const off = (p) => { if (p.pal) { p.pal.lead = null; p.pal = null; } p.lead = null; };
+  const off = (p) => { p.lead = null; p.halt = 0; if (p.pal) { p.pal.pal = null; p.pal.lead = null; p.pal = null; } }; // шёл с кем-то в паре: дальше сам по себе
   function sound(on) {
     const c = P.car; if (!on) { held = false; horn.up(); return; } if (!c || held) return; held = true; const S = Q.spec(c), k = c.look?.horn; C.stats.honk = (C.stats.honk || 0) + 1;
     horn.down(k, c.bike ? 1.34 : S.price < 3000 ? 1.13 : S.price > 60000 ? 0.92 : 1); honkT = 0;

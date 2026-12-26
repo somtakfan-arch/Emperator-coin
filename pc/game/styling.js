@@ -49,12 +49,12 @@ export function createStyling(X, H) {
     fin: (q) => ({ yaw: 2.46, el: 0.26, at: [-q.hw * 0.4, q.belt * 0.86, -q.L * 0.2], w: 3.1, h: 1.7 }),
     smoke: (q) => ({ yaw: 2.66, el: 0.09, at: [0, q.belt * 0.72, -q.L / 2 + 0.2], w: 2.3, h: 1.2 }),
     drop: () => ({ yaw: Math.PI / 2, el: 0.02 }),
-    tint: (q) => ({ yaw: 1.94, el: 0.1, at: [0, q.belt + 0.14, (q.w[0] + q.w[3]) / 2], w: 3.4, h: 1.6 }),
+    tint: (q) => ({ yaw: 2.36, el: 0.12, at: [-q.hw * 0.5, q.belt + 0.12, (q.w[0] + q.w[3]) / 2 - 0.1], w: 3.0, h: 1.5 }),
     lamp: (q) => ({ yaw: 2.66, el: 0.09, at: [0, q.belt * 0.72, -q.L / 2 + 0.2], w: 3.0, h: 1.6 }),
     glow: () => ({ yaw: 2.2, el: 0.16 }), puff: () => ({ yaw: 0.86, el: 0.1 }), horn: () => ({ yaw: 2.7, el: 0.1 }),
     plate: (q) => ({ yaw: 3.02, el: 0.05, at: [0, q.gc + 0.3, -q.L / 2], w: 1.9, h: 1.0 }),
   };
-  const eyes = (k, v) => { const q = dims(), a = whole(q), b = VIEW[k]?.(q, v); if (k === "pipe" && v !== "stack") return { yaw: 0.5, el: 0.06, at: [v === "center" ? 0 : q.hw * 0.52, q.gc + 0.2, q.L / 2 - 0.05], w: 1.15, h: 0.66 }; return b?.w ? { ...a, ...b } : snug({ ...a, ...b }, q); };
+  const eyes = (k, v) => { const q = dims(), a = whole(q), b = VIEW[k]?.(q, v); if (k === "pipe" && v !== "stack") return { yaw: 0.5, el: 0.06, at: [v === "center" ? 0.06 : q.hw * 0.62, q.gc + 0.27, q.L / 2 - 0.05], w: 0.98, h: 0.6 }; return b?.w ? { ...a, ...b } : snug({ ...a, ...b }, q); };
   const look0 = () => { const q = dims(); return { ...whole(q), ...VIEW[cat]?.(q, draft[cat]) }.yaw; }; // каким боком к камере
   // колесо мышки уводит от детали к тачке целиком
   function view() { const q = dims(), a = whole(q), b = { ...a, ...VIEW[cat]?.(q, draft[cat]) }, m = (x, y) => x + (y - x) * zoom; return { el: m(b.el, a.el), at: b.at.map((x, i) => m(x, a.at[i])), w: m(b.w, a.w), h: m(b.h, a.h) }; }

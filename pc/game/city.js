@@ -16,7 +16,7 @@ import { createNeon } from "./neon.js";
 import { createHub } from "./hub.js";
 import { createMeters } from "./meters.js";
 import { createMapView, glyph, signIcon } from "./mapview.js";
-import { createHud, calm } from "./hud.js";
+import { createHud, calm as quiet } from "./hud.js";
 import { createBinds } from "./binds.js";
 import { createZap } from "./zap.js";
 import { createKnock } from "./knock.js";
@@ -73,7 +73,7 @@ import { createSignals } from "./signals.js";
 import { createCockpit } from "./cockpit.js";
 import { createBikes } from "./bikes.js";
 import { createFlex } from "./flex.js";
-import { lookOf } from "./carlook.js";
+import { lookOf as carLook } from "./carlook.js";
 const grab = (el, e) => { try { el.setPointerCapture(e.pointerId); } catch { /* мышь уже захвачена игрой */ } };
 
 const $ = (s) => document.querySelector(s);
@@ -918,7 +918,7 @@ export async function createCity(kit, api) {
     lvl: $("#c-lvl"), rank: $("#c-rank"), lvlFill: $("#c-lvl-fill"),
     dlg: $("#dlg"), dlgTitle: $("#dlg-title"), dlgText: $("#dlg-text"), dlgBody: $("#dlg-body"), dlgOpts: $("#dlg-opts"), fade: $("#fade"), wait: $("#map-wait"),
   };
-  calm(ui);
+  quiet(ui);
   const mapCtx = ui.map.getContext("2d");
   const actK = { l: "", t: "" };
   const fmt = (n) => Math.floor(n).toLocaleString("ru-RU");
@@ -1482,7 +1482,7 @@ export async function createCity(kit, api) {
     if (!r) return;
     if (ownCar && ownCar.id === r.id && Math.hypot(ownCar.x - P.x, ownCar.z - P.z) < 25) { enterCar(ownCar); return; }
     if (ownCar) { crash.drop(ownCar); scene.remove(ownCar.g); }
-    const { g } = buildCar(rideColor(r), false, r.id, scene, false, C.plate?.[r.id], lookOf(C, r));
+    const { g } = buildCar(rideColor(r), false, r.id, scene, false, C.plate?.[r.id], carLook(C, r));
     ownCar = null; ownCar = { g, own: true, id: r.id, name: r.name, speed: r.speed, open: true, ...carSpot() };
     flex.dress(ownCar, r); salon.dressCar(ownCar);
     enterCar(ownCar);
@@ -1492,7 +1492,7 @@ export async function createCity(kit, api) {
   // перекрасил или поменял номер: своя тачка на улице и в гараже меняется сразу
   function refreshOwn(id) {
     if (ownCar?.id === id) {
-      const r = RIDES.find((x) => x.id === id), was = ownCar.g, { g } = buildCar(rideColor(r), false, id, was.parent || scene, false, C.plate?.[id], lookOf(C, r));
+      const r = RIDES.find((x) => x.id === id), was = ownCar.g, { g } = buildCar(rideColor(r), false, id, was.parent || scene, false, C.plate?.[id], carLook(C, r));
       g.position.copy(was.position); g.rotation.copy(was.rotation); g.visible = was.visible; was.parent?.remove(was); ownCar.g = g; g.userData.body = ownCar.body || null; flex.dress(ownCar, r); salon.dressCar(ownCar);
     }
     if (inside?.kind === "garage") { const { x, z, dir } = inside; enterInterior("garage", inside.level); Object.assign(inside, { x, z, dir }); }
@@ -1506,7 +1506,7 @@ export async function createCity(kit, api) {
   const inCam = new THREE.PerspectiveCamera(50, 1, 0.05, 120);
   let inside = null; // { R, kind, x, z, dir, phase, moving }
   function garageRides() {
-    return C.garage.map((id) => RIDES.find((r) => r.id === id)).filter(Boolean).map((r) => ({ id: r.id, name: r.name, color: rideColor(r), num: C.plate?.[r.id], look: lookOf(C, r) }));
+    return C.garage.map((id) => RIDES.find((r) => r.id === id)).filter(Boolean).map((r) => ({ id: r.id, name: r.name, color: rideColor(r), num: C.plate?.[r.id], look: carLook(C, r) }));
   }
   function enterInterior(kind, level = C.home) {
     if (P.car) { api.toast("Сначала выйди из тачки", 1200); return; }
