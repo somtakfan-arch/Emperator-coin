@@ -778,11 +778,11 @@ export function createLife(X) {
     const rotor = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.06, 0.3), std({ color: "#111" }));
     rotor.position.y = 1.15;
     const rotor2 = rotor.clone(); rotor2.rotation.y = Math.PI / 2;
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(5, 34, 20, 1, true), new THREE.MeshBasicMaterial({ color: "#fff6c8", transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide }));
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(5, 34, 20, 1, true), new THREE.MeshBasicMaterial({ color: "#fff6c8", transparent: true, opacity: 0.045, depthWrite: false, side: THREE.DoubleSide }));
     cone.position.y = -17;
-    const glow = new THREE.Mesh(new THREE.CircleGeometry(5, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#fff6c8", transparent: true, opacity: 0.25, depthWrite: false }));
+    const glow = new THREE.Mesh(new THREE.CircleGeometry(5, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#fff6c8", transparent: true, opacity: 0.12, depthWrite: false }));
     heli.add(body, tail, rotor, rotor2, cone);
-    heli.userData = { rotor, rotor2, glow };
+    heli.userData = { rotor, rotor2, glow, cone };
     scene.add(glow);
     glow.visible = false;
   }
@@ -839,7 +839,7 @@ export function createLife(X) {
       heli.position.set(hp.x, 34, hp.z);
       heli.rotation.y = Math.atan2(-(tx - hp.x), -(tz - hp.z));
       heli.userData.rotor.rotation.y += dt * 30; heli.userData.rotor2.rotation.y += dt * 30;
-      heli.userData.glow.visible = true; heli.userData.glow.position.set(hp.x, 0.08, hp.z);
+      heli.userData.glow.visible = heli.userData.cone.visible = night(); heli.userData.glow.position.set(hp.x, 0.08, hp.z); // днём прожектор выключен: иначе весь экран в жёлтой плёнке
     }
     blockT -= dt;
     if (hot && blockT <= 0) { blockT = 25; if (!blocks.length || blocks.every((b) => dist(b) > 900)) placeBlocks(); }
