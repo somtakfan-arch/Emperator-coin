@@ -96,8 +96,11 @@ export function createBag(X) {
       if (s.n > 1 || (W && W.mag)) { const n = document.createElement("i"); n.textContent = W ? `${s.mag ?? 0}/${C.ammo[W.ammo] || 0}` : s.n; b.append(n); }
     } else b.setAttribute("aria-label", "Пустой слот");
     if (box === "hands") { const k = document.createElement("small"); k.textContent = i + 1; b.append(k); }
+    if (s && box !== "other") bound(b, X.binds?.id("bag", s.id));
     return b;
   }
+  // клавиша, на которой висит вещь, видна в углу ячейки
+  function bound(b, id) { if (!id) return; b.dataset.bind = id; const k = X.binds.key(id); if (k) { const t = document.createElement("u"); t.textContent = X.binds.label(k); b.append(t); } }
   function draw() {
     const S = bagSlots(), v = lootValue();
     ui.wrap.classList.toggle("big", S.length > 60); ui.title.textContent = BAGS[bagKind(C)].n;
@@ -110,7 +113,7 @@ export function createBag(X) {
     ui.wear.replaceChildren(
       wr("w-arm", C.armor > 50 ? "vest2" : "vest1", "Броня", C.armor > 0 ? Math.round(C.armor) : undefined, C.armor > 0, C.armor > 0 ? `Осталось ${Math.round(C.armor)}. Пули сначала снимают её.` : "Брони нет. Жилеты лежат на чёрном рынке."),
       wr("w-bag", "bagIcon", BAGS[bagKind(C)].n, undefined, bagKind(C) !== "pockets", `${BAGS[bagKind(C)].slots} слотов. Сумку побольше продаёт барыга.`),
-      ...X.masks.all().map((k) => { const on = C.maskOn && X.masks.cur() === k, b = wr("w-" + k, `./tex/masks/${k}.webp`, X.masks.name(k), undefined, X.masks.has(k), `${MASKS[k].desc[0].toUpperCase()}${MASKS[k].desc.slice(1)}. Быстро надеть или снять: клавиша X.`, () => { if (!X.masks.wear(!on, k)) api.toast("Банданы нет, она лежит на чёрном рынке", 1500); }, on ? "Снять" : "Надеть"); if (on) b.classList.add("r3"); return b; }));
+      ...X.masks.all().map((k) => { const on = C.maskOn && X.masks.cur() === k, b = wr("w-" + k, `./tex/masks/${k}.webp`, X.masks.name(k), undefined, X.masks.has(k), `${MASKS[k].desc[0].toUpperCase()}${MASKS[k].desc.slice(1)}. Быстро надеть или снять: клавиша X.`, () => { if (!X.masks.wear(!on, k)) api.toast("Банданы нет, она лежит на чёрном рынке", 1500); }, on ? "Снять" : "Надеть"); if (on) b.classList.add("r3"); if (X.masks.has(k)) bound(b, X.binds?.id("m", k)); return b; }));
     ui.otherBox.hidden = !other; ui.wrap.classList.toggle("two", !!other);
     if (other) {
       const O = other.slots();
@@ -120,7 +123,7 @@ export function createBag(X) {
     }
     // мелочь: отмычки, снаряжение, сюжетные вещи
     const P = [];
-    const pk = (id, name, n, desc, use, icon) => { const b = tile(id, icon, name, n > 1 ? n : undefined); b.addEventListener("click", () => { sel = { box: "pocket", i: id, name, desc, use }; draw(); }); P.push(b); };
+    const pk = (id, name, n, desc, use, icon) => { const b = tile(id, icon, name, n > 1 ? n : undefined); if (id.startsWith("it-")) bound(b, X.binds?.id("i", id.slice(3))); b.addEventListener("click", () => { sel = { box: "pocket", i: id, name, desc, use }; draw(); }); P.push(b); };
     if (C.picks) pk("picks", "Отмычки", C.picks, "Вскрывают двери, витрины, багажники и сейфы. Ломаются.", null, "picks");
     if (C.watches) pk("watches", "Поддельные часы", C.watches, "Впарить туристу с фотоаппаратом.", null, "swiss");
     if (C.goods) pk("goods", "Хабар", 1, `Мелочь с карманки на ${fmt(C.goods)}. Сдаёшь в ломбард или на чёрный рынок.`, null, "chain");
@@ -147,9 +150,12 @@ export function createBag(X) {
       if (W && sel.box === "hands") { row.append(btn("Достать", () => { X.guns?.select(i); close(); }, true)); row.append(btn("Убрать в сумку", () => { if (put(bagSlots(), s.id, 1, { mag: s.mag })) { C.hands[i] = null; X.guns?.select(-1); sel = null; } else api.toast("В сумке нет места", 1200); })); }
       if (Q?.use && sel.box === "bag") row.append(btn(Q.armor ? "Надеть" : "Использовать", () => { if (useGear(s.id)) sel = null; }, !other));
       if (sel.box !== "other") row.append(btn("Выбросить", () => { S[i] = null; if (sel.box === "hands") X.guns?.select(-1); sel = null; }));
-    } else p.textContent = other ? "Нажми на вещь, чтобы переложить, или перетащи её мышкой." : used() ? "Нажми на вещь, чтобы посмотреть цену, использовать или выбросить." : "Пока пусто. Вещи забираешь с полок в магазинах, из чужих домов и багажников.";
+    } else p.textContent = other ? "Нажми на вещь, чтобы переложить, или перетащи её мышкой." : used() ? "Нажми на вещь, чтобы посмотреть цену, использовать или выбросить. Наведи на неё и нажми клавишу, например R, и она будет срабатывать с этой клавиши." : "Пока пусто. Вещи забираешь с полок в магазинах, из чужих домов и багажников.";
+    const id = picked(), at = id && X.binds.key(id); if (id) { const w = X.binds.want === id, b = btn(w ? "Жду клавишу…" : at ? `Клавиша ${X.binds.label(at)}` : "На клавишу", () => X.binds.ask(w ? null : id)); if (w) { b.classList.add("wait"); p.replaceChildren(name, " Нажми любую клавишу, и вещь будет срабатывать с неё." + (at ? " Delete — убрать." : "")); } row.append(b); }
     ui.info.append(p); if (row.children.length) ui.info.append(row);
   }
+  // что выбрано из того, что вешается на клавишу
+  const picked = () => { if (!sel || !X.binds) return null; if (sel.box === "pocket") return sel.i.startsWith("it-") ? X.binds.id("i", sel.i.slice(3)) : /^w-(?!arm|bag)/.test(sel.i) && X.masks.has(sel.i.slice(2)) ? X.binds.id("m", sel.i.slice(2)) : null; const s = sel.box !== "other" && boxOf(sel.box)?.[sel.i]; return s ? X.binds.id("bag", s.id) : null; };
   // переложить слот целиком
   function shift(A, i, B) {
     const s = A[i]; if (!s) return 0;
@@ -180,7 +186,7 @@ export function createBag(X) {
   });
   let drag = null;
   ui.wrap.addEventListener("pointerdown", (e) => {
-    const b = e.target.closest?.(".slot"); if (!b) return;
+    const b = e.target.closest?.(".slot"); if (!b?.dataset.box) return; // маски и карманы не таскают: там работает обычный клик
     drag = { box: b.dataset.box, i: +b.dataset.i, x: e.clientX, y: e.clientY, el: b, ghost: null, id: e.pointerId };
   });
   window.addEventListener("pointermove", (e) => {
@@ -216,7 +222,7 @@ export function createBag(X) {
     for (let i = 0; i < A.length; i++) if (A[i]) { const s = A[i], n = put(B, s.id, s.n, s.mag !== undefined ? { mag: s.mag } : undefined); s.n -= n; k += n; if (s.n < 1) A[i] = null; }
     sel = null; api.toast(k ? `Забрал вещей: ${k}` : "В сумке нет места", 1200); api.persist(); look(); draw();
   });
-  function open(o = null) { other = o; sel = null; opened = true; X.pause(true); ui.wrap.hidden = false; draw(); }
+  function open(o = null) { other = o; sel = null; opened = true; X.binds?.drop(); X.pause(true); ui.wrap.hidden = false; draw(); }
   function close() { if (!opened) return; opened = false; const o = other; other = null; ui.wrap.hidden = true; X.pause(false); api.persist(); o?.onClose?.(); }
   $("#inv-close").addEventListener("click", close);
   ui.wrap.addEventListener("click", (e) => { if (e.target === ui.wrap) close(); });
@@ -230,7 +236,7 @@ export function createBag(X) {
   }
   return {
     add, take, count, put, room, bagSlots, stashSlots, trunkSlots, trunkSize, used, size, fill, lootValue, dropLoot, confiscate, giveWeapon, hasWeapon, addAmmo, ammoRoom, setBag, useGear, isLoot,
-    open, close, get opened() { return opened; },
+    open, close, get opened() { return opened; }, redraw: () => { if (opened) draw(); }, picked,
     openStash: () => open({ title: "Схрон", slots: stashSlots }),
     openTrunk: (id, name) => open({ title: "Багажник «" + name + "»", slots: () => trunkSlots(id) }),
   };

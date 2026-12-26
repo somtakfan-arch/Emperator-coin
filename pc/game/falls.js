@@ -89,7 +89,8 @@ export function createFalls(THREE, Q) {
   function down(w, o = {}) {
     if (w.doll) { if (o.at) push(w.doll, o.at); return w.doll; } if (dolls.length >= MOST && !spare()) return null; let p0, sx, sw = 1, sh = 1, row = -1; const kind = w === P ? "hero" : w.rig ? "npc" : "crowd";
     if (kind === "crowd") { row = LIVE.lend(); if (row < 0) return null; sx = w.female ? "f" : "m"; sw = 1 + (w.w - 1) * 0.55; sh = w.h; p0 = rag.fromClip(sx, sw, sh, w.clip || "idle", w.ct || 0, w.x, w.y || 0, w.z, w.dir); free(w); w.kind = "doll"; w.mode = "down"; w.prop = null; }
-    else { const h = kind === "hero" ? Q.hero() : w.rig; sx = h.female ? "f" : "m"; h.root.position.set(w.x, 0, w.z); h.root.rotation.set(0, w.dir, 0); p0 = rag.fromRig(h); } if (o.up) for (let i = 1; i < p0.T.length; i += 3) p0.T[i] += o.up;
+    else { const h = kind === "hero" ? Q.hero() : w.rig; sx = h.female ? "f" : "m"; h.root.position.set(w.x, 0, w.z); h.root.rotation.set(0, w.dir, 0); p0 = rag.fromRig(h); } if (o.up && !o.clip) for (let i = 1; i < p0.T.length; i += 3) p0.T[i] += o.up;
+    if (o.clip) { p0 = rag.fromClip(sx, sw, sh, o.clip, 0, w.x, o.up || 0, w.z, w.dir); } // упал не стоя: сидел в машине
     const v = o.v || [0, 0, 0], e = { d: rag.make({ sx, w: sw, h: sh, ...p0, vx: v[0], vy: v[1], vz: v[2] }), w, kind, row, st: "fall", lie: o.lie ?? 20, rest: 0, quick: o.quick || 1.3, hard: o.hard || 0, wall: 0, thud: 0, t: 0, ox: w.x, oz: w.z, stay: !!o.stay, skip: o.skip || null }; e.d.gy = ROAD; e.d.mu = winter ? 0.5 : 0.8; dolls.push(e); w.doll = e; w.looted = !(o.hard === 2 || o.loot);
     if (o.at) push(e, o.at); if (kind === "npc") { w.back = w.state === "chase" ? "chase" : "walk"; w.state = "down"; w.t = 1e9; w.hands = false; w.cuffT = 0; } if (kind === "crowd") lay(e); return e;
   }
@@ -118,7 +119,7 @@ export function createFalls(THREE, Q) {
   function move(e, dt) {
     const d = e.d, w = e.w; e.t += dt;
     if (e.st === "fall" || e.st === "lie") {
-      d.hulls.length = 0; for (const h of hulls) { if (h.who === e.skip && e.t < 0.9) continue; const r = h.L / 2 + 2.2; if (abs(h.x - d.x[0]) > r || abs(h.z - d.x[2]) > r) continue; if (e.st === "lie") { if (h.sp < 0.5) continue; const [u, v] = local(h, d.x[0], d.x[2]); if (abs(u) > h.hw + 0.9 || abs(v) > h.L / 2 + 1) continue; again(e); } d.hulls.push({ ...h }); }
+      d.hulls.length = 0; for (const h of hulls) { if (h.who === e.skip && e.t < (e.skipT || 0.9)) continue; const r = h.L / 2 + 2.2; if (abs(h.x - d.x[0]) > r || abs(h.z - d.x[2]) > r) continue; if (e.st === "lie") { if (h.sp < 0.5) continue; const [u, v] = local(h, d.x[0], d.x[2]); if (abs(u) > h.hw + 0.9 || abs(v) > h.L / 2 + 1) continue; again(e); } d.hulls.push({ ...h }); }
       if (e.st === "fall") {
         if (--e.wall <= 0) { e.wall = 4; const r = 1.3 + hyp(d.v[0], d.v[2]) * 0.09; d.segs = [...G.segsNear(d.x[0], d.x[2], r)]; d.posts = crash.round(d.x[0], d.x[2], r) || []; }
         rag.step(d, dt); if (d.bad) { broke(e); return; } rag.frames(d, dt); w.x = e.ox = d.T[0]; w.z = e.oz = d.T[2]; const q = d.hit; sounds(e, q);
@@ -187,7 +188,7 @@ export function createFalls(THREE, Q) {
   // попали в прохожего из толпы
   function shot(p, dmg, o = {}) {
     if (p.doll || p.dead) { if (p.doll && o.at) push(p.doll, blow(o, {}).at); return; } p.hp = (p.hp ?? 55) - dmg; voice(p, 0.8); if (p.hp > 0 && !o.stun) { free(p); p.mode = "flee"; p.t = 5; p.rush = 3; p.limp = performance.now() + 4e4; p.dir = Math.atan2(-(p.x - P.x), -(p.z - P.z)); fear(p.x, p.z, 0); return; }
-    p.hp = null; const e = down(p, blow(o, { lie: o.stun || rnd(42, 60), hard: 2 })); if (!e) { const n = X.fallen(p); if (n) X.guns.hurtNpc(n, 999, o); return; } fear(p.x, p.z, 1); X.addHeat(1.1); api.persist();
+    p.hp = null; const e = down(p, blow(o, { lie: o.stun || rnd(42, 60), hard: 2 })); if (!e) { const n = X.fallen(p); if (n) X.guns.hurtNpc(n, 999, o); return; } if (o.stun) X.zap?.man(e, true); fear(p.x, p.z, 1); X.addHeat(1.1); api.persist();
   }
   // лежит ли кто на полосе перед машиной
   const ahead = (c, fx, fz) => { for (const e of dolls) { const dx = e.w.x - c.x, dz = e.w.z - c.z, f = dx * fx + dz * fz; if (f > 0 && f < 9.5 && abs(dx * fz - dz * fx) < 1.7) return true; } return false; };

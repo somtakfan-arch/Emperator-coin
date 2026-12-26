@@ -25,7 +25,7 @@ export const WEAPONS = {
   knife: { n: "Нож", cls: "melee", dmg: 34, rpm: 110, rng: 1.9, price: 350, lvl: 1 },
   bat: { n: "Бита", cls: "melee", dmg: 42, rpm: 75, rng: 2.3, price: 500, lvl: 1, two: true },
   crowbar: { n: "Монтировка", cls: "melee", dmg: 38, rpm: 80, rng: 2.1, price: 700, lvl: 1, pry: true, note: "вскрывает двери и витрины" },
-  taser: { n: "Электрошокер", cls: "pistol", ammo: "cart", dmg: 0, stun: 14, rpm: 40, mag: 1, load: 1.6, spr: [2.5, 0.8], rng: 9, kick: 0.2, price: 1200, lvl: 1, quiet: true, note: "кладёт без крови" },
+  taser: { n: "Электрошокер", cls: "pistol", ammo: "cart", dmg: 0, stun: 14, rpm: 40, mag: 1, load: 1.6, spr: [2.5, 0.8], rng: 9, kick: 0.2, price: 1200, lvl: 1, quiet: true, note: "кладёт без крови, водителя выбивает из машины" },
   osa: { n: "Травмат «Оса»", cls: "pistol", ammo: "r18", dmg: 26, rpm: 140, mag: 4, load: 2.4, spr: [3.2, 1.3], rng: 26, kick: 1.1, price: 1800, lvl: 1 },
   pm: { n: "ПМ", cls: "pistol", ammo: "p9", dmg: 27, rpm: 330, mag: 8, load: 1.5, spr: [2.6, 0.7], rng: 55, kick: 0.9, price: 3500, lvl: 1 },
   nagan: { n: "Наган", cls: "pistol", ammo: "p9", dmg: 36, rpm: 150, mag: 7, load: 3.1, spr: [2.4, 0.5], rng: 60, kick: 1.2, price: 4200, lvl: 2 },

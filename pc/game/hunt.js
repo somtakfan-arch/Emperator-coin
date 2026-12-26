@@ -8,7 +8,7 @@ export function createHunt(Q) {
   const LOSE = 6, WANT = [0, 0, 1, 2, 3, 4], EVERY = [9, 9, 12, 9, 6, 5];
   let eyeT = 0, callT = 0, blockT = 12, coverT = 0, cover = false, told = false, wall = null, tries = 0;
 
-  const alive = (c) => !(c.dead > 0) && !(c.hp <= 0) && !c.fire;
+  const alive = (c) => !(c.dead > 0) && !(c.hp <= 0) && !c.fire && !c.zap;
   const wanted = () => Q.heat() >= 0.5 && Q.duty() !== "cop";
   const size = (L) => { let s = 0; for (let i = 1; i < L.length; i++) s += hyp(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]); return s; };
   // тебя увидели или услышали выстрел, крик, сигнализацию
@@ -27,7 +27,7 @@ export function createHunt(Q) {
   }
 
   // ───────── подмога: машина выезжает из-за угла и едет к тебе по улицам ─────────
-  const free = () => pcars.filter((c) => c.state !== "block" && !(c.state === "chase" && alive(c) && hyp(c.x - P.x, c.z - P.z) < 170) && !Q.shown(c.x, c.z, 3, 3) && c.g.visible !== false).sort((a, b) => hyp(b.x - P.x, b.z - P.z) - hyp(a.x - P.x, a.z - P.z));
+  const free = () => pcars.filter((c) => !c.zap && c.state !== "block" && !(c.state === "chase" && alive(c) && hyp(c.x - P.x, c.z - P.z) < 170) && !Q.shown(c.x, c.z, 3, 3) && c.g.visible !== false).sort((a, b) => hyp(b.x - P.x, b.z - P.z) - hyp(a.x - P.x, a.z - P.z));
   function call() {
     const c = free()[0]; if (!c) return false; const sp = Q.spotNear(trail.x, trail.z, 55, 125, carRoad); if (!sp) return false; const p = G.along(sp.e, sp.s);
     if (hyp(p.x - P.x, p.z - P.z) < 48 || Q.shown(p.x, p.z, 4, 3) || Q.busy(p.x, p.z, 9, c)) return false; const way = G.path(p.x, p.z, trail.x, trail.z, carRoad, 500); if (!way || size(way) > (tries++ < 14 ? 170 : 300)) return false; // сперва ищем близкий подъезд, потом какой есть

@@ -69,7 +69,14 @@ export function createGuns(X) {
   }
   const emit = (o, life, f) => { const i = fx.findIndex((q) => q.o === o); if (i >= 0) fx.splice(i, 1); fx.push({ o, life, t: 0, f }); };
   function flash(p, k = 1) { const o = get("flash"); o.position.copy(p); o.material.rotation = Math.random() * TAU; o.scale.setScalar(0.34 * k); emit(o, 0.05, (u) => { o.material.opacity = 1 - u * 0.5; o.scale.setScalar(0.34 * k * (1 + u)); }); }
-  function tracer(a, b, w = 0.012) { const L = a.distanceTo(b); if (L < 1.5) return; const o = get("line"); a1.copy(b).sub(a).normalize(); const s = Math.min(L, 9), run = L - s; const st = a.clone(), d = a1.clone(); o.lookAt(0, 0, 0); emit(o, Math.min(0.12, 0.03 + L / 900), (u) => { o.position.copy(st).addScaledVector(d, s / 2 + run * u); o.scale.set(w, w, s); a2.copy(o.position).add(d); o.parent.localToWorld(a2); o.lookAt(a2); o.material.opacity = 0.75 * (1 - u * 0.6); }); fx[fx.length - 1].f(0); }
+  function tracer(a, b, w = 0.012) { const L = a.distanceTo(b); if (L < 1.5) return; const o = get("line"); o.material.color.set("#ffe2a0"); a1.copy(b).sub(a).normalize(); const s = Math.min(L, 9), run = L - s; const st = a.clone(), d = a1.clone(); o.lookAt(0, 0, 0); emit(o, Math.min(0.12, 0.03 + L / 900), (u) => { o.position.copy(st).addScaledVector(d, s / 2 + run * u); o.scale.set(w, w, s); a2.copy(o.position).add(d); o.parent.localToWorld(a2); o.lookAt(a2); o.material.opacity = 0.75 * (1 - u * 0.6); }); fx[fx.length - 1].f(0); }
+  // нити разряда: каждый кадр рисуются заново, сколько попросили, столько и видно. Яркость выше единицы, чтобы светились и на снегу
+  const bolts = [], BLUE = new THREE.Color().setRGB(0.5, 1.7, 6.5), WHITE = new THREE.Color().setRGB(3, 4.2, 7); let boltN = 0;
+  function arc(a, b, w) {
+    let o = bolts[boltN]; const L = a.distanceTo(b); if (L < 0.01) return; if (!o) { if (bolts.length > 80) return; o = new THREE.Mesh(lineGeo, new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, depthWrite: false })); bolts.push(o); fxG.add(o); }
+    boltN++; o.visible = true; o.material.color.copy(Math.random() < 0.3 ? WHITE : BLUE); o.material.opacity = rnd(0.7, 1); o.position.copy(a).add(b).multiplyScalar(0.5); a2.copy(b); o.parent.localToWorld(a2); o.lookAt(a2); o.scale.set(w, w, L);
+  }
+  const arcEnd = () => { for (let i = boltN; i < bolts.length; i++) bolts[i].visible = false; boltN = 0; };
   function puff(p, kind = "wall") {
     const n = kind === "body" ? 1 : 2;
     for (let i = 0; i < n; i++) { const o = get("puff"), v = new V3(rnd(-0.4, 0.4), rnd(0.2, 0.8), rnd(-0.4, 0.4)), s0 = p.clone(), k = kind === "body" ? 0.16 : 0.3; o.material.color.set(kind === "body" ? "#8d8a88" : "#cfc8bb"); emit(o, 0.5, (u) => { o.position.copy(s0).addScaledVector(v, u * 0.5); o.scale.setScalar(k * (0.4 + u)); o.material.opacity = 0.6 * (1 - u); }); fx[fx.length - 1].f(0); }
@@ -105,20 +112,21 @@ export function createGuns(X) {
     const s = (-B - Math.sqrt(D)) / A, y = o.y + d.y * s; if (s < 0 || y < 0 || y > t.h) return null;
     return { s, y };
   }
-  function rayCar(o, d, c) {
+  function rayCar(o, d, c, pad = 0) {
     const S = X.CAR_SPECS[c.g.userData.shape] || X.CAR_SPECS.sedan, cs = Math.cos(c.dir), sn = Math.sin(c.dir), px = o.x - c.x, pz = o.z - c.z;
     const lx = px * cs - pz * sn, lz = px * sn + pz * cs, dx = d.x * cs - d.z * sn, dz = d.x * sn + d.z * cs;
     let a = 0, b = 1e9; const top = (S.gc || 0.2) + (S.H || 0.7) + 0.55;
-    for (const [q, v, lo, hi] of [[lx, dx, -S.Wd / 2, S.Wd / 2], [lz, dz, -S.L / 2, S.L / 2], [o.y, d.y, 0.15, top]]) { if (Math.abs(v) < 1e-6) { if (q < lo || q > hi) return null; continue; } let m = (lo - q) / v, n = (hi - q) / v; if (m > n) [m, n] = [n, m]; a = Math.max(a, m); b = Math.min(b, n); }
+    for (const [q, v, lo, hi] of [[lx, dx, -S.Wd / 2 - pad, S.Wd / 2 + pad], [lz, dz, -S.L / 2 - pad, S.L / 2 + pad], [o.y, d.y, 0.15 - pad, top + pad]]) { if (Math.abs(v) < 1e-6) { if (q < lo || q > hi) return null; continue; } let m = (lo - q) / v, n = (hi - q) / v; if (m > n) [m, n] = [n, m]; a = Math.max(a, m); b = Math.min(b, n); }
     return a > 0.01 && a <= b ? a : null;
   }
   // выстрел лучом: что задели первым. from, dir — в мире текущей сцены
-  function cast(from, dir, max, magnet = 0) {
+  // pad — насколько шире кузова ловим попадание по машине: у шокера провода летят не в точку
+  function cast(from, dir, max, magnet = 0, pad = 0) {
     const to = a3.copy(from).addScaledVector(dir, max), I = X.inside();
     let best = max, hit = { kind: "none" };
     const w = I ? X.roomShot(I.R, from.x, from.y, from.z, to.x, to.y, to.z) : Math.min(G.hit(from.x, from.z, to.x, to.z, from.y, to.y), dir.y < 0 ? -from.y / (dir.y * max) : 2);
     if (w < 1) { best = w * max; hit = { kind: "wall" }; }
-    if (!I) for (const L of [X.traffic, X.cars, X.pcars]) for (const c of L) { if (c.off || !c.g.visible || c === P.car || Math.abs(c.x - from.x) > max + 6 || Math.abs(c.z - from.z) > max + 6) continue; const s = rayCar(from, dir, c); if (s !== null && s < best) { best = s; hit = { kind: "car", o: c }; } }
+    if (!I) for (const L of [X.traffic, X.cars, X.pcars]) for (const c of L) { if (c.off || !c.g.visible || c === P.car || Math.abs(c.x - from.x) > max + 6 || Math.abs(c.z - from.z) > max + 6) continue; const s = rayCar(from, dir, c, pad); if (s !== null && s < best) { best = s; hit = { kind: "car", o: c }; } }
     let mt = null, ms = 1e9;
     for (const t of targets()) {
       const q = rayCyl(from, dir, t, 0.3);
@@ -148,7 +156,7 @@ export function createGuns(X) {
     }
     n.hp = null;
     if (n.thief) { X.catchThief(n); return; }
-    n.looted = false; n.armed = false; if (!X.falls.down(n, X.falls.blow(o, { lie: n.goon || n.runner ? 1e9 : o.stun || rnd(42, 60), hard: 2, loot: true }))) { n.state = "down"; n.t = o.stun || 45; }
+    n.looted = false; n.armed = false; const e = X.falls.down(n, X.falls.blow(o, { lie: n.goon || n.runner ? 1e9 : o.stun || rnd(42, 60), hard: 2, loot: true })); if (!e) { n.state = "down"; n.t = o.stun || 45; } else if (o.stun) X.zap?.man(e, true);
     if (n.goon) { X.beatGoon(n); return; }
     if (n.runner) return;
     if (n.gang) { C.gang[n.gang].beaten++; C.gang[n.gang].anger = Math.min(5, C.gang[n.gang].anger + 0.8); X.addHeat(o.stun ? 0.3 : 0.7); X.event("fight"); }
@@ -186,11 +194,11 @@ export function createGuns(X) {
     for (let i = 0; i < n; i++) {
       const sp = (base / R2D) * Math.sqrt(Math.random()), a = Math.random() * TAU, d = cd.clone();
       a1.crossVectors(cd, up).normalize(); a2.crossVectors(a1, cd); d.addScaledVector(a1, Math.cos(a) * sp).addScaledVector(a2, Math.sin(a) * sp).normalize();
-      const h = cast(cp, d, w.rng * 1.25, touch() && i === 0 ? 0.28 : 0);
+      const h = cast(cp, d, w.rng * 1.25, touch() && i === 0 ? 0.28 : 0, w.stun ? 0.45 : 0);
       if (i < 4) tracer(mz, h.p, w.cls === "taser" ? 0.006 : 0.012);
       const fall = clamp(1.25 - h.s / w.rng, 0.25, 1);
       if (h.kind === "body") { anyBody = true; const was = h.t.o.state; hurtTarget(h.t, w.dmg * fall * (h.head ? 1.9 : 1) * rnd(0.9, 1.1), { stun: w.stun, head: h.head, at: h.p, dir: d, k: w.cls === "shot" ? 4.6 : w.cls === "pistol" ? 2.4 : 3.2 }); puff(h.p, "body"); if (h.t.o.state === "down" && was !== "down") down = true; }
-      else if (h.kind === "car") { puff(h.p, "metal"); hitCar(h.o, w.dmg); }
+      else if (h.kind === "car") { puff(h.p, "metal"); if (!w.stun) hitCar(h.o, w.dmg); else if (X.zap.car(h.o, h.p)) anyBody = down = true; }
       else if (h.kind === "wall") { puff(h.p, "wall"); if (X.inside()) X.inside().shop?.shotAt?.(h.p, w); }
     }
     if (anyBody) { ui.cross.classList.remove("hit", "kill"); void ui.cross.offsetWidth; ui.cross.classList.add(down ? "kill" : "hit"); api.sfx.tone?.(down ? 520 : 900, 0.05, "square", 0.05, 0, 0.03); }
@@ -212,9 +220,9 @@ export function createGuns(X) {
     X.alertCops(60);
   }
   function hitCar(c, dmg) {
-    c.dmg = (c.dmg || 0) + dmg;
+    if (c.zap) return; c.dmg = (c.dmg || 0) + dmg;
     if (X.pcars.includes(c)) { if (X.heat() < 3) X.addHeat(0.4, true); if (c.dmg > 260 && !c.dead) { c.dead = 25; api.toast("Патрулька встала", 1100); c.state = "patrol"; } }
-    else if (c.speed && !c.panic) { c.panic = true; c.speed *= 1.6; setTimeout(() => { c.panic = false; c.speed /= 1.6; }, 9000); }
+    else if (c.speed && !c.panic && X.traffic.includes(c)) { c.panic = true; c.speed *= 1.6; setTimeout(() => { if (!c.panic) return; c.panic = false; c.speed /= 1.6; }, 9000); }
   }
   function startReload() {
     const w = W(), s = slot(); if (!w?.mag || !s || reload > 0 || s.mag >= w.mag) return;
@@ -350,7 +358,7 @@ export function createGuns(X) {
   });
   window.addEventListener("blur", () => { fireDown = aimHold = false; });
 
-  return {
+  return { arc, arcEnd, muzzle,
     update, render, poseHero, poseNpc, npcShoot, armNpc, holdPose, handsUp, setHold, enemyShot, hurtPlayer, hurtNpc, hurtTarget, select, cycle, aiming, armed, isGun, startReload, puff, flash, tracer, sound, cast,
     get cur() { return cur; }, W, slot, get aimK() { return aimK; }, get kick() { return kick; }, get held() { return held; }, get dead() { return dead; },
     stopFire: () => { fireDown = aimHold = aimT = false; }, stopAim: () => { aimT = false; }, scoped: () => aimT || aimHold, press: (v) => { fireDown = v; fired = false; }, setAim: (v) => { aimT = v; },

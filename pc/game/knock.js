@@ -15,7 +15,9 @@ export function createKnock(X, o) {
     document.body.classList.add("knocked"); el.box.hidden = false; draw(); api.sfx.tone?.(90, 0.8, "sine", 0.14, -40);
     api.toast(kit() ? "Тебя вырубили. Вколи аптечку, пока не добили" : "Тебя вырубили. Отползай, пока не повязали", 2400);
   }
-  function draw() { el.t.textContent = Math.ceil(t); const k = kit(); el.heal.hidden = !k; if (k) el.heal.firstChild.textContent = k === "medkit" ? "Вколоть аптечку" : "Замотаться бинтом"; }
+  // подписи кнопок: клавиши можно переназначить
+  const cap = (b, t) => { const k = b.querySelector("kbd"); if (k && k.textContent !== t) k.textContent = t; };
+  function draw() { const B = X.binds; if (B) { cap(el.give, B.label(B.at("f"))); cap(el.heal, B.label((X.bag.count("medkit") && B.key("g:medkit")) || (X.bag.count("bandage") && B.key("g:bandage")) || B.at("h"))); } el.t.textContent = Math.ceil(t); const k = kit(); el.heal.hidden = !k; if (k) el.heal.firstChild.textContent = k === "medkit" ? "Вколоть аптечку" : "Замотаться бинтом"; }
   function clear() { on = false; P.knocked = false; document.body.classList.remove("knocked"); el.box.hidden = true; el.arr.hidden = true; }
   function up(hp) { const cb = done; done = null; clear(); cb?.(); C.hp = hp; api.persist(); }
   function revive() { const k = kit(); if (!k) return; X.bag.take(k, 1); up(k === "medkit" ? 70 : 35); api.sfx.coin?.(); api.toast("Поднялся. Уходи отсюда", 1500); }
@@ -78,5 +80,5 @@ export function createKnock(X, o) {
     for (const i of [0, 1]) { const s = i ? -a : a; h.legs[i].rotation.set(1.32 + s, 0, (i ? 1 : -1) * 0.05); h.knees[i].rotation.set(-1.5 - s * 0.6, 0, 0); h.feet[i].rotation.set(-0.9, 0, 0); h.arms[i].rotation.set(1.42 - s, 0, (i ? 1 : -1) * 0.1); h.elbows[i].rotation.set(0.16 + Math.max(0, -s) * 0.5, 0, 0); }
     if (heal) { h.arms[1].rotation.set(0.7, 0, -0.5); h.elbows[1].rotation.set(1.9, 0, 0); }
   }
-  return { down, update, pose, poseCop, progress, lose, get on() { return on; }, get failing() { return !el.fail.hidden; }, get left() { return t; }, rise };
+  return { heal: (v) => { healOn = v; }, down, update, pose, poseCop, progress, lose, get on() { return on; }, get failing() { return !el.fail.hidden; }, get left() { return t; }, rise };
 }

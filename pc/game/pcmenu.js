@@ -5,7 +5,7 @@ const $ = (s) => document.querySelector(s), el = (t, c, x) => { const e = docume
 export const DEF = { gfx: "high", res: 100, auto: true, fov: 52, sens: 100, invert: false, lock: true, vol: 80, fps: false };
 
 const KEYS = [["W A S D", "ходьба и руль"], ["Мышь", "куда смотришь, туда и вперёд"], ["Shift", "бег, за рулём закись, если стоит"], ["Пробел", "прыжок, в машине ручник"], ["C или колесо", "осмотреться на месте"], ["E", "действие"], ["ЛКМ", "выстрел, удар"], ["ПКМ", "прицел"], ["R", "перезарядка"], ["1 2 3 4", "оружие"], ["Q", "сменить оружие"], ["Tab", "сумка"], ["T", "телефон"], ["M", "карта"], ["X", "надеть или снять маску"], ["G", "жесты"], ["V", "вид от первого лица"], ["H", "аптечка в нокауте"], ["Esc", "пауза"], ["F11", "полный экран"]];
-const PAD = [["Левый стик", "ходьба и руль"], ["Правый стик", "обзор"], ["Нажать левый стик", "бег"], ["A", "действие"], ["B", "прыжок, в машине ручник"], ["X", "перезарядка"], ["Y", "сменить оружие"], ["LT и RT", "прицел и выстрел, тормоз и газ"], ["LB", "сумка"], ["RB", "телефон"], ["Back", "карта"], ["Start", "пауза"]];
+const PAD = [["Левый стик", "ходьба и руль"], ["Правый стик", "обзор"], ["Нажать левый стик", "бег"], ["A", "действие"], ["B", "прыжок, в машине ручник"], ["X", "перезарядка"], ["Y", "сменить оружие"], ["LT и RT", "прицел и выстрел, тормоз и газ"], ["LB", "сумка"], ["RB", "телефон"], ["Back", "карта"], ["Крестовина", "вещи с клавиш: вверх первая, вниз вторая"], ["Start", "пауза"]];
 
 // первый запуск: смотрим, какая видеокарта, и ставим графику по ней. Дальше игрок решает сам
 let cardName = "";
@@ -54,7 +54,12 @@ export function createPcMenu({ tuner, save, persist, city, setVolume, toMenu, be
       body.append(row("Графика", choice([["low", "Низкая"], ["mid", "Средняя"], ["high", "Высокая"], ["ultra", "Ультра"]], () => S.gfx, put("gfx")), "Ультра для мощных видеокарт"), row("Держать плавность", yes(() => S.auto, put("auto")), "Если кадров мало, игра сама снижает чёткость"), row("Чёткость", slide(50, 100, 5, () => S.res, put("res"), "%")), row("Угол обзора", slide(45, 80, 1, () => S.fov, put("fov"), "°")));
       if (window.pc) body.append(row("Вертикальная синхронизация", yes(() => win.vsync, async (v) => { const r = await window.pc.set({ vsync: v }); if (r.restart) note2.textContent = "Заработает после перезапуска игры."; }))); body.append(row("Счётчик кадров", yes(() => S.fps, put("fps")))); if (window.pc) { const q = el("button", "pcs-log", "Показать"); q.addEventListener("click", () => window.pc.showLog()); body.append(row("Журнал ошибок", q, "Если игра барахлит, пришли этот файл")); }
     } else if (tab === "game") body.append(row("Чувствительность мыши", slide(20, 250, 5, () => S.sens, put("sens"), "%")), row("Герой поворачивается за мышкой", yes(() => S.lock, put("lock")), "Нет: бежит лицом туда, куда жмёшь"), row("Перевернуть обзор", yes(() => S.invert, put("invert"))), row("Громкость", slide(0, 100, 5, () => S.vol, put("vol"), "%")));
-    else { const g = el("div", "pcs-k"); for (const [n, L] of [["Клавиатура и мышь", KEYS], ["Геймпад", PAD]]) { const c = el("div"); c.append(el("h3", "", n)); for (const [k, t] of L) { const p = el("p"); p.append(el("kbd", "", k), el("span", "", t)); c.append(p); } g.append(c); } body.append(g); }
+    else {
+      const g = el("div", "pcs-k"), right = el("div"), B = city()?.binds, now = (k) => (B && /^[A-Z]$/.test(k) ? B.label(B.at(k.toLowerCase())) : k); for (const [n, L] of [["Клавиатура и мышь", KEYS], ["Геймпад", PAD]]) { const c = el("div"); c.append(el("h3", "", n)); for (const [k, t] of L) { const p = el("p"); p.append(el("kbd", "", now(k)), el("span", "", t)); c.append(p); } if (L === PAD) right.append(c); else g.append(c); }
+      // вещи, которые игрок сам повесил на клавиши
+      const c = el("div"), L = B?.list() || []; c.append(el("h3", "", "Вещи на клавишах")); for (const q of L) { const p = el("p"), x = el("button", "pcs-off", "Убрать"); x.setAttribute("aria-label", `Убрать клавишу: ${q.name}`); x.addEventListener("click", () => { B.set(null, q.id); beep(); draw(); }); p.append(el("kbd", "", q.label), el("span", "", q.name), x); c.append(p); }
+      c.append(el("small", "", `${L.length ? "Добавить ещё" : "Пока пусто. Добавить"}: открой сумку, наведи мышку на вещь и нажми клавишу. Подойдут аптечка, бинт, броня, энергетики, маски и оружие.`)); right.prepend(c); g.append(right); body.append(g);
+    }
     const note2 = el("p", "pcs-n"); box.append(head, body, note2); set.append(box);
   }
   // поставить графику на ступень ниже; false, если ниже некуда
@@ -114,7 +119,7 @@ export function createPcMenu({ tuner, save, persist, city, setVolume, toMenu, be
     if (menuOpen) { if (E[13] || E[12]) key(E[13] ? "ArrowDown" : "ArrowUp", true); if (E[0]) key("Enter", true); if (E[1] || E[9]) key("Escape", true); return; }
     if (!c?.active || c.paused) { if (E[1] || E[9]) key("Escape", true); return; }
     const x = dz(g.axes[0] || 0), y = dz(g.axes[1] || 0); if (x || y || axis) { c.padMove(x, y); axis = !!(x || y); } const rx = dz(g.axes[2] || 0), ry = dz(g.axes[3] || 0); if (rx || ry) c.padLook(rx * Math.abs(rx) * dt * 1000, ry * Math.abs(ry) * dt * 700);
-    for (const [i, code] of [[0, "e"], [2, "r"], [3, "q"], [4, "Tab"], [5, "t"], [8, "m"]]) { if (E[i]) key(code, true); if (was["u" + i]) key(code, false); } if (E[1]) c.padJump?.(); if (E[10]) c.padRun(); if (E[9]) openPause(); c.padGun(B(7), B(6)); c.padDrive?.(g.buttons[7]?.value || 0, g.buttons[6]?.value || 0, B(1));
+    for (const [i, code] of [[0, "e"], [2, "r"], [3, "q"], [4, "Tab"], [5, "t"], [8, "m"]]) { if (E[i]) key(code, true); if (was["u" + i]) key(code, false); } for (const [i, n] of [[12, 0], [13, 1], [14, 2], [15, 3]]) if (E[i]) c.binds?.nth(n); if (E[1]) c.padJump?.(); if (E[10]) c.padRun(); if (E[9]) openPause(); c.padGun(B(7), B(6)); c.padDrive?.(g.buttons[7]?.value || 0, g.buttons[6]?.value || 0, B(1));
   }
   apply(); return { setLoad, entering, lower, frame, spent, openPause, resume, openSet, apply, S, note: (t) => { note.textContent = t; }, get pauseOpen() { return !pause.hidden; } };
 }

@@ -45,7 +45,7 @@ export function createCrash(THREE, Q) {
     const b = phys.car({ ...q, x: c.x, z: c.z, dir: c.dir, v, top: sp, acc: c.bike ? 9 : 5.6 + (sp - 11) * 0.62, rwd: REAR.has(S.id), who: c }); b.upright = !!c.bike; c.body = b; c.hp ??= 100; c.g.userData.body = b; live.add(c); return b;
   }
   function drop(c) { const b = c.body; if (!b) return; phys.remove(b); live.delete(c); c.body = null; if (c.g) c.g.userData.body = null; c.v = 0; }
-  function forget(c) { drop(c); c.hp = 100; c.wreck = c.free = c.fire = 0; c.wait = 0; c.boom = null; c.g?.userData.fix?.(); const i = loose.indexOf(c); if (i >= 0) { loose.splice(i, 1); c.g.parent?.remove(c.g); Q.repark(c); } }
+  function forget(c) { drop(c); c.hp = 100; c.wreck = c.free = c.fire = c.fled = c.zap = 0; c.wait = 0; c.boom = null; c.g?.userData.fix?.(); const i = loose.indexOf(c); if (i >= 0) { loose.splice(i, 1); c.g.parent?.remove(c.g); Q.repark(c); } }
 
   // ───────── твой руль ─────────
   let was = { x: 0, z: 0, cv: 0, c: null };
@@ -63,7 +63,7 @@ export function createCrash(THREE, Q) {
 
   // ───────── водитель после аварии: посидел, пришёл в себя, вернулся на полосу ─────────
   function recover(c, dt) {
-    const b = c.body; b.grip = Q.grip(); if (c.hp <= 0 || c.fire || c.fled) { b.gas = b.steer = 0; b.dead = true; return; } b.dead = false; c.wait = Math.max(0, (c.wait || 0) - dt); if (c.wait > 0 || b.up < 0.7) { b.gas = b.steer = 0; b.hand = c.wait > 0.5; if (b.up < 0.7 && b.asleep) c.lay = (c.lay || 0) + dt; return; } b.hand = false;
+    const b = c.body; b.grip = Q.grip(); if (c.zap && c.hp > 0 && !c.fire) { b.dead = false; b.gas = b.vf > 0.6 ? -0.5 : 0; b.steer = 0; b.hand = b.vf < 1.2; return; } if (c.hp <= 0 || c.fire || c.fled) { b.gas = b.steer = 0; b.dead = true; return; } b.dead = false; c.wait = Math.max(0, (c.wait || 0) - dt); if (c.wait > 0 || b.up < 0.7) { b.gas = b.steer = 0; b.hand = c.wait > 0.5; if (b.up < 0.7 && b.asleep) c.lay = (c.lay || 0) + dt; return; } b.hand = false;
     if (!c.e || (c.snapT = (c.snapT || 0) - dt) <= 0) { const h = G.nearestEdge(c.x, c.z, Q.carRoad, 60); c.snapT = 1.2; if (!h) { c.fled = 1; return; } const p = G.along(h.e, h.s), al = -Math.sin(c.dir) * p.dx - Math.cos(c.dir) * p.dz; c.e = h.e; c.s = h.s; c.fwd = h.e.oneway ? true : al >= 0; c.rs = 1; c.legs = 0; }
     const [ax, az, hx, hz] = Q.aim(c, Q.laneOff(c.e)), side = (c.x - ax) * -hz + (c.z - az) * hx, head = Math.atan2(-hx, -hz), off = abs(wrap(head - c.dir)); if (abs(side) < 0.7 && off < 0.22 && b.vf > 1.5 && b.slip < 0.2) { const v = b.vf; drop(c); c.v = v; c.free = 0; return; }
     const L = clamp(abs(side) * 1.4 + 4, 5, 11), want = Math.atan2(-(ax + hx * L - c.x), -(az + hz * L - c.z)), err = wrap(want - c.dir); phys.wakeUp(b); b.top = abs(err) > 0.8 ? 3.2 : 6.5;
