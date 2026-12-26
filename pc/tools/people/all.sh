@@ -5,3 +5,5 @@ set -e; cd "$(dirname "$0")"; PY=$1; OUT=$(realpath "$2")
 $PY build_people.py; for s in reshape hair nails hands forearm lodfix hoodie skirt legs sneakers puffer skinpad; do echo "— $s"; $PY $s.py "$OUT"; done
 # одежда, сшитая по выкройкам: пальто, парка, куртки, свитер, рубашка, поло, футболка. Нужны numba и meshoptimizer; SEWN — папка, где хранить готовую примерку
 $PY wearpack.py "$OUT"
+# подкладка женского худи, что торчала пятном на пояснице
+$PY unfold.py "$OUT" f_hoodie --box=-0.2,0.2,0.88,1.12,0.0,0.3
