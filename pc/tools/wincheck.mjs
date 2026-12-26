@@ -34,6 +34,7 @@ await p.evaluate(() => { window.__hapuga.save.pc.gfx = "high"; d.C.settings.gfx 
 await go("двор ночью", () => { d.C.settings.time = "night"; const [x, z] = d.hub.W(3, 13); d.teleport(x, z); d.look.yaw = d.X.P.dir = d.hub.HUB.a + 0.25; });
 await go("дождь днём", () => { d.C.settings.time = "day"; d.C.settings.weather = "rain"; });
 await go("ювелирка", () => { d.C.settings.weather = "clear"; d.shops.enter({ x: 137, z: 55, kind: "shop:jewelry", name: "Золото 585" }, "gold", false); });
+await go("магазин одежды", () => { d.leaveInterior(); d.C.brand = { name: "Полундра", color: 0x7b4dff, sold: 9000, stock: 0, till: 0, last: Date.now() }; d.X.ads(); d.shops.enter({ x: 137, z: 55, kind: "shop:clothes", name: "Гардероб" }, "wear", false); });
 await go("дома", () => { d.leaveInterior(); d.enterInterior("home", 3); });
 await go("примерочная", () => { d.leaveInterior(); d.openWardrobe("shop"); });
 await go("тачки", () => { document.querySelector(".fitr .salon-foot .map-btn").click(); d.salon.open("cars"); });

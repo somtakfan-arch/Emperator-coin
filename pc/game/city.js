@@ -2958,7 +2958,7 @@ export async function createCity(kit, api) {
   crowd = createCrowd(X);
   crowdKit?.bake?.(); X.crowd = crowd; scene.add(things.samples(), signs.samples(), ...(crowdKit?.samples ? [crowdKit.samples()] : [])); cars3d.tick(scene, camera); post.more.push(probe.sheet);
   chores.add("шрифты", 0.9, (function* () { const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); for (const f of ['600 46px "Segoe UI", system-ui, sans-serif', '700 46px "Times New Roman", Georgia, serif', '700 40px "Golos Text", sans-serif']) { g.font = f; g.fillText("Ёлка №1 «Shop»", 0, 46); g.getImageData(0, 0, 1, 1); yield "шрифт"; } })());
-  chores.add("машины", 3, (function* () { for (const id of ["police", "taxi", ...SHAPES, ...(C.garage || []), "lambo", "maybach"]) if (CAR_SPECS[id]) yield* cars3d.prepare(CAR_SPECS[id]); })()); crowd.warm();
+  chores.add("машины", 3, (function* () { for (const id of ["police", "taxi", ...SHAPES, ...(C.garage || []), "lambo", "maybach", "ferrari", "porsche", "urus"]) if (CAR_SPECS[id]) yield* cars3d.prepare(CAR_SPECS[id]); })()); crowd.warm();
   extras = createExtras(X);
   econ = createEcon(X);
   X.extras = extras; X.econ = econ;

@@ -274,14 +274,17 @@ export function createBrands(THREE, renderer, TX) {
   // как часто такой цвет встречается на улице: тёмное и бежевое часто, яркое изредка
   const calm = (hex) => { const [l, a, b] = lab(lin(hex)), c = Math.hypot(a, b); return c < 0.045 ? (l < 0.36 ? 3 : l < 0.62 ? 2.2 : l < 0.86 ? 1.1 : 0.5) : l < 0.43 ? 1.4 : c < 0.085 ? (l < 0.62 ? 1.2 : 0.28) : 0.07; };
   // вешалка: полтора десятка вещей на каждую модель одежды
-  function rack(part, sx) {
-    const k = part + sx; let r = racks.get(k); if (r) return r; const T = LINES[part]; if (!T) return []; const L = pool.flatMap((b) => b.items.filter((it) => T.includes(kindOf(it)))).map((it) => { const w = calm(it.color); return [Math.random() ** (1 / w), it, w]; }).sort((a, b) => b[0] - a[0]);
-    let sum = 0; r = L.slice(0, RACK).map(([, it, w]) => ({ it, row: row(it, sx), hex: parseInt(it.color.slice(1), 16), lab: lab(lin(it.color)), to: (sum += w) })); racks.set(k, r); return r;
+  function* hang(part, sx) { // по шагам: заранее, между кадрами
+    const k = part + sx, T = LINES[part], L = [], r = []; if (!T || racks.has(k)) return;
+    for (const [n, b] of pool.entries()) { for (const it of b.items) if (T.includes(kindOf(it))) { const w = calm(it.color); L.push([Math.random() ** (1 / w), it, w]); } if (n % 6 === 5) yield part; }
+    L.sort((a, b) => b[0] - a[0]); let sum = 0; for (const [, it, w] of L.slice(0, RACK)) { r.push({ it, row: row(it, sx), hex: parseInt(it.color.slice(1), 16), lab: lab(lin(it.color)), to: (sum += w) }); yield part; }
+    if (!racks.has(k)) racks.set(k, r);
   }
+  function rack(part, sx) { const k = part + sx; if (!LINES[part]) return []; if (!racks.has(k)) for (const _ of hang(part, sx)); return racks.get(k); }
   const any = (part, sx, r = Math.random()) => { const L = rack(part, sx); if (!L.length) return null; const v = r * L[L.length - 1].to; return L.find((q) => q.to >= v) || L[0]; };
   // самая похожая по цвету вещь: у своих и чужих банд цвет менять нельзя
   function near(part, sx, color, lim = 0.11) { const c = lin(color); let r = null, m = lim; for (const q of rack(part, sx)) { const g = gap(lin(q.it.color), c); if (g < m) { m = g; r = q; } } return r; }
-  function* stock() { hold("crowd", pool.map((b) => b.id)); for (const part in LINES) for (const sx of [0, 1]) { rack(part, sx); yield part; } }
+  function* stock() { hold("crowd", pool.map((b) => b.id)); for (const part in LINES) for (const sx of [0, 1]) yield* hang(part, sx); }
 
   // ───────── бренд игрока ─────────
   // Знак с первой буквой, надпись и большой принт рисуем прямо тут: красный, зелёный и синий потом станут красками бренда
