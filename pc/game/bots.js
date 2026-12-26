@@ -265,7 +265,7 @@ export function createBots(X, Q) {
   function* sew(r, skin) {
     const rig = yield* Q.sew(dressed(r, skin)); sewing--; const at = spot(42, 100); if (!at) { rig.dispose?.(); used.delete(r.i); return; }
     const lvl = Math.max(1, Math.min(30, Math.round((X.life?.level?.() || 1) * rnd(0.6, 1.5) + rnd(0, 5)))), n = { type: "bot", bot: true, cop: false, thief: false, goon: false, gang: null, dir: rnd(-3, 3), phase: Math.random() * 6, speed: 1.4, state: "bot", t: 0, cool: 0, x: at[0], z: at[1], rig };
-    const b = hands(n); Object.assign(b, { r, lvl, skill: clamp(0.3 + lvl * 0.02 + rnd(-0.12, 0.16), 0.2, 0.88), react: rnd(0.16, 0.42), max: 90 + lvl * 2, heat: 0, cash: Math.round(rnd(80, 420) * (1 + lvl * 0.12) / 10) * 10, loot: [], goal: null, foe: null, foeT: 0, frags: 0, bag: dressed(r, skin).bag }); b.hp = b.max; arm(n);
+    const b = hands(n); Object.assign(b, { r, lvl, skill: clamp(0.3 + lvl * 0.02 + rnd(-0.12, 0.16), 0.2, 0.88), react: rnd(0.16, 0.42), max: 170 + lvl * 5, vest: armour(lvl), heat: 0, cash: Math.round(rnd(80, 420) * (1 + lvl * 0.12) / 10) * 10, loot: [], goal: null, foe: null, foeT: 0, frags: 0, bag: dressed(r, skin).bag }); b.hp = b.max; b.arm = b.vest; arm(n);
     scene.add(rig.root); npcs.push(n); list.push(n); team(n);
   }
   function arm(n) { const b = n.b, L = GUNS[clamp(Math.floor(b.lvl / 4) + (Math.random() < 0.2 ? 1 : 0), 0, 4)], one = pick(L); if (b.lvl > 13 && b.bag && Math.random() < 0.4 && b.bag !== "heist") { b.bag = "heist"; X.setBag(n.rig, "heist"); } let two = pick(b.lvl > 8 ? GUNS[1] : ["knife", "bat", "pm"]); if (two === one) two = "knife"; b.guns = [one, two].map((id) => ({ id, mag: WEAPONS[id].mag || 0 })); b.cur = 0; n.gunId = one; b.med = 1 + (Math.random() < b.lvl * 0.04 ? 1 : 0); X.spoils.stock(n); }
@@ -276,7 +276,7 @@ export function createBots(X, Q) {
   // убежал далеко или убит: появляется снова за углом, иногда вместо него другой игрок
   function recycle(n) {
     const b = n.b; quit(n); if (n.doll) X.falls.drop(n); n.state = "bot"; n.t = 0; n.fallT = undefined; if (Math.random() < 0.3) { drop(n); return; } const at = spot(45, 105); if (!at) { b.gone = 2; n.x = P.x + 150; n.z = P.z; return; }
-    n.x = at[0]; n.z = at[1]; Object.assign(b, { y: 0, air: null, way: null, goal: null, foe: null, gone: 0, hp: b.max, heat: 0, tired: false, st: 100, cuff: 0, stuck: 0, away: null, live: 0 }); if (n.rig.an) n.rig.an.x = null; b.ph = b.perch = null; b.med = Math.max(b.med, 1); X.spoils.forget(n); if (b.dead || b.poor || !(b.guns?.length > 1)) { b.dead = b.poor = false; b.cash = Math.round(rnd(60, 300) * (1 + b.lvl * 0.1) / 10) * 10; b.guns = null; arm(n); X.setBag(n.rig, b.bag); if (b.killer && busy(b.killer) && Math.random() < 0.5) { b.grudge = b.killer; b.grudgeT = T + 90; } b.back = 1; }
+    n.x = at[0]; n.z = at[1]; Object.assign(b, { y: 0, air: null, way: null, goal: null, foe: null, gone: 0, hp: b.max, arm: b.vest, heat: 0, tired: false, st: 100, cuff: 0, stuck: 0, away: null, live: 0 }); if (n.rig.an) n.rig.an.x = null; b.ph = b.perch = null; b.med = Math.max(b.med, 1); X.spoils.forget(n); if (b.dead || b.poor || !(b.guns?.length > 1)) { b.dead = b.poor = false; b.cash = Math.round(rnd(60, 300) * (1 + b.lvl * 0.1) / 10) * 10; b.guns = null; arm(n); X.setBag(n.rig, b.bag); if (b.killer && busy(b.killer) && Math.random() < 0.5) { b.grudge = b.killer; b.grudgeT = T + 90; } b.back = 1; }
   }
   function fill(dt) {
     if ((fillT -= dt) > 0) return; fillT = 0.8; const want = Math.round((CROWD[Q.mode()] || 13) * (Q.mood?.() === "calm" ? 0.7 : 1)); if (list.length > want + 2) { const far = list.filter((n) => hyp(n.x - P.x, n.z - P.z) > 60 && !n.rig.root.visible).pop(); if (far) drop(far); return; }
@@ -287,8 +287,10 @@ export function createBots(X, Q) {
   const mates = (n, r = 45) => list.filter((q) => q !== n && q.b.r.crew === n.b.r.crew && n.b.r.crew !== "solo" && out(q) && hyp(q.x - n.x, q.z - n.z) < r);
   function anger(n, by, sec = 14) { const b = n.b; if (!by || by === n || b.cuff > 0 || (by.bot && by.b.r.crew === b.r.crew && b.r.crew !== "solo")) return; b.foe = by; b.foeT = sec; b.unseen = 0; b.lx = by.x; b.lz = by.z; b.goal = null; b.way = null; }
   // попали по боту. o.by — кто стрелял; пусто — герой
+  // броня берёт на себя две трети удара в тело, пока не разлетится; в голову она не спасает
+  const armour = (lvl) => (lvl < 3 && Math.random() < 0.6 ? 0 : Math.round(clamp(25 + lvl * 7 + rnd(-15, 25), 25, 150) / 25) * 25);
   function hurt(n, dmg, o = {}) {
-    const b = n.b, by = o.by || P, me = by === P; if (b.gone > 0 || n.state === "down") return; b.hp = (b.hp ?? b.max) - dmg; b.hurtT = 4; n.hurtT = 0.25; if (me) b.seen = 6;
+    const b = n.b, by = o.by || P, me = by === P; if (b.gone > 0 || n.state === "down") return; if (b.arm > 0 && !o.head && !o.stun) { const v = Math.min(b.arm, dmg * 0.66); b.arm -= v; dmg -= v; if (b.arm <= 0) { b.arm = 0; snd(n, "glass", 0.45, 1.5); if (me) X.guns.plate(true); } else if (me) X.guns.plate(false); } b.hp = (b.hp ?? b.max) - dmg; b.hurtT = 4; n.hurtT = 0.25; if (me) b.seen = 6;
     if (b.hp > 0 && !o.stun) { if (b.foe !== by && (!b.foe || me || Math.random() < 0.5)) anger(n, by); for (const q of mates(n)) if (!q.b.foe && Math.random() < 0.6) anger(q, by, 11); return; }
     const first = b.foe === P && b.mad; b.hp = null; b.dead = true; b.killer = by; say(n, "dead", 0.8); n.looted = false; n.after = "bot"; b.foe = null; b.goal = null; b.aim = 0; stat.kill++; const e = X.falls.down(n, X.falls.blow(o, { lie: o.stun || rnd(20, 32), hard: 2, loot: true })); if (!e) { n.state = "down"; n.t = o.stun || 24; } else if (o.stun) X.zap?.man(e, true);
     if (o.by?.b) { o.by.b.frags++; if (o.by.bot) say(o.by, "kill", 0.6); if (o.by.b.foe === n) o.by.b.foe = null; }
@@ -335,7 +337,7 @@ export function createBots(X, Q) {
     } else if (g.k === "hop") { const c = g.c; if (!c.bot || (c.body && abs(c.body.vf) > 4)) { b.goal = null; return; } const [x, z] = rides.door(c, g.i % 2 ? 1 : -1, 1.5); if (run(n, dt, x, z, { near: 1.1 })) { rides.hop(n, c, g.i); b.goal = { k: "ride", t: 1e9 }; } }
     else if (g.k === "ride") b.goal = null;
     else if (g.k === "flee") evade(n, dt, g.x, g.z);
-    else if (g.k === "heal") { if (!g.st) { g.st = 2.6; b.emo = "squat"; b.emoT = 0; say(n, "heal", 0.6); } stand(n, dt, b.yaw); if ((g.st -= dt) <= 0) { b.hp = b.max; b.emo = null; b.goal = null; } }
+    else if (g.k === "heal") { if (!g.st) { g.st = 2.6; b.emo = "squat"; b.emoT = 0; say(n, "heal", 0.6); } stand(n, dt, b.yaw); if ((g.st -= dt) <= 0) { b.hp = b.max; b.arm = b.vest; b.emo = null; b.goal = null; } }
     else if (g.k === "loot") {
       const v = g.v, d = hyp(v.x - n.x, v.z - n.z); if (v === P ? !P.knocked : v.state !== "down" || v.looted !== false) { b.goal = null; b.emo = null; return; }
       if (!g.st) { if (run(n, dt, v.x, v.z, { near: 1.1 }) || d < 1.3) { g.st = 1.5; b.emo = "squat"; b.emoT = 0; } } else { stand(n, dt, yawTo(v.x - n.x, v.z - n.z)); if ((g.st -= dt) <= 0) { b.emo = null; if (v === P) { const m = Math.round(C.cash * 0.2); if (m > 0) { C.cash -= m; b.cash += m; say(n, "kill"); api.toast(`${b.r.nick} ${by(n, "обшарил", "обшарила")} карманы: −${fmt(m)}. Догони и верни`, 2600); api.persist(); } b.seen = 60; } else { X.spoils.rob(n, v); snd(n, "zip", 0.6); } b.goal = { k: "flee", x: n.x, z: n.z, t: rnd(5, 9) }; } }
@@ -419,8 +421,9 @@ export function createBots(X, Q) {
     for (const n of list) if (n.b.clear && (n.rig.root.visible || n.b.car) && n.state !== "down") L.push(n); L.sort((a, b) => a.b.d - b.b.d); const w = innerWidth, h = innerHeight, put = []; let k = 0;
     for (const n of L) {
       if (k >= 8) break; const b = n.b; V.set(n.x, b.car ? 1.85 : 1.98 + b.y, n.z).applyMatrix4(cam.matrixWorldInverse); if (V.z > -0.4) continue; V.applyMatrix4(cam.projectionMatrix); if (abs(V.x) > 1.05 || abs(V.y) > 1.05) continue;
-      let t = tags[k]; if (!t) { t = tags[k] = document.createElement("div"); t.className = "btag"; t.append(document.createElement("b"), document.createElement("span"), document.createElement("i"), document.createElement("q")); box.append(t); } k++; t.hidden = false;
+      let t = tags[k]; if (!t) { t = tags[k] = document.createElement("div"); t.className = "btag"; t.append(document.createElement("b"), document.createElement("span"), document.createElement("i"), document.createElement("q"), document.createElement("em")); box.append(t); } k++; t.hidden = false;
       if (t.n !== n) { t.n = n; const c = CREWS[b.r.crew]; t.children[0].textContent = c.tag ? `${c.tag}` : ""; t.children[0].hidden = !c.tag; t.children[1].textContent = b.r.nick; t.style.setProperty("--c", c.c); } const mad = b.foe === P; if (t.mad !== mad) { t.mad = mad; t.classList.toggle("mad", mad); } const hp = b.hurtT > 0 ? Math.round(clamp(b.hp / b.max, 0, 1) * 100) : -1; if (t.hp !== hp) { t.hp = hp; t.children[2].hidden = hp < 0; if (hp >= 0) t.children[2].style.setProperty("--p", hp + "%"); }
+      const ar = hp >= 0 && b.arm > 0 ? Math.round((b.arm / 150) * 100) : -1; if (t.ar !== ar) { t.ar = ar; t.children[4].hidden = ar < 0; if (ar >= 0) t.children[4].style.setProperty("--p", ar + "%"); }
       const say = b.sayT > 0 && b.d < 32 ? b.say : ""; if (t.say !== say) { t.say = say; t.children[3].textContent = say; t.children[3].hidden = !say; }
       // кто дальше, того ник поднимается над ближним, чтобы не налезали
       const s = clamp(1.15 - b.d / 70, 0.6, 1), x = (V.x * 0.5 + 0.5) * w, W2 = ((b.r.nick.length + CREWS[b.r.crew].tag.length + 1) * 8.6 * s) / 2, H2 = 19 * s + (say ? 31 * s : 0); let y = (-V.y * 0.5 + 0.5) * h; for (let i = 0; i < put.length; i++) { const q = put[i]; if (abs(x - q.x) < W2 + q.w + 4 && y > q.y - q.h - 2 && y - H2 < q.y) { y = q.y - q.h - 3; i = -1; } } put.push({ x, y, w: Math.max(W2, say ? say.length * 4.6 * s : 0), h: H2 });

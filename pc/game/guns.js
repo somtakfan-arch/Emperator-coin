@@ -138,7 +138,8 @@ export function createGuns(X) {
   }
 
   // ───────── урон ─────────
-  const maxHp = (n) => (n.heavy ? 260 : n.cop ? 110 : n.gang || n.goon ? 90 : 55);
+  // чем выше уровень героя, тем крепче те, кто против него: с автомата их уже не положить двумя пулями
+  const lvl = () => Math.min(12, X.life?.level?.() || 1), maxHp = (n) => (n.heavy ? 260 + lvl() * 26 : n.cop ? 130 + lvl() * 13 : n.gang || n.goon ? 105 + lvl() * 13 : 55);
   function hurtTarget(t, dmg, o = {}) {
     if (t.kind === "shop") { X.inside().shop.hurt(t.o, dmg, o); return; }
     if (t.kind === "crowd") { X.falls.shot(t.o, dmg, o); return; }
@@ -201,11 +202,11 @@ export function createGuns(X) {
       const h = cast(cp, d, w.rng * 1.25, touch() && i === 0 ? 0.28 : 0, w.stun ? 0.45 : 0);
       if (i < 4) tracer(mz, h.p, w.cls === "taser" ? 0.006 : 0.012);
       const fall = clamp(1.25 - h.s / w.rng, 0.25, 1);
-      if (h.kind === "body") { anyBody = true; const was = h.t.o.state; hurtTarget(h.t, w.dmg * fall * (h.head ? 1.9 : 1) * rnd(0.9, 1.1), { stun: w.stun, head: h.head, at: h.p, dir: d, k: w.cls === "shot" ? 4.6 : w.cls === "pistol" ? 2.4 : 3.2 }); puff(h.p, "body"); if (h.t.o.state === "down" && was !== "down") down = true; }
+      if (h.kind === "body") { anyBody = true; const was = h.t.o.state; hurtTarget(h.t, w.dmg * fall * (h.head ? (h.t.o.bot || h.t.o.cop || h.t.o.gang || h.t.o.goon ? 1.6 : 1.9) : 1) * rnd(0.9, 1.1), { stun: w.stun, head: h.head, at: h.p, dir: d, k: w.cls === "shot" ? 4.6 : w.cls === "pistol" ? 2.4 : 3.2 }); puff(h.p, "body"); if (h.t.o.state === "down" && was !== "down") down = true; }
       else if (h.kind === "car") { puff(h.p, "metal"); if (!w.stun) hitCar(h.o, w.dmg); else if (X.zap.car(h.o, h.p)) anyBody = down = true; }
       else if (h.kind === "wall") { puff(h.p, "wall"); if (X.inside()) X.inside().shop?.shotAt?.(h.p, w); }
     }
-    if (anyBody) { ui.cross.classList.remove("hit", "kill"); void ui.cross.offsetWidth; ui.cross.classList.add(down ? "kill" : "hit"); api.sfx.tone?.(down ? 520 : 900, 0.05, "square", 0.05, 0, 0.03); }
+    if (anyBody) { ui.cross.classList.toggle("plate", plated > 0); plated = 0; ui.cross.classList.remove("hit", "kill"); void ui.cross.offsetWidth; ui.cross.classList.add(down ? "kill" : "hit"); api.sfx.tone?.(down ? 520 : 900, 0.05, "square", 0.05, 0, 0.03); }
     if (!w.quiet) flash(mz, w.cls === "shot" ? 1.5 : w.cls === "auto" ? 1.1 : 0.9);
     sound(w.stun ? "taser" : w.cls, 1);
     kick = Math.min(1.6, kick + w.kick * 0.7); spread = Math.min(6, spread + w.kick * 0.55);
@@ -214,6 +215,8 @@ export function createGuns(X) {
     if (!s.mag && (C.ammo[w.ammo] || 0) > 0) setTimeout(() => { if (slot() === s && !s.mag) startReload(); }, 250);
     hudKey = "";
   }
+  // пуля увязла в броне: метка синяя и звук глухой, раскололась — слышно
+  let plated = 0; const plate = (broke) => { plated = broke ? 0 : 1; api.snd?.play(broke ? "clank1" : "clank0", { v: broke ? 0.5 : 0.16, rate: broke ? 1.25 : 1.9 }); };
   // шум выстрела: народ бежит, менты слышат
   function shotNoise(me) {
     const I = X.inside();
@@ -294,7 +297,7 @@ export function createGuns(X) {
       if (!I && !P.doll && !P.knocked) { if (P.car) { const s = rayCar(bF, bD, P.car); if (s !== null && s < best) { best = s; kind = "ride"; hit = P; } } else body(P, P.x, P.z, P.y || 0); }
       const to = bF.clone().addScaledVector(bD, best), fall = clamp(1.15 - best / (w.rng * 1.3), 0.35, 1);
       if (kind === "body" && hit === P) hurtPlayer((w.pel ? rnd(3, 5.4) : clamp(w.dmg * 0.42, 6, 14) * (w.auto ? 0.42 : 1)) * (head ? 1.4 : 1) * rnd(0.85, 1.15), n.x, n.z, nameBy(n));
-      else if (kind === "body") hurtNpc(hit, (w.pel ? w.dmg * 1.1 : w.dmg * 0.62) * fall * (head ? 1.7 : 1) * rnd(0.9, 1.1), { by: n, at: to, dir: bD.clone(), k: w.pel ? 4.2 : 2.6, head });
+      else if (kind === "body") hurtNpc(hit, (w.pel ? w.dmg * 1.6 : w.dmg * 0.95) * fall * (head ? 1.5 : 1) * rnd(0.9, 1.1), { by: n, at: to, dir: bD.clone(), k: w.pel ? 4.2 : 2.6, head });
       else if (kind === "ride" && Math.random() < 0.35) hurtPlayer((w.pel ? 3 : 6) * rnd(0.8, 1.2), n.x, n.z, nameBy(n));
       if (far < 130) { if (i < 3) tracer(mz, to); if (kind !== "none") puff(to, kind === "body" ? "body" : kind === "wall" ? "wall" : "metal"); }
     }
@@ -395,7 +398,7 @@ export function createGuns(X) {
   window.addEventListener("blur", () => { fireDown = aimHold = false; });
 
   return { arc, arcEnd, muzzle,
-    update, render, poseHero, poseNpc, poseBot, setHoldOf, shotBy, blowBy, npcShoot, armNpc, holdPose, handsUp, setHold, enemyShot, hurtPlayer, hurtNpc, hurtTarget, select, cycle, aiming, armed, isGun, startReload, puff, flash, tracer, sound, cast,
+    update, render, plate, poseHero, poseNpc, poseBot, setHoldOf, shotBy, blowBy, npcShoot, armNpc, holdPose, handsUp, setHold, enemyShot, hurtPlayer, hurtNpc, hurtTarget, select, cycle, aiming, armed, isGun, startReload, puff, flash, tracer, sound, cast,
     get cur() { return cur; }, W, slot, get aimK() { return aimK; }, get kick() { return kick; }, get held() { return held; }, get dead() { return dead; },
     stopFire: () => { fireDown = aimHold = aimT = false; }, stopAim: () => { aimT = false; }, scoped: () => aimT || aimHold, press: (v) => { fireDown = v; fired = false; }, setAim: (v) => { aimT = v; },
     guardPose: (p) => { const f = foe(p); if (!f.id) setHold(f, p.gunId); holdPose(p.rig, f, { aim: 0, pitch: 0, kick: 0, mv: false, ph: performance.now() / 900, run: false }); },

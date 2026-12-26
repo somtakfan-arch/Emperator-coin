@@ -3,11 +3,10 @@
 import { EXT } from "./light.js";
 
 export const PRESETS = {
-  // scale и maxPx — в каком размере считается сцена, out — в каком размере накапливается готовый кадр
-  low: { scale: 0.67, msaa: 0, taa: true, lite: true, ao: 0, gi: false, ssr: 0, vol: 0, shadow: 1024, taps: 0.5, maxPx: 0.95e6, out: 2.1e6 },
-  mid: { scale: 0.75, msaa: 0, taa: true, ao: 6, gi: false, ssr: 0, vol: 0, shadow: 2048, taps: 0.45, maxPx: 1.35e6, out: 3.7e6 },
-  high: { scale: 0.86, msaa: 0, taa: true, ao: 9, gi: true, ssr: 18, vol: 14, shadow: 2048, taps: 0.58, maxPx: 2e6, out: 3.7e6 },
-  ultra: { scale: 1, msaa: 0, taa: true, ao: 16, gi: true, ssr: 32, vol: 24, shadow: 4096, taps: 1, maxPx: 3.7e6, out: 8.3e6 },
+  low: { scale: 0.75, msaa: 0, taa: false, ao: 0, gi: false, ssr: 0, vol: 0, shadow: 1024, taps: 0.5, maxPx: 1.1e6 },
+  mid: { scale: 0.85, msaa: 0, taa: true, ao: 6, gi: false, ssr: 0, vol: 0, shadow: 2048, taps: 0.45, maxPx: 1.5e6 },
+  high: { scale: 1, msaa: 0, taa: true, ao: 9, gi: true, ssr: 18, vol: 14, shadow: 2048, taps: 0.58, maxPx: 2.2e6 },
+  ultra: { scale: 1, msaa: 0, taa: true, ao: 16, gi: true, ssr: 32, vol: 24, shadow: 4096, taps: 1, maxPx: 4e6 },
 };
 
 export function createPost(THREE, renderer) {
@@ -17,7 +16,7 @@ export function createPost(THREE, renderer) {
   const V2 = () => ({ value: new THREE.Vector2() }), T = () => ({ value: null }), F = (v = 0) => ({ value: v }), M4 = () => ({ value: new THREE.Matrix4() });
   const pass = (fs, u, o = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: "varying vec2 vUv;\n#define tx(s, u) textureLod(s, u, 0.0)\n" + fs, uniforms: u, depthTest: false, depthWrite: false, toneMapped: false, ...o });
   const rt = (w, h, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
-  const LEV = 6; let mode = "off", Q = PRESETS.high, W = 0, H = 0, w = 0, h = 0, ow = 0, oh = 0, full = null, main = null, gi = null, gi2 = null, ssr = null, vol = null, vol2 = null, comb = null, hist = [], down = [], up = [], fr = 0, lastScene = null, scaleK = 1, maxK = 1, pre = true;
+  const LEV = 6; let mode = "off", Q = PRESETS.high, W = 0, H = 0, w = 0, h = 0, main = null, gi = null, gi2 = null, ssr = null, vol = null, vol2 = null, comb = null, hist = [], down = [], up = [], fr = 0, lastScene = null, scaleK = 1, maxK = 1, pre = true;
 
   const NOISE = "uniform float uF; float ign(float k) { return fract(52.9829189 * fract(dot(gl_FragCoord.xy + (uF + k) * 5.588238, vec2(0.06711056, 0.00583715)))); }";
   const DEP = `uniform highp sampler2D d; uniform vec4 cam; // near, far, tan(fov/2)*aspect, tan(fov/2)
@@ -87,35 +86,23 @@ void main() {
   gl_FragColor = vec4(good(c), 1.0);
 }`, { t: T(), tG: T(), tR: T(), tV: T(), uAO: F(1), uGI: F(1) });
 
-  // Сглаживание по времени: каждый кадр снят с крошечным сдвигом, прошлые кадры находим по глубине. Память о прошлых кадрах хранится в размере экрана,
-  // а сцена считается меньше: за несколько кадров сдвиги покрывают каждую точку экрана, и картинка выходит чёткой, как если бы считалась целиком
-  const mTAA = pass(`${DEP} ${OK} uniform sampler2D t, tH; uniform mat4 iVP, pVP; uniform vec2 px, ho, jit; uniform float uReset, uLock;
+  // сглаживание по времени: каждый кадр снят с крошечным сдвигом, прошлые кадры находим по глубине
+  const mTAA = pass(`${DEP} ${OK} uniform sampler2D t, tH; uniform mat4 iVP, pVP; uniform vec2 px; uniform float uReset, uLock;
 vec3 Y(vec3 c) { c = c / (1.0 + max(c.r, max(c.g, c.b))); return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25))); }
 vec3 iY(vec3 y) { vec3 c = vec3(y.x + y.y - y.z, y.x + y.z, y.x - y.y - y.z); c = max(c, 0.0); return c / max(1e-3, 1.0 - max(c.r, max(c.g, c.b))); }
-vec3 cr(vec2 u) { vec2 s = u / ho, c = floor(s - 0.5) + 0.5, f = s - c, w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w = w1 + w2, o = w2 / w; vec2 a = (c - 1.0) * ho, b = (c + 2.0) * ho, m = (c + o) * ho;
+vec3 cr(vec2 u) { vec2 s = u / px, c = floor(s - 0.5) + 0.5, f = s - c, w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f), w = w1 + w2, o = w2 / w; vec2 a = (c - 1.0) * px, b = (c + 2.0) * px, m = (c + o) * px;
   vec4 r = vec4(tx(tH, vec2(m.x, a.y)).rgb, 1.0) * w.x * w0.y + vec4(tx(tH, vec2(a.x, m.y)).rgb, 1.0) * w0.x * w.y + vec4(tx(tH, m).rgb, 1.0) * w.x * w.y + vec4(tx(tH, vec2(b.x, m.y)).rgb, 1.0) * w3.x * w.y + vec4(tx(tH, vec2(m.x, b.y)).rgb, 1.0) * w.x * w3.y; return max(r.rgb / r.a, 0.0); }
 vec3 clipB(vec3 h, vec3 c, vec3 e) { vec3 v = h - c, a = abs(v / max(e, 1e-4)); float m = max(a.x, max(a.y, a.z)); return m > 1.0 ? c + v / m : h; }
 void main() {
-  // ip — где эта точка экрана на снимке этого кадра, dd — на сколько точек экрана от неё ушёл каждый из девяти соседних замеров
-  vec2 ip = vUv / px - jit, c0 = floor(ip) + 0.5, rs = px / ho, bo = c0; float dm = 1.0, ws = 0.0, wm = 0.0, n = 0.0; vec3 m1 = vec3(0.0), m2 = vec3(0.0), yc = vec3(0.0);
-  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
-#ifdef LITE
-    if (i * j != 0) continue;
-#endif
-    vec2 c = c0 + vec2(float(i), float(j)), u = c * px, dd = (c - ip) * rs; float q = tx(d, u).r; if (q < dm) { dm = q; bo = c; } vec3 y = Y(tx(t, u).rgb); m1 += y; m2 += y * y; n += 1.0; float k = exp(-dot(dd, dd) * 1.9); yc += y * k; ws += k; wm = max(wm, k);
-  }
-  yc /= max(ws, 1e-5); vec3 cur = iY(yc); if (uReset > 0.5) { gl_FragColor = vec4(okc(cur) ? cur : vec3(0.0), 1.0); return; }
-  m1 /= n; vec3 sg = sqrt(max(m2 / n - m1 * m1, 0.0)) * 1.3 + 0.002; vec2 u0 = (bo + jit) * px; vec4 wp = iVP * vec4(u0 * 2.0 - 1.0, dm * 2.0 - 1.0, 1.0); wp /= wp.w; vec4 pp = pVP * wp; vec2 hu = vUv - (u0 - (pp.xy / pp.w * 0.5 + 0.5));
-#ifdef LITE
-  vec3 h = Y(tx(tH, hu).rgb), hc = clipB(h, m1, sg); float e = distance(h, hc);
-#else
+  vec3 cur = tx(t, vUv).rgb; if (uReset > 0.5) { gl_FragColor = vec4(cur, 1.0); return; }
+  float dm = 1.0; vec2 bo = vec2(0.0); vec3 m1 = vec3(0.0), m2 = vec3(0.0), yc = Y(cur);
+  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) { vec2 o = vec2(float(i), float(j)); float q = tx(d, vUv + o * px).r; if (q < dm) { dm = q; bo = o; } vec3 y = Y(tx(t, vUv + o * px).rgb); m1 += y; m2 += y * y; }
+  m1 /= 9.0; vec3 sg = sqrt(max(m2 / 9.0 - m1 * m1, 0.0)) * 1.3 + 0.002; vec2 u0 = vUv + bo * px; vec4 wp = iVP * vec4(u0 * 2.0 - 1.0, dm * 2.0 - 1.0, 1.0); wp /= wp.w; vec4 pp = pVP * wp; vec2 hu = vUv - (u0 - (pp.xy / pp.w * 0.5 + 0.5));
   vec3 h = Y(cr(hu)), hc = clipB(h, m1, sg); float e = distance(h, hc);
-#endif
   if (Zd(dm) < uLock) { vec3 k = Y(tx(tH, vUv).rgb), kc = clipB(k, m1, sg); if (distance(k, kc) < e) { hc = kc; e = distance(k, kc); } } // то, что едет вместе с камерой: герой, своя тачка
-  // замер попал рядом с точкой — верим ему больше, мимо — держимся за память
-  float a = mix(min(0.07 * rs.x * rs.y, 0.24) * min(1.0, wm * 1.25), 0.2, clamp(e * 6.0, 0.0, 1.0)); if (hu.x < 0.0 || hu.x > 1.0 || hu.y < 0.0 || hu.y > 1.0) a = 1.0;
+  float a = mix(0.07, 0.2, clamp(e * 6.0, 0.0, 1.0)); if (hu.x < 0.0 || hu.x > 1.0 || hu.y < 0.0 || hu.y > 1.0) a = 1.0;
   vec3 res = iY(mix(hc, yc, a)); gl_FragColor = vec4(okc(res) ? min(res, vec3(500.0)) : cur, 1.0);
-}`, { d: T(), t: T(), tH: T(), cam: { value: new THREE.Vector4() }, px: V2(), ho: V2(), jit: V2(), iVP: M4(), pVP: M4(), uReset: F(1), uLock: F(9) });
+}`, { d: T(), t: T(), tH: T(), cam: { value: new THREE.Vector4() }, px: V2(), iVP: M4(), pVP: M4(), uReset: F(1), uLock: F(9) });
 
   const mCopy = pass(`uniform sampler2D t; void main() { gl_FragColor = vec4(tx(t, vUv).rgb, 1.0); }`, { t: T() });
   // ───────── свечение ─────────
@@ -150,18 +137,13 @@ void main() {
   gl_FragColor = vec4(c, 1.0);
 }`, U);
 
-  const free = (L) => { for (const r of L) { r?.depthTexture?.dispose(); r?.dispose(); } };
-  function inner() { free([main, gi, gi2, ssr, vol, vol2, comb, ...down, ...up]); main = gi = gi2 = ssr = vol = vol2 = comb = null; down = []; up = []; }
-  function drop() { inner(); free([full, ...hist]); full = null; hist = []; W = H = ow = oh = 0; }
+  function drop() { for (const r of [main, gi, gi2, ssr, vol, vol2, comb, ...hist, ...down, ...up]) { r?.depthTexture?.dispose(); r?.dispose(); } main = gi = gi2 = ssr = vol = vol2 = comb = null; hist = []; down = []; up = []; W = H = 0; }
   function alloc() {
-    const s = renderer.getDrawingBufferSize(new THREE.Vector2()), k = Math.min(Q.scale, Math.sqrt((Q.maxPx * maxK) / Math.max(1, s.x * s.y))) * scaleK; if (s.x === W && s.y === H && main && Math.abs(main.width - Math.round(s.x * k)) < 2) return;
-    // сменилась только чёткость сцены: память о прошлых кадрах остаётся, и подстройка под видеокарту проходит незаметно
-    const keep = s.x === W && s.y === H && hist.length; if (keep) inner(); else drop(); W = s.x; H = s.y; w = Math.round(W * k); h = Math.round(H * k);
-    if (!keep) { const q = Q.taa ? Math.max(k, Math.min(1, Math.sqrt((Q.out * maxK) / (W * H)))) : k; ow = Math.round(W * q); oh = Math.round(H * q); hist = Q.taa ? [rt(ow, oh), rt(ow, oh)] : []; fr = 0; lastScene = null; }
-    main = rt(w, h, { depthBuffer: true, samples: Q.msaa }); main.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); comb = rt(w, h);
+    const s = renderer.getDrawingBufferSize(new THREE.Vector2()), k = Math.min(Q.scale, Math.sqrt((Q.maxPx * maxK) / Math.max(1, s.x * s.y))) * scaleK; if (s.x === W && s.y === H && main && Math.abs(main.width - Math.round(s.x * k)) < 2) return; drop(); W = s.x; H = s.y; w = Math.round(W * k); h = Math.round(H * k);
+    main = rt(w, h, { depthBuffer: true, samples: Q.msaa }); main.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); comb = rt(w, h); hist = [rt(w, h), rt(w, h)];
     if (Q.ao) { const d = mode === "ultra" ? 1.5 : 2; gi = rt(w / d, h / d); gi2 = rt(w / d, h / d); } if (Q.ssr) { const d = mode === "ultra" ? 1 : 2; ssr = rt(w / d, h / d); } if (Q.vol) { vol = rt(w / 3, h / 3); vol2 = rt(w / 3, h / 3); }
-    let a = w / 2, b = h / 2; for (let i = 0; i < LEV; i++) { down.push(rt(a, b)); if (i < LEV - 1) up.push(rt(a, b)); a /= 2; b /= 2; } if (keep) return;
-    const def = (m, o) => { m.defines = o; m.needsUpdate = true; }; def(mGI, { TAPS: Math.max(1, Q.ao), ...(Q.gi ? { GI: 1 } : {}) }); def(mSSR, { STEPS: Math.max(1, Q.ssr) }); def(mVol, { STEPS: Math.max(1, Q.vol) }); def(mComb, { ...(Q.ao ? { AO: 1 } : {}), ...(Q.ssr ? { SSR: 1 } : {}), ...(Q.vol ? { VOL: 1 } : {}) }); def(mTAA, Q.lite ? { LITE: 1 } : {}); def(mOut, mode === "low" ? {} : { DOF: 1 });
+    let a = w / 2, b = h / 2; for (let i = 0; i < LEV; i++) { down.push(rt(a, b)); if (i < LEV - 1) up.push(rt(a, b)); a /= 2; b /= 2; } fr = 0; lastScene = null;
+    const def = (m, o) => { m.defines = o; m.needsUpdate = true; }; def(mGI, { TAPS: Math.max(1, Q.ao), ...(Q.gi ? { GI: 1 } : {}) }); def(mSSR, { STEPS: Math.max(1, Q.ssr) }); def(mVol, { STEPS: Math.max(1, Q.vol) }); def(mComb, { ...(Q.ao ? { AO: 1 } : {}), ...(Q.ssr ? { SSR: 1 } : {}), ...(Q.vol ? { VOL: 1 } : {}) }); def(mOut, mode === "low" ? {} : { DOF: 1 });
   }
   // ───────── сборка шейдеров ─────────
   // Новая сцена или другая графика: собираем все шейдеры заранее, драйвер раскладывает их по ядрам. Отдаём ему понемногу: так видеокарта
@@ -254,7 +236,7 @@ void main() {
   function render(scene, cam, look) {
     alloc(); const flow = !gated; gated = false; if (!ready(scene, cam, flow)) return false; const shadow = renderer.shadowMap.autoUpdate, tm = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; cam.updateMatrixWorld(); cam.updateProjectionMatrix();
     vp.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse.copy(cam.matrixWorld).invert()); ivp.copy(vp).invert(); const cut = scene !== lastScene; lastScene = scene;
-    let jx = 0, jy = 0; if (Q.taa) { const i = (fr % Math.max(12, Math.min(32, Math.ceil(8 * (ow / w) ** 2)))) + 1; jx = hal(i, 2) - 0.5; jy = hal(i, 3) - 0.5; cam.projectionMatrix.elements[8] += (jx * 2) / w; cam.projectionMatrix.elements[9] += (jy * 2) / h; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); }
+    if (Q.taa) { const i = (fr % 12) + 1, jx = hal(i, 2) - 0.5, jy = hal(i, 3) - 0.5; cam.projectionMatrix.elements[8] += (jx * 2) / w; cam.projectionMatrix.elements[9] += (jy * 2) / h; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); }
     api.grain?.(Q.taa ? (fr % 61) + 1 : 0); // край волос: узор точек на этот кадр
     renderer.setRenderTarget(main); renderer.setClearAlpha(1); renderer.clear(); const S = (sight = look.sight || null); if (S) S.pass = 1; renderer.autoClearDepth = !depthFirst(scene, cam); renderer.render(scene, cam); renderer.autoClearDepth = true; if (S) S.pass = 0; info.calls = renderer.info.render.calls; info.tris = renderer.info.render.triangles; api.grain?.(0); renderer.shadowMap.autoUpdate = false; if (Q.taa) cam.updateProjectionMatrix();
     const t = Math.tan((cam.fov * Math.PI) / 360) / (cam.zoom || 1), C = [cam.near, cam.far, t * cam.aspect, t], D = main.depthTexture, set = (m, o) => { for (const k in o) { const u = m.uniforms[k]; Array.isArray(o[k]) ? u.value.set(...o[k]) : (u.value = o[k]); } }; const n = fr % 64;
@@ -262,18 +244,18 @@ void main() {
     if (Q.ssr) { set(mSSR, { d: D, t: main.texture, cam: C, px: [1 / w, 1 / h], uF: n }); run(mSSR, ssr); }
     const csm = look.csm, vOn = Q.vol && csm?.on && csm.L[1].shadow.map && look.dens > 0; if (vOn) { set(mVol, { d: D, cam: C, uF: n, s1: csm.L[1].shadow.map.texture, s2: csm.L[2].shadow.map?.texture || csm.L[1].shadow.map.texture, dens: look.dens }); mVol.uniforms.m1.value.copy(csm.L[1].shadow.matrix); mVol.uniforms.m2.value.copy(csm.L[2].shadow.matrix); mVol.uniforms.iv.value.copy(cam.matrixWorld); mVol.uniforms.eye.value.setFromMatrixPosition(cam.matrixWorld); mVol.uniforms.sunV.value.copy(look.sunV); mVol.uniforms.sunC.value.copy(look.sunCol); run(mVol, vol); set(mBlur, { d: D, t: vol.texture, cam: C, px: [1 / vol.width, 1 / vol.height], dir: [1, 0] }); run(mBlur, vol2); set(mBlur, { t: vol2.texture, dir: [0, 1] }); run(mBlur, vol); } else if (vol) { renderer.setRenderTarget(vol); renderer.setClearColor(0, 1); renderer.clear(); }
     set(mComb, { t: main.texture, tG: gi?.texture || null, tR: ssr?.texture || null, tV: vol?.texture || null, uAO: look.ao ?? 0.95, uGI: look.gi ?? 1 }); run(mComb, comb); let img = comb;
-    if (Q.taa) { const a = hist[fr & 1], b = hist[(fr + 1) & 1]; set(mTAA, { d: D, t: comb.texture, tH: b.texture, cam: C, px: [1 / w, 1 / h], ho: [1 / ow, 1 / oh], jit: [jx, jy], uReset: cut || fr === 0 ? 1 : 0, uLock: look.lock ?? 9 }); mTAA.uniforms.iVP.value.copy(ivp); mTAA.uniforms.pVP.value.copy(pvp); run(mTAA, a); img = a; } pvp.copy(vp);
+    if (Q.taa) { const a = hist[fr & 1], b = hist[(fr + 1) & 1]; set(mTAA, { d: D, t: comb.texture, tH: b.texture, cam: C, px: [1 / w, 1 / h], uReset: cut || fr === 0 ? 1 : 0, uLock: look.lock ?? 9 }); mTAA.uniforms.iVP.value.copy(ivp); mTAA.uniforms.pVP.value.copy(pvp); run(mTAA, a); img = a; } pvp.copy(vp);
     // снег и дождь кладём после сглаживания: за кадр они успевают улететь, и оно размазало бы их
-    if (look.fx?.scene.visible) { const to = Q.taa ? (full ||= rt(ow, oh)) : comb; if (Q.taa) { set(mCopy, { t: img.texture }); run(mCopy, full); img = full; } look.fx.wire(D, cam, to.width, to.height); const ac = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(to); renderer.render(look.fx.scene, cam); renderer.autoClear = ac; }
+    if (look.fx?.scene.visible) { if (Q.taa) { set(mCopy, { t: img.texture }); run(mCopy, comb); img = comb; } look.fx.wire(D, cam, w, h); const ac = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(comb); renderer.render(look.fx.scene, cam); renderer.autoClear = ac; }
     set(mBright, { t: img.texture, px: [1 / w, 1 / h], thr: look.thr ?? 1 }); run(mBright, down[0]); for (let i = 1; i < LEV; i++) { set(mDown, { t: down[i - 1].texture, px: [1 / down[i - 1].width, 1 / down[i - 1].height] }); run(mDown, down[i]); }
     let last = down[LEV - 1]; for (let i = LEV - 2; i >= 0; i--) { set(mUp, { t: last.texture, t2: down[i].texture, px: [0.5 / last.width, 0.5 / last.height], k: 0.9 }); run(mUp, up[i]); last = up[i]; }
-    set(mOut, { t: img.texture, tB: last.texture, d: D, cam: C, px: [1 / img.width, 1 / img.height], uExp: look.exposure, uBloom: look.bloom * 0.92, uDusk: look.dusk, uNight: look.night, uSat: look.sat ?? 1, uAsp: W / H, uDof: look.dof || [0, 0, 0], uSharp: Q.taa ? 0.62 : 0.2 }); U.uT.value = (U.uT.value + 1.37) % 97;
+    set(mOut, { t: img.texture, tB: last.texture, d: D, cam: C, px: [1 / w, 1 / h], uExp: look.exposure, uBloom: look.bloom * 0.92, uDusk: look.dusk, uNight: look.night, uSat: look.sat ?? 1, uAsp: W / H, uDof: look.dof || [0, 0, 0], uSharp: Q.taa ? 0.62 : 0.2 }); U.uT.value = (U.uT.value + 1.37) % 97;
     if (look.sun) { U.uSunP.value.set(look.sun.x, look.sun.y, look.sun.k); U.uSunC.value.copy(look.sunC); } else U.uSunP.value.z = 0; run(mOut, null); renderer.toneMapping = tm; renderer.shadowMap.autoUpdate = shadow; fr++; return true;
   }
   // разрешение внутри кадра можно менять на ходу, если видеокарта не успевает
   const late = () => { const L = renderer.info.programs.filter((p) => !known.has(p)); return L.map((p) => p.name + " " + String(p.cacheKey).slice(-70).replace(/\s+/g, " ")); };
   // карты теней видят ещё слой 3: там упрощённые копии людей и предметов, сами они в кадр не попадают. Что закрыто домами, решает sight.js
   let sight = null; { const SM = renderer.shadowMap, f = SM.render; SM.render = function (l, s, c) { const m = c.layers.mask, p = sight?.pass; c.layers.enable(3); if (p) sight.pass = 2; try { f.call(this, l, s, c); } finally { c.layers.mask = m; if (p) sight.pass = p; } }; }
-  const api = { pictures, late, more: [], get main() { return main; }, PRE, set pre(v) { pre = v; }, set maxK(v) { maxK = v; }, render, gate: (scene, cam) => { alloc(); gated = true; return ready(scene, cam); }, setMode, drop, info, PRESETS, stat, onWait: null, grain: null, fx: null, mark() { dirty = true; }, get waiting() { return !!wait; }, get fresh() { return fresh.length; }, get mode() { return mode; }, get q() { return Q; }, get size() { return [w, h, ow, oh, W, H]; }, set scaleK(v) { scaleK = v; }, get scaleK() { return scaleK; }, reset() { fr = 0; } };
+  const api = { pictures, late, more: [], get main() { return main; }, PRE, set pre(v) { pre = v; }, set maxK(v) { maxK = v; }, render, gate: (scene, cam) => { alloc(); gated = true; return ready(scene, cam); }, setMode, drop, info, PRESETS, stat, onWait: null, grain: null, fx: null, mark() { dirty = true; }, get waiting() { return !!wait; }, get fresh() { return fresh.length; }, get mode() { return mode; }, get q() { return Q; }, set scaleK(v) { scaleK = v; }, get scaleK() { return scaleK; }, reset() { fr = 0; } };
   return api;
 }
