@@ -51,7 +51,7 @@ export function createSpoils(THREE, X, Q) {
     const b = n.b?.r ? n.b : null, S = [], bits = [], at = { x: n.x, z: n.z }, add = (id, k = 1, e) => { if (k > 0) S.push({ id, n: k, ...e }); }, ch = Math.random;
     let gun = null, kind = b?.bag || "pockets", cash = 0; const arms = [];
     if (b) {
-      const L = b.lvl, g = b.guns[b.cur]; gun = { id: g.id, mag: g.mag || 0 }; for (const q of b.guns) if (q !== g) add(q.id, 1, { mag: q.mag || 0 }); arms.push(...b.guns.map((q) => q.id));
+      const L = b.lvl, G2 = b.guns || [], g = G2[b.cur] || G2[0]; if (g) gun = { id: g.id, mag: g.mag || 0 }; for (const q of G2) if (q !== g) add(q.id, 1, { mag: q.mag || 0 }); arms.push(...G2.map((q) => q.id));
       if (b.bag && ch() < 0.12 + L * 0.016) { const id = pick(SPARE[ch() < 0.15 ? 4 : clamp(Math.floor(L / 4), 0, 4)]); if (!arms.includes(id)) { add(id, 1, { mag: ri(0, WEAPONS[id].mag) }); arms.push(id); } }
       add("medkit", b.med + (ch() < 0.4 ? 1 : 0)); add("bandage", ri(0, 3)); if (ch() < 0.12 + L * 0.022) add(L > 11 && ch() < 0.5 ? "vest2" : "vest1");
       if (ch() < 0.35) add("picks", ri(2, 6)); if (ch() < 0.08 + L * 0.008) add("charge"); if (ch() < 0.12) add("jammer"); if (ch() < 0.22) add("energy", ri(1, 2));
@@ -95,7 +95,7 @@ export function createSpoils(THREE, X, Q) {
   // человека вырубили: v — с какой скоростью отлетел
   function spill(n, v) {
     if (n.sp && list.includes(n.sp)) return n.sp; const r = fill(n); n.sp = r; list.push(r); if (list.length > MOST) gone(list.find((q) => q !== r && hyp(q.x - P.x, q.z - P.z) > 12) || list[0]);
-    if (r.gun) { toss({ type: "gun", id: r.gun.id, mag: r.gun.mag, rec: r }, n.x, n.z, v); if (n.b?.r) { n.b.guns = n.b.guns.filter((q) => q.id !== r.gun.id); n.b.cur = 0; } else if (n.b) n.b.guns = null; }
+    if (r.gun) { toss({ type: "gun", id: r.gun.id, mag: r.gun.mag, rec: r }, n.x, n.z, v); if (n.b?.r) { n.b.guns = (n.b.guns || []).filter((q) => q.id !== r.gun.id); n.b.cur = 0; } else if (n.b) n.b.guns = null; }
     if (r.kind !== "pockets") { X.setBag(n.rig, null); toss({ type: "bag", id: r.kind, rec: r }, n.x, n.z, v); }
     for (const q of r.bits) toss({ type: "bit", id: q.id, n: q.n, rec: r }, n.x, n.z, v); return r;
   }
@@ -131,15 +131,17 @@ export function createSpoils(THREE, X, Q) {
     if (rank(r.kind) > rank(b.bag) && !r.worn) { b.bag = r.kind; X.setBag(n.rig, r.kind); } const arms = r.gun && things.some((o) => o.rec === r && o.type === "gun") ? [r.gun] : [];
     for (const o of things) if (o.rec === r && o.type === "bit" && o.id === "cash") b.cash += o.n;
     for (const s of r.slots) if (s) { if (s.id === "cash") b.cash += s.n; else if (s.id === "medkit") b.med = Math.min(6, b.med + s.n); else if (LOOT[s.id]) for (let i = 0; i < s.n && b.loot.length < cap(n); i++) b.loot.push(s.id); else if (WEAPONS[s.id]) arms.push(s); }
-    const top = arms.sort((p, q) => WEAPONS[q.id].price - WEAPONS[p.id].price)[0]; if (top && WEAPONS[top.id].price > Math.max(...b.guns.map((g) => WEAPONS[g.id].price))) { b.guns = [{ id: top.id, mag: WEAPONS[top.id].mag || 0 }, b.guns[0]]; b.cur = 0; n.gunId = top.id; }
+    const top = arms.sort((p, q) => WEAPONS[q.id].price - WEAPONS[p.id].price)[0]; if (top && WEAPONS[top.id].price > Math.max(0, ...(b.guns || []).map((g) => WEAPONS[g.id].price))) { b.guns = [{ id: top.id, mag: WEAPONS[top.id].mag || 0 }, b.guns?.[0]].filter(Boolean); b.cur = 0; n.gunId = top.id; }
     gone(r);
   }
   // сам очнулся: не успели обыскать — собрал своё, обыскали — убегает пустой
   function back(n) {
-    const b = n.b, r = n.sp; n.sp = null; if (!r) return true; const mine = !r.seen && list.includes(r) && things.some((o) => o.rec === r && o.type === "gun");
-    if (mine) { b.guns.unshift({ id: r.gun.id, mag: r.gun.mag }); b.cur = 0; if (b.bag) X.setBag(n.rig, b.bag); r.n = null; gone(r); return true; }
+    const b = n.b, r = n.sp; n.sp = null; if (!r) return !b.dead || b.guns?.length > 0; const mine = !r.seen && list.includes(r) && things.some((o) => o.rec === r && o.type === "gun");
+    if (mine) { b.guns = [{ id: r.gun.id, mag: r.gun.mag }, ...(b.guns || [])].slice(0, 2); b.cur = 0; n.gunId = r.gun.id; if (b.bag) X.setBag(n.rig, b.bag); r.n = null; gone(r); return true; }
     r.n = null; b.guns = [{ id: "knife", mag: 0 }]; b.cur = 0; b.loot = []; b.cash = 0; b.med = 0; b.poor = true; return false;
   }
+  // мент или бандит встал сам: свой ствол поднимает, если его никто не тронул. Обысканный уходит, вещи остаются лежать
+  function rose(n) { const r = n.sp; if (!r || n.b?.r) return; if (!r.seen && things.some((o) => o.rec === r && o.type === "gun")) { r.n = n.sp = null; gone(r); } else forget(n); }
   const forget = (n) => { if (n.sp) { n.sp.n = null; n.sp = null; } }; // хозяина переселили, вещи остались лежать
 
   // ───────── кадр ─────────
@@ -158,5 +160,5 @@ export function createSpoils(THREE, X, Q) {
     if (got && (got.t -= dt) <= 0) { api.toast([got.cash ? `+${fmt(got.cash)}` : "", got.ammo ? `патроны +${got.ammo}` : ""].filter(Boolean).join(", "), 1000); got = null; api.persist(); }
   }
   function clear() { for (const r of [...list]) gone(r); for (const o of [...things]) kill(o); }
-  return { spill, frisk, step, rob, back, forget, clear, stock, title, list, things, open, cap, wear, POOL };
+  return { spill, frisk, step, rob, back, rose, forget, clear, stock, title, list, things, open, cap, wear, POOL };
 }

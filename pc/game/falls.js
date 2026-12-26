@@ -147,7 +147,7 @@ export function createFalls(THREE, Q) {
   // дальше он живёт сам
   function stand(e) {
     const d = e.d, w = e.w; w.x = d.root[0] + d.rise.sx; w.z = d.root[2] + d.rise.sz; w.dir = d.root[3]; w.dodge = T + 1.5; const r = [w.x, 0, w.z, w.dir]; rag.keep(d, r); if (e.kind === "hero") { P.moving = false; Q.face(P.dir); return; }
-    const angry = Math.random() < 0.35 && e.hard < 2; if (e.kind === "npc") { w.hp = null; w.cool = w.cop ? 0.6 : 8; w.fallT = undefined; w.state = w.after || (w.cop && (w.back === "chase" || X.heat() >= 1) ? "chase" : w.gang || w.goon ? "walk" : angry ? "walk" : "flee"); w.after = null; w.t = rnd(3, 6); w.lane = null; w.e = null; if (w.rig) w.rig.an && (w.rig.an.x = null); }
+    const angry = Math.random() < 0.35 && e.hard < 2; if (e.kind === "npc") { w.hp = null; w.cool = w.cop ? 0.6 : 8; w.fallT = undefined; w.state = w.after || (w.cop && (w.back === "chase" || X.heat() >= 1) ? "chase" : w.gang || w.goon ? "walk" : angry ? "walk" : "flee"); w.after = null; w.t = rnd(3, 6); w.lane = null; w.e = null; Q.rose?.(w); if (w.rig) w.rig.an && (w.rig.an.x = null); }
     else { w.kind = "amb"; w.e = null; w.lane = null; w.clip = null; w.limp = e.hard ? performance.now() + 4e4 : 0; if (angry) { w.mode = "talk"; w.t = rnd(3, 6); w.dir2 = Math.atan2(-(P.x - w.x), -(P.z - w.z)); } else { w.mode = "flee"; w.t = rnd(2.5, 5); w.rush = e.hard ? 2.2 : 0; } }
     if (angry && T - matT > 3) { matT = T; curse(w); }
   }

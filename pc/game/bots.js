@@ -174,7 +174,7 @@ export function createBots(X, Q) {
   }
 
   // ───────── драка ─────────
-  const gunOf = (n) => { const b = n.b; if (!b.guns) { const id = n.gunId || pick(n.cop ? ["pm", "pm", "aksu"] : GUNS[1]); n.gunId = id; b.guns = [{ id, mag: WEAPONS[id].mag || 0 }]; b.cur = 0; } return b.guns[b.cur]; };
+  const gunOf = (n) => { const b = n.b; if (!b.guns?.length) { const id = b.r ? "knife" : n.gunId || pick(n.cop ? ["pm", "pm", "aksu"] : GUNS[1]); n.gunId = id; b.guns = [{ id, mag: WEAPONS[id].mag || 0 }]; b.cur = 0; } return b.guns[b.cur] || b.guns[(b.cur = 0)]; }; // ствол мог вылететь из рук: тогда остаётся нож
   function reload(n, g, w) { const b = n.b; if (b.rel > 0 || !w.mag || g.mag >= w.mag) return; b.rel = w.load * rnd(1, 1.25); b.burst = 0; snd(n, w.cls === "shot" ? "cock" : "reload", 0.5, 1.5 / w.load); }
   function change(n) { const b = n.b; if (b.guns.length < 2 || b.swap > 0) return; b.cur = (b.cur + 1) % b.guns.length; b.rel = 0; b.burst = 0; b.swap = 0.35; }
   // куда рвануть: мимо врага за спину, вбок, назад лечиться, а если рядом стоит тачка, на капот и на крышу
@@ -276,7 +276,7 @@ export function createBots(X, Q) {
   // убежал далеко или убит: появляется снова за углом, иногда вместо него другой игрок
   function recycle(n) {
     const b = n.b; quit(n); if (n.doll) X.falls.drop(n); n.state = "bot"; n.t = 0; n.fallT = undefined; if (Math.random() < 0.3) { drop(n); return; } const at = spot(45, 105); if (!at) { b.gone = 2; n.x = P.x + 150; n.z = P.z; return; }
-    n.x = at[0]; n.z = at[1]; Object.assign(b, { y: 0, air: null, way: null, goal: null, foe: null, gone: 0, hp: b.max, heat: 0, tired: false, st: 100, cuff: 0, stuck: 0, away: null, live: 0 }); if (n.rig.an) n.rig.an.x = null; b.ph = b.perch = null; b.med = Math.max(b.med, 1); X.spoils.forget(n); if (b.dead || b.poor) { b.dead = b.poor = false; b.cash = Math.round(rnd(60, 300) * (1 + b.lvl * 0.1) / 10) * 10; b.guns = null; arm(n); X.setBag(n.rig, b.bag); if (b.killer && busy(b.killer) && Math.random() < 0.5) { b.grudge = b.killer; b.grudgeT = T + 90; } b.back = 1; }
+    n.x = at[0]; n.z = at[1]; Object.assign(b, { y: 0, air: null, way: null, goal: null, foe: null, gone: 0, hp: b.max, heat: 0, tired: false, st: 100, cuff: 0, stuck: 0, away: null, live: 0 }); if (n.rig.an) n.rig.an.x = null; b.ph = b.perch = null; b.med = Math.max(b.med, 1); X.spoils.forget(n); if (b.dead || b.poor || !(b.guns?.length > 1)) { b.dead = b.poor = false; b.cash = Math.round(rnd(60, 300) * (1 + b.lvl * 0.1) / 10) * 10; b.guns = null; arm(n); X.setBag(n.rig, b.bag); if (b.killer && busy(b.killer) && Math.random() < 0.5) { b.grudge = b.killer; b.grudgeT = T + 90; } b.back = 1; }
   }
   function fill(dt) {
     if ((fillT -= dt) > 0) return; fillT = 0.8; const want = Math.round((CROWD[Q.mode()] || 13) * (Q.mood?.() === "calm" ? 0.7 : 1)); if (list.length > want + 2) { const far = list.filter((n) => hyp(n.x - P.x, n.z - P.z) > 60 && !n.rig.root.visible).pop(); if (far) drop(far); return; }
@@ -362,8 +362,8 @@ export function createBots(X, Q) {
     if (b.gone > 0) { b.gone -= dt; n.rig.root.visible = false; if (b.gone <= 0) { if (b.shop) leaveShop(n); else recycle(n); } return; }
     if (b.car) { if (n.state === "down") { quit(n); return; } n.state = "bot"; rides.drive(n, dt); return; }
     if (b.pass) { const c = b.pass; n.x = c.x; n.z = c.z; n.dir = c.dir; b.sp = 0; n.rig.root.visible = false; if (!c.bot) { b.pass = null; b.goal = null; } return; }
-    if (n.state !== "bot" || b.dead || b.hp == null) { // встал после падения: своё подобрал или убегает пустой
-      n.state = "bot"; b.live = 0; b.hp ??= b.max * 0.5; b.yaw = n.dir; if (b.dead) { b.dead = false; const own = X.spoils.back(n); b.foe = null; b.goal = { k: "flee", x: n.x, z: n.z, t: own ? 7 : 25 }; }
+    if (n.state !== "bot" || b.dead || b.hp == null || n.sp) { // встал после падения: своё подобрал или убегает пустой
+      n.state = "bot"; b.live = 0; b.hp ??= b.max * 0.5; b.yaw = n.dir; const own = X.spoils.back(n); if (b.dead || !own) { b.dead = false; b.foe = null; b.goal = { k: "flee", x: n.x, z: n.z, t: own ? 7 : 25 }; }
     }
     if (dp > 185) { recycle(n); return; }
     if (b.cuff > 0) { b.cuff -= dt; n.hands = true; b.aim = 0; stand(n, dt, n.dir); if (b.cuff <= 0) { n.hands = false; if (ear(n) > 0.1) tell(`Полиция повязала ${nick(n)}`); recycle(n); } return; } n.hands = false;
