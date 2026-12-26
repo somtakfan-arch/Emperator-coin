@@ -147,7 +147,7 @@ export function patchGeo(G) {
     for (let k = 0; k < CARS.length; k += 5) {
       const x = CARS[k], z = CARS[k + 1];
       if (Math.floor(x / T) !== t.i || Math.floor(z / T) !== t.j) continue;
-      t.bar.push({ k: 0, h: 1.5, pts: carRect(x, z, CARS[k + 2], CARS[k + 3]) });
+      t.bar.push({ k: 0, h: 1.5, car: k, pts: carRect(x, z, CARS[k + 2], CARS[k + 3]) });
     }
   };
 }
@@ -223,7 +223,12 @@ export function createPirogovka(THREE, art, G, cutAt, cars3d, SPECS) {
     return geo;
   }
   // те же модели, что ездят по городу, только проще
-  const CAR_GEO = ["camry", "solaris", "kruzak"].map((id) => cars3d.parked(SPECS[id]));
+  // масса, скорость, с которой не держит, половины размеров
+  const LOOSE = {
+    bench: { m: 62, give: 3.4, h: 0.9, s: "wood3", bits: ["#a86f48", "#8a5a38"], n: 10, box: [0.9, 0.46, 0.24] }, bin: { m: 15, give: 1.2, h: 0.8, s: "clank1", bits: ["#d8d6cf", "#9a2a22", "#3a6a4a", "#d9c25a"], n: 13, box: [0.21, 0.4, 0.21] }, tank: { m: 130, give: 4.6, h: 1.3, s: "clank0", bits: ["#d8d6cf", "#8c1f1a", "#2f5f9a", "#c9b27a", "#30343a"], n: 22, box: [0.7, 0.65, 0.5] },
+    boll: { m: 34, give: 4.2, h: 0.9, s: "clank1", box: [0.08, 0.45, 0.08] }, arm: { m: 16, give: 0.9, h: 1.05, s: "clank1", bits: ["#d2282b", "#eeeeea"], n: 9, box: [2.05, 0.05, 0.05] }, box: { m: 70, give: 5.4, h: 1.1, s: "clank0", zap: 1, box: [0.21, 0.55, 0.18] }, sign: { m: 22, give: 2.8, h: 3, s: "clank1", tall: 1, box: [0.05, 1.5, 0.05] },
+  };
+  const CAR_ID = ["camry", "solaris", "kruzak"], CAR_GEO = CAR_ID.map((id) => cars3d.parked(SPECS[id])), STAND = CAR_ID.map((id) => ({ userData: { shape: id }, visible: true, parent: true }));
   const bodyM = cars3d.paint("#ffffff");
 
   // ───────── машины у тротуаров ─────────
@@ -238,9 +243,10 @@ export function createPirogovka(THREE, art, G, cutAt, cars3d, SPECS) {
   }
   function showCars(S, cam) {
     if (!sets || !S.sift(cand, cam, stale, 70, 5)) return; stale = false; for (const s of sets) { for (const L of s.lod) L[0].count = L[1].count = 0; s.dark.count = 0; }
-    for (const v of cand) { if (!v.on) continue; const s = sets[v.k], d = Math.hypot(v.x - cam.position.x, v.z - cam.position.z), L = s.lod[d < FAR[0] ? 0 : d < FAR[1] ? 1 : 2]; L[0].setMatrixAt(L[0].count, v.m); L[0].setColorAt(L[0].count++, v.c); L[1].setMatrixAt(L[1].count++, v.m); if (d < 150) s.dark.setMatrixAt(s.dark.count++, v.m); }
+    for (const v of cand) { if (!v.on || v.body) continue; const s = sets[v.k], d = Math.hypot(v.x - cam.position.x, v.z - cam.position.z), L = s.lod[d < FAR[0] ? 0 : d < FAR[1] ? 1 : 2]; L[0].setMatrixAt(L[0].count, v.m); L[0].setColorAt(L[0].count++, v.c); L[1].setMatrixAt(L[1].count++, v.m); if (d < 150) s.dark.setMatrixAt(s.dark.count++, v.m); }
     for (const s of sets) for (const m of [...s.lod.flat(), s.dark]) { m.visible = m.count > 0; if (m.count) for (const [a, w] of [[m.instanceMatrix, 16], [m.instanceColor, 3]]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * w); a.needsUpdate = true; } }
   }
+  const free = (t, k) => { const b = t.bar.find((b) => b.car === k); if (b) b.off = false; return b; }; // стенка вокруг машины: пропадает, когда машину сдвинули
   function dropCars(key) { let n = 0; for (const v of cand) if (v.key !== key) cand[n++] = v; if (n < cand.length) { cand.length = n; stale = true; } }
 
   // ───────── колоннада ротонды ─────────
@@ -360,14 +366,14 @@ export function createPirogovka(THREE, art, G, cutAt, cars3d, SPECS) {
     const B = byTile.get(t.i + "," + t.j);
     if (Math.floor(ROT.cx / T) === t.i && Math.floor(ROT.cz / T) === t.j) rotunda(grp, own);
     if (!B) return;
-    const add = (m) => m && grp.add(m);
+    const add = (m) => (m && grp.add(m), m), posts = (grp.userData.posts ||= []); // что можно снести: smash.js
     // машины у тротуаров
     for (let model = 0; model < 3; model++) {
       const list = B.cars.filter((k) => CARS[k + 3] === model);
       if (!list.length) continue;
       const set = (k) => { o3.position.set(CARS[k], 0, CARS[k + 1]); o3.rotation.set(0, CARS[k + 2], 0); o3.scale.set(1, 1, 1); };
       if (!sets) carSets(); const key = t.i + "," + t.j, paint = (m) => { list.forEach((k, i) => m.setColorAt(i, mc.set(PALETTE[CARS[k + 4]] || "#888"))); return m; };
-      for (const k of list) { set(k); o3.updateMatrix(); const x = CARS[k], z = CARS[k + 1]; cand.push({ key, k: model, x, z, m: o3.matrix.clone(), c: new THREE.Color(PALETTE[CARS[k + 4]] || "#888"), on: false, x0: x - 2.9, z0: z - 2.9, x1: x + 2.9, z1: z + 2.9, y0: 0, y1: 2.1 }); } stale = true;
+      for (const k of list) { set(k); o3.updateMatrix(); const x = CARS[k], z = CARS[k + 1]; cand.push({ key, k: model, x, z, m: o3.matrix.clone(), c: new THREE.Color(PALETTE[CARS[k + 4]] || "#888"), on: false, still: true, body: null, dir: CARS[k + 2], L: SPECS[CAR_ID[model]].L, W: SPECS[CAR_ID[model]].Wd, g: STAND[model], shape: CAR_ID[model], paint: PALETTE[CARS[k + 4]] || "#888", bar: free(t, k), x0: x - 2.9, z0: z - 2.9, x1: x + 2.9, z1: z + 2.9, y0: 0, y1: 2.1 }); } stale = true;
       for (const m of [paint(inst(sets[model].far[0], bodyM, list, set)), inst(sets[model].far[1], cars3d.MAT.roll, list, set)]) { m.userData.direct = true; m.layers.set(1); add(m); } // в отражениях хватает самых простых
     }
     // бордюры
@@ -391,23 +397,31 @@ export function createPirogovka(THREE, art, G, cutAt, cars3d, SPECS) {
     add(inst(G1, MAT.lamp, ents, (e) => { const s = SZ[e.kind]; at(e, 0.12, s.cy - 0.2, 0.3, 0.12, 0.14); }));
     // шлагбаумы во дворы
     const gates = B.gate.map((k) => { const a = GATE[k + 2], ax = -Math.sin(a), az = Math.cos(a); return { x: GATE[k], z: GATE[k + 1], ax, az }; });
-    add(inst(G1, M.gateBox, gates, (g) => { o3.position.set(g.x - g.ax * 2.15, 0.55, g.z - g.az * 2.15); o3.rotation.set(0, -Math.atan2(g.az, g.ax), 0); o3.scale.set(0.42, 1.1, 0.36); }, true));
-    add(inst(G1, M.arm, gates, (g) => { o3.position.set(g.x, 0.98, g.z); o3.rotation.set(0, -Math.atan2(g.az, g.ax), 0); o3.scale.set(4.1, 0.08, 0.08); }));
+    const boxes = add(inst(G1, M.gateBox, gates, (g) => { o3.position.set(g.x - g.ax * 2.15, 0.55, g.z - g.az * 2.15); o3.rotation.set(0, -Math.atan2(g.az, g.ax), 0); o3.scale.set(0.42, 1.1, 0.36); }, true));
+    const arms = add(inst(G1, M.arm, gates, (g) => { o3.position.set(g.x, 0.98, g.z); o3.rotation.set(0, -Math.atan2(g.az, g.ax), 0); o3.scale.set(4.1, 0.08, 0.08); }));
     // скамейки, урны, столбики
     const benches = B.bench.map((k) => [BENCH[k], BENCH[k + 1], BENCH[k + 2]]);
-    add(inst(G1, MAT.bench, benches, ([x, z, a]) => { o3.position.set(x, 0.45, z); o3.rotation.set(0, a, 0); o3.scale.set(1.8, 0.06, 0.45); }));
-    add(inst(G1, MAT.bench, benches, ([x, z, a]) => { o3.position.set(x - Math.sin(a) * 0.22, 0.75, z - Math.cos(a) * 0.22); o3.rotation.set(0, a, 0); o3.scale.set(1.8, 0.4, 0.05); }));
-    add(inst(G1, MAT.iron, benches, ([x, z, a]) => { o3.position.set(x, 0.22, z); o3.rotation.set(0, a, 0); o3.scale.set(1.6, 0.44, 0.38); }));
-    add(inst(G1, M.bin, B.bin.map((k) => [BIN[k], BIN[k + 1], BIN[k + 2]]), ([x, z, big]) => { o3.position.set(x, big ? 0.65 : 0.4, z); o3.rotation.set(0, 0, 0); o3.scale.set(big ? 1.4 : 0.42, big ? 1.3 : 0.8, big ? 1.0 : 0.42); }));
-    add(inst(G1, M.gateBox, B.boll.map((k) => [BOLL[k], BOLL[k + 1]]), ([x, z]) => { o3.position.set(x, 0.45, z); o3.rotation.set(0, 0, 0); o3.scale.set(0.16, 0.9, 0.16); }));
+    const seat = add(inst(G1, MAT.bench, benches, ([x, z, a]) => { o3.position.set(x, 0.45, z); o3.rotation.set(0, a, 0); o3.scale.set(1.8, 0.06, 0.45); }));
+    const back = add(inst(G1, MAT.bench, benches, ([x, z, a]) => { o3.position.set(x - Math.sin(a) * 0.22, 0.75, z - Math.cos(a) * 0.22); o3.rotation.set(0, a, 0); o3.scale.set(1.8, 0.4, 0.05); }));
+    const legs = add(inst(G1, MAT.iron, benches, ([x, z, a]) => { o3.position.set(x, 0.22, z); o3.rotation.set(0, a, 0); o3.scale.set(1.6, 0.44, 0.38); }));
+    const bins = add(inst(G1, M.bin, B.bin.map((k) => [BIN[k], BIN[k + 1], BIN[k + 2]]), ([x, z, big]) => { o3.position.set(x, big ? 0.65 : 0.4, z); o3.rotation.set(0, 0, 0); o3.scale.set(big ? 1.4 : 0.42, big ? 1.3 : 0.8, big ? 1.0 : 0.42); }));
+    const bolls = add(inst(G1, M.gateBox, B.boll.map((k) => [BOLL[k], BOLL[k + 1]]), ([x, z]) => { o3.position.set(x, 0.45, z); o3.rotation.set(0, 0, 0); o3.scale.set(0.16, 0.9, 0.16); }));
     // знаки
     const signs = B.sign.map((k) => ({ x: SIGN[k], z: SIGN[k + 1], a: SIGN[k + 2], kind: SIGN[k + 3] }));
-    add(inst(G1, MAT.pole, signs, (s) => { o3.position.set(s.x, 1.5, s.z); o3.rotation.set(0, 0, 0); o3.scale.set(0.07, 3.0, 0.07); }));
+    benches.forEach(([x, z, dir], i) => { for (const s of [-0.55, 0, 0.55]) posts.push({ x: x + Math.cos(dir) * s, z: z - Math.sin(dir) * s, r: 0.27, h: 0.92, give: LOOSE.bench.give, K: LOOSE.bench, dir, c: [x, 0.47, z], n: i, inst: [[seat, i], [back, i], [legs, i]] }); });
+    B.bin.forEach((k, i) => { const big = BIN[k + 2], K = big ? LOOSE.tank : LOOSE.bin; for (const s of big ? [-0.4, 0.4] : [0]) posts.push({ x: BIN[k] + s, z: BIN[k + 1], r: big ? 0.5 : 0.24, h: big ? 1.3 : 0.8, give: K.give, K, c: [BIN[k], big ? 0.65 : 0.4, BIN[k + 1]], inst: [[bins, i]] }); });
+    B.boll.forEach((k, i) => posts.push({ x: BOLL[k], z: BOLL[k + 1], r: 0.1, h: 0.9, give: LOOSE.boll.give, K: LOOSE.boll, inst: [[bolls, i]] }));
+    gates.forEach((g, i) => { for (const s of [-1.5, -0.5, 0.5, 1.5]) posts.push({ x: g.x + g.ax * s, z: g.z + g.az * s, r: 0.12, h: 1.05, give: LOOSE.arm.give, K: LOOSE.arm, dir: -Math.atan2(g.az, g.ax), c: [g.x, 0.98, g.z], inst: [[arms, i]] }); posts.push({ x: g.x - g.ax * 2.15, z: g.z - g.az * 2.15, r: 0.22, h: 1.1, give: LOOSE.box.give, K: LOOSE.box, dir: -Math.atan2(g.az, g.ax), inst: [[boxes, i]] }); });
+    const face = signs.map(() => []), poles = add(inst(G1, MAT.pole, signs, (s) => { o3.position.set(s.x, 1.5, s.z); o3.rotation.set(0, 0, 0); o3.scale.set(0.07, 3.0, 0.07); }));
     for (let kind = 0; kind < 4; kind++) {
       const list = signs.filter((s) => s.kind === kind), h = kind === 2 ? 1.05 : 0.7;
-      add(inst(plane, SIGN_M[kind], list, (s) => { o3.position.set(s.x + Math.sin(s.a) * 0.05, 2.5 - (h - 0.7) / 2, s.z + Math.cos(s.a) * 0.05); o3.rotation.set(0, s.a, 0); o3.scale.set(0.7, h, 1); }));
-      add(inst(G1, M.back, list, (s) => { o3.position.set(s.x + Math.sin(s.a) * 0.03, 2.5 - (h - 0.7) / 2, s.z + Math.cos(s.a) * 0.03); o3.rotation.set(0, s.a, 0); o3.scale.set(0.7, h, 0.03); }));
+      const plate = add(inst(plane, SIGN_M[kind], list, (s) => { o3.position.set(s.x + Math.sin(s.a) * 0.05, 2.5 - (h - 0.7) / 2, s.z + Math.cos(s.a) * 0.05); o3.rotation.set(0, s.a, 0); o3.scale.set(0.7, h, 1); }));
+      const rear = add(inst(G1, M.back, list, (s) => { o3.position.set(s.x + Math.sin(s.a) * 0.03, 2.5 - (h - 0.7) / 2, s.z + Math.cos(s.a) * 0.03); o3.rotation.set(0, s.a, 0); o3.scale.set(0.7, h, 0.03); }));
+      list.forEach((q, i) => face[signs.indexOf(q)].push([plate, i], [rear, i]));
     }
+    signs.forEach((q, i) => posts.push({ x: q.x, z: q.z, r: 0.06, h: 3, give: LOOSE.sign.give, K: LOOSE.sign, dir: q.a, inst: [[poles, i], ...face[i]] }));
+    // одна вещь может стоять на нескольких кругах: снесли один, пропали все
+    for (const p of posts) if (p.c) p.all = posts.filter((q) => q.c && q.inst[0][0] === p.inst[0][0] && q.inst[0][1] === p.inst[0][1]);
   }
   // есть ли рядом машина у тротуара (чтобы угоняемые не вставали в неё)
   function parkedNear(x, z, r) {
@@ -415,5 +429,5 @@ export function createPirogovka(THREE, art, G, cutAt, cars3d, SPECS) {
     if (!B) return false;
     return B.cars.some((k) => Math.hypot(CARS[k] - x, CARS[k + 1] - z) < r);
   }
-  return { decorate, parkedNear, root, show: showCars, drop: dropCars };
+  return { decorate, parkedNear, root, show: showCars, drop: dropCars, cars: cand, touch: () => { stale = true; } };
 }

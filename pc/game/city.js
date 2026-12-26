@@ -542,7 +542,7 @@ export async function createCity(kit, api) {
   // люди без текстур чёрные: заставку держим, пока они не готовы, но не дольше минуты
   let folk = false; kit.HUM.ready?.then(() => (folk = true), () => (folk = true)); if (!kit.HUM.ready) folk = true; setTimeout(() => (folk = true), 60000);
   function reveal() { load(1); const w = ui.wait; w.classList.add("go"); setTimeout(() => { w.hidden = true; w.classList.remove("still", "go"); }, 650); }
-  TX.hold = () => post.waiting; post.grain = kit.HUM.dither || null;
+  TX.hold = () => post.waiting; post.grain = (n) => { TX.U.uGr.value = n; kit.HUM.dither?.(n); };
   post.onWait = (k, n, ms, st) => {
     if (n) { load(0.64 + 0.24 * (k / n), "Готовлю графику"); if (ms > 250 || waitGfx) { waitGfx = true; ui.wait.hidden = false; if (ms > 500) ui.wait.textContent = `Готовлю графику: ${Math.round((100 * k) / n)}%`; } return; }
     if (waitGfx) { waitGfx = false; ui.wait.textContent = WAIT; if (!menu.on) ui.wait.hidden = true; }
@@ -3119,8 +3119,15 @@ export async function createCity(kit, api) {
     follow(c, x, z, Math.max(2, c.v * 1.5), dt, 5);
   }
 
+  // припаркованную у тротуара задели: вместо нарисованной ставим настоящую. Уедешь — она снова стоит на месте
+  function unpark(v) {
+    const L = crash.loose; if (L.length > 11) { let w = null, m = 40; for (const c of L) { const q = Math.hypot(c.x - P.x, c.z - P.z); if (q > m && !shown(c.x, c.z, 3, 3)) { m = q; w = c; } } if (w) crash.forget(w); else if (L.length > 22) return null; }
+    const c = { g: buildCar(v.paint, false, v.shape).g, x: v.x, z: v.z, dir: v.dir, v: 0, hp: 100, spot: v, speed: CAR_SPECS[v.shape].speed }; crash.pose(c); L.push(c); v.body = c; if (v.bar) v.bar.off = true; piro.touch(); return c;
+  }
   // ───────── аварии (crash.js): удары, занос, погоня ─────────
   crash = createCrash(THREE, {
+    still: () => piro.cars, unpark, repark(c) { const v = c.spot; if (!v) return; v.body = null; if (v.bar) v.bar.off = false; piro.touch(); },
+    alarm(c, hi) { const k = 1 - Math.hypot(c.x - P.x, c.z - P.z) / 60; if (k > 0) api.sfx.tone?.(hi ? 1040 : 780, 0.3, "square", 0.03 * k * k, 0); },
     P, G, api, cars3d, CAR_SPECS, cars, traffic, pcars, ownCar: () => ownCar, rentC: () => rentC, carRoad, aim, laneOff, resetTraffic, shown, carMul: () => (life ? life.carMul() : 1), grip: () => (extras ? extras.grip() : 1),
     jolt(k, h) { shake = Math.max(shake, Math.min(1.1, k * 1.25)); jolt.set(h.nx, h.ny, h.nz).multiplyScalar(Math.min(1, k * 1.2)); },
     warn() { api.toast("Горит! Прыгай из тачки", 2600); }, dead(c) { if (c === P.car && !c.fire) api.toast("Тачке конец, дальше пешком", 2200); },
@@ -3640,7 +3647,7 @@ export async function createCity(kit, api) {
   // камера пешехода упирается и в машины: низкая коробка на всю длину и кабина повыше. 0…1 — где упёрлась, 2 — свободно
   function carHit(x0, y0, z0, x1, y1, z1) {
     let best = 2; for (const L of [crash.live, crash.list]) for (const c of L) {
-      if (c.bike || c === P.car || Math.abs(c.x - x0) > 8 || Math.abs(c.z - z0) > 8 || (c.body && c.body.up < 0.6)) continue; const S = crash.dims(crash.spec(c)), s = Math.sin(c.dir), k = Math.cos(c.dir), ax = x0 - c.x, az = z0 - c.z, bx = x1 - x0, bz = z1 - z0, dy = y1 - y0;
+      if (c.bike || c === P.car || (L === crash.list && c.body) || Math.abs(c.x - x0) > 8 || Math.abs(c.z - z0) > 8 || (c.body && c.body.up < 0.6)) continue; const S = crash.dims(crash.spec(c)), s = Math.sin(c.dir), k = Math.cos(c.dir), ax = x0 - c.x, az = z0 - c.z, bx = x1 - x0, bz = z1 - z0, dy = y1 - y0;
       const u = k * ax - s * az, v = s * ax + k * az, du = k * bx - s * bz, dv = s * bx + k * bz;
       for (const [hw, z2, z3, top] of [[S.W / 2 + 0.15, -S.L / 2 - 0.15, S.L / 2 + 0.15, 1.08], [S.W / 2 + 0.05, -S.L * 0.24, S.L * 0.4, S.h + 0.16]]) {
         let a = 0, z = 1; for (const [o, d, lo, hi] of [[u, du, -hw, hw], [v, dv, z2, z3], [y0, dy, 0, top]]) { if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) { a = 2; break; } continue; } let p = (lo - o) / d, q = (hi - o) / d; if (p > q) [p, q] = [q, p]; a = Math.max(a, p); z = Math.min(z, q); }

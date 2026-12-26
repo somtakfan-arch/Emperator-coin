@@ -187,7 +187,7 @@ export function createTextures(THREE, renderer) {
   const noise = set("noise");
   noise.c = noise.n; // у шума цвета нет, только лист
   const U = {
-    tPr: { value: null }, uPr: { value: 0 }, uTime: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uIce: { value: 0 }, uNight: { value: 0 }, uFlat: { value: 0 },
+    tPr: { value: null }, uPr: { value: 0 }, uTime: { value: 0 }, uGr: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uIce: { value: 0 }, uNight: { value: 0 }, uFlat: { value: 0 },
     uHor: { value: new THREE.Color("#bcd6ee") }, uZen: { value: new THREE.Color("#4f86c6") },
     uSun: { value: new THREE.Vector3(0.3, 0.8, 0.3) }, tNoise: noise.n, tSnow: set("snow").c,
     // ямы лестниц в переходы: там не рисуем воду, которая лежит под всем городом
@@ -226,7 +226,7 @@ export function createTextures(THREE, renderer) {
     if (o.roof) D.W_ROOF = 1;
     if (o.plax) D.W_PLAX = 1;
     if (o.cut) D.W_CUT = 1;
-    if (o.bars) { D.W_BARS = 1; m.alphaToCoverage = true; }
+    if (o.bars) D.W_BARS = 1;
     const own = {
       tC: s.c, tN: s.n, tC2: s2 ? s2.c : s.c, tN2: s2 ? s2.n : s.n,
       uW: { value: new THREE.Vector4(1 / (o.size || METRES[name] || 2), o.nk ?? 1, o.rough ?? 1, o.macro ?? 0.35) },
@@ -234,7 +234,7 @@ export function createTextures(THREE, renderer) {
       uCells: { value: new THREE.Vector2(...(o.cells || [1, 1])) },
       uPaint: { value: new THREE.Color(o.paint || "#fff") },
     };
-    const key = "w6-" + Object.keys(D).filter((k) => k !== "TQ").join("");
+    const key = "w7-" + Object.keys(D).filter((k) => k !== "TQ").join("");
     m.customProgramCacheKey = () => key;
     m.userData.own = own;
     m.onBeforeCompile = (sh) => {
@@ -268,7 +268,7 @@ varying vec2 vWUv;
 uniform vec3 uCut;
 #endif
 uniform sampler2D tC; uniform sampler2D tN; uniform sampler2D tC2; uniform sampler2D tN2; uniform sampler2D tSnow;
-uniform vec4 uW; uniform vec4 uW2; uniform vec2 uCells; uniform vec3 uPaint; uniform float uWet; uniform float uSnow; uniform float uFlat; uniform float uTime;
+uniform vec4 uW; uniform vec4 uW2; uniform vec2 uCells; uniform vec3 uPaint; uniform float uWet; uniform float uSnow; uniform float uFlat; uniform float uTime; uniform float uGr;
 ${REFLECT_GLSL}
 vec3 wN3; float wRough; vec3 wEm;
 void wTake(sampler2D c, sampler2D n, vec2 uv, float k, out vec3 col, out vec4 aux) {
@@ -314,8 +314,8 @@ if (uCut.z > -9e8 && cutD.z > 1.5 && abs(cutD.x) < 13.0 && vWP.y > cutD.z * uCut
     float d2 = abs(fract(bu / 2.6) - 0.5) * 2.6, post = clamp((0.045 - d2) / bf + 0.5, 0.0, 1.0);
     float vb = vBarY, rl = vb > 0.93 || (vb > 0.08 && vb < 0.12) ? 1.0 : 0.0;
     float a = max(max(bar, post), rl);
-    if (a < 0.06) discard;
-    diffuseColor.a = a;
+    // сглаживания точками у нас нет, поэтому долю прута отдаём россыпью точек: узор меняется каждый кадр и сливается в ровную сетку
+    if (a <= fract(52.9829189 * fract(dot(gl_FragCoord.xy + uGr * 5.588238, vec2(0.06711056, 0.00583715)))) * 0.98 + 0.01) discard;
   }
 }
 #endif

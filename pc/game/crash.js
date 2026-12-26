@@ -32,20 +32,20 @@ export function createCrash(THREE, Q) {
   const shown = (c) => c && !c.body && !c.off && c.g && c.g.visible !== false && c.g.parent;
   function gather() {
     list.length = 0; const R = 90, near = (c) => { if (shown(c) && c !== P.car && abs(c.x - P.x) < R && abs(c.z - P.z) < R) { if (!c.L) { const S = spec(c); c.L = c.bike ? 2.1 : S.L; c.W = c.bike ? 0.7 : S.Wd; } list.push(c); } };
-    for (const c of Q.traffic) near(c); for (const c of Q.cars) near(c); for (const c of Q.pcars) near(c); for (const c of extra) near(c); for (const c of loose) near(c); near(Q.ownCar()); near(Q.rentC());
+    for (const c of Q.traffic) near(c); for (const c of Q.cars) near(c); for (const c of Q.pcars) near(c); for (const c of extra) near(c); for (const c of loose) near(c); for (const c of Q.still()) near(c); near(Q.ownCar()); near(Q.rentC());
   }
   const pick = [];
   function near(b, r) { pick.length = 0; for (const c of list) if (!c.body && abs(c.x - b.x) < r && abs(c.z - b.z) < r) pick.push(c); return pick; }
 
-  const phys = createPhysics({ segs: G.segsNear, round, near, wet: G.wet, wake: (c, by) => { const b = take(c, c.v ?? (c.cop ? 6 : 0)); b.asleep = false; if (by.who === P.car) c.byMe = T; Q.woke?.(c); }, snap: (o, b, v) => (props ? props.snap(o, b, v) : false) });
-  const axes = new Map();
+  const phys = createPhysics({ segs: G.segsNear, round, near, wet: G.wet, wake: (c0, by) => { const c = real(c0); if (!c) return; const b = take(c, c.v ?? (c.cop ? 6 : 0)); if (c.spot || Q.cars.includes(c)) { c.alarm = rnd(6, 10); loud.add(c); } b.asleep = false; if (by.who === P.car) c.byMe = T; Q.woke?.(c); }, snap: (o, b, v) => (props ? props.snap(o, b, v) : false) });
+  const axes = new Map(), loud = new Set(), real = (c) => (c.still ? Q.unpark(c) : c); // нарисованную у тротуара машину меняем на настоящую
   function dims(S) { let q = axes.get(S.id); if (!q) { const F = cars3d.shape(S); axes.set(S.id, (q = { L: S.L, W: S.Wd, h: F.q.h, gc: S.gc, wr: S.wr, ax: [F.z(F.q.a[0]), F.z(F.q.a[1])], top: F.top, F })); } return q; }
   function take(c, v = 0) {
     if (c.body) return c.body; const S = spec(c), q = c.bike ? { L: 2.05, W: 0.66, h: 1.15, gc: 0.22, wr: 0.32, ax: [-0.72, 0.7], mass: c.bike === "moto" ? 290 : 110 } : dims(S), sp = c.speed || S.speed || 15;
     const b = phys.car({ ...q, x: c.x, z: c.z, dir: c.dir, v, top: sp, acc: c.bike ? 9 : 5.6 + (sp - 11) * 0.62, rwd: REAR.has(S.id), who: c }); b.upright = !!c.bike; c.body = b; c.hp ??= 100; c.g.userData.body = b; live.add(c); return b;
   }
   function drop(c) { const b = c.body; if (!b) return; phys.remove(b); live.delete(c); c.body = null; if (c.g) c.g.userData.body = null; c.v = 0; }
-  function forget(c) { drop(c); c.hp = 100; c.wreck = c.free = c.fire = 0; c.wait = 0; c.boom = null; c.g?.userData.fix?.(); const i = loose.indexOf(c); if (i >= 0) { loose.splice(i, 1); c.g.parent?.remove(c.g); } }
+  function forget(c) { drop(c); c.hp = 100; c.wreck = c.free = c.fire = 0; c.wait = 0; c.boom = null; c.g?.userData.fix?.(); const i = loose.indexOf(c); if (i >= 0) { loose.splice(i, 1); c.g.parent?.remove(c.g); Q.repark(c); } }
 
   // ───────── твой руль ─────────
   let was = { x: 0, z: 0, cv: 0, c: null };
@@ -85,7 +85,8 @@ export function createCrash(THREE, Q) {
   // ───────── кадр ─────────
   function step(dt) {
     T += dt; if ((listT -= dt) <= 0) { listT = 0.2; gather(); } if (P.car && !P.car.body) take(P.car); if (!live.size && !phys.bodies.length) { skid = 0; for (const c of list) if (c.fire || c.hp < 39) { fx?.car(c, dt); if (c.fire) burn(c, dt); } return; }
-    phys.step(dt);
+    for (let i = loose.length - 1; i >= 0; i--) if (hyp(loose[i].x - P.x, loose[i].z - P.z) > 170) forget(loose[i]);
+    phys.step(dt); for (const c of loud) { if ((c.alarm -= dt) <= 0 || c.hp <= 0) { loud.delete(c); continue; } if ((c.beep = (c.beep || 0) - dt) <= 0) { c.beep = 0.56; c.tick = !c.tick; Q.alarm(c, c.tick); } }
     let sk = 0; for (const c of [...live]) { const b = c.body; if (!b) continue; sync(c); if (b.hits.size) hits(c, b, dt); if (c.fire) burn(c, dt); if (!b.asleep && fx) { const q = fx.tyres(c, b, dt, c === P.car) || 0; sk = Math.max(sk, q * clamp(1.15 - hyp(c.x - P.x, c.z - P.z) / 50, 0, 1)); } } skid += (sk - skid) * Math.min(1, dt * 12);
     if (P.car?.body) { const b = P.car.body; P.x = b.x; P.z = b.z; P.dir = b.dir; P.cv = b.vf; P.steer = (P.steer || 0) + (b.steer - (P.steer || 0)) * Math.min(1, dt * 7); P.moving = hyp(b.vx, b.vz) > 0.3; P.gas = Math.min(1, abs(b.gas)); was.x = P.x; was.z = P.z; was.cv = P.cv; } else was.c = null;
     for (const c of [...live]) {
@@ -126,7 +127,7 @@ export function createCrash(THREE, Q) {
   function burn(c, dt) { if (c.boom === null) return; c.boom -= dt; if (c.boom > 0) return; c.boom = null; explode(c); }
   function explode(c) {
     c.hp = 0; c.fire = 2; const b = take(c); phys.kick(b, rnd(-1, 1) * b.m, 5.4 * b.m, rnd(-1, 1) * b.m, b.x + rnd(-0.6, 0.6), b.y, b.z + rnd(-0.9, 0.9)); c.g.userData.dent?.([0, 0.9, 0], [0, -1, 0], 12); c.g.userData.burnt?.();
-    fx?.boom(c.x, 0.8, c.z); gather(); for (const o of [...list, ...live]) { if (o === c) continue; const dx = o.x - c.x, dz = o.z - c.z, d = hyp(dx, dz); if (d > 9 || d < 0.1) continue; const q = take(o, o.v || 0), k = (1 - d / 9) * 7; phys.kick(q, (dx / d) * k * q.m, k * 0.45 * q.m, (dz / d) * k * q.m, q.x - dx / d, q.y - 0.2, q.z - dz / d); hurt(o, { dv: k * 2.4 }, 2.2); }
+    fx?.boom(c.x, 0.8, c.z); gather(); for (const o0 of [...list, ...live]) { if (o0 === c || (o0.still && o0.body) || abs(o0.x - c.x) > 9 || abs(o0.z - c.z) > 9) continue; const o = real(o0); if (!o) continue; const dx = o.x - c.x, dz = o.z - c.z, d = hyp(dx, dz); if (d > 9 || d < 0.1) continue; const q = take(o, o.v || 0), k = (1 - d / 9) * 7; phys.kick(q, (dx / d) * k * q.m, k * 0.45 * q.m, (dz / d) * k * q.m, q.x - dx / d, q.y - 0.2, q.z - dz / d); hurt(o, { dv: k * 2.4 }, 2.2); }
     props?.blast(c.x, c.z, 9); Q.blast?.(c, 7.5);
   }
 
