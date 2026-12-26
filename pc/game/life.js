@@ -5,6 +5,7 @@
 // тайники и граффити в настоящих местах Москвы.
 // city.js отдаёт сюда свои функции через X и зовёт update, render, drawMap и onEvent.
 
+import { createChopper } from "./chopper.js";
 export const RANKS = [
   [0, "Шнырь"], [400, "Бегунок"], [1200, "Фраер"], [2800, "Барыга"], [5500, "Делец"],
   [9500, "Бригадир"], [15000, "Смотрящий"], [23000, "Авторитет"], [34000, "Вор в законе"], [50000, "Хозяин Москвы"],
@@ -769,26 +770,7 @@ export function createLife(X) {
   }
 
   // ───────── 5 звёзд: вертолёт и мосты ─────────
-  const heli = new THREE.Group();
-  {
-    const body = new THREE.Mesh(new THREE.SphereGeometry(1.3, 14, 10), std({ color: "#24335e", metalness: 0.5, roughness: 0.4 }));
-    body.scale.set(1, 0.8, 1.8);
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 3.4), std({ color: "#24335e" }));
-    tail.position.set(0, 0.2, 2.8);
-    const rotor = new THREE.Mesh(new THREE.BoxGeometry(7.5, 0.06, 0.3), std({ color: "#111" }));
-    rotor.position.y = 1.15;
-    const rotor2 = rotor.clone(); rotor2.rotation.y = Math.PI / 2;
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(5, 34, 20, 1, true), new THREE.MeshBasicMaterial({ color: "#fff6c8", transparent: true, opacity: 0.045, depthWrite: false, side: THREE.DoubleSide }));
-    cone.position.y = -17;
-    const glow = new THREE.Mesh(new THREE.CircleGeometry(5, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#fff6c8", transparent: true, opacity: 0.12, depthWrite: false }));
-    heli.add(body, tail, rotor, rotor2, cone);
-    heli.userData = { rotor, rotor2, glow, cone };
-    scene.add(glow);
-    glow.visible = false;
-  }
-  heli.visible = false;
-  scene.add(heli);
-  const hp = { x: 0, z: 0 };
+  const chop = createChopper(THREE, X, { fall: X.fall, night: () => X.art.night }), hp = chop.at; let sky = false;
   let blocks = [];   // перекрытые мосты
   let blockT = 0;
   function placeBlocks() {
@@ -830,17 +812,10 @@ export function createLife(X) {
   function clearBlocks() { for (const b of blocks) for (const o of b.parts) scene.remove(o); blocks = []; }
   function updateWanted(dt) {
     const hot = X.heat() >= 4.5;
-    if (hot && !heli.visible) { heli.visible = true; hp.x = P.x + 120; hp.z = P.z + 120; api.toast("Вертолёт в небе. Прячься под мостами и во дворах", 2400); }
-    if (!hot && X.heat() < 3 && heli.visible) { heli.visible = false; heli.userData.glow.visible = false; }
-    if (heli.visible) {
-      // потерял из виду — кружит над тем местом, где видел
-      const k = Math.min(1, dt * 0.6), T = X.hunt?.trail, lost = T && T.t > 2.5 && T.t < 90; hp.a = (hp.a || 0) + dt * 0.4; const tx = lost ? T.x + Math.cos(hp.a) * 48 : P.x, tz = lost ? T.z + Math.sin(hp.a) * 48 : P.z;
-      hp.x += (tx - hp.x) * k; hp.z += (tz - hp.z) * k;
-      heli.position.set(hp.x, 34, hp.z);
-      heli.rotation.y = Math.atan2(-(tx - hp.x), -(tz - hp.z));
-      heli.userData.rotor.rotation.y += dt * 30; heli.userData.rotor2.rotation.y += dt * 30;
-      heli.userData.glow.visible = heli.userData.cone.visible = night(); heli.userData.glow.position.set(hp.x, 0.08, hp.z); // днём прожектор выключен: иначе весь экран в жёлтой плёнке
-    }
+    if (hot && !sky) { sky = true; api.toast("Вертолёт в небе. Прячься под мостами и во дворах", 2400); }
+    if (!hot && X.heat() < 3) sky = false;
+    // потерял из виду — кружит над тем местом, где видел
+    const T = X.hunt?.trail, lost = !!T && T.t > 2.5 && T.t < 90; chop.step(dt, sky, lost ? T : P, lost);
     blockT -= dt;
     if (hot && blockT <= 0) { blockT = 25; if (!blocks.length || blocks.every((b) => dist(b) > 900)) placeBlocks(); }
     if (X.heat() < 2 && blocks.length) clearBlocks();
@@ -854,7 +829,7 @@ export function createLife(X) {
       }
     }
   }
-  const heliOn = () => heli.visible;
+  const heliOn = () => sky;
 
   // ───────── тайники и граффити ─────────
   const spots = [];
@@ -1013,7 +988,7 @@ export function createLife(X) {
       }
     }
     for (const b of blocks) { c.fillStyle = Math.floor(now / 250) % 2 ? "#ff4140" : "#5b8cff"; c.fillRect(mx(b.x) - 6, mz(b.z) - 3, 12, 6); }
-    if (heli.visible) { c.strokeStyle = "#fff6c8"; c.lineWidth = 2; c.beginPath(); c.arc(mx(hp.x), mz(hp.z), 9, 0, Math.PI * 2); c.stroke(); }
+    if (sky) { c.strokeStyle = "#fff6c8"; c.lineWidth = 2; c.beginPath(); c.arc(mx(hp.x), mz(hp.z), 9, 0, Math.PI * 2); c.stroke(); }
   }
 
   function onEnter() {
@@ -1024,7 +999,7 @@ export function createLife(X) {
   return {
     update, render, drawMap, hud, onEvent, onJail, onEnter,
     level, rank, levelProgress, gainXp, bigJob, carLevel, houseLevel, carMul, lockTol, fightPow, heatMul, skillLvl, skillXp,
-    night, heliOn, heliAt: hp, issueOptions, resolveIssue, ISSUES,
+    night, heliOn, heliAt: hp, chop, issueOptions, resolveIssue, ISSUES,
     dailyList, get daily() { return C.daily; }, ensureDaily, STREAK,
     heists: heistSpots, HS, selectHeist, heistSel, crewCut, get run() { return run; },
     buyKit: (id) => { const h = heistSpots.find((q) => q.id === id), st = HS(id); if (st.kit || !X.pay(h.kit)) return false; st.kit = true; api.persist(); return true; },

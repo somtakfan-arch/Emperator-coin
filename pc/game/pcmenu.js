@@ -2,7 +2,8 @@
 // Старые кнопки меню остаются на странице и делают всю работу, здесь новый вид и новые возможности.
 import { decide } from "./tune.js";
 const $ = (s) => document.querySelector(s), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
-export const DEF = { gfx: "high", res: 100, auto: true, fov: 52, sens: 100, invert: false, lock: true, helm: "norm", mood: "norm", vol: 80, fps: false };
+export const DEF = { gfx: "high", res: 100, auto: true, fov: 52, sens: 100, invert: false, lock: true, helm: "norm", mood: "norm", vol: 80, fps: false, ui: 100, folk: 1 };
+const RANK = ["low", "mid", "high", "ultra"], over = (a, b) => RANK.indexOf(a) > RANK.indexOf(b);
 
 const KEYS = [["W A S D", "ходьба и руль"], ["Мышь", "куда смотришь, туда и вперёд"], ["Shift", "бег, за рулём закись, если стоит"], ["Пробел", "прыжок, в машине ручник"], ["B", "гудок"], ["C или колесо", "осмотреться на месте"], ["E", "действие"], ["ЛКМ", "выстрел, удар"], ["ПКМ", "прицел"], ["R", "перезарядка"], ["1 2 3 4", "оружие"], ["Q", "сменить оружие"], ["Tab", "сумка"], ["T", "телефон"], ["M", "карта"], ["X", "надеть или снять маску"], ["G", "жесты"], ["V", "вид от первого лица"], ["H", "аптечка в нокауте"], ["Esc", "пауза"], ["F11", "полный экран"]];
 const PAD = [["Левый стик", "ходьба и руль"], ["Правый стик", "обзор"], ["Нажать левый стик", "бег"], ["A", "действие"], ["B", "прыжок, в машине ручник"], ["X", "перезарядка"], ["Y", "сменить оружие"], ["LT и RT", "прицел и выстрел, тормоз и газ"], ["LB", "сумка"], ["RB", "телефон"], ["Back", "карта"], ["Крестовина", "вещи с клавиш: вверх первая, вниз вторая"], ["Start", "пауза"]];
@@ -17,6 +18,12 @@ function guess() {
 export function createPcMenu({ tuner, save, persist, city, setVolume, toMenu, beep, toast }) {
   const g0 = guess(); if (!save.pc) save.pc = { gfx: g0 }; window.pc?.note(`видеокарта: ${cardName}; графика по ней: ${g0}, стоит: ${save.pc.gfx}; экран ${screen.width}×${screen.height} x${devicePixelRatio}`);
   const S = (save.pc = Object.assign({}, DEF, save.pc)); document.body.classList.add("pc");
+  // Графику игра опускает сама, если карта не тянет, но раньше назад не возвращала никогда. Один раз ставим ту, что по карте,
+  // а дальше поднимаем со следующего запуска, если прошлый раз карта скучала
+  let said = ""; const lift = (q) => { if (S.auto && !S.hand && over(q, S.gfx)) { S.gfx = q; S.folk = 1; said = `Поставил графику «${{ mid: "Средняя", high: "Высокая", ultra: "Ультра" }[q]}»: карта тянет. Поменять можно в настройках`; } };
+  if (!S.up) { S.up = 1; lift(g0); } else if (S.next) lift(S.next); S.next = null; window.pc?.get?.().then((v) => { if (v?.version && S.ver !== v.version) { S.ver = v.version; S.bad = null; } });
+  // Интерфейс свёрстан под экран высотой 1080: на экранах больше увеличиваем его целиком, иначе надписи мелкие
+  let zk = window.pc?.zoom?.() || 1; const fit = () => { if (!window.pc?.zoom) return; const v = Math.round(Math.max(0.75, Math.min(3, Math.max(1, Math.min(2.6, (innerHeight * zk) / 1080)) * (S.ui / 100))) * 100) / 100; if (Math.abs(v - zk) > 0.015) { zk = v; window.pc.zoom(v); } }; addEventListener("resize", fit); fit();
   // ───────── главный экран ─────────
   const menu = $("#menu"), nav = el("nav", "pcm-nav"), item = (t, fn, cls = "") => { const b = el("button", "pcm-i " + cls, t); b.addEventListener("click", () => { beep(); fn(); }); b.addEventListener("pointerenter", () => mark(b)); return b; };
   const mark = (b) => { for (const x of b.parentElement.querySelectorAll(".pcm-i")) x.classList.toggle("sel", x === b); };
@@ -51,9 +58,9 @@ export function createPcMenu({ tuner, save, persist, city, setVolume, toMenu, be
     const x = el("button", "pcs-x", "Готово"); x.addEventListener("click", closeSet); head.append(x);
     if (tab === "gfx") {
       if (window.pc) body.append(row("Экран", choice([["full", "Весь экран"], ["window", "Окно"]], () => win.mode, (v) => { win.mode = v; window.pc.set({ mode: v }); })));
-      body.append(row("Графика", choice([["low", "Низкая"], ["mid", "Средняя"], ["high", "Высокая"], ["ultra", "Ультра"]], () => S.gfx, put("gfx")), "Ультра для мощных видеокарт"), row("Держать плавность", yes(() => S.auto, put("auto")), "Если кадров мало, игра сама снижает чёткость"), row("Чёткость", slide(50, 100, 5, () => S.res, put("res"), "%")), row("Угол обзора", slide(45, 80, 1, () => S.fov, put("fov"), "°")));
+      body.append(row("Графика", choice([["low", "Низкая"], ["mid", "Средняя"], ["high", "Высокая"], ["ultra", "Ультра"]], () => S.gfx, (v) => { S.hand = true; S.next = null; S.folk = 1; put("gfx")(v); }), "Ультра для мощных видеокарт"), row("Держать плавность", yes(() => S.auto, put("auto")), "Если кадров мало, игра сама снижает чёткость"), row("Чёткость", slide(50, 100, 5, () => S.res, put("res"), "%")), row("Угол обзора", slide(45, 80, 1, () => S.fov, put("fov"), "°")));
       if (window.pc) body.append(row("Вертикальная синхронизация", yes(() => win.vsync, async (v) => { const r = await window.pc.set({ vsync: v }); if (r.restart) note2.textContent = "Заработает после перезапуска игры."; }))); body.append(row("Счётчик кадров", yes(() => S.fps, put("fps")))); if (window.pc) { const q = el("button", "pcs-log", "Показать"); q.addEventListener("click", () => window.pc.showLog()); body.append(row("Журнал ошибок", q, "Если игра барахлит, пришли этот файл")); }
-    } else if (tab === "game") body.append(row("Чувствительность мыши", slide(20, 250, 5, () => S.sens, put("sens"), "%")), row("Герой поворачивается за мышкой", yes(() => S.lock, put("lock")), "Нет: бежит лицом туда, куда жмёшь"), row("Перевернуть обзор", yes(() => S.invert, put("invert"))), row("Руль в тачке", choice([["soft", "Плавный"], ["norm", "Обычный"], ["sharp", "Резкий"]], () => S.helm, put("helm")), "Как быстро тачка слушается A и D"), row("Воры и гангстеры", choice([["calm", "Спокойные"], ["norm", "Обычные"], ["bold", "Дерзкие"]], () => S.mood, put("mood")), "Дерзкие чаще лезут к тебе, спокойные только друг к другу"), row("Громкость", slide(0, 100, 5, () => S.vol, put("vol"), "%")));
+    } else if (tab === "game") body.append(...(window.pc?.zoom ? [row("Размер надписей и карты", choice([["85", "Мелкий"], ["100", "Обычный"], ["115", "Крупный"], ["130", "Огромный"]], () => S.ui, (v) => put("ui")(+v)))] : []), row("Чувствительность мыши", slide(20, 250, 5, () => S.sens, put("sens"), "%")), row("Герой поворачивается за мышкой", yes(() => S.lock, put("lock")), "Нет: бежит лицом туда, куда жмёшь"), row("Перевернуть обзор", yes(() => S.invert, put("invert"))), row("Руль в тачке", choice([["soft", "Плавный"], ["norm", "Обычный"], ["sharp", "Резкий"]], () => S.helm, put("helm")), "Как быстро тачка слушается A и D"), row("Воры и гангстеры", choice([["calm", "Спокойные"], ["norm", "Обычные"], ["bold", "Дерзкие"]], () => S.mood, put("mood")), "Дерзкие чаще лезут к тебе, спокойные только друг к другу"), row("Громкость", slide(0, 100, 5, () => S.vol, put("vol"), "%")));
     else {
       const g = el("div", "pcs-k"), right = el("div"), B = city()?.binds, now = (k) => (B && /^[A-Z]$/.test(k) ? B.label(B.at(k.toLowerCase())) : k); for (const [n, L] of [["Клавиатура и мышь", KEYS], ["Геймпад", PAD]]) { const c = el("div"); c.append(el("h3", "", n)); for (const [k, t] of L) { const p = el("p"); p.append(el("kbd", "", now(k)), el("span", "", t)); c.append(p); } if (L === PAD) right.append(c); else g.append(c); }
       // вещи, которые игрок сам повесил на клавиши
@@ -63,13 +70,13 @@ export function createPcMenu({ tuner, save, persist, city, setVolume, toMenu, be
     const note2 = el("p", "pcs-n"); box.append(head, body, note2); set.append(box);
   }
   // поставить графику на ступень ниже; false, если ниже некуда
-  function lower() { const q = { ultra: "high", high: "mid", mid: "low" }[S.gfx]; if (!q) return false; S.gfx = q; persist(); return true; }
+  function lower() { const q = { ultra: "high", high: "mid", mid: "low" }[S.gfx]; if (!q) return false; S.bad = S.gfx; S.next = null; S.gfx = q; persist(); return true; }
   function openSet(t) { tab = t || "gfx"; set.hidden = false; draw(); }
   function closeSet() { set.hidden = true; persist(); }
-  function apply() { persist(); setVolume(S.vol / 100); city()?.setOptions(S); fpsEl.hidden = !S.fps; }
+  function apply() { persist(); setVolume(S.vol / 100); city()?.setOptions(S); fpsEl.hidden = !S.fps; fit(); }
 
   // ───────── кадры в секунду и разрешение под видеокарту ─────────
-  const fpsEl = el("div", "pcm-fps"); fpsEl.hidden = true; document.body.append(fpsEl); let n = 0, t0 = performance.now(), last = t0, slow = 0, k = 1, noteN = 0, work = 0, wn = 0, heavy = 0, blind = 0;
+  const fpsEl = el("div", "pcm-fps"); fpsEl.hidden = true; document.body.append(fpsEl); let n = 0, t0 = performance.now(), last = t0, slow = 0, k = 1, noteN = 0, work = 0, wn = 0, heavy = 0, blind = 0, room = 0;
   const spent = (ms) => { work += ms; wn++; mine = ms; }; // сколько кадр занял у процессора
   // рывки: самые долгие кадры за последние полминуты. По ним в журнале видно, кто держал кадр: сама игра (и на каком деле) или видеокарта с Windows
   let mine = 0, jerks = [], jerkN = 0;
@@ -77,7 +84,7 @@ export function createPcMenu({ tuner, save, persist, city, setVolume, toMenu, be
   const jerkText = () => { const t = jerkN ? `, рывков ${jerkN}: ` + jerks.map(([d, m, w]) => `${Math.round(d)} мс (игра ${Math.round(m)}${w && m > 12 ? ", " + w : ""})`).join("; ") : ""; jerks = []; jerkN = 0; return t; };
   function frame(now) {
     n++; const dt = now - last; last = now; pad(Math.min(0.05, dt / 1000)); jerk(dt, city());
-    if (now - t0 < 1000) return; const f = (n * 1000) / (now - t0); n = 0; t0 = now; if (S.fps) fpsEl.textContent = `${Math.round(f)} к/с${tuner?.ms ? `, карта ${tuner.ms.toFixed(1)} мс` : ""}`; const c = city(); if (!c || document.hidden || !(c.active || c.menuOn)) return;
+    if (now - t0 < 1000) return; const f = (n * 1000) / (now - t0); n = 0; t0 = now; if (S.fps) fpsEl.textContent = `${Math.round(f)} к/с${tuner?.ms ? `, карта ${tuner.ms.toFixed(1)} мс` : ""}`; const c = city(); if (said && c?.active) { toast?.(said, 4600); said = ""; } if (!c || document.hidden || !(c.active || c.menuOn)) return;
     const cpu = wn ? work / wn : 0; work = wn = 0; blind = tuner?.ok ? 0 : blind + 1;
     const easier = (q) => { if (S.gfx === "low" || !lower()) return; k = q; slow = heavy = -4; apply(); tuner?.reset(); toast?.("Поставил графику попроще, чтобы не дёргалось. Вернуть можно в настройках", 3600); };
     if (!S.auto) k = 1;
@@ -86,7 +93,9 @@ export function createPcMenu({ tuner, save, persist, city, setVolume, toMenu, be
       // карта сама говорит, сколько занял кадр: одного-двух замеров хватает, чтобы попасть в чёткость с первого раза
       const g = decide(tuner.ms, k); if (g?.k) { k = Math.round(g.k * 20) / 20; tuner.reset(); slow = 0; } else if (g?.lower) { if (++slow >= 3) easier(0.85); } else slow = Math.min(slow + 1, 0);
       // карта успевает, а процессор нет: спасает не чёткость, а меньше людей и предметов
-      if (!g && f < 48 && cpu > 15) { if (++heavy >= 5) easier(k); } else heavy = Math.min(heavy + 1, 0);
+      if (!g && f < 48 && cpu > 15) { if (++heavy >= 5) { if (S.folk > 0.45) { S.folk = S.folk > 0.8 ? 0.7 : 0.4; heavy = -4; apply(); } else easier(k); } } else heavy = Math.min(heavy + 1, 0);
+      // запас огромный: со следующего запуска графика на ступень выше. Прямо сейчас не меняем, шейдеры собирались бы посреди игры
+      const up = RANK[RANK.indexOf(S.gfx) + 1]; if (up && up !== S.bad && !S.hand && !S.next && c.active) { room = k === 1 && tuner.ms < 14 * 0.42 && f > 55 && cpu < 9 ? room + 1 : Math.max(0, room - 2); if (room > 40) { S.next = up; persist(); } }
     } else if (!tuner?.has || blind > 4) {
       // таймера у карты нет: судим по кадрам
       if (f < 50 && f > 3) slow = Math.min(4, slow + 1); else if (f > 57) slow = Math.max(-12, slow - 1); if (slow >= 3 && k > 0.6) { k = Math.max(0.6, k - 0.1); slow = 0; } else if (slow >= 4) easier(1); else if (slow <= -12 && k < 1) { k = Math.min(1, k + 0.1); slow = 0; }

@@ -404,7 +404,7 @@ void wrap(vec3 p, vec3 n, float q, float yB, float E, float xE, float ax, float 
   col = mix(col, vec3(0.17, 0.15, 0.13), dirt * 0.8); cR = max(cR, dirt * 0.8); cM *= 1.0 - dirt; cK *= 1.0 - dirt * 0.8;
   float own = vCL.w, sn = min(1.0, uSnow * mix(1.75, 0.9, own)) * (1.0 - smoothstep(0.05, 0.4, dm)) * smoothstep(mix(0.42, 0.62, own), mix(0.62, 0.88, own), n.y + 0.12 * (nz.g - 0.5)) * smoothstep(0.25, 0.5, nz.r + mix(0.55, 0.25, own) * uSnow) * (1.0 - glass * mix(0.15, 0.92, own)); // у припаркованных снег лежит шапкой и на стёклах, у едущих его сдуло
   col = mix(col, vec3(0.88, 0.90, 0.94), sn); cR = max(cR, sn * 0.8); cM *= 1.0 - sn; cK *= 1.0 - sn;
-  cE += inC * (1.0 - sn) * (1.0 - dirt); diffuseColor.rgb = col;
+  cE += inC * (1.0 - sn) * (1.0 - dirt); diffuseColor.rgb = col * min(1.0, 0.74 / max(0.001, max(col.r, max(col.g, col.b)))); // белее свежего снега краски не бывает, иначе борт выгорает
 }`)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = cR;").replace("#include <metalnessmap_fragment>", "float metalnessFactor = cM;")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += cE;")

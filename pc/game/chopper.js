@@ -1,6 +1,6 @@
 // Полицейский вертолёт: настоящая машина вместо шара с трубой, держится в стороне и выше крыш, ночью светит прожектором.
 // Луч объёмный и мягкий: считается по длине пути взгляда внутри конуса и обрывается о дома, пятно подсвечивает то, на что попало.
-// createChopper(THREE, X, Q) → { g, step(dt, on, target), beam(o), get on, at }
+// createChopper(THREE, X, { fall, night }) → { g, step(dt, on, за кем, потерял ли), off, beam, at, on }
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // обвод из сечений [z, полуширина, низ, верх, скругление]
@@ -11,7 +11,7 @@ export function loft(THREE, secs, n = 22) {
 }
 
 // ───────── луч ─────────
-// fall — сцена поверх готового кадра, там видна глубина. Возвращает { set(x, y, z, tx, ty, tz, сила), hide() }
+// fall — сцена поверх готового кадра, там видна глубина. pool: false — без пятна. Возвращает { set(x, y, z, tx, ty, tz, сила), hide() }
 export function createBeam(THREE, fall, o = {}) {
   const half = o.half || 0.115, len = o.len || 90, tan = Math.tan(half), U = { ...fall.common, uA: { value: new THREE.Vector3() }, uD: { value: new THREE.Vector3(0, -1, 0) }, uCone: { value: new THREE.Vector3(Math.cos(half) ** 2, tan, len) }, uK: { value: 0 }, uCol: { value: new THREE.Color(o.color || "#fff1cf") }, uAir: { value: o.air ?? 1 } };
   const geo = new THREE.ConeGeometry(tan * len * 1.02, len, 28, 1, false).rotateX(Math.PI).translate(0, len / 2, 0); // вершина в нуле, раскрывается вверх по y
@@ -27,12 +27,12 @@ float core(vec3 p, out float h) { h = dot(p, uD); float r = length(p - uD * h) /
   const base = { transparent: true, depthTest: false, depthWrite: false, side: THREE.BackSide, uniforms: U, vertexShader: VS, blending: THREE.CustomBlending };
   // пятно: умножает уже нарисованное, поэтому виден настоящий асфальт, снег и люди, а не белый круг
   const pool = new THREE.Mesh(geo, new THREE.ShaderMaterial({ ...base, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, fragmentShader: `${GL}
-void main() { if (!span() || zS > uCam.y * 0.98) discard; float h; vec3 p = co + V * zS; float e = core(p, h); if (e <= 0.0 || h > uCone.z || h < 0.5) discard; e = smoothstep(0.0, 0.42, e) * (0.72 + 0.28 * e); gl_FragColor = vec4(uCol * e * uK * 9.0, 0.0); }` }));
+void main() { if (!span() || zS > uCam.y * 0.98) discard; float h; vec3 p = co + V * zS; float e = core(p, h); if (e <= 0.0 || h > uCone.z || h < 0.5) discard; e = smoothstep(0.0, 0.42, e) * (0.72 + 0.28 * e); gl_FragColor = vec4(uCol * e * uK * 5.0, 0.0); }` }));
   // столб света в воздухе: плотнее у лампы и по оси, к краям сходит на нет
   const shaft = new THREE.Mesh(geo, new THREE.ShaderMaterial({ ...base, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, fragmentShader: `${GL}
 void main() { if (!span()) discard; t1 = min(t1, zS); if (t1 <= t0) discard; float s = 0.0, dt = (t1 - t0) / 10.0, h; for (int i = 0; i < 10; i++) { vec3 p = co + V * (t0 + (float(i) + 0.5) * dt); float e = core(p, h); s += e * e * (0.25 + 1.0 / (1.0 + h * h * 0.0035)) * smoothstep(uCone.z, uCone.z * 0.8, h); }
   s *= dt * length(V); gl_FragColor = vec4(uCol * (1.0 - exp(-s * 0.02 * uAir)) * uK * 0.5, 0.0); }` }));
-  const g = new THREE.Group(); g.add(pool, shaft); g.visible = false; for (const m of [pool, shaft]) m.frustumCulled = false; pool.renderOrder = 1; shaft.renderOrder = 2; fall.scene.add(g);
+  const g = new THREE.Group(); g.add(pool, shaft); g.visible = false; pool.visible = o.pool !== false; for (const m of [pool, shaft]) m.frustumCulled = false; pool.renderOrder = 1; shaft.renderOrder = 2; fall.scene.add(g);
   const was = fall.also; fall.also = () => g.visible || !!was?.(); const up = new THREE.Vector3(0, 1, 0);
   return {
     g, U, hide() { g.visible = false; },
@@ -41,8 +41,8 @@ void main() { if (!span()) discard; t1 = min(t1, zS); if (t1 <= t0) discard; flo
 }
 
 export function createChopper(THREE, X, Q) {
-  const { scene, P, G } = X, std = (o) => new THREE.MeshStandardMaterial(o), env = { envMap: Q.env?.(), envMapIntensity: 0.9 };
-  const M = { blue: std({ color: "#0d2a63", roughness: 0.36, metalness: 0.2, side: THREE.DoubleSide, ...env }), white: std({ color: "#dfe3e8", roughness: 0.4, metalness: 0.1, side: THREE.DoubleSide, ...env }), glass: std({ color: "#0b1117", roughness: 0.1, metalness: 0.3, side: THREE.DoubleSide, ...env }), dark: std({ color: "#15171b", roughness: 0.55, metalness: 0.3 }), blade: std({ color: "#1a1b1e", roughness: 0.7, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide }), lamp: std({ color: "#fff", emissive: "#fff3d6", emissiveIntensity: 0 }), red: std({ color: "#300", emissive: "#ff2418", emissiveIntensity: 0 }), cyan: std({ color: "#013", emissive: "#2f7bff", emissiveIntensity: 0 }) };
+  const { scene, P, G } = X, std = (o) => new THREE.MeshStandardMaterial(o), env = { envMapIntensity: 0.9 };
+  const M = { blue: std({ color: "#0d2a63", roughness: 0.36, metalness: 0.2, side: THREE.DoubleSide, ...env }), white: std({ color: "#dfe3e8", roughness: 0.4, metalness: 0.1, side: THREE.DoubleSide, ...env }), glass: std({ color: "#0b1117", roughness: 0.1, metalness: 0.3, side: THREE.DoubleSide, ...env }), dark: std({ color: "#15171b", roughness: 0.55, metalness: 0.3 }), blade: std({ color: "#1a1b1e", roughness: 0.7, transparent: true, opacity: 0.06, depthWrite: false, side: THREE.DoubleSide }), lamp: std({ color: "#fff", emissive: "#fff3d6", emissiveIntensity: 0 }), red: std({ color: "#300", emissive: "#ff2418", emissiveIntensity: 0 }), cyan: std({ color: "#013", emissive: "#2f7bff", emissiveIntensity: 0 }) };
   const g = new THREE.Group(), by = new Map(), put = (geo, m, x = 0, y = 0, z = 0, r = [0, 0, 0]) => { const e = new THREE.Object3D(); e.position.set(x, y, z); e.rotation.set(...r); e.updateMatrix(); const q = geo.applyMatrix4(e.matrix); if (!by.has(m)) by.set(m, []); by.get(m).push(q); }, box = (w, h, d) => new THREE.BoxGeometry(w, h, d), cyl = (a, b, h, n = 10) => new THREE.CylinderGeometry(a, b, h, n), L = (s) => loft(THREE, s);
   // нос вперёд по −z, белый верх, синий низ, хвостовая балка с килем
   put(L([[-3.3, 0.05, 1.02, 1.12], [-3.12, 0.46, 0.76, 1.36], [-2.7, 0.8, 0.6, 1.76], [-1.95, 1.0, 0.52, 2.2], [-0.95, 1.08, 0.5, 2.42], [0.4, 1.08, 0.5, 2.46], [1.4, 0.94, 0.66, 2.38], [2.2, 0.54, 1.14, 2.2], [3.0, 0.28, 1.54, 2.08], [7.2, 0.13, 1.82, 2.06], [7.3, 0.02, 1.92, 1.96]]), M.blue);
@@ -73,7 +73,7 @@ export function createChopper(THREE, X, Q) {
     const s = Math.sin(hp.yaw), c = Math.cos(hp.yaw), fw = -(ax * s + az * c), sd = ax * c - az * s; g.rotation.set(Math.max(-0.35, Math.min(0.35, -fw * 0.022)), hp.yaw, Math.max(-0.4, Math.min(0.4, -sd * 0.026)), "YXZ"); g.position.set(hp.x, hp.y, hp.z); pose(dt);
     // прожектор ведут руками: пятно догоняет цель и гуляет вокруг неё
     const k = Math.min(1, dt * (lost ? 1.1 : 2.6)), wob = lost ? 9 : 0.7; hp.spot[0] += (t.x + Math.sin(T * 0.9) * wob - hp.spot[0]) * k; hp.spot[2] += (t.z + Math.cos(T * 0.7) * wob - hp.spot[2]) * k;
-    const dark = Math.max(0, Math.min(1, (Q.night() - 0.25) / 0.4)), lx = hp.x + c * 0.62 + s * 1.7, lz = hp.z - s * 0.62 + c * -1.7; M.lamp.emissiveIntensity = dark * 14; beam.set(lx, hp.y + 0.2, lz, hp.spot[0], 0, hp.spot[2], X.inside() ? 0 : dark);
+    const dark = Math.max(0, Math.min(1, (Q.night() - 0.25) / 0.4)), lx = hp.x + c * 0.62 - s * 1.7, lz = hp.z - s * 0.62 + c * -1.7; M.lamp.emissiveIntensity = dark * 14; beam.set(lx, hp.y + 0.2, lz, hp.spot[0], 0, hp.spot[2], X.inside() ? 0 : dark);
   }
   function pose(dt) { rot.rotation.y += dt * 38; tail.rotation.x += dt * 60; const b = (T * 1.6) % 1; M.red.emissiveIntensity = b < 0.12 ? 16 : 0; M.cyan.emissiveIntensity = b > 0.5 && b < 0.62 ? 18 : 0; g.updateMatrixWorld(true); }
   const off = () => { g.visible = false; beam.hide(); };

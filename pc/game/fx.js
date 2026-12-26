@@ -4,7 +4,7 @@
 //
 // createFx(THREE, { scene, fall, TX, sound, G }) → { hit, scrape, shards, boom, car, tyres, snow, debris, update }
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), rnd = (a, b) => a + Math.random() * (b - a), TAU = Math.PI * 2;
-const SMOKE = 0, FIRE = 1, SPARK = 2, BIT = 3;
+const SMOKE = 0, FIRE = 1, SPARK = 2, BIT = 3, STAR = 4, JET = 5; // STAR и JET — вспышка выстрела: спереди и сбоку ствола
 
 export function createFx(THREE, { scene, fall, TX, sound, G, dents }) {
   // ───────── клубы и искры ─────────
@@ -16,7 +16,11 @@ export function createFx(THREE, { scene, fall, TX, sound, G, dents }) {
     vertexShader: `attribute vec4 aA; attribute vec4 aB; attribute vec4 aC; attribute vec4 aD; uniform float uT; uniform float uH; uniform vec3 uW; varying vec2 vQ; varying vec4 vP; varying vec3 vT2; ${fall.LIGHT}
 varying vec3 vC; varying float vA; varying float vZ; varying vec3 vL;
 void main() { float t = uT - aA.w, k = t / max(aB.w, 0.01); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vA = 0.0; vZ = 0.0; vQ = position.xy; vC = vec3(0.0); vL = vec3(0.0); vP = vec4(0.0); vT2 = vec3(0.0); if (t < 0.0 || k >= 1.0) return;
-  float kd = aC.w, dr = kd < 0.5 ? 1.9 : kd < 1.5 ? 1.5 : kd < 2.5 ? 0.9 : 0.35, e = exp(-dr * t); vec3 v = aB.xyz * e, p = aA.xyz + aB.xyz * (1.0 - e) / dr;
+  float kd = aC.w; if (kd > 3.5) { // вспышка не летит: стоит у ствола, aB — куда он смотрит
+    vec3 a = mat3(viewMatrix) * aB.xyz, m = (viewMatrix * vec4(aA.xyz, 1.0)).xyz; if (m.z > -0.2) return; float g = 1.0 + 0.35 * k;
+    if (kd < 4.5) { float w = aD.w * 6.2832, c = cos(w), s = sin(w); m += a * 0.05; m.xy += vec2(vQ.x * c - vQ.y * s, vQ.x * s + vQ.y * c) * aC.x * g; } else m += a * (vQ.y * 0.5 + 0.5) * aC.y * g + normalize(cross(a, m) + vec3(1e-4)) * vQ.x * aC.x;
+    gl_Position = projectionMatrix * vec4(m, 1.0); vZ = -m.z - 0.02; vC = aD.rgb; vP = vec4(kd, k, aD.w, t); vA = aC.z * (1.0 - k * k); return; }
+  float dr = kd < 0.5 ? 1.9 : kd < 1.5 ? 1.5 : kd < 2.5 ? 0.9 : 0.35, e = exp(-dr * t); vec3 v = aB.xyz * e, p = aA.xyz + aB.xyz * (1.0 - e) / dr;
   float up = kd < 0.5 ? 0.35 + 0.9 * (1.0 - aD.r) : kd < 1.5 ? 1.5 : 0.0; if (kd > 1.5) { p.y -= 4.9 * t * t; v.y -= 9.8 * t; if (p.y < 0.09) { p.y = 0.09; v = vec3(v.x, 0.0, v.z) * 0.2; } } else { p.y += up * (t - (1.0 - exp(-1.2 * t)) / 1.2); p += uW * t * smoothstep(0.0, 2.0, t) * (kd < 0.5 ? 1.0 : 0.4); p.y = max(p.y, 0.1 + 0.25 * aC.x); }
   float r = mix(aC.x, aC.y, kd > 1.5 ? 0.0 : sqrt(k)); vec4 mv = viewMatrix * vec4(p, 1.0); float z = -mv.z; if (z < 0.15) return; vec2 q = position.xy;
   if (kd > 1.5 && kd < 2.5) { vec3 vv = mat3(viewMatrix) * v; float s = length(vv.xy); vec2 d = s > 0.02 ? vv.xy / s : vec2(1.0, 0.0), n = vec2(-d.y, d.x); float w = max(r, 0.75 * z / uH), L = clamp(s * 0.022, w, 0.5); mv.xy += d * q.y * L + n * q.x * w; }
@@ -24,7 +28,10 @@ void main() { float t = uT - aA.w, k = t / max(aB.w, 0.01); gl_Position = vec4(2
   gl_Position = projectionMatrix * mv; vZ = kd < 1.5 ? z - r * 0.5 : z; vC = aD.rgb; vP = vec4(kd, k, aD.w, t); vT2 = p; vL = litAt(p) + uFlash * 0.4;
   float in0 = smoothstep(0.0, kd < 0.5 ? 0.10 : 0.04, k), out0 = kd < 1.5 ? (1.0 - k) * (1.0 - k) : 1.0 - k * k * k; vA = aC.z * in0 * out0 * smoothstep(0.25, kd < 1.5 ? 1.4 : 0.5, z); }`,
     fragmentShader: `varying vec2 vQ; varying vec4 vP; varying vec3 vT2; varying vec3 vL; uniform sampler2D tNoise; uniform vec3 uZen; ${fall.FRAG}
-void main() { float r = length(vQ), kd = vP.x, k = vP.y; if (r > 1.0 && kd < 2.5 && kd < 1.5) discard; float rm = kd > 1.5 ? 1.0 : room(); if (rm <= 0.0) discard;
+void main() { float r = length(vQ), kd = vP.x, k = vP.y; if (r > 1.0 && kd < 2.5 && kd < 1.5) discard; float rm = kd > 1.5 && kd < 3.5 ? 1.0 : room(); if (rm <= 0.0) discard;
+  if (kd > 3.5) { vec3 c; if (kd < 4.5) { float an = atan(vQ.y, vQ.x), s = vP.z * 50.0, n = texture2D(tNoise, vQ * 0.35 + vP.z * vec2(9.0, 5.0)).r, l = 0.42 + 0.26 * cos(an * 2.0 + s) + 0.2 * cos(an * 3.0 - s * 1.7) + 0.12 * cos(an * 7.0 + s * 2.3), x = r / max(0.1, l * (0.6 + 0.8 * n)), e = max(0.0, 1.0 - r); e *= e; c = vec3(7.5, 5.6, 3.2) * exp(-r * r * 60.0) + vec3(3.4, 1.45, 0.34) * exp(-x * x * 3.6) * e + vec3(0.42, 0.14, 0.03) * exp(-r * 3.4) * e; }
+    else { float v = vQ.y * 0.5 + 0.5, n = texture2D(tNoise, vec2(vQ.x * 0.22 + vP.z * 7.0, v * 0.55 + vP.z * 3.0)).r, w = sqrt(v) * (1.0 - v) * 2.1 * (0.45 + n) + 0.05, e = smoothstep(1.0, 0.0, abs(vQ.x) / w); c = mix(vec3(6.5, 4.4, 2.2), vec3(2.4, 0.75, 0.14), smoothstep(0.0, 0.7, v)) * e * e * (1.0 - v); }
+    gl_FragColor = vec4(c * vC * vA * rm, 0.0); return; }
   if (kd < 0.5) { vec2 u = vQ * 0.16 + vP.z * vec2(7.3, 3.1); float n = texture2D(tNoise, u + vec2(0.0, vP.w * 0.013)).r * 0.65 + texture2D(tNoise, u * 2.7 - vec2(vP.w * 0.02, 0.0)).g * 0.35; float a = smoothstep(1.0, 0.12, r + (n - 0.5) * 1.15) * vA * rm; if (a < 0.003) discard;
     float sh = 0.72 + 0.5 * (n - 0.4) + 0.22 * vQ.y; gl_FragColor = vec4(vC * vL * sh * a, a); }
   else if (kd < 1.5) { vec2 u = vQ * 0.22 + vP.z * vec2(5.1, 9.7); float n = texture2D(tNoise, u - vec2(0.0, vP.w * 0.22)).r * 0.6 + texture2D(tNoise, u * 2.3 - vec2(0.0, vP.w * 0.4)).b * 0.4; float h = (1.0 - r * r) * 1.35 - k * 0.85 + (n - 0.5) * 1.9; if (h < 0.02) discard;
@@ -87,6 +94,13 @@ void main() { float r = length(vQ), kd = vP.x, k = vP.y; if (r > 1.0 && kd < 2.5
   function scrape(h, b, dt) { scrT += dt * clamp(h.vt * 9, 20, 130); while (scrT > 1) { scrT -= 1; const s = rnd(0.3, 0.9); add(SPARK, h.x + rnd(-0.1, 0.1), Math.max(0.1, h.y + rnd(-0.1, 0.1)), h.z + rnd(-0.1, 0.1), b.vx * s + h.nx * rnd(0, 2.4) + rnd(-1, 1), rnd(0.2, 2.6), b.vz * s + h.nz * rnd(0, 2.4) + rnd(-1, 1), rnd(0.2, 0.6), rnd(0.003, 0.007), 0, 1); } }
   function shards(c, b, h) { const n = h.dv > 13 ? 26 : 14; debris(h.x, Math.max(0.6, h.y), h.z, b.vx * 0.5 + h.nx * 2.4, 2, b.vz * 0.5 + h.nz * 2.4, n, [GLASS, CLEAR, GLASS, BLACK], 0.03, 3.2); }
   const flash = { t: 0, x: 0, y: 0, z: 0, k: 0 };
+  // выстрел: огонь из ствола каждый раз другой, дымок уносит вперёд, рядом на мгновение светлеет
+  const lit = { k: 0, x: 0, y: 0, z: 0, on: false };
+  function shot(p, d, k = 1, far = 0) {
+    const s = k * rnd(0.8, 1.2), x = p.x, y = p.y, z = p.z; add(STAR, x, y, z, d.x, d.y, d.z, 0.05, 0.27 * s, 0, 1); add(JET, x, y, z, d.x, d.y, d.z, 0.042, 0.11 * s, 0.5 * s, 1); if (far < 60) { lit.k = 1; lit.x = x + d.x * 0.3; lit.y = y + d.y * 0.3; lit.z = z + d.z * 0.3; }
+    if (far > 40) return; for (let i = 0; i < 2; i++) { const v = rnd(1.4, 3.4), q = rnd(0.5, 0.68); add(SMOKE, x + d.x * 0.08, y + d.y * 0.08, z + d.z * 0.08, d.x * v + rnd(-0.3, 0.3), d.y * v + rnd(0, 0.4), d.z * v + rnd(-0.3, 0.3), rnd(0.35, 0.8), 0.03, rnd(0.2, 0.36) * k, 0.15, q); }
+    if (k > 0.95 && Math.random() < 0.6) for (let i = 0; i < 3 * k; i++) { const v = rnd(5, 13); add(SPARK, x, y, z, d.x * v + rnd(-1.6, 1.6), d.y * v + rnd(-1, 1.6), d.z * v + rnd(-1.6, 1.6), rnd(0.04, 0.12), 0.0022, 0, 0.8); }
+  }
   function boom(x, y, z) {
     for (let i = 0; i < 46; i++) { const a = rnd(0, TAU), u = rnd(-0.1, 1), s = rnd(2, 11), r = rnd(0.5, 1.2); add(FIRE, x + rnd(-0.5, 0.5), y + rnd(0, 0.5), z + rnd(-0.5, 0.5), Math.cos(a) * s * (1 - u * 0.5), u * s * 0.9 + 1, Math.sin(a) * s * (1 - u * 0.5), rnd(0.45, 1.15), r, r * rnd(1.8, 3), 1, 1.5); }
     for (let i = 0; i < 34; i++) { const a = rnd(0, TAU), s = rnd(0.5, 5), q = rnd(0.06, 0.16); add(SMOKE, x + rnd(-0.8, 0.8), y + rnd(0, 1), z + rnd(-0.8, 0.8), Math.cos(a) * s, rnd(1.5, 6), Math.sin(a) * s, rnd(2.6, 6.5), rnd(0.8, 1.4), rnd(2.4, 5), 0.85, q, q, q, rnd(0, 0.35)); }
@@ -113,9 +127,10 @@ void main() { float r = length(vQ), kd = vP.x, k = vP.y; if (r > 1.0 && kd < 2.5
     }); kick.set(b, k); return any;
   }
   function update(dt, P, w) {
+    if (lit.k > 0) lit.k = Math.max(0, lit.k - dt * 16);
     cam = P; clock.value += dt; if (clock.value > 1800 && until < clock.value) { clock.value = 0; until = -1; for (let i = 0; i < N; i++) aA.setW(i, -1e6); dirty = true; } winter = TX.U.uSnow?.value || 0; wind = w; U.uW.value.set((w || 1) * 0.22, 0, (w || 1) * 0.12); stepBits(dt); flushMarks(); flash.t = Math.max(0, flash.t - dt); flash.k = flash.t > 0 ? Math.pow(flash.t / 0.9, 1.6) : 0;
     if (dirty) { for (const a of at) a.needsUpdate = true; geo.instanceCount = N; dirty = false; } mesh.visible = until > clock.value; if (!mesh.visible) used = head = 0;
   }
-  fall.also = () => mesh.visible || dirty;
-  return { add, hit, scrape, shards, boom, car, tyres, debris, bit, update, flash, SMOKE, FIRE, SPARK, BIT, mats: [mat, bitM, trM], cols: { GLASS, BLACK, CHROME, RED, CLEAR }, get stat() { return { used, until, bits: B.filter((b) => b.on).length, marks: tn }; } };
+  const more = fall.also; fall.also = () => mesh.visible || dirty || !!more?.();
+  return { add, hit, scrape, shards, boom, car, tyres, debris, bit, shot, lit, update, flash, SMOKE, FIRE, SPARK, BIT, mats: [mat, bitM, trM], cols: { GLASS, BLACK, CHROME, RED, CLEAR }, get stat() { return { used, until, bits: B.filter((b) => b.on).length, marks: tn }; } };
 }

@@ -259,7 +259,7 @@ export async function createCity(kit, api) {
     return L;
   };
   let lampScan = 0;
-  function nightLights() { nightLamps(); const f = fx?.flash; if (f?.k > 0) { const L = lampLights[LAMP_N - 1]; L.position.set(f.x, f.y + 1, f.z); L.color.setRGB(1, 0.55, 0.22); L.distance = 60; L.decay = 1.2; L.intensity = f.k * 90; csm.lamps = LAMP_N; lampScan = 0; } }
+  function nightLights() { nightLamps(); const f = fx?.flash; if (f?.k > 0) { const L = lampLights[LAMP_N - 1]; L.position.set(f.x, f.y + 1, f.z); L.color.setRGB(1, 0.55, 0.22); L.distance = 60; L.decay = 1.2; L.intensity = f.k * 90; csm.lamps = LAMP_N; lampScan = 0; } const z = fx?.lit; if (z && art.night > 0.05 && !inside) { if (z.k > 0) { z.on = true; const L = lampLights[LAMP_N - 2]; L.position.set(z.x, z.y, z.z); L.color.setRGB(1, 0.6, 0.26); L.distance = 15; L.decay = 1.5; L.intensity = z.k * 16 * art.night; L.userData.src = null; csm.lamps = LAMP_N; } else if (z.on) { z.on = false; lampScan = 0; } } }
   function nightLamps() {
     const n = Math.max(art.night, neon.lit * 0.75);
     glowMap.update(P, real3d ? 0 : n, glowFrom); csm.lamps = n < 0.05 ? 0 : LAMP_N; if (n < 0.05) { for (const L of lampLights) L.intensity = 0; headL.intensity = 0; return; }
@@ -537,6 +537,14 @@ export async function createCity(kit, api) {
   scene.matrixWorldAutoUpdate = false;
   // мелочь на стенах, предметы, деревья и машины у тротуара: в списки идёт только то, что сейчас видно
   const gather = () => { for (const q of [stucco, things, forest, piro]) q.show(sight, camera); };
+  // кто едет и идёт сам: сглаживанию нужно знать, где они были кадр назад (flow.js)
+  function flowOf(f, where) {
+    const C0 = camera.position, seen = (g) => { for (let o = g; o; o = o.parent) if (!o.visible) return false; return true; }; let close = 0;
+    const ride = (c) => { if (!c?.g || c.off || !seen(c.g)) return; const m = c.g.matrixWorld.elements; if (Math.abs(m[12] - C0.x) + Math.abs(m[14] - C0.z) > 170) return; const S = c.bike ? null : crash.dims(crash.spec(c)); f.car(c, S || { W: 0.8, L: 2.2 }, S ? S.h : 1.5); };
+    if (where !== scene) return void (inside && seen(hero.root) && f.rig(hero, true)); if (life?.chop.on) f.car(life.chop, { W: 2.4, L: 12 }, 3.6); if (P.car) ride(P.car); for (const c of crash.live) if (c !== P.car) ride(c); for (const L of [traffic, pcars, crash.extra]) for (const c of L) if (c !== P.car && !crash.live.has(c)) ride(c);
+    for (const n of npcs) { const h = n.rig; if (!h || !seen(h.root)) continue; const m = h.root.matrixWorld.elements, d = Math.hypot(m[12] - C0.x, m[14] - C0.z); if (d > 70) continue; const k = d < 15 && close < 8 && !!h.bones?.length; if (k) close++; if (k || !n.doll) f.rig(h, k); }
+    for (const p of crowd.people) if (p.vt && !p.dead && !p.doll && Math.abs(p.x - C0.x) + Math.abs(p.z - C0.z) < 60) f.man(p); if (seen(hero.root)) f.rig(hero, true);
+  }
   const place = () => { for (const o of scene.children) if (o.visible && !o.userData.still) o.updateMatrixWorld(); };
   function dropChunk(key) {
     const ch = chunks.get(key);
@@ -593,16 +601,18 @@ export async function createCity(kit, api) {
 
   // ───────── дом: настоящий подъезд, над ним табличка ─────────
   let homeLabel = null;
-  const floatLabel = (text, color) => {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTex(text, color), depthWrite: false }));
-    s.scale.set(4.4, 1.1, 1);
-    return s;
+  const homeTag = (text) => {
+    const c = document.createElement("canvas"), q = c.getContext("2d"), H = 192, F = "600 92px 'Golos Text', system-ui, sans-serif"; q.font = F; const W = Math.ceil(q.measureText(text).width) + 262; c.width = W; c.height = H;
+    q.fillStyle = "rgba(17, 19, 23, 0.9)"; q.beginPath(); q.roundRect(6, 6, W - 12, H - 12, 46); q.fill(); q.fillStyle = "#b7f32c"; q.beginPath(); q.roundRect(26, 26, H - 52, H - 52, 30); q.fill();
+    q.fillStyle = "#14161a"; q.beginPath(); q.moveTo(96, 52); q.lineTo(144, 94); q.lineTo(131, 94); q.lineTo(131, 138); q.lineTo(106, 138); q.lineTo(106, 112); q.lineTo(86, 112); q.lineTo(86, 138); q.lineTo(61, 138); q.lineTo(61, 94); q.lineTo(48, 94); q.closePath(); q.fill();
+    q.font = F; q.fillStyle = "#fff"; q.textBaseline = "middle"; q.fillText(text, 194, H / 2 + 6); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false })); s.scale.set((0.62 * W) / H, 0.62, 1); return s;
   };
   function rebuildHome() {
     const mk = homeMarker, L = HOME_LEVELS[C.home];
     if (homeLabel) { scene.remove(homeLabel); homeLabel.material.map.dispose(); homeLabel.material.dispose(); }
-    homeLabel = floatLabel("Дом: " + L.name, "#2f7d4d");
-    homeLabel.position.set(mk.fx + mk.nx * 0.8, Math.min(5.2, (mk.h || 8) + 1), mk.fz + mk.nz * 0.8);
+    homeLabel = homeTag(L.name);
+    homeLabel.position.set(mk.fx + mk.nx * 0.8, Math.min(3.9, (mk.h || 8) + 1), mk.fz + mk.nz * 0.8);
     scene.add(homeLabel);
   }
 
@@ -2912,7 +2922,7 @@ export async function createCity(kit, api) {
     + HOME_LEVELS.slice(0, C.home + 1).reduce((a, l) => a + l.price, 0);
   const dots = createDots({ THREE }), dotsOn = () => active && !P.car && !P.knocked && !P.doll && !guns.aiming() && ui.dlg.hidden;
   const X = { art, sight, street, ads, festive, fall, syncSeason, chores, moreLights: new Set(), bikes, dt: () => lastDt,
-    things, dot: dots.add,
+    things, dot: dots.add, fpv: () => fpv,
     THREE, scene, camera, crowdKit, G, P, C, save, api, fmt, RIDES, GANGS, OWNERS, HOUSES, ALLBIZ, markers, homeMarker, TURF_FOR,
     buildCar, people, makeHuman, pose, labelTex, stripeTex, spotNear, putOn, aim, stepAgent, walk, follow, carRoad, laneOff, walkRoad, curbRoad, collide,
     districtAt, turfCenter, angerGang, dialog, say, closeDialog, mash, lockpick, addHeat, heat: () => heat, setHeat: (v) => { heat = v; if (v < 0.5) calmAll(); },
@@ -2956,6 +2966,7 @@ export async function createCity(kit, api) {
   crowdKit?.bake?.(); X.crowd = crowd; scene.add(things.samples(), signs.samples(), ...(crowdKit?.samples ? [crowdKit.samples()] : [])); cars3d.tick(scene, camera); post.more.push(probe.sheet);
   chores.add("шрифты", 0.9, (function* () { const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); for (const f of ['600 46px "Segoe UI", system-ui, sans-serif', '700 46px "Times New Roman", Georgia, serif', '700 40px "Golos Text", sans-serif']) { g.font = f; g.fillText("Ёлка №1 «Shop»", 0, 46); g.getImageData(0, 0, 1, 1); yield "шрифт"; } })());
   chores.add("машины", 3, (function* () { for (const id of ["police", "taxi", ...SHAPES, ...(C.garage || []), "lambo", "maybach", "ferrari", "porsche", "urus"]) if (CAR_SPECS[id]) yield* cars3d.prepare(CAR_SPECS[id]); })()); crowd.warm();
+  chores.add("стволы", 0.85, items.warm(scene));
   extras = createExtras(X);
   econ = createEcon(X);
   X.extras = extras; X.econ = econ;
@@ -3162,7 +3173,7 @@ export async function createCity(kit, api) {
   const rand = (a, b) => a + Math.random() * (b - a);
   // вылетел: из машины на ходу или с мотоцикла
   function tumble(c, v, dmg, up, who) { const x = P.x, z = P.z; exitCar(false, true); if (c.bike) { P.x = x; P.z = z; } const e = falls.heroDown({ v, up, skip: c, lie: 0.3 }); if (e) { if (dmg > 2) e.hurt = [dmg, P.x - v[0], P.z - v[2], who]; falls.voice(P, 0.8, true); } return e; }
-  fx = createFx(THREE, { scene, fall, TX, sound: { play: (n, o) => api.snd?.play(n, o) }, G }); smash = createSmash(THREE, { G, crash, things, fx, play: (n, o) => api.snd?.play(n, o), relight: () => { lampScan = 0; glowMap.refresh(); } }); crash.wire({ fx, props: smash });
+  fx = X.fx = createFx(THREE, { scene, fall, TX, sound: { play: (n, o) => api.snd?.play(n, o) }, G }); smash = createSmash(THREE, { G, crash, things, fx, play: (n, o) => api.snd?.play(n, o), relight: () => { lampScan = 0; glowMap.refresh(); } }); crash.wire({ fx, props: smash });
   const hunt = X.hunt = createHunt({ P, G, pcars, npcs, carRoad, walkRoad, api, shown, spotNear, heat: () => heat, duty: () => shift?.kind, crowded: () => hideCrowd, tinted: () => flex.tinted(), heli: () => (life?.heliOn() ? life.heliAt : null),
     busy: (x, z, r, me) => [traffic, pcars, cars].some((L) => L.some((o) => o !== me && !o.off && o.g.visible && Math.hypot(o.x - x, o.z - z) < r)),
     put(c, sp) { crash.forget(c); c.dmg = c.dead = c.rev = c.stuck = c.crew = 0; c.path = c.seek = null; putOn(c, { e: sp.e, s: sp.s }, 1); const [x, z, hx, hz] = aim(c, laneOff(c.e)); c.x = x; c.z = z; c.dir = Math.atan2(-hx, -hz); },
@@ -3736,8 +3747,10 @@ export async function createCity(kit, api) {
   function shoulderCam(cam, x, y, z, dt, hit) {
     // приближает только кнопка прицела; стрельба от бедра камеру не трогает
     const aim = aiming() && guns.scoped(), narrow = cam.aspect < 0.8;
-    const want = (photo ? 5.5 : aim ? 1.7 : inside ? 2.5 : P.running ? 3.3 : 2.75) * (narrow ? 1.22 : 1);
-    const side = aim ? 0.52 : narrow ? 0.38 : 0.6;
+    // с большим рюкзаком камера дальше и правее, иначе он закрывает полкадра
+    const pack = narrow ? 0 : { huge: 1, pack: 0.4, heist: 0.4, sport: 0.2 }[hero.bag?.userData.kind] || 0;
+    const want = (photo ? 5.5 : aim ? 1.7 + pack * 0.55 : inside ? 2.5 : (P.running ? 3.3 : 2.75) + pack * 0.35) * (narrow ? 1.22 : 1);
+    const side = aim ? 0.52 + pack * 0.5 : narrow ? 0.38 : 0.6 + pack * 0.22;
     tp.side += (side - tp.side) * Math.min(1, dt * 9);
     tp.h += ((aim ? 1.56 : 1.66) - tp.h) * Math.min(1, dt * 9);
     // на четвереньках камера смотрит чуть сверху
@@ -3868,6 +3881,7 @@ export async function createCity(kit, api) {
     if (dk > 0.05 && ahead > 0.1) { sunS.x = sunV.x * 0.5 + 0.5; sunS.y = sunV.y * 0.5 + 0.5; sunS.k = dk * 0.17 * (streetHit(camera.position.x, camera.position.y, camera.position.z, camera.position.x + art.skyU.uSunV.value.x * 60, camera.position.y + 9, camera.position.z + art.skyU.uSunV.value.z * 60) < 1 ? 0.35 : 1); LK.sun = sunS; } else LK.sun = null;
     dots.flush(scene, renderer, dotsOn());
     place(); sunDir.copy(TX.U.uSun.value); csm.update(camera, sunDir); LK.csm = csm; LK.sunV = sunDir; LK.sunCol = sunCol.copy(sun.color).multiplyScalar(sun.intensity); LK.dens = 0.0016 + dk * 0.0065 + nt * 0.0012 + TX.U.uWet.value * 0.004 + (extras?.weather.snow || 0) * 0.0045; LK.lock = fpv ? (P.car ? 1.9 : 0.9) : P.car ? 7.5 : tp.dist + 0.9;
+    LK.flow = flowOf;
     if (menu.on) { LK.dof = [camera.position.distanceTo(hero.root.position), 1.5, 0.12]; LK.lock = 0; const ok = post.render(scene, camera, LK); LK.dof = null; if (ok && ui.wait.classList.contains("still")) { if (folk) reveal(); else load(0.97, "Одеваю прохожих"); } return ok; }
     if (!post.render(scene, camera, LK)) return false;
     hud.update(lastDt, P.car ? (fpv ? P.dir : tp.yaw) + (look.carYaw || 0) : look.yaw, camera); binds.update(lastDt);
@@ -3883,7 +3897,7 @@ export async function createCity(kit, api) {
     if ((earT -= dt) < 0) { earT = 0.25; const D = (c) => Math.hypot(c.x - ear.x, c.z - ear.z); near.cars = [...traffic, ...pcars, ...cars.filter((c) => c.bot)].filter((c) => D(c) < 45).sort((a, b) => D(a) - D(b)).slice(0, 3); near.cop = pcars.filter((c) => c.state === "chase" || c.prey).sort((a, b) => D(a) - D(b))[0] || null; near.people = crowd?.list?.(ear.x, ear.z, 32)?.length || 0; const h = G.nearestEdge(ear.x, ear.z, anyRoad, 60); near.grass = !h || h.d > h.e.w / 2 + 9; near.green = districtAt(ear.x, ear.z).id === "rublevka" || near.grass ? 1 : 0.25; near.dens = districtAt(ear.x, ear.z).id === "rublevka" ? 0.25 : 1; fires ||= [[-5.2, 6.6], [6.6, 7.6]].map(([x, z]) => hub.W(x, z)); }
     for (const c of near.cars) { const v = c.hx != null ? Math.hypot(c.x - c.hx, c.z - c.hz) / Math.max(0.004, dt) : 0; c.hx = c.x; c.hz = c.z; c.hv = (c.hv || 0) * 0.9 + Math.min(30, v) * 0.1; }
     const S = P.car && (CAR_SPECS[P.car.g.userData.shape] || CAR_SPECS.sedan), W = extras?.weather || {}, bar = hub.W(0, 0.6);
-    api.snd.update(dt, { on: (active && !paused) || menu.on, ear, inside: !!inside, night: art.night, wet: TX.U.uWet.value, rain: W.rain ? Math.min(1, W.rain) : 0, people: near.people, green: near.green, dens: near.dens, grass: near.grass, moving: P.moving && !P.knocked && !P.air && !menu.on, run: P.running, sneak: P.sneak, phase: hero.an?.ph || 0, bar: { x: bar[0], z: bar[1] }, fire: fires || [], cop: near.cop, cars: near.cars.map((c) => ({ x: c.x, z: c.z, sp: c.hv || 0 })), skid: menu.on || inside ? 0 : crash.skid, scrape: menu.on || inside ? 0 : crash.scrape, winter: TX.U.uSnow?.value || 0, car: S && !menu.on ? { sp: P.cv || 0, gas: P.gas || 0, sport: (S.price > 60000 ? 1.12 : S.price < 3000 ? 0.9 : 1) * flex.bass(), loud: flex.loud(), nos: !!P.burn } : null });
+    api.snd.update(dt, { on: (active && !paused) || menu.on, ear, inside: !!inside, night: art.night, wet: TX.U.uWet.value, rain: W.rain ? Math.min(1, W.rain) : 0, people: near.people, green: near.green, dens: near.dens, grass: near.grass, moving: P.moving && !P.knocked && !P.air && !menu.on, run: P.running, sneak: P.sneak, phase: hero.an?.ph || 0, bar: { x: bar[0], z: bar[1] }, fire: fires || [], cop: near.cop, heli: life?.chop.on ? life.chop.at : null, cars: near.cars.map((c) => ({ x: c.x, z: c.z, sp: c.hv || 0 })), skid: menu.on || inside ? 0 : crash.skid, scrape: menu.on || inside ? 0 : crash.scrape, winter: TX.U.uSnow?.value || 0, car: S && !menu.on ? { sp: P.cv || 0, gas: P.gas || 0, sport: (S.price > 60000 ? 1.12 : S.price < 3000 ? 0.9 : 1) * flex.bass(), loud: flex.loud(), nos: !!P.burn } : null });
   }
   const opts = { fov: 52, sens: 1, invert: 1 }, menu = { on: false, keep: null, t: 0, ok: false };
   function menuView(v) {
@@ -3895,12 +3909,12 @@ export async function createCity(kit, api) {
   function menuCam() {
     const a = hub.HUB.a, s = Math.sin(menu.t * 0.11), [x, z] = hub.W(2.3 + s * 0.35, 15.9 + Math.cos(menu.t * 0.09) * 0.25), [lx, lz] = hub.W(2.1, 6); camera.position.set(x, 1.42 + Math.sin(menu.t * 0.17) * 0.05, z); camera.fov = 36; camera.lookAt(lx, 2.15, lz); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); return a;
   }
-  function setOptions(o) { opts.fov = o.fov; opts.sens = o.sens / 100; opts.invert = o.invert ? -1 : 1; opts.lock = o.lock !== false; opts.mood = o.mood || "norm"; opts.helm = { soft: 1.5, sharp: 0.62 }[o.helm] || 1; if (C.settings.gfx !== o.gfx) { C.settings.gfx = o.gfx; C.settings.gfxAuto = false; if (active || menu.on) applyGfx(); } C.settings.gfxAuto = false; baseFov = o.fov; if (!menu.on) { camera.fov = baseFov; tp.fov = 0; camera.updateProjectionMatrix(); } }
+  function setOptions(o) { opts.fov = o.fov; opts.sens = o.sens / 100; opts.invert = o.invert ? -1 : 1; opts.lock = o.lock !== false; opts.mood = o.mood || "norm"; C.settings.folk = o.folk || 1; opts.helm = { soft: 1.5, sharp: 0.62 }[o.helm] || 1; if (C.settings.gfx !== o.gfx) { C.settings.gfx = o.gfx; C.settings.gfxAuto = false; if (active || menu.on) applyGfx(); } C.settings.gfxAuto = false; baseFov = o.fov; if (!menu.on) { camera.fov = baseFov; tp.fov = 0; camera.updateProjectionMatrix(); } }
   const padMove = (x, y) => { joy.dx = x; joy.dy = y; }, padLook = (x, y) => { if (!paused) turnLook(x, y, 0.0026); }, padRun = () => { if (!P.car) ui.run.click(); }, padJump = () => { if (!P.car && !paused) { P.ask = 0.16; if (P.air) P.air.pad = 1; else P.pad = 1; } }, padDrive = (rt, lt, hand) => { const on = !!P.car && !paused; P.trig = on ? rt - lt : 0; P.brake = on && hand; }, padGun = (f, a) => { if (menu.f !== f) { menu.f = f; guns.press(f); } if (menu.a !== a) { menu.a = a; guns.setAim(a); } };
 
   let baseFov = 60;
   function resize(w, h) {
-    camera.aspect = w / h;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); camera.aspect = w / h;
     baseFov = opts.fov;
     camera.fov = baseFov; tp.fov = 0;
     camera.updateProjectionMatrix();

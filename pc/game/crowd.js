@@ -3,6 +3,7 @@
 // Поза считается в шейдере, поэтому вся толпа — пара десятков вызовов отрисовки.
 
 import { finish } from "./chores.js";
+import { createBeam } from "./chopper.js";
 
 const TAU = Math.PI * 2;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -222,7 +223,7 @@ export function createCrowd(X) {
   }
 
   // ───────── прохожие на тротуарах ─────────
-  const cap = () => Q[C.settings?.gfx] || Q.high;
+  const cap = () => { const L = Q[C.settings?.gfx] || Q.high, k = C.settings?.folk ?? 1; return k === 1 ? L : L.map((v) => Math.round(v * k)); }; // процессор не успевает: людей меньше, картинка та же
   const hour = () => X.gameHour();
   const isNight = () => { const h = hour(); return h >= 23 || h < 6; };
   let mulFn = () => 1, brand = null, umbrella = 0; // погода гонит людей домой; свой бренд на прохожих
@@ -710,7 +711,7 @@ export function createCrowd(X) {
   }
 
   // ───────── концерт ─────────
-  let concert = null;
+  let concert = null, rays = null; const rayA = new THREE.Vector3(), rayB = new THREE.Vector3();
   function freeSpot(x, z, r = 0.4) { return !G.buildingAt(x, z, r) && !G.wet(x, z) && !G.shut?.(x, z) && !G.pitAt?.(x, z, r); }
   function stageFacing(x, z) {
     // смотрим туда, где больше всего свободного места
@@ -741,13 +742,10 @@ export function createCrowd(X) {
     scr.position.set(0, 5.6, 4.6); scr.rotation.y = Math.PI; g.add(scr);
     // колонки
     for (const sx of [-12.8, 12.8]) { const sp = new THREE.Mesh(new THREE.BoxGeometry(2.2, 6, 2), dark); sp.position.set(sx, 3, -2); g.add(sp); }
-    // лучи света: конусы с аддитивным смешиванием
-    const beams = [];
-    const bc = [0xff3fa4, 0x3fd6cf, 0xffd23f, 0x7b4dff, 0xff7a2f, 0x5b8cff];
+    // лучи света: мягкие, видны в дыму над толпой; днём почти пропадают. Одни и те же на все концерты
+    const beams = []; rays ||= [0xff3fa4, 0x3fd6cf, 0xffd23f, 0x7b4dff, 0xff7a2f, 0x5b8cff].map((c) => createBeam(THREE, X.fall, { half: 0.085, len: 38, color: c, air: 2.6, pool: false }));
     for (let k = 0; k < 6; k++) {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(2.4, 26, 12, 1, true), new THREE.MeshBasicMaterial({ color: bc[k], transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-      cone.geometry.translate(0, -13, 0);
-      const piv = new THREE.Group(); piv.position.set(-9 + k * 3.6, 9.6, -3.5); piv.add(cone);
+      const piv = new THREE.Group(); piv.position.set(-9 + k * 3.6, 9.6, -3.5);
       g.add(piv); beams.push(piv);
     }
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.2), new THREE.MeshBasicMaterial({ map: X.labelTex(artist, "#17181b"), toneMapped: false }));
@@ -887,7 +885,7 @@ export function createCrowd(X) {
       for (let k = 0; k < c.st.beams.length; k++) {
         const b = c.st.beams[k];
         b.rotation.x = -0.5 + Math.sin(now * 0.0011 + k) * 0.45;
-        b.rotation.z = Math.sin(now * 0.0017 + k * 1.7) * 0.6;
+        b.rotation.z = Math.sin(now * 0.0017 + k * 1.7) * 0.6; b.getWorldPosition(rayA); rayB.set(0, -30, 0).applyQuaternion(b.quaternion).applyQuaternion(c.st.g.quaternion).add(rayA); rays[k].set(rayA.x, rayA.y, rayA.z, rayB.x, rayB.y, rayB.z, X.inside() ? 0 : 0.12 + 1.1 * X.art.night);
       }
       c.st.lamp.color.setHSL(((now / 4000) % 1), 0.9, 0.6);
       c.st.lamp.intensity = 30 + Math.pow(1 - (((now / 1000) * 124 / 60) % 1), 3) * 60;
@@ -909,7 +907,7 @@ export function createCrowd(X) {
       if (sp && p.kind === "fan" && Math.random() < 0.6) { p.e = sp.e; p.s = sp.s; p.fwd = Math.random() < 0.5; p.rs = 1; p.off = rnd(-0.9, 1.1); p.kind = "amb"; p.mode = "walk"; p.prop = null; p.y = 0; }
       else release(p);
     }
-    scene.remove(c.st.g); X.moreLights.delete(c.st.lamp);
+    scene.remove(c.st.g); X.moreLights.delete(c.st.lamp); for (const r of rays) r.hide();
     for (const s0 of c.stalls) scene.remove(s0.g);
     concert = null;
     X.news?.("Концерт закончился, народ расходится");

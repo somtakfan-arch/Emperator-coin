@@ -270,10 +270,8 @@ export function createItems(THREE, { TX, envMap, renderer }) {
   // ───────── картинки для слотов ─────────
   const icons = new Map();
   const ics = {};
-  function icon(id, S = 128) {
-    const key = S === 128 ? id : id + S; let u = icons.get(key), ic = ics[S];
-    if (u) return u;
-    if (!ic) {
+  function stage(S) {
+    let ic = ics[S]; if (!ic) {
       const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 0.01, 10);
       scene.environment = envMap; scene.add(new THREE.HemisphereLight("#ffffff", "#5a564e", 1.7));
       const d = new THREE.DirectionalLight("#fff4e0", 2.6); d.position.set(-1.2, 2.2, 1.8); scene.add(d);
@@ -282,6 +280,17 @@ export function createItems(THREE, { TX, envMap, renderer }) {
       ic = ics[S] = { scene, cam, rt: new THREE.WebGLRenderTarget(S * 2, S * 2, { samples: 4 }), cv, buf: new Uint8Array(S * S * 16) };
       ic.rt.texture.colorSpace = THREE.SRGBColorSpace;
     }
+    return ic;
+  }
+  // краски всех стволов и вещей собираем заранее, для города и для картинок в слотах: иначе первый взятый в руки автомат подвешивал игру
+  function* warm(city) {
+    const g = new THREE.Group(), seen = new Set();
+    for (const id of [...Object.keys(WEAPONS), ...Object.keys(BOXSET)]) { model(id).traverse((o) => { if (!o.isMesh) return; const k = o.material.uuid + Object.keys(o.geometry.attributes).sort(); if (seen.has(k)) return; seen.add(k); g.add(new THREE.Mesh(o.geometry, o.material)); }); yield "вещь"; }
+    const ic = stage(128), old = renderer.getRenderTarget(), sh = renderer.shadowMap.enabled; ic.scene.add(g); renderer.shadowMap.enabled = false; renderer.setRenderTarget(ic.rt); renderer.compile(ic.scene, ic.cam); renderer.setRenderTarget(old); renderer.shadowMap.enabled = sh; ic.scene.remove(g); yield "картинки";
+    g.visible = false; g.userData.still = true; city.add(g);
+  }
+  function icon(id, S = 128) {
+    const key = S === 128 ? id : id + S, u0 = icons.get(key); if (u0) return u0; let u; const ic = stage(S);
     const g = model(id), wrap = new THREE.Group();
     wrap.add(g);
     wrap.rotation.set(0, WEAPONS[id] ? Math.PI / 2 : BAGS[id] ? 0.45 : -0.6, 0);
@@ -303,5 +312,5 @@ export function createItems(THREE, { TX, envMap, renderer }) {
     if (TX.ready) icons.set(key, u);
     return u;
   }
-  return { weapon, model, parts, icon, mat, Kit, label, print, cm, set bagOf(f) { bagOf = f; } };
+  return { weapon, model, parts, icon, warm, mat, Kit, label, print, cm, set bagOf(f) { bagOf = f; } };
 }

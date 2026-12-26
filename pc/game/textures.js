@@ -546,8 +546,9 @@ vec3 bankRef(vec3 R, float city) {
   // в файле корень из яркости, делённой на 16: так в 8 бит влезает и солнце, и тень
   async function envMap(name) {
     const b = await bitmap(name, 0);
-    const c = draw(b), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, n = c.width * c.height, f = new Float32Array(n * 4);
-    for (let i = 0; i < n * 4; i += 4) for (let k = 0; k < 3; k++) { const v = d[i + k] / 255; f[i + k] = v * v * 16; f[i + 3] = 1; }
+    // солнце светит отдельно: останься оно ещё и в отражении, белые крыши машин выгорали бы пятном
+    const top = name === "env_day" ? 1.7 : 5, c = draw(b), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, n = c.width * c.height, f = new Float32Array(n * 4);
+    for (let i = 0; i < n * 4; i += 4) for (let k = 0; k < 3; k++) { const v = d[i + k] / 255, e = v * v * 16; f[i + k] = e > top ? top + (e - top) * 0.1 : e; f[i + 3] = 1; }
     const t = new THREE.DataTexture(f, c.width, c.height, THREE.RGBAFormat, THREE.FloatType);
     t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.LinearSRGBColorSpace;
     t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;

@@ -68,7 +68,7 @@ export function createGuns(X) {
     o.visible = true; return o;
   }
   const emit = (o, life, f) => { const i = fx.findIndex((q) => q.o === o); if (i >= 0) fx.splice(i, 1); fx.push({ o, life, t: 0, f }); };
-  function flash(p, k = 1) { const o = get("flash"); o.position.copy(p); o.material.rotation = Math.random() * TAU; o.scale.setScalar(0.34 * k); emit(o, 0.05, (u) => { o.material.opacity = 1 - u * 0.5; o.scale.setScalar(0.34 * k * (1 + u)); }); }
+  function flash(p, k = 1, dir = null, far = 0) { if (dir && X.fx && !X.inside()) { X.fx.shot(p, dir, far === 0 && X.fpv?.() ? k * 0.5 : k, far); return; } const o = get("flash"); o.position.copy(p); o.material.rotation = Math.random() * TAU; o.scale.setScalar(0.34 * k); emit(o, 0.05, (u) => { o.material.opacity = 1 - u * 0.5; o.scale.setScalar(0.34 * k * (1 + u)); }); }
   function tracer(a, b, w = 0.012) { const L = a.distanceTo(b); if (L < 1.5) return; const o = get("line"); o.material.color.set("#ffe2a0"); a1.copy(b).sub(a).normalize(); const s = Math.min(L, 9), run = L - s; const st = a.clone(), d = a1.clone(); o.lookAt(0, 0, 0); emit(o, Math.min(0.12, 0.03 + L / 900), (u) => { o.position.copy(st).addScaledVector(d, s / 2 + run * u); o.scale.set(w, w, s); a2.copy(o.position).add(d); o.parent.localToWorld(a2); o.lookAt(a2); o.material.opacity = 0.75 * (1 - u * 0.6); }); fx[fx.length - 1].f(0); }
   // нити разряда: каждый кадр рисуются заново, сколько попросили, столько и видно. Яркость выше единицы, чтобы светились и на снегу
   const bolts = [], BLUE = new THREE.Color().setRGB(0.5, 1.7, 6.5), WHITE = new THREE.Color().setRGB(3, 4.2, 7); let boltN = 0;
@@ -76,8 +76,17 @@ export function createGuns(X) {
     let o = bolts[boltN]; const L = a.distanceTo(b); if (L < 0.01) return; if (!o) { if (bolts.length > 80) return; o = new THREE.Mesh(lineGeo, new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, depthWrite: false })); bolts.push(o); fxG.add(o); }
     boltN++; o.visible = true; o.material.color.copy(Math.random() < 0.3 ? WHITE : BLUE); o.material.opacity = rnd(0.7, 1); o.position.copy(a).add(b).multiplyScalar(0.5); a2.copy(b); o.parent.localToWorld(a2); o.lookAt(a2); o.scale.set(w, w, L);
   }
+  for (const k in pool) get(k).visible = false; // по одному каждого вида сразу: краски соберутся до первой перестрелки, а не посреди неё
   const arcEnd = () => { for (let i = boltN; i < bolts.length; i++) bolts[i].visible = false; boltN = 0; };
-  function puff(p, kind = "wall") {
+  // куда попало: со стены летит пыль и крошка, с железа искры. d — откуда прилетело, пыль отбрасывает назад
+  function puff(p, kind = "wall", d = null) {
+    if (X.fx && !X.inside()) {
+      const q = X.fx, bx = d ? -d.x : 0, by = d ? -d.y * 0.5 : 0, bz = d ? -d.z : 0, x = p.x + bx * 0.05, y = p.y + by * 0.05, z = p.z + bz * 0.05;
+      if (kind === "wall") { for (let i = 0; i < 3; i++) { const v = rnd(0.5, 2), g = rnd(0.48, 0.62); q.add(q.SMOKE, x, y, z, bx * v + rnd(-0.5, 0.5), by * v + rnd(0, 0.7), bz * v + rnd(-0.5, 0.5), rnd(0.5, 1.2), 0.03, rnd(0.2, 0.42), 0.42, g, g * 0.95, g * 0.87); } for (let i = 0; i < 4; i++) q.add(q.BIT, x, y, z, bx * rnd(0.6, 3) + rnd(-1, 1), rnd(0.4, 2.6), bz * rnd(0.6, 3) + rnd(-1, 1), rnd(0.4, 0.8), rnd(0.006, 0.016), 0, 1, 0.42, 0.4, 0.36); }
+      else if (kind === "metal") { for (let i = 0; i < 6; i++) q.add(q.SPARK, x, y, z, bx * rnd(1, 5) + rnd(-2.4, 2.4), rnd(0.2, 3.4), bz * rnd(1, 5) + rnd(-2.4, 2.4), rnd(0.12, 0.34), 0.003, 0, 1); q.add(q.SMOKE, x, y, z, bx, 0.3, bz, 0.4, 0.02, 0.14, 0.2, 0.6); }
+      else q.add(q.SMOKE, x, y, z, bx * 0.8, 0.25, bz * 0.8, 0.45, 0.03, 0.2, 0.35, 0.5, 0.48, 0.47);
+      return;
+    }
     const n = kind === "body" ? 1 : 2;
     for (let i = 0; i < n; i++) { const o = get("puff"), v = new V3(rnd(-0.4, 0.4), rnd(0.2, 0.8), rnd(-0.4, 0.4)), s0 = p.clone(), k = kind === "body" ? 0.16 : 0.3; o.material.color.set(kind === "body" ? "#8d8a88" : "#cfc8bb"); emit(o, 0.5, (u) => { o.position.copy(s0).addScaledVector(v, u * 0.5); o.scale.setScalar(k * (0.4 + u)); o.material.opacity = 0.6 * (1 - u); }); fx[fx.length - 1].f(0); }
     if (kind === "metal" || kind === "wall") for (let i = 0; i < 3; i++) { const o = get("spark"), v = new V3(rnd(-2, 2), rnd(0.5, 2.5), rnd(-2, 2)), s0 = p.clone(); emit(o, 0.22, (u) => { o.position.copy(s0).addScaledVector(v, u * 0.22); o.position.y -= u * u * 0.2; o.scale.setScalar(0.05 * (1 - u)); o.material.opacity = 1 - u; }); fx[fx.length - 1].f(0); }
@@ -203,11 +212,11 @@ export function createGuns(X) {
       if (i < 4) tracer(mz, h.p, w.cls === "taser" ? 0.006 : 0.012);
       const fall = clamp(1.25 - h.s / w.rng, 0.25, 1);
       if (h.kind === "body") { anyBody = true; const was = h.t.o.state; hurtTarget(h.t, w.dmg * fall * (h.head ? (h.t.o.bot || h.t.o.cop || h.t.o.gang || h.t.o.goon ? 1.6 : 1.9) : 1) * rnd(0.9, 1.1), { stun: w.stun, head: h.head, at: h.p, dir: d, k: w.cls === "shot" ? 4.6 : w.cls === "pistol" ? 2.4 : 3.2 }); puff(h.p, "body"); if (h.t.o.state === "down" && was !== "down") down = true; }
-      else if (h.kind === "car") { puff(h.p, "metal"); if (!w.stun) hitCar(h.o, w.dmg); else if (X.zap.car(h.o, h.p)) anyBody = down = true; }
-      else if (h.kind === "wall") { puff(h.p, "wall"); if (X.inside()) X.inside().shop?.shotAt?.(h.p, w); }
+      else if (h.kind === "car") { puff(h.p, "metal", d); if (!w.stun) hitCar(h.o, w.dmg); else if (X.zap.car(h.o, h.p)) anyBody = down = true; }
+      else if (h.kind === "wall") { puff(h.p, "wall", d); if (X.inside()) X.inside().shop?.shotAt?.(h.p, w); }
     }
     if (anyBody) { ui.cross.classList.toggle("plate", plated > 0); plated = 0; ui.cross.classList.remove("hit", "kill"); void ui.cross.offsetWidth; ui.cross.classList.add(down ? "kill" : "hit"); api.sfx.tone?.(down ? 520 : 900, 0.05, "square", 0.05, 0, 0.03); }
-    if (!w.quiet) flash(mz, w.cls === "shot" ? 1.5 : w.cls === "auto" ? 1.1 : 0.9);
+    if (!w.quiet) flash(mz, w.cls === "shot" ? 1.5 : w.cls === "auto" ? 1.05 : 0.85, cd);
     sound(w.stun ? "taser" : w.cls, 1);
     kick = Math.min(1.6, kick + w.kick * 0.7); spread = Math.min(6, spread + w.kick * 0.55);
     look.pitch = Math.min(0.75, look.pitch + w.kick * 0.0085 * rnd(0.8, 1.2)); look.yaw += w.kick * 0.004 * rnd(-1, 1); X.shake(Math.min(0.3, w.kick * 0.07));
@@ -278,7 +287,7 @@ export function createGuns(X) {
     const fast = P.running || (P.car && Math.abs(P.cv) > 6) ? 0.5 : P.moving ? 0.78 : 1, chance = clamp(0.62 - d / 60, 0.08, 0.6) * fast;
     const hit = Math.random() < chance, to = new V3(me.x + (hit ? 0 : rnd(-1.1, 1.1)), y1 + (hit ? rnd(-0.2, 0.3) : rnd(-0.6, 0.9)), me.z + (hit ? 0 : rnd(-1.1, 1.1)));
     if (!hit) to.addScaledVector(a1.copy(to).sub(mz).normalize(), 6);
-    flash(mz, 0.9); tracer(mz, to); sound(w.cls, 0.8, d);
+    flash(mz, 0.9, a1.copy(to).sub(mz).normalize(), d); tracer(mz, to); sound(w.cls, 0.8, d);
     if (hit) hurtPlayer(w.pel ? rnd(14, 24) : clamp(w.dmg * 0.42, 6, 14) * (w.auto ? 0.42 : 1) * rnd(0.8, 1.2), n.x, n.z, n.cop ? "мент" : n.gang ? "боец из банды «" + (X.OWNERS[n.gang]?.gang || "") + "»" : n.guard ? "охранник" : "стрелок");
   }
   // ───────── стреляют те, кто играет как живой (bots.js) ─────────
@@ -299,9 +308,9 @@ export function createGuns(X) {
       if (kind === "body" && hit === P) hurtPlayer((w.pel ? rnd(3, 5.4) : clamp(w.dmg * 0.42, 6, 14) * (w.auto ? 0.42 : 1)) * (head ? 1.4 : 1) * rnd(0.85, 1.15), n.x, n.z, nameBy(n));
       else if (kind === "body") hurtNpc(hit, (w.pel ? w.dmg * 1.6 : w.dmg * 0.95) * fall * (head ? 1.5 : 1) * rnd(0.9, 1.1), { by: n, at: to, dir: bD.clone(), k: w.pel ? 4.2 : 2.6, head });
       else if (kind === "ride" && Math.random() < 0.35) hurtPlayer((w.pel ? 3 : 6) * rnd(0.8, 1.2), n.x, n.z, nameBy(n));
-      if (far < 130) { if (i < 3) tracer(mz, to); if (kind !== "none") puff(to, kind === "body" ? "body" : kind === "wall" ? "wall" : "metal"); }
+      if (far < 130) { if (i < 3) tracer(mz, to); if (kind !== "none") puff(to, kind === "body" ? "body" : kind === "wall" ? "wall" : "metal", bD); }
     }
-    if (far < 150) flash(mz, w.pel ? 1.4 : w.cls === "auto" ? 1.05 : 0.9); sound(w.cls, 0.8, far);
+    if (far < 150) flash(mz, w.pel ? 1.4 : w.cls === "auto" ? 1.05 : 0.9, bD, far); sound(w.cls, 0.8, far);
   }
   // удар вблизи: нож, бита, кулак
   function blowBy(n, t, w) {

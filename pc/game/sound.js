@@ -18,6 +18,8 @@ export function createSound({ audio, out }) {
     const sr = a.sampleRate, R = () => Math.random() * 2 - 1, mk = (n, sec, f) => { const N = Math.floor(sr * sec), b = a.createBuffer(1, N, sr); f(b.getChannelData(0), N); buf[n] = b; };
     mk("whoosh", 1.3, (d, N) => { let l = 0, h = 0; for (let i = 0; i < N; i++) { const t = i / N; l += (R() - l) * (0.03 + 0.34 * Math.sin(Math.min(1, t * 2.4) * 1.57)); h += (l - h) * 0.014; d[i] = (l - h) * 1.5 * Math.min(1, t * 16) * Math.pow(1 - t, 1.5); } });
     mk("hiss", 1.6, (d, N) => { const M = 3000, x = new Float32Array(N + M); let l = 0, h = 0; for (let i = 0; i < N + M; i++) { l += (R() - l) * 0.46; h += (l - h) * 0.07; x[i] = (l - h) * 0.8; } for (let i = 0; i < N; i++) d[i] = i < M ? x[i] * (i / M) + x[N + i] * (1 - i / M) : x[i]; }); // конец перетекает в начало
+    // винт: четыре лопасти рубят воздух, поверх тонко воет турбина. Ровно 26 ударов за круг, поэтому склейки не слышно
+    mk("rotor", 2, (d, N) => { let l = 0, h = 0; for (let i = 0; i < N; i++) { const t = i / N, q = (t * 52) % 1, e = Math.exp(-q * 5.5), g = 0.8 + 0.2 * Math.cos(6.283 * t * 13); l += (R() - l) * 0.16; h += (l - h) * 0.02; d[i] = ((l - h) * 3.4 * e + Math.sin(6.283 * 52 * 3 * t) * 0.3 * e) * g + (l - h) * 0.35 + Math.sin(6.283 * 1130 * 2 * t) * 0.012; } });
     for (let k = 0; k < 3; k++) mk("pop" + k, 0.24, (d, N) => { let l = 0; for (let i = 0; i < N; i++) { const t = i / sr; l += (R() - l) * 0.38; d[i] = Math.min(1, t * 900) * (Math.sin(6.283 * (62 + k * 11 + 150 * Math.exp(-t * 60)) * t) * Math.exp(-t * 26) * 0.75 + l * Math.exp(-t * 44) * 1.5); } });
   }
   const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -58,7 +60,7 @@ export function createSound({ audio, out }) {
     for (let k = 0; k < 3; k++) { const q = S.cars[k], p = q && place(q.x, q.z, 4.5); engine("n" + k, q ? q.sp : 0, 0.15, p && !I ? 0.3 * p.v : 0, p ? p.pan : 0, 0.92 + k * 0.07); }
     // визг шин и скрежет железа
     level("skid", "skid", S.on ? clamp(S.skid || 0, 0, 1) * (S.winter > 0.35 ? 0.12 : 0.5) : 0, { rate: 0.86 + clamp(S.skid || 0, 0, 1) * 0.22, t: 0.05 }); scr = Math.max(S.scrape || 0, scr - dt * 5); level("scrape", "scrape", S.on ? scr * 0.5 : 0, { rate: 0.85 + scr * 0.4, t: 0.04 });
-    siren(S.cop && S.on ? place(S.cop.x, S.cop.z, 14) : null);
+    siren(S.cop && S.on ? place(S.cop.x, S.cop.z, 14) : null); const w = S.heli && place(S.heli.x, S.heli.z, 40); level("rotor", "rotor", S.on && w ? 0.5 * w.v * (I ? 0.7 : S.car ? 0.8 : 1) : 0, { pan: w ? w.pan * 0.7 : 0, cut: w ? 700 + 3800 * clamp(1 - w.d / 130, 0, 1) : 700, to: inside, t: 0.3 });
   }
   const GUN = { pistol: ["pistol", 0.8, 1], auto: ["rifle", 0.85, 1.12], shot: ["shotgun", 1, 1] };
   function gun(cls, vol = 1, far = 0, x = null, z = null) { const g = GUN[cls]; if (!g || !buf[g[0]]) return false; play(g[0], { v: g[1] * vol, rate: g[2], ...(x != null ? { x, z, ref: 16 } : { pan: 0 }), echo: 0.55 }); return true; }
