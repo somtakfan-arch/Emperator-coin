@@ -110,10 +110,10 @@ function look(it, female) {
       () => { band(-9, 1.09); put(F, 0.095, 1.30, 0.07); put(B, 0, 1.255, 0.27, "word"); put(B, 0, 0.985, 0.15, "mark", { set: 1 }); },
     ]); break;
     case "Парка": V([
-      () => { put(F, 0.10, 1.29, 0.062); put(L, 0, -0.13, 0.08, "tag"); put(B, 0, 1.30, 0.22, "word"); },
-      () => { ring(1.25, 9); put(F, 0.10, 1.31, 0.06, "mark", { set: 1 }); put(B, 0, 1.10, 0.24, "big"); },
-      () => { own(); put(L, 0, -0.13, 0.08, "tag"); put(B, 0, 1.27, 0.20, "tag"); },
-      () => { sleeve(-9, 9); put(F, 0.10, 1.29, 0.06); put(B, 0, 1.20, 0.27, "big"); },
+      () => { put(F, 0.10, 1.29, 0.062); put(L, 0, -0.13, 0.08, "tag"); put(B, 0, 0.90, 0.24, "word"); },
+      () => { sleeve(-9, 9); put(F, 0.10, 1.29, 0.06); put(L, 0, -0.13, 0.075, "mark", { set: 1 }); },
+      () => { own({ k: 0.7 }); put(L, 0, -0.13, 0.08, "tag"); put(F, 0.10, 1.29, 0.055); },
+      () => { sides((s) => put(s, 0, -0.27, 0.30, "line", { rot: s === L ? 1 : 2 })); put(F, 0.10, 1.29, 0.06); put(B, 0, 0.88, 0.20, "big"); },
     ]); break;
     case "Пальто": V([() => cloth("herring", 0.055), () => mono(), () => cloth("glen", 0.15), () => plain(), () => cloth("pin", 0.2)]); put(L, 0.0, -0.485, 0.034, "tag"); break;
     case "Пиджак": V([() => plain(), () => cloth("pin", 0.15), () => cloth("glen", 0.12), () => mono(), () => cloth("herring", 0.04)]); if (T.tier > 2) put(F, 0.098, 1.275, 0.030); break;
@@ -269,7 +269,7 @@ export function createBrands(THREE, renderer, TX) {
   // ───────── одежда прохожих ─────────
   // По городу одновременно ходят вещи двадцати двух брендов: столько листов спокойно лежит в памяти. Каждый запуск игры бренды другие
   const pool = []; { const want = { street: 7, sport: 5, outdoor: 6, classic: 3, party: 1 }, luck = [1, 1.2, 1.3, 1.3, 0.8, 0.45]; for (const st in want) { const L = BRANDS.filter((b) => b.style === st).map((b) => [Math.random() ** (1 / luck[b.tier]), b]).sort((a, b) => b[0] - a[0]); for (const [, b] of L.slice(0, want[st])) pool.push(b); } }
-  const LINES = { hoodie: ["Худи"], tee: ["Футболка оверсайз", "Футболка"], polo: ["Футболка"], jacket: ["Бомбер", "Олимпийка"], puffer: ["Пуховик"], coat: ["Пальто", "Парка"], suit: ["Пиджак"], suit2: ["Пиджак"], knit: ["Флиска", "Свитер"], sweater: ["Свитер", "Флиска"], shirt: ["Рубашка"], stripe: ["Рубашка с принтом"], lace: ["Рубашка с принтом"], blouse: ["Рубашка"], jeans: ["Джинсы широкие"], jeans1: ["Джинсы широкие"], jeans5: ["Джинсы рваные"], ripped: ["Джинсы рваные"], track: ["Спортивки"], tight: ["Спортивки", "Чиносы"], cargo: ["Карго", "Карго утеплённые"], trousers: ["Брюки", "Чиносы"], shorts: ["Шорты"], run: ["Кроссовки", "Кроссовки беговые"], comfy: ["Кроссовки беговые", "Кроссовки"], tennis: ["Кеды", "Кроссовки"], boots: ["Ботинки"], oxford: ["Оксфорды", "Лоферы"], flat: ["Лоферы", "Оксфорды"], beanie: ["Шапка", "Шапка с отворотом"], cap: ["Кепка", "Бейсболка"] };
+  const LINES = { hoodie: ["Худи"], tee: ["Футболка оверсайз", "Футболка"], polo: ["Футболка"], bomber: ["Бомбер"], tracktop: ["Олимпийка"], leather: ["Кожанка"], puffer: ["Пуховик"], coat: ["Пальто"], parka: ["Парка"], suit: ["Пиджак"], suit2: ["Пиджак"], knit: ["Свитер"], sweater: ["Свитер"], fleece: ["Флиска"], shirt: ["Рубашка", "Рубашка с принтом"], blouse: ["Рубашка"], jeans: ["Джинсы широкие"], jeans1: ["Джинсы широкие"], jeans5: ["Джинсы рваные"], ripped: ["Джинсы рваные"], track: ["Спортивки"], tight: ["Спортивки", "Чиносы"], cargo: ["Карго", "Карго утеплённые"], trousers: ["Брюки", "Чиносы"], shorts: ["Шорты"], run: ["Кроссовки", "Кроссовки беговые"], comfy: ["Кроссовки беговые", "Кроссовки"], tennis: ["Кеды", "Кроссовки"], boots: ["Ботинки"], oxford: ["Оксфорды", "Лоферы"], flat: ["Лоферы", "Оксфорды"], beanie: ["Шапка", "Шапка с отворотом"], cap: ["Кепка", "Бейсболка"] };
   const racks = new Map(), RACK = 18;
   // как часто такой цвет встречается на улице: тёмное и бежевое часто, яркое изредка
   const calm = (hex) => { const [l, a, b] = lab(lin(hex)), c = Math.hypot(a, b); return c < 0.045 ? (l < 0.36 ? 3 : l < 0.62 ? 2.2 : l < 0.86 ? 1.1 : 0.5) : l < 0.43 ? 1.4 : c < 0.085 ? (l < 0.62 ? 1.2 : 0.28) : 0.07; };
@@ -301,7 +301,7 @@ export function createBrands(THREE, renderer, TX) {
     if (at[MINE] >= 0) { slot[at[MINE]] = -1; set(MINE, -1); } for (const k of [...arts.keys()]) if (k.startsWith(MINE + ",")) arts.delete(k); hold("mine", [MINE]); return my;
   }
   // вещь своего бренда для такой модели одежды
-  const mineFor = (part, r = Math.random()) => { if (!my) return null; const T = LINES[part] || [], L = my.items.filter((q) => T.includes(kindOf(q)) || (part === "coat" && kindOf(q) === "Парка")); return L.length ? L[Math.floor(r * L.length)] : null; };
+  const mineFor = (part, r = Math.random()) => { if (!my) return null; const T = LINES[part] || [], L = my.items.filter((q) => T.includes(kindOf(q))); return L.length ? L[Math.floor(r * L.length)] : null; };
 
   const U = { tLook: { value: tLook }, tPrint: { value: prints.tex }, tTile: { value: tiles.tex }, uLay: { value: uLay }, uDark: TX?.U?.uNight || { value: 0 } };
 

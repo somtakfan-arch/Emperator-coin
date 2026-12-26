@@ -775,7 +775,7 @@ export async function createCity(kit, api) {
   const npcs = []; let nids = 0;
   // случайная внешность и одежда: из 6 фасонов, 4 обувей, 5 головных уборов
   const TOPS = ["hoodie", "tee", "jacket", "coat", "puffer", "suit", "tee", "jacket"];
-  const WTOPS = ["puffer", "coat", "puffer", "coat", "jacket", "puffer", "coat"];
+  const WTOPS = ["puffer", "coat", "puffer", "parka", "jacket", "puffer", "coat", "parka", "jacket"];
   const people = (o) => makeHuman(looks(o)), looks = (o) => {
     const female = o.female ?? Math.random() < 0.5, cold = season.winter;
     const look = o.look || pickR(cold ? WTOPS : TOPS);

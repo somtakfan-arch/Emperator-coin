@@ -83,7 +83,7 @@ export const BRANDS = BRAND_LIST.map(([name, tier, style], b) => {
 });
 // какой моделью одежды показать вещь: по названию типа. Второй вариант для женской фигуры
 const MODEL = {
-  "Рубашка": ["shirt", "blouse"], "Рубашка с принтом": ["stripe", "lace"], "Свитер": ["sweater", "sweater"], "Флиска": ["knit", "knit"], "Футболка": ["tee", "tee"], "Футболка оверсайз": ["tee", "tee"], "Бомбер": ["jacket", "knit"], "Олимпийка": ["jacket", "sweater"], "Кожанка": ["jacket", "knit"], "Пиджак": ["suit2", "suit"], "Пиджак бархатный": ["suit", "suit"],
+  "Рубашка": ["shirt", "shirt"], "Рубашка с принтом": ["shirt", "shirt"], "Свитер": ["sweater", "sweater"], "Флиска": ["fleece", "fleece"], "Футболка": ["tee", "tee"], "Футболка оверсайз": ["tee", "tee"], "Бомбер": ["bomber", "bomber"], "Олимпийка": ["tracktop", "tracktop"], "Кожанка": ["leather", "leather"], "Парка": ["parka", "parka"], "Пиджак": ["suit2", "suit"], "Пиджак бархатный": ["suit", "suit"],
   "Карго": ["cargo", "tight"], "Карго утеплённые": ["cargo", "tight"], "Джинсы широкие": ["jeans", "jeans1"], "Джинсы рваные": ["jeans5", "ripped"], "Спортивки": ["track", "tight"], "Брюки": ["trousers", "tight"], "Чиносы": ["trousers", "tight"], "Брюки клёш": ["trousers", "jeans1"],
   "Кроссовки беговые": ["run", "comfy"], "Кроссовки": ["run", "tennis"], "Кеды": ["tennis", "tennis"], "Кроссовки на платформе": ["tennis", "comfy"], "Лоферы": ["oxford", "flat"], "Оксфорды": ["oxford", "flat"], "Ботинки": ["boots", "boots"], "Казаки": ["boots", "boots"],
 };

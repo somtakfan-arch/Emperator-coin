@@ -769,7 +769,7 @@ vec3 pose1(vec3 p, float j) {
     return o.pup ? bld.buildPup(f) : { ...bld.build(!!o.ghost), sh };
   }
   const bags = createBags(THREE, TX, torsoPt);
-  const bagOf = (o) => bags.make(o.bag === true ? "pack" : o.bag, { female: !!o.female, puff: o.look === "puffer" ? 1 : o.look === "hoodie" ? 2 : 0, ghost: !!o.ghost });
+  const bagOf = (o) => bags.make(o.bag === true ? "pack" : o.bag, { female: !!o.female, puff: o.look === "puffer" || o.ids?.top === "parka" ? 1 : o.look === "hoodie" ? 2 : 0, ghost: !!o.ghost });
   // сменить сумку на живой модели
   function setBag(h, kind) {
     if ((h.bag?.userData.kind || "") === (kind || "")) return;

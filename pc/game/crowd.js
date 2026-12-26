@@ -354,7 +354,7 @@ export function createCrowd(X) {
   // ───────── лавки и остановки ─────────
   // места в осях вещи: x вдоль, z вперёд; люди появляются вдали или сразу после переезда, а не на глазах
   const SEATS = { bench: [[-0.62, 0.02], [0, 0.02], [0.62, 0.02]], bench2: [[-0.68, 0.03], [0, 0.03], [0.68, 0.03]], bench3: [[-0.75, 0.04], [0, 0.04], [0.75, 0.04], [-0.4, -0.04, 1], [0.4, -0.04, 1]] };
-  const ALONE = ["sit", "sitPhone", "sitFold", "sitSmoke", "sit", "sitEat", "sitPhone"], sitters = () => [0, 1].map((f) => (f ? FEM : MALE).filter((i) => KIT.PUPS[i].look !== "coat" && KIT.PUPS[i].ids?.legs !== "skirt")), busyAt = new Map(); let spotT = 0, fresh = 0, SITTERS = sitters();
+  const ALONE = ["sit", "sitPhone", "sitFold", "sitSmoke", "sit", "sitEat", "sitPhone"], sitters = () => [0, 1].map((f) => (f ? FEM : MALE).filter((i) => !/coat|parka/.test(KIT.PUPS[i].look) && KIT.PUPS[i].ids?.legs !== "skirt")), busyAt = new Map(); let spotT = 0, fresh = 0, SITTERS = sitters();
   function seat(it, L, x, z, back, o) {
     const p = alloc({ kind: "spot" }); if (!p) return null; const sn = Math.sin(it.a), cs = Math.cos(it.a); p.va = pickR(SITTERS[p.female ? 1 : 0]); wear(p, p.own); p.h = clamp(p.h, 0.97, 1.04); p.x = it.x + x * cs + z * sn; p.z = it.z - x * sn + z * cs; p.dir = it.a + (back ? 0 : Math.PI) + rnd(-0.06, 0.06); p.mode = "sit"; p.act = pickR(ALONE); p.prop = null; { const u = KIT.PUPS[p.va]; if (u.old) p.hair = 0x8a8a88; } Object.assign(p, o); L.push(p); return p;
   }
