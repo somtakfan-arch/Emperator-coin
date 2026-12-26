@@ -130,7 +130,7 @@ export function createGuns(X) {
   }
 
   // ───────── урон ─────────
-  const maxHp = (n) => (n.cop ? 110 : n.gang || n.goon ? 90 : 55);
+  const maxHp = (n) => (n.heavy ? 260 : n.cop ? 110 : n.gang || n.goon ? 90 : 55);
   function hurtTarget(t, dmg, o = {}) {
     if (t.kind === "shop") { X.inside().shop.hurt(t.o, dmg, o); return; }
     if (t.kind === "crowd") { X.falls.shot(t.o, dmg, o); return; }
@@ -239,7 +239,7 @@ export function createGuns(X) {
   function foe(n) { let f = foes.get(n); if (!f) { f = { rig: null, id: null, g: null, k: 0, fireT: rnd(0.5, 1.4), burst: 0 }; foes.set(n, f); } return f; }
   function armNpc(n, on) {
     const f = foe(n); if (!on) { if (f.id) setHold(f, null); return f; }
-    if (!f.id) { const L = n.cop ? COPGUN : GANGGUN; setHold(f, n.gunId || (n.gunId = L[Math.floor(Math.random() * (n.cop && X.heat() < 4 ? 3 : 4))])); }
+    if (!f.id) { const L = n.cop ? COPGUN : GANGGUN; setHold(f, n.gunId || (n.gunId = n.heavy ? (Math.random() < 0.5 ? "ak" : "aksu") : L[Math.floor(Math.random() * (n.cop && X.heat() < 4 ? 3 : 4))])); }
     return f;
   }
   // стоит и стреляет: возвращает true, если занял позицию

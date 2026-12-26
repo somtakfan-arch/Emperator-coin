@@ -628,7 +628,7 @@ export async function createCity(kit, api) {
     const B = C.wardrobe.body, me1 = fpv && !menu?.on; // своё тело без головы нужно только в игре: в меню герой виден целиком
     const moto = P.car?.bike === "moto" ? { hairStyle: "buzz", hat: "none", glasses: null, shades: false } : null; // под шлемом волосы не торчат
     hero = shift?.kind === "cop"
-      ? (shift.guard ? makeHuman({ ...B, top: "#1b1b1f", pants: "#1b1b1f", look: "suit", shoeLook: "shoes", shoes: "#111", shades: true, lodDist: 90, first: me1, fine: true }) : makeHuman({ ...B, top: "#24335e", pants: "#1a2444", cop: true, look: "uniform", shoeLook: "shoes", shoes: "#111", lodDist: 90, first: me1 }))
+      ? (shift.guard ? makeHuman({ ...B, top: "#1b1b1f", pants: "#1b1b1f", look: "suit", shoeLook: "shoes", shoes: "#111", shades: true, lodDist: 90, first: me1, fine: true }) : makeHuman({ ...B, top: "#24335e", pants: "#1a2444", cop: true, look: "uniform", cold: season.winter, gloves: season.winter ? 1 : 0, shoeLook: "shoes", shoes: "#111", lodDist: 90, first: me1 }))
       : makeHuman({ ...outfit(), ...moto, bag: bagLook(), lodDist: 90, first: me1, fine: true });
     hero.root.visible = !P.car; eye.on = false; if (moto && !me1) hero.head.add((helmetM ||= bikes.helmet("#17181c")));
     (inside ? inside.R.scene : scene).add(hero.root);
@@ -795,7 +795,8 @@ export async function createCity(kit, api) {
   function* dressSteps(n, D) {
     const old = n.rig, G2 = OWNERS[n.type];
     let rig, bag = null, role = null;
-    if (n.type === "cop") rig = makeHuman({ top: "#24335e", pants: "#1a2444", skin: pickR(SKINS), hair: "#2a1a10", cop: true, look: "uniform", cold: season.winter, gloves: season.winter ? 1 : 0, shoeLook: "shoes", shoes: "#111", female: Math.random() < 0.2 });
+    if (n.heavy) rig = yield* kit.HUM.makeSteps({ skin: pickR(SKINS), hair: "#2a1a10", cop: true, look: "uniform", heavy: 1, visor: Math.random() < 0.35 ? 1 : 0, mask: "balaclava", gloves: 1, shoeLook: "boots", shoes: "#111", seed: Math.floor(Math.random() * 1e9) });
+    else if (n.type === "cop") rig = makeHuman({ top: "#24335e", pants: "#1a2444", skin: pickR(SKINS), hair: "#2a1a10", cop: true, look: "uniform", cold: season.winter, gloves: season.winter ? 1 : 0, shoeLook: "shoes", shoes: "#111", female: Math.random() < 0.2 });
     else if (n.type === "goon") rig = makeHuman({ top: "#16171b", pants: "#16171b", skin: "#d9a882", hair: "#1b1410", shades: true, look: "suit", shoeLook: "shoes", shoes: "#0d0d0f", hairStyle: "buzz" });
     else if (n.type === "thief") rig = makeHuman({ top: "#b8571b", pants: "#1f2128", skin: pickR(SKINS), hood: true, look: "hoodie", hat: "beanie", hatColor: "#1c1d21" });
     else if (G2) rig = makeHuman({ top: G2.top, pants: G2.pants, skin: pickR(SKINS), hair: "#1b1410", look: season.winter ? (n.type === "sport" ? "puffer" : "jacket") : n.type === "sport" ? "jacket" : "tee", chain: true, gloves: season.winter ? 1 : 0, hat: n.type === "sport" ? "cap" : season.winter ? "beanie" : "none", hatColor: "#1b1b1f", hairStyle: "buzz", shades: Math.random() < 0.4 });
@@ -2936,7 +2937,7 @@ export async function createCity(kit, api) {
     cars, placeCar, nearest, markerOf, addItem, DISTRICTS, districtName, RIDES, traffic, pcars, npcs, CAR_SPECS, TX, items, look, useItem, reach: kit.reach, grip: kit.grip, gripMix: kit.gripMix, knuckle: kit.knuckle, setBag, interiors, signs, near: null,
     pause: (v) => { paused = v; }, paused: () => paused, inside: () => inside, sceneNow: () => (inside ? inside.R.scene : scene), cam: () => (inside ? inCam : camera), me: () => inside || P, roomHit, roomShot, turnLook, shift: () => shift, ownCar: () => ownCar, stopped, updateHud, heroRig: () => (hero.root.visible ? hero : null), deposit: () => { const v = Math.min(C.cash, Math.max(0, safeCap() - save.coins)); C.cash -= v; save.coins += v; api.toast(v ? `На счёт: ${fmt(v)}` : "Лимит счёта исчерпан, купи дом побольше", 1500); if (v) event("deposit"); }, shake: (k) => { shake = Math.max(shake, k); },
     lastTouch: () => lastTouch, camBlock, catchThief, startCop, endShift, beatGoon, fallen, die: (done, who) => { const f = () => knock.down(who, done); if (!falls.wait(f)) f(); }, yaw: () => look.yaw, wearMask, showMask, enterRoom, leaveInterior, shopClosed, hero: () => hero, onBag: () => { setBag(hero, bagLook()); if (C.maskOn && !bag.count("mask")) { C.maskOn = false; showMask(); } }, pickR, setAct: (a) => { action = a; }, holdFor: (s) => { actHold = s; },
-    weather: () => extras?.weather, rush: () => extras?.rush(), onXp: (v) => econ?.seasonXp(v), rep: (v, did) => econ?.rep(v, did),
+    weather: () => extras?.weather, winter: () => season.winter, rush: () => extras?.rush(), onXp: (v) => econ?.seasonXp(v), rep: (v, did) => econ?.rep(v, did),
   };
   bag = createBag(X); X.bag = bag;
   guns = createGuns(X); X.guns = guns;
@@ -3056,17 +3057,25 @@ export async function createCity(kit, api) {
   }
   const turn = (from, to, k) => { let d = to - from; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return from + d * k; };
 
-  // двое выскакивают из машины с оружием: берём самых дальних постовых
+  // ───────── ОМОН: от четырёх звёзд дальних постовых по одному меняют бойцы в шлемах и броне, на двух они уезжают ─────────
+  let squadT = 0;
+  function squad(dt) {
+    if ((squadT -= dt) > 0) return; squadT = 0.6; const want = heat >= 3.9 && shift?.kind !== "cop" ? 4 : heat >= 2.5 ? -1 : 0; if (want < 0) return;
+    let k = 0, best = null, bd = 0; for (const n of npcs) if (n.heavy) k++; if (k === want) return; const on = k < want;
+    for (const n of npcs) { if (!n.cop || !!n.heavy === on || n.state === "down" || n.doll) continue; const d = Math.hypot(n.x - P.x, n.z - P.z); if (d > bd && (d > 75 || !shown(n.x, n.z, 2.5, 2.6))) { bd = d; best = n; } }
+    if (!best) return; best.heavy = on; best.hp = null; guns.armNpc(best, false); best.gunId = null; const key = "переодеть " + (best.nid ??= ++nids); chores.drop(key); chores.add(key, 0.2, dressSteps(best, districtAt(best.x, best.z)));
+  }
+  // двое выскакивают из машины с оружием: берём самых дальних постовых, на четырёх звёздах сначала ОМОН
   function crewOut(pc) {
-    const L = npcs.filter((n) => n.cop && n.state !== "down" && Math.hypot(n.x - P.x, n.z - P.z) > 30).sort((a, b) => Math.hypot(b.x - P.x, b.z - P.z) - Math.hypot(a.x - P.x, a.z - P.z)).slice(0, 2);
+    const L = npcs.filter((n) => n.cop && n.state !== "down" && Math.hypot(n.x - P.x, n.z - P.z) > 30).sort((a, b) => (heat >= 3.9 ? !!b.heavy - !!a.heavy : 0) || Math.hypot(b.x - P.x, b.z - P.z) - Math.hypot(a.x - P.x, a.z - P.z)).slice(0, 2);
     L.forEach((n, i) => { const s = i ? 1 : -1; n.x = pc.x + Math.cos(pc.dir) * s * 1.5; n.z = pc.z - Math.sin(pc.dir) * s * 1.5; n.e = null; n.state = "chase"; n.cool = 0; n.armed = true; n.hp = null; });
-    if (L.length) api.toast("Экипаж вышел, стреляют", 1300);
+    if (L.length) api.toast(L.some((n) => n.heavy) ? "ОМОН на месте. На них броня" : "Экипаж вышел, стреляют", 1500);
   }
   // обыскать лежачего и обчистить того, кто на мушке
   function frisk(n) {
-    n.looted = true; const D = districtAt(P.x, P.z), v = Math.round((n.cop ? 60 : n.gang || n.goon ? 160 : 45) * (0.6 + Math.random()) * Math.max(0.8, n.gang ? 1 : D.wealth || 1));
+    n.looted = true; const D = districtAt(P.x, P.z), v = Math.round((n.heavy ? 180 : n.cop ? 60 : n.gang || n.goon ? 160 : 45) * (0.6 + Math.random()) * Math.max(0.8, n.gang ? 1 : D.wealth || 1));
     C.cash += v; let t = `+${fmt(v)}`;
-    if (n.cop || n.gang || n.goon) { const k = 6 + Math.floor(Math.random() * 14); bag.addAmmo("p9", k); t += `, патроны +${k}`; if (n.gunId && Math.random() < 0.3 && bag.giveWeapon(n.gunId, 0)) t += `, ${WEAPONS[n.gunId].n}`; }
+    if (n.cop || n.gang || n.goon) { const k = (n.heavy ? 20 : 6) + Math.floor(Math.random() * 14); bag.addAmmo(n.heavy ? "r5" : "p9", k); t += `, патроны +${k}`; if (n.gunId && Math.random() < 0.3 && bag.giveWeapon(n.gunId, 0)) t += `, ${WEAPONS[n.gunId].n}`; }
     else if (Math.random() < 0.45 && bag.add("phone", 1)) t += ", телефон";
     api.sfx.big(); api.toast(`В карманах: ${t}`, 1700); api.persist(); addHeat(0.3);
   }
@@ -3320,7 +3329,7 @@ export async function createCity(kit, api) {
       if (Math.hypot(c.x - P.x, c.z - P.z) > 300) resetTraffic(c, 150, 280);
       updateTraffic(c, dt, tMul);
     }
-    const nightCops = life?.night() && heat < 2;
+    const nightCops = life?.night() && heat < 2; squad(dt);
     for (let i = 0; i < pcars.length; i++) {
       const pc = pcars[i];
       // ночью патрулей меньше: двое стоят в отделении, пока нет розыска

@@ -1,7 +1,7 @@
 # Готовая вещь из wear.py → в people.bin: три уровня подробности, веса костей, мягкие тени. python wearpack.py <папка> [вещь…]
 import sys, os, json, time, ctypes, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import wear
+import wear, uniform, hats
 from sew import *
 from reshape import Bin, normals, weld
 from hoodie import compact, shade, top4
@@ -35,6 +35,13 @@ WEAR = {  # вещь: (часть, картинка, слот, ткань)
     'polo': dict(id='polo', tex='polo', old='namuhekam_male_polo_shirt', slot='top', fab='jersey', bare=1, neck=1, pack=dict(tris=(12500, 4000, 680))),
     'sweater': dict(id='sweater', tex='sweater', old='mindfront_knitted_sweater_02', drop=('m_knit',), slot='top', fab='knit', neck=1, pack=dict(tris=(13500, 4600, 750))),
     'fleece': dict(id='fleece', tex='fleece', slot='top', fab='fleece', neck=1, pack=dict(tris=(16500, 5400, 850))),
+    # форма полиции: на ремне кобура и дубинка, поэтому мелочь (k 2) видна и издалека
+    'copcoat': dict(id='copcoat', tex='copcoat', slot='top', fab='canvas', neck=1, pack=dict(tris=(24000, 7600, 1150), skip=((), (6,), (3, 6)))),
+    'copshirt': dict(id='copshirt', tex='copshirt', old='elvs_male_shirt_tie_tucked1', slot='top', fab='cotton', bare=1, neck=1, pack=dict(tris=(19000, 6200, 1000), skip=((), (), (3,)))),
+    'ushanka': dict(id='ushanka', tex='copcoat', slot='hat', fab='wool', sx='m', pack=dict(tris=(9000, 1900, 380), skip=((), (6,), (3, 6)))),
+    'omon': dict(id='omon', tex='omon', slot='top', fab='canvas', sx='m', neck=1, pack=dict(tris=(21000, 6800, 1300), skip=((), (), (3,)))),
+    'helmet': dict(id='helmet', tex='omon', slot='hat', fab='nylon', sx='m', pack=dict(tris=(5200, 1700, 420), skip=((), (), (3,)))),
+    'helmet2': dict(id='helmet2', tex='omon', slot='hat', fab='nylon', sx='m', pack=dict(tris=(5200, 1700, 420), skip=((), (), (3,)))),
     'leather': dict(id='leather', tex='leather', old='punkduck_lace_up_blouse', drop=('f_lace',), slot='top', fab='leather', neck=1, pack=dict(tris=(16500, 5400, 850))),
 }
 def main(d, names):
@@ -42,11 +49,10 @@ def main(d, names):
     for w in names:
         q = WEAR[w]; at = None
         if q['tex'] not in L:
-            if q.get('old') in L: L[L.index(q['old'])] = q['tex']
+            if q.get('old') in L: L[L.index(q['old'])] = q['tex']; [b.P.pop(k, None) for k in q.get('drop', ())]  # старые вещи, вместо которых сшита эта
             else: L.append(q['tex'])
-        for k in q.get('drop', ()): b.P.pop(k, None)  # старая вещь, вместо которой сшита эта
         for sx in q.get('sx', 'mf'):
-            print(w, sx); s = getattr(wear, w)(sx, at); at = at or s.atlas; pid = f"{sx}_{q['id']}"; new[pid] = pack(s, **q.get('pack', {})); P = b.P.setdefault(pid, {'sex': sx, 'lods': [[0, 0, 0, 0] for _ in range(3)]}); P.update(slot=q['slot'], mat='cloth', layer=L.index(q['tex']), fab=q['fab'], tint=1, bare=q.get('bare', 0), bareleg=0, neck=s.neck() if q.get('neck') else None)
-        if '--notex' not in sys.argv: import wovetex; getattr(wovetex, w)(d, at, q['tex'])
+            print(w, sx); s = getattr(next(k for k in (wear, uniform, hats) if hasattr(k, w)), w)(sx, at); at = at or getattr(s, 'atlas', None); pid = f"{sx}_{q['id']}"; new[pid] = pack(s, **q.get('pack', {})); P = b.P.setdefault(pid, {'sex': sx, 'lods': [[0, 0, 0, 0] for _ in range(3)]}); P.update(slot=q['slot'], mat='cloth', layer=L.index(q['tex']), fab=q['fab'], tint=1, bare=q.get('bare', 0), bareleg=0, neck=s.neck() if q.get('neck') else None)
+        if '--notex' not in sys.argv and at: import wovetex, uniformtex; getattr(wovetex if hasattr(wovetex, w) else uniformtex, w)(d, at, q['tex'])
     compact(b, new); b.M['wear'] = sorted(set(b.M.get('wear', [])) | set(names)); open(f'{d}/people.bin', 'wb').write(b.B); json.dump(b.M, open(f'{d}/people.json', 'w'), ensure_ascii=False, separators=(',', ':')); print('файл', len(b.B), 'за', round(time.time() - T), 'с')
 if __name__ == '__main__': main(sys.argv[1], [a for a in sys.argv[2:] if a[:2] != '--'] or list(WEAR))

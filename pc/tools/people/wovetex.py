@@ -13,7 +13,7 @@ OUT, SS = 1024, 3; n = OUT * SS
 class Cloth2D:
     """холст 1024×1024 с тройным запасом. Координаты в точках картинки, y вверх; H в миллиметрах"""
     def __init__(s, k, seed=1):
-        s.k = k; s.mm = 1000 / k; s.r = np.random.default_rng(seed); z = lambda v: np.full((n, n), v, np.float32); s.H, s.col, s.ao, s.tint, s.base, s.rough = z(0), z(1), z(1), z(1), z(0), z(0.9); s.seed = seed; s.hues = []
+        s.k = k; s.mm = 1000 / k; s.r = np.random.default_rng(seed); z = lambda v: np.full((n, n), v, np.float32); s.H, s.col, s.ao, s.tint, s.base, s.rough = z(0), z(1), z(1), z(1), z(0), z(0.9); s.seed = seed; s.hues = []; s.paint = []  # paint: нашивки со своим цветом (участок, rgb, прозрачность)
         yy, xx = np.mgrid[0:n, 0:n].astype(np.float32); s.X, s.Y = (xx + 0.5) / SS, OUT - (yy + 0.5) / SS
     def grain(s, size, asp=1.0):
         """ровный шум с зерном size мм, asp — вытянут по вертикали"""
@@ -98,6 +98,7 @@ class Cloth2D:
     # ── готово ──
     def save(s, d, name, cav=1.0):
         H = s.H; c = ndimage.gaussian_filter(H, 4.0 * SS) - H; ao = np.clip(s.ao * (1 - np.clip(c * 0.16 * cav, -0.05, 0.42)), 0.15, 1); col = s.col * (1 - np.clip(c * 0.05 * cav, -0.04, 0.13)); px = s.mm / SS; nx, ny = -np.gradient(H, axis=1) / px, np.gradient(H, axis=0) / px; l = np.hypot(nx, ny); g = np.minimum(1, 0.95 / (l + 1e-6)); nx, ny = nx * g, ny * g; nz = 1 / np.sqrt(1 + nx * nx + ny * ny); nx, ny = nx * nz, ny * nz; down = lambda q: q.reshape(OUT, SS, OUT, SS, -1).mean((1, 3)); NM = down(np.stack([nx * 0.5 + 0.5, ny * 0.5 + 0.5, np.clip(s.rough, 0.2, 1), ao], 2)); t = np.clip(s.tint, 0, 1); C = down(np.stack([0.455 * col * t + s.base * (1 - t)] * 3 + [t], 2)); 
+        for (a, b), rgb, al in s.paint: q = rgb * (al * np.clip(col[a, b], 0, 1.3))[..., None]; C[a.start // SS:a.stop // SS, b.start // SS:b.stop // SS, :3] += q.reshape(q.shape[0] // SS, SS, q.shape[1] // SS, SS, 3).mean((1, 3))
         for (a, b), rgb in s.hues: a, b = slice(a.start // SS, -(-a.stop // SS)), slice(b.start // SS, -(-b.stop // SS)); C[a, b, :3] *= rgb
         C[..., :3] = np.clip(C[..., :3], 0.003, 1)
         [os.makedirs(f'{d}/{x}', exist_ok=True) for x in ('cloth', 'clothn')]; w = lambda a, f, q: Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).save(f, quality=q, method=5, exact=True); w(C, f'{d}/cloth/{name}.webp', 90); w(NM, f'{d}/clothn/{name}.webp', 92); print(' ', name, os.path.getsize(f'{d}/cloth/{name}.webp') // 1024, 'КБ,', os.path.getsize(f'{d}/clothn/{name}.webp') // 1024, 'КБ')

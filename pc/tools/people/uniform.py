@@ -4,7 +4,7 @@ from wear import *
 
 # где на картинке лежит нашитое: углы в точках, y вверх. Общее для куртки и рубашки
 KIT = dict(fur=(8, 690, 240, 772), furin=(8, 782, 240, 832), tips=(8, 838, 240, 864), pocket=(250, 690, 360, 816), flap=(250, 824, 360, 872), hand=(250, 880, 360, 912), back=(370, 690, 882, 835), name=(370, 845, 560, 890), arm=(570, 845, 690, 990), strap=(700, 845, 900, 915),
-           badge=(904, 845, 996, 965), belt=(370, 900, 560, 936), buckle=(370, 944, 440, 1008), hide=(448, 944, 560, 1016), plastic=(700, 925, 790, 1016), metal=(800, 975, 860, 1016))
+           badge=(904, 845, 996, 965), belt=(370, 900, 560, 936), buckle=(370, 944, 440, 1008), hide=(448, 944, 560, 1016), plastic=(700, 925, 790, 1016), metal=(800, 975, 860, 1016), cockade=(872, 970, 922, 1020))
 px = lambda x, y: np.stack(np.broadcast_arrays(x, y), -1) / 1024
 def rect(a, u, v): return px(a[0] + (a[2] - a[0]) * np.asarray(u, float), a[1] + (a[3] - a[1]) * np.asarray(v, float))
 def mid(a): return ((a[0] + a[2]) / 2048, (a[1] + a[3]) / 2048, min(a[2] - a[0], a[3] - a[1]) / 2048 * 0.9)
@@ -113,4 +113,51 @@ def copshirt(sx, at=None):
     s.cloth_parts(dress(s, A), lining=None, hem=0.016, cuff=0.018)
     turndown(s, 0.019, (0.047, 0.044), lambda u, v, inn: rect(KIT['furin' if inn else 'fur'], u, v)); half = 0.0170; G, g, W = placket(s, half, hem + 0.003, None, lambda x, t, i: px(262 + x / half * 17, 884 + t * 130), h=0.0020, thick=0.0026, cols=5, rows=46); L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(G[:, 2], axis=0), axis=1))]
     for a in [L[-1] - 0.040 - 0.086 * i for i in range(5)]: C, N_, w = [np.array([np.interp(a, L, Q[:, 2, j]) for j in range(Q.shape[-1])]) for Q in (G, g, W)]; s.disc(C + N_ * 0.0004, N_, (0, 1, 0), 0.0058, 0.0023, mid(KIT['metal']), w, m=12)
-    frontpockets(s, *((0.066, 0.172, yn - 0.196, 0.118) if m else (0.060, 0.148, yn - 0.200, 0.100)), KIT['pocket'], KIT['flap'], lift=0.003, puff=0.0015); insignia(s, chestY=yn - 0.166, armY=q['cap'] - 0.088); s.girdle = Girdle(s, hem + 0.030, 0.0225 if m else 0.0210, extra=trousers(sx)); duty(s, s.girdle); return s
+    frontpockets(s, *((0.066, 0.172, yn - 0.196, 0.118) if m else (0.060, 0.148, yn - 0.200, 0.100)), KIT['pocket'], KIT['flap'], lift=0.003, puff=0.0015); insignia(s, chestY=yn - 0.166, armY=q['cap'] - 0.088); h = 0.0225 if m else 0.0210; low = np.concatenate([s.X[s.B.I[k + x][0]][:, 1] for k in 'FB' for x in 'RL']); print('  низ рубашки', low.min().round(3), low.max().round(3)); s.girdle = Girdle(s, low.max() + 0.007 - h, h, extra=trousers(sx)); duty(s, s.girdle); return s  # ремень закрывает низ рубашки
+
+# ───────── тяжёлый наряд: чёрная куртка, бронежилет с подсумками, наколенники. Шлем в hats.py ─────────
+OMON = dict(panel=(8, 690, 258, 990), shell=(268, 690, 668, 770), visor=(678, 690, 868, 790), hide=(268, 780, 380, 892), pouch=(390, 780, 500, 892), pad=(510, 780, 668, 850), belt=(510, 858, 668, 892), big=(268, 900, 668, 1016), arm=(678, 800, 788, 935), plastic=(798, 800, 888, 870), buckle=(798, 880, 862, 934), name=(678, 950, 868, 1000), metal=(878, 950, 938, 1000), knee=(898, 800, 1010, 934))
+class using:
+    """на время меняем раскладку картинки: детали общие, а рисунок свой"""
+    def __init__(s, k): s.k = k
+    def __enter__(s): s.old = dict(KIT); KIT.update(s.k)
+    def __exit__(s, *_): KIT.clear(); KIT.update(s.old)
+def on(G, u0, u1, v0, v1, r=5, c=13, lift=0.0014):
+    """кусок поверх уже нашитой панели G = (P, N, W): u слева направо, v снизу вверх, 0…1"""
+    P, N, W = G; q = np.meshgrid(np.linspace(u0, u1, c) * (P.shape[1] - 1), np.linspace(v0, v1, r) * (P.shape[0] - 1)); g = lambda A: np.stack([ndimage.map_coordinates(A[..., k], [q[1], q[0]], order=1, mode='nearest') for k in range(A.shape[-1])], -1); n = unit(g(N)); return g(P) + n * lift, n, g(W)
+def panel(s, w, y0, y1, wide, thick, lift, a, stiff=3.6, rows=17, cols=17):
+    """плита жилета: почти плоская, края мягкие. Возвращает лицо панели"""
+    v = np.linspace(0, 1, rows)[:, None]; u = np.linspace(-1, 1, cols)[None]; hw = np.interp(v, np.linspace(0, 1, len(wide)), wide); hw = ndimage.gaussian_filter1d(hw, 1.2, axis=0, mode='nearest'); X = u * hw; Y = np.broadcast_to(y0 + (y1 - y0) * v, X.shape) - 0.010 * np.abs(u) ** 6 * (v > 0.9) + 0.012 * np.abs(u) ** 8 * (v < 0.1); P, N, W = s.at(w, np.where(np.abs(X) < 1e-6, 1e-6, X), Y, soft=True); g = lambda A, q: ndimage.gaussian_filter(A, (q, q, 0), mode='nearest')
+    N = unit(g(N, stiff)); Q = g(P, stiff); e = np.r_[0, -1]; Q[e] += (P[e] - Q[e]) * 0.9; Q[:, e] += (P[:, e] - Q[:, e]) * 0.9; h = ((P - Q) * N).sum(-1); h = np.maximum(0, ndimage.gaussian_filter(ndimage.maximum_filter(h, 5), 1.2)); b = np.minimum(np.minimum(np.arange(rows), np.arange(rows)[::-1])[:, None], np.minimum(np.arange(cols), np.arange(cols)[::-1])[None]); P = Q + N * (h + lift + thick - 0.55 * thick * np.exp(-b / 0.75))[..., None]; W = g(W, 1.5)
+    n = np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0)); n = unit(n * np.sign((n * N).sum(-1).mean())); x = np.linspace(0, 1, cols)[None]; right = np.cross(-n[rows // 2, cols // 2], (0, 1, 0)); x = x[:, ::-1] if (P[rows // 2, -1] - P[rows // 2, 0]) @ right < 0 else x; s.sheet(P, n, rect(a, x, v), W, thick=thick * 0.62 + lift + 0.008, edges='lrbt', k=1); return (P, n, W) if x[0, 0] == 0 else (P[:, ::-1], n[:, ::-1], W[:, ::-1])
+
+def omon(sx='m', at=None):
+    hem, yn, wy = 0.905, 1.500, 1.022; s = Piece(sx, dict(hem=hem, neck=yn, nw=0.083, fn=0.064, bn=0.018, sw=0.203, ss=0.044, ad=0.258, chest=0.286, hemw=0.292, slv=0.632, wrist=0.121, cap=0.138), body=CANVAS, th=0.0150, thA=0.0128, pad=0.004, wide=lambda w, x, y: 1 - (0.150 * np.exp(-((y - wy) / 0.028) ** 4) if w != 'slv' else 0 * x), off=0.017); A = at or Atlas(s.B, scale=900); s.atlas = A; up = np.array([0, 1.0, 0])
+    with using(OMON):
+        s.cloth_parts(dress(s, A), lining=np.array([1006, 1000]) / 1024, hem=0.026, cuff=0.026); st_ = stand(s, lambda l: 0.052 + 0 * l, lambda l, t: rect((900, 700, 1010, 770), l, t), lambda l, t: rect((900, 700, 1010, 770), l, t), rows=6, thick=0.0050, lean=0.10, gap=0.012, k=5)
+        placket(s, 0.020, hem + 0.008, st_, lambda x, t, i: rect((900, 700, 1010, 770), x / 0.020, t), h=0.0028, thick=0.0034)
+        # жилет: плиты, боковины, наплечники
+        F = panel(s, 'F', 1.062, 1.400, (0.146, 0.150, 0.150, 0.140, 0.112), 0.021, 0.004, KIT['panel']); B = panel(s, 'B', 1.070, 1.415, (0.146, 0.150, 0.150, 0.144, 0.118), 0.021, 0.004, KIT['panel'])
+        Girdle(s, 1.150, 0.062, lay=0.0060).sew(s, KIT['pad'], thick=0.0070, reps=3); Y = lambda w, x: s.B.q['neck'] - s.B.q['ss'] * (x - s.B.q['nw']) / (s.B.q['sw'] - s.B.q['nw'])
+        for sg in (1, -1):
+            R = []
+            for x in np.linspace(0.066, 0.122, 6): x1 = max(x, s.B.q['nw'] + 0.003); top = Y('F', x1) - 0.002; R.append(lay(s, sg, [('F', x + (x1 - x) * t, 1.350 + (top - 1.350) * t) for t in np.linspace(0, 1, 9)] + [('B', x1 + (x - x1) * t, top + (1.365 - top) * t) for t in np.linspace(0, 1, 8)[1:]]))
+            P, N, W = (np.stack([q[k] for q in R]) for k in range(3)); g = lambda Z, a, b: ndimage.gaussian_filter(Z, (a, b, 0), mode='nearest'); N = unit(g(N, 1.5, 1.6)); Q = g(P, 1.2, 1.6); h = np.maximum(0, ((P - Q) * N).sum(-1)).max(0); f = np.minimum(np.arange(16), np.arange(16)[::-1]); P = Q + N * (h + 0.012 + 0.010 * np.exp(-f / 1.2))[..., None]; n = np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0)); n = unit(n * np.sign((n * N).sum(-1).mean())); s.sheet(P, n, rect(KIT['pad'], np.linspace(0, 1, 16)[None], np.linspace(0, 1, 6)[:, None]), W, thick=0.0110, edges='lrbt', k=1)
+        # надписи и шевроны
+        for G, u, v, a in ((F, (0.20, 0.80), (0.800, 0.905), 'name'), (B, (0.10, 0.90), (0.640, 0.900), 'big')): P, N, W = on(G, *u, *v, r=7, c=17, lift=0.0034); s.sheet(P, N, rect(KIT[a], np.linspace(0, 1, 17)[None], np.linspace(0, 1, 7)[:, None]), W, thick=0.0038, edges='lrbt', k=1)
+        for x in 'LR': patch(s, 'S', *tile(0.004, s.B.q['cap'] - 0.128, 0.074, 0.090, 9, 8), KIT['arm'], side=x, stiff=2.2, lift=0.0014, thick=0.0018)
+        # подсумки в ряд, рация, аптечка сбоку
+        def place(G, u, v): P, N, W = on(G, u, u, v, v, 1, 1, -0.002); return P[0, 0], unit(N[0, 0]), W[0, 0]
+        for u in (0.17, 0.39, 0.61): p, n, w = place(F, u, 0.27); slab(s, p, n, up, rounded(0.0315, 0.062, 0.007), 0.033, KIT['pouch'], w, bevel=0.007, hollow=0.012); slab(s, p + up * 0.036, n, up, rounded(0.0325, 0.027, 0.007), 0.037, KIT['pouch'], w, bevel=0.006, hollow=0.006); slab(s, p - up * 0.004 + n * 0.034, n, up, rounded(0.0085, 0.017, 0.003), 0.0040, KIT['pad'], w, bevel=0.0012)
+        p, n, w = place(F, 0.86, 0.25); slab(s, p, n, up, rounded(0.036, 0.050, 0.010), 0.042, KIT['pouch'], w, bevel=0.010, hollow=0.012); slab(s, p + up * 0.024, n, up, rounded(0.037, 0.029, 0.010), 0.045, KIT['pouch'], w, bevel=0.008, hollow=0.010)
+        p, n, w = place(F, 0.86, 0.62); slab(s, p, n, up, rounded(0.027, 0.047, 0.006), 0.029, KIT['plastic'], w, bevel=0.005, hollow=0.010); a = p + n * 0.016 + up * 0.046 + np.cross(up, n) * 0.012; tube(s, a, a + up * 0.012, 0.0085, KIT['plastic'], w, m=9); tube(s, a + up * 0.010, a + up * 0.120, 0.0052, KIT['plastic'], w, m=8, r2=0.0040)
+        p, n, w = place(F, 0.16, 0.60); slab(s, p, n, up, rounded(0.030, 0.026, 0.006), 0.020, KIT['pouch'], w, bevel=0.006, hollow=0.010)
+        p, n, w = place(B, 0.5, 0.30); slab(s, p, n, up, rounded(0.088, 0.066, 0.014), 0.044, KIT['pouch'], w, bevel=0.012, hollow=0.010); slab(s, p + up * 0.040, n, up, rounded(0.089, 0.030, 0.012), 0.048, KIT['pouch'], w, bevel=0.009, hollow=0.008)
+        g = Girdle(s, wy, 0.0240); duty(s, g)
+        # наколенники
+        from reshape import Bin
+        b = Bin(f'{HERE}/../../assets/people'); c = b.get('m_cargo'); wt = b.weights(c)[:, :27]; T = s.b.skin(c['p'], wt)
+        for sg in (1, -1):
+            m = (T[:, 0] * sg > 0) & (np.abs(T[:, 1] - 0.505) < 0.045); x = (T[m, 0].min() + T[m, 0].max()) / 2 - sg * 0.004; m &= np.abs(T[:, 0] - x) < 0.03; C = np.array([x, 0.505, T[m, 2].min() + 0.010]); w = 0.5 * np.eye(27)[BI['leg' + ('R' if sg > 0 else 'L')]] + 0.5 * np.eye(27)[BI['shin' + ('R' if sg > 0 else 'L')]]; o = [(np.sin(t) * 0.062 * (1 - 0.10 * (np.cos(t) < 0)), np.cos(t) * 0.090) for t in np.linspace(0, 2 * np.pi, 21)[:-1]]; o = [(np.sign(x) * abs(x / 0.062) ** 0.75 * 0.062, np.sign(y) * abs(y / 0.09) ** 0.80 * 0.09) for x, y in o]
+            slab(s, C, (0, 0.02, -1), up, o, 0.022, KIT['knee'], w, bevel=0.012, hollow=0.045); slab(s, C + (0, 0.006, -0.018), (0, 0.02, -1), up, np.array(o) * (0.70, 0.62), 0.014, KIT['plastic'], w, bevel=0.008, hollow=0.004)
+    return s

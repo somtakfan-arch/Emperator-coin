@@ -4,10 +4,10 @@
 
 ## Люди и одежда
 
-Тела и лица собраны в MakeHuman / MPFB (makehumancommunity.org), основа под CC0. Вещи и кожа ниже, посадка вещей и одна картинка кожи изменены под игру; волосы и борода свои, их делает `tools/people/hair.py`; пальто, парка, бомбер, олимпийка, кожанка, флиска, свитер, рубашка, поло и футболка тоже свои, сшиты по выкройкам в `tools/people/wear.py`:
+Тела и лица собраны в MakeHuman / MPFB (makehumancommunity.org), основа под CC0. Вещи и кожа ниже, посадка вещей и одна картинка кожи изменены под игру; волосы и борода свои, их делает `tools/people/hair.py`; пальто, парка, бомбер, олимпийка, кожанка, флиска, свитер, рубашка, поло и футболка тоже свои, сшиты по выкройкам в `tools/people/wear.py`; форма полиции и ОМОНа, ушанка и шлем в `uniform.py` и `hats.py`:
 
 - DressUpDoc, CC-BY 4.0: dressupdoc_balletflat1 (makehumancommunity.org/node/2651)
-- Elvaerwyn, CC-BY 4.0: elvs_hooded_sweat_jacket1 (makehumancommunity.org/node/1450), elvs_male_shirt_tie_tucked1 (makehumancommunity.org/node/1799), elvs_male_trouser (makehumancommunity.org/node/1796)
+- Elvaerwyn, CC-BY 4.0: elvs_hooded_sweat_jacket1 (makehumancommunity.org/node/1450), elvs_male_trouser (makehumancommunity.org/node/1796)
 - Mindfront, CC-BY 4.0: mindfront_female_trousers_1 (makehumancommunity.org/node/790), mindfront_knitted_sweater_01 (makehumancommunity.org/node/660), mindfront_male_trousers_1 (makehumancommunity.org/node/746), mindfront_male_trousers_2 (makehumancommunity.org/node/1497)
 - punkduck, CC-BY 4.0: punkduck_female_tight_jeans (makehumancommunity.org/node/391), punkduck_male_classic_jeans (makehumancommunity.org/node/1655)
 - jartur69, CC0: jartur69_middleage_slavic_male_with_genitals_and_beard (makehumancommunity.org/node/1508)
