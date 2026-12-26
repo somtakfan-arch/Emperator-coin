@@ -128,7 +128,7 @@ diffuseColor.rgb *= hC;`)
     return g;
   })();
   const PR = {
-    box: new THREE.BoxGeometry(1, 1, 1), rbox,
+    back: new THREE.CircleGeometry(1, 20).rotateY(-Math.PI / 2), box: new THREE.BoxGeometry(1, 1, 1), rbox,
     sph: new THREE.SphereGeometry(1, 14, 10), cyl: new THREE.CylinderGeometry(1, 1, 1, 18), cyl8: new THREE.CylinderGeometry(1, 1, 1, 8),
   };
 
@@ -154,7 +154,7 @@ diffuseColor.rgb *= hC;`)
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); let s = 0; const N = g.attributes.normal; for (let k = 0; k < N.count; k++) s += N.getX(k); if (s < 0) { for (let k = 0; k < I.length; k += 3) [I[k], I[k + 1]] = [I[k + 1], I[k]]; g.setIndex(I); g.computeVertexNormals(); } put(B, g, new M4(), col); g.dispose();
   }
   let WQ = 1; // детальность колеса: у припаркованных попроще
-  const turn = (B, pts, col, seg = 56) => { const g = new THREE.LatheGeometry(pts.map(([r, x]) => new THREE.Vector2(Math.max(1e-4, r), x)), Math.round(seg * WQ)).rotateZ(-Math.PI / 2); const N = g.attributes.normal, P = g.attributes.position; let s = 0; for (let k = 0; k < P.count; k++) s += N.getX(k) + (N.getY(k) * P.getY(k) + N.getZ(k) * P.getZ(k)) * 0.5; if (s < 0) { const I = [...g.index.array]; for (let k = 0; k < I.length; k += 3) [I[k], I[k + 1]] = [I[k + 1], I[k]]; g.setIndex(I); for (let k = 0; k < N.count; k++) N.setXYZ(k, -N.getX(k), -N.getY(k), -N.getZ(k)); } put(B, g, new M4(), col); g.dispose(); };
+  const turn = (B, pts, col, seg = 56, back = false) => { const g = new THREE.LatheGeometry(pts.map(([r, x]) => new THREE.Vector2(Math.max(1e-4, r), x)), Math.round(seg * WQ)).rotateZ(-Math.PI / 2); const N = g.attributes.normal, P = g.attributes.position; let s = 0; for (let k = 0; k < P.count; k++) s += N.getX(k) + (N.getY(k) * P.getY(k) + N.getZ(k) * P.getZ(k)) * 0.5; if (back ? s > 0 : s < 0) { const I = [...g.index.array]; for (let k = 0; k < I.length; k += 3) [I[k], I[k + 1]] = [I[k + 1], I[k]]; g.setIndex(I); for (let k = 0; k < N.count; k++) N.setXYZ(k, -N.getX(k), -N.getY(k), -N.getZ(k)); } put(B, g, new M4(), col); g.dispose(); };
   // спица: от ступицы к ободу, вогнутая (dish), сечение овальное, бока уходят вглубь
   function arm(B, ang, o, col) {
     const rows = [], N = WQ < 1 ? 3 : 9, C = WQ < 1 ? [[-1, -1], [-0.86, 0.25], [0, 1], [0.86, 0.25], [1, -1]] : [[-1, -1], [-1, -0.25], [-0.86, 0.25], [-0.55, 0.72], [-0.2, 0.96], [0, 1], [0.2, 0.96], [0.55, 0.72], [0.86, 0.25], [1, -0.25], [1, -1]];
@@ -167,9 +167,9 @@ diffuseColor.rgb *= hC;`)
     // шина: бортик, боковина с поясками, плечо, протектор с канавками
     turn(B, [[0.72, 0.292], [0.745, 0.325], [0.79, 0.342], [0.835, 0.35], [0.842, 0.345], [0.85, 0.351], [0.9, 0.345], [0.935, 0.33], [0.962, 0.305], [0.982, 0.272], [0.994, 0.235], [1.0, 0.19]], RUB);
     for (const [a, b] of [[0.19, 0.115], [0.1, 0.012], [-0.012, -0.1], [-0.115, -0.19]]) { turn(B, [[1, a], [1.002, (a + b) / 2], [1, b]], "#18191b"); turn(B, [[1, b], [0.972, b - 0.002], [0.972, b - 0.011], [1, b - 0.013]], "#08090a"); if (WQ === 1) yield "шина"; }
-    turn(B, [[1.0, -0.19], [0.982, -0.272], [0.935, -0.33], [0.84, -0.35], [0.72, -0.31]], RUB);
+    turn(B, [[1.0, -0.19], [0.982, -0.272], [0.935, -0.33], [0.84, -0.35], [0.66, -0.3]], RUB, 56, true);
     // обод: полка, фаска, глубокий барабан
-    turn(B, [[0.742, 0.3], [0.738, 0.316], [0.722, 0.322], [0.706, 0.314], [0.698, 0.296]], rimC); turn(B, [[0.698, 0.296], [0.684, 0.262], [0.668, 0.2], [0.652, 0.08], [0.646, -0.1], [0.66, -0.3]], style === 3 || style === 7 ? "#17191c" : "#7d8289"); lathe(B, [[0.646, -0.16], [0.0, -0.16]], 24, "#0a0b0c");
+    turn(B, [[0.742, 0.3], [0.738, 0.316], [0.722, 0.322], [0.706, 0.314], [0.698, 0.296]], rimC); turn(B, [[0.698, 0.296], [0.684, 0.262], [0.668, 0.2], [0.652, 0.08], [0.646, -0.1], [0.66, -0.3]], style === 3 || style === 7 ? "#17191c" : "#7d8289"); lathe(B, [[0.646, -0.16], [0.0, -0.16]], 24, "#0a0b0c"); put(B, PR.back, T(-0.26, 0, 0, 1, 0.662, 0.662), "#17181b"); // изнанка: сзади и снизу колесо не просвечивает
     const nuts = (n, r, x, c = "#5b6067") => { for (let k = 0; k < n; k++) { const a = ((k + 0.5) / n) * Math.PI * 2; put(B, PR.cyl8, T(x, Math.cos(a) * r, Math.sin(a) * r, 0.017, 0.03, 0.017, 0, 0, Math.PI / 2), c); } };
     const hub = (r, x, c, c2) => { turn(B, [[r * 1.75, x - 0.06], [r * 1.6, x - 0.028], [r * 1.25, x - 0.016], [r * 1.02, x - 0.014]], c, 40); turn(B, [[r, x - 0.014], [r * 0.96, x + 0.004], [r * 0.7, x + 0.012], [0, x + 0.014]], c2, 32); };
     if (style === 0) { // штампованный диск с прорезями и колпачком
@@ -210,7 +210,7 @@ diffuseColor.rgb *= hC;`)
     if (!m) { const U = { uOa: { value: new THREE.Vector4() }, uOb: { value: new THREE.Vector4() }, uLp: { value: new V3() }, uC2: { value: new THREE.Color() }, tWr: { value: blank }, uWr: { value: new THREE.Vector4() }, uWa: { value: new THREE.Color() }, uWb: { value: new THREE.Color() }, uWc: { value: new THREE.Color() }, uWm: { value: new THREE.Vector4() }, uAr: { value: new V3() } }; m = reg(bodies.dress(new THREE.MeshPhysicalMaterial({ color: hex, metalness: 0.42, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.04, envMap: cur, envMapIntensity: envK }), 3, U)); m.look = U; if (!into) skins.set(key, m); }
     if (m.lookKey === key) return m; m.lookKey = key; const U = m.look, c = m.color.set(hex), h = { h: 0, s: 0, l: 0 }; c.getHSL(h);
     U.uOa.value.set({ carbon: 1, vents: 2 }[look.hood] || 0, { black: 1, carbon: 2, white: 3 }[look.roof] || 0, { light: 0.62, mid: 0.3, dark: 0.07, mirror: 0.12, gold: 0.16 }[look.tint] ?? 1, { gloss: 1, satin: 2, matte: 3, chrome: 4, cham: 5, spark: 6 }[look.fin] || 0);
-    U.uOb.value.set({ mirror: 1, gold: 2 }[look.tint] || 0, look.smoke ? 1 : 0, look.hood === "carbon" && (look.wing === "gt" || look.wing === "bi") ? 1 : 0, look.pipe && look.pipe !== "stack" ? ({ kruzak: 0.5, urus: 0.5, ferrari: 0.41, lambo: 0.38, gelik: 0, niva: 0, pickup: 0, kopeyka: 0, diga: 0 }[S.id] ?? 0.345) : 0); U.uLp.value.set(...(LAMPS[look.lamp]?.k || [1, 1, 1])); U.uC2.value.setHSL((h.h + (h.s < 0.1 ? 0.72 : 0.36)) % 1, Math.max(0.75, h.s), 0.34);
+    U.uOb.value.set({ mirror: 1, gold: 2 }[look.tint] || 0, look.smoke ? 1 : 0, look.hood === "carbon" && (look.wing === "gt" || look.wing === "bi") ? 1 : 0, look.pipe && look.pipe !== "stack" ? ({ kruzak: 0.59, urus: 0.512, ferrari: 0.41, lambo: 0.38, camry: 0.415, mini: 0.418, solaris: 0.39, rolls: 0.39, gelik: 0, niva: 0, pickup: 0, kopeyka: 0, diga: 0 }[S.id] ?? 0.37) : 0); U.uLp.value.set(...(LAMPS[look.lamp]?.k || [1, 1, 1])); U.uC2.value.setHSL((h.h + (h.s < 0.1 ? 0.72 : 0.36)) % 1, Math.max(0.75, h.s), 0.34);
     U.uAr.value.set(...bodies.arcs(S)); const w = look.wrap && WRAPS[look.wrap]; U.uWr.value.set(0, 1, 1, 0);
     if (w) { const pal = w.pal[look.wrc] || w.pal[Object.keys(w.pal)[0]], k = [...w.k], lay = () => { if (m.lookKey === key) U.uWr.value.set(...k); }; if (k[0] === 2) { const F = bodies.shape(S), s0 = F.gc + 0.03; k[1] = s0; k[2] = 0.8 / (F.belt(F.L * 0.5) - s0); } U.uWa.value.set(pal.c[0]); U.uWb.value.set(pal.c[1] || pal.c[0]); U.uWc.value.set(pal.c[2] || pal.c[0]); U.uWm.value.set(...(pal.m || [0, 0, 0]), pal.a ?? 1); if (w.tex) { const t = wrapOf(w.tex); U.tWr.value = t; if (t.ready) lay(); else t.wait.push(lay); } else lay(); }
     return m;

@@ -2700,7 +2700,7 @@ export async function createCity(kit, api) {
   }
 
   // ───────── телефон ─────────
-  const sty = () => 1 + styleScore(C.wardrobe.wear) / 200;
+  const sty = () => 1 + styleScore(C.wardrobe.wear) / 200 + (flex?.cool() || 0) / 250; // одежда и понты тачки
   function news(text) {
     C.news.push([clockText(), text]);
     if (C.news.length > 40) C.news.splice(0, C.news.length - 40);
@@ -2965,7 +2965,7 @@ export async function createCity(kit, api) {
     homeLevel: () => HOME_LEVELS[C.home],
     setPaused: (v) => { paused = v; },
     heat: () => heat, setHeat: (v) => { heat = v; if (v < 0.5) calmAll(); },
-    openFitting: (m) => openWardrobe(m), armory, currentTarget, goTo, buyHouse, collectRent, sellHouse, buyBiz, collectBiz, upgradeBiz, buyCar, callCar, rideColor, bank, carPic: (im, r, c) => salon.pic(im, r, c), brands: kit.HUM.brands, wearPic: (it, back) => wearPics().pic(it.slot, { [it.slot]: it.id }, C.wardrobe.body, back), openSalon: (t, id) => salon.open(t, id),
+    openFitting: (m) => openWardrobe(m), armory, currentTarget, goTo, buyHouse, collectRent, sellHouse, buyBiz, collectBiz, upgradeBiz, buyCar, callCar, rideColor, bank, carPic: (im, r, c) => salon.pic(im, r, c), swag: (id) => flex.cool(id), brands: kit.HUM.brands, wearPic: (it, back) => wearPics().pic(it.slot, { [it.slot]: it.id }, C.wardrobe.body, back), openSalon: (t, id) => salon.open(t, id),
     taxiBlocked, taxiPrice, taxiRide, wear, unwear, buyItem, photoMode,
     openBigMap, openInventory,
     searchAddr: (q) => G.search(q, 25),
@@ -3794,7 +3794,7 @@ export async function createCity(kit, api) {
     if (fitR || salon.opened || inside || !q3() || real3d) probe.use(false);
     if (fitR) { fitR(now, Math.min(0.05, (now - (salonT || now)) / 1000)); salonT = now; return; }
     if (salon.opened) { salon.render(now, Math.min(0.05, (now - (salonT || now)) / 1000)); salonT = now; return; }
-    if (inside) { art.setTime(gameHour(), P.x, P.z); renderInside(now); return; }
+    if (inside) { const U = TX.U, sn = U.uSnow.value, wt = U.uWet.value; art.setTime(gameHour(), P.x, P.z); U.uSnow.value = U.uWet.value = 0; try { renderInside(now); } finally { U.uSnow.value = sn; U.uWet.value = wt; } return; } // под крышей ни снега, ни луж: в гараже тачки сухие
     if (!post.gate(scene, camera) || !yardReady()) return false; // отражения и тени рисуют тот же город: пускаем их, только когда шейдеры готовы
     const ride = P.car?.bike ? P.car : null, inCab = fpv && !!P.car && !ride && !menu.on; if (!inCab) leaveCab();
     hero.root.visible = menu.on || !P.car || !!ride || inCab;

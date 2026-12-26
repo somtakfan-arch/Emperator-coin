@@ -1,7 +1,7 @@
 // Стайлинг на улице: гудок, кто уступает дорогу, кто снимает тачку на телефон, чья сигнализация воет, какого цвета фары и дым.
 // Что стоит на тачке, решает carlook.js, магазин в styling.js.
 //
-// createFlex(THREE, X, Q) → { dress(c, ride), tune(c, T), horn(on), step(dt), lamp(light, night), aside(c, dt), flame(c, n, r), loud(), bass(), tinted() }
+// createFlex(THREE, X, Q) → { dress(c, ride), cool(id), tune(c, T), horn(on), step(dt), lamp(light, night), aside(c, dt), flame(c, n, r), loud(), bass(), tinted() }
 // Q: { traffic, spec(c), alarm(c, hi), snow(), fire(x, y, z, vx, vy, vz, life, r), speed() }
 import { lookOf, swag, LAMPS, PUFFS } from "./carlook.js";
 import { createHorn } from "./horn.js";
@@ -15,6 +15,8 @@ export function createFlex(THREE, X, Q) {
   function dress(c, r) {
     const L = (c.look = lookOf(C, r)); c.swag = swag(r, L); c.puff = L?.puff ? tmp.set(PUFFS[L.puff].c).toArray() : null; c.lamp = L?.lamp ? new THREE.Color(LAMPS[L.lamp].c) : null; return L;
   }
+  // понты тачки, на которой ездишь сейчас: по ним платят за сторис, такси и блог
+  const cool = (id = C.ride) => { const r = C.garage?.includes(id) && X.RIDES.find((q) => q.id === id); return r ? swag(r, lookOf(C, r)) : 0; };
   const mine = () => (P.car?.own && !P.car.rent && P.car.look ? P.car : null);
   // зубастая резина держит снег, спортивная и низкая подвеска меньше валится в поворотах, лифтованная больше
   function tune(c, T) { const L = c?.look; if (!L) return T; const mud = L.rims === "mud", snow = Q.snow(); return { ...T, grip: T.grip * (mud ? 1 + 0.16 * snow - 0.03 * (1 - snow) : 1), stiff: { sport: 1.6, stance: 2, lift: 0.85, lift2: 0.75 }[L.drop] || 1 }; }
@@ -68,5 +70,5 @@ export function createFlex(THREE, X, Q) {
       }
     }
   }
-  return { dress, tune, lamp, flame, loud: () => pipe()?.[0] || 1, bass: () => pipe()?.[1] || 1, horn: sound, step, aside, ask, get fans() { return fans; }, get yells() { return yells; }, tinted: () => ["dark", "mirror", "gold"].includes(mine()?.look.tint) };
+  return { dress, tune, lamp, flame, cool, loud: () => pipe()?.[0] || 1, bass: () => pipe()?.[1] || 1, horn: sound, step, aside, ask, get fans() { return fans; }, get yells() { return yells; }, tinted: () => ["dark", "mirror", "gold"].includes(mine()?.look.tint) };
 }

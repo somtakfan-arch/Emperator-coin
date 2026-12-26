@@ -653,7 +653,7 @@ export function createPhone(x) {
         const own = x.C.garage.includes(r.id);
         const cv = el("img", "ph-car"); cv.alt = "";
         x.carPic(cv, r, x.rideColor(r));
-        const c = card(`${r.name} · ${own ? "твоя" : fmt(r.price)}`, `скорость ${r.speed} · ${r.tag}`, cv);
+        const c = card(`${r.name} · ${own ? "твоя" : fmt(r.price)}`, `скорость ${r.speed} · ${own ? `понты ${x.swag(r.id)}` : r.tag}`, cv);
         const bar = el("div", "ph-speed"); bar.style.setProperty("--v", Math.min(1, r.speed / 36)); c.append(bar);
         if (own) c.append(row(
           btn(x.C.ride === r.id ? "Ездишь на ней" : "Выбрать", () => { x.C.ride = r.id; x.api.persist(); refresh(); }, { disabled: x.C.ride === r.id }),

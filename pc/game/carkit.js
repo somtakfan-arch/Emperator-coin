@@ -67,7 +67,7 @@ export function createCarKit(THREE, K) {
     }
     turn(B, [[q(0), 0.292], [q(0.09), 0.325], [q(0.25), 0.342], [q(0.41), 0.35], [q(0.436), 0.345], [q(0.464), 0.351], [q(0.643), 0.345], [q(0.768), 0.33], [q(0.864), 0.305], [q(0.936), 0.272], [q(0.979), 0.235], [1, 0.19]], Z); if (line) turn(B, [[q(0.52), 0.3515], [q(0.6), 0.3495]], [line, RUB]);
     for (const [a, c] of [[0.19, 0.115], [0.1, 0.012], [-0.012, -0.1], [-0.115, -0.19]]) { turn(B, [[1, a], [1.002, (a + c) / 2], [1, c]], "#18191b"); turn(B, [[1, c], [0.972, c - 0.002], [0.972, c - 0.011], [1, c - 0.013]], "#08090a"); }
-    turn(B, [[1.0, -0.19], [0.982, -0.272], [0.935, -0.33], [q(0.41), -0.35], [q(0), -0.31]], Z);
+    turn(B, [[1.0, -0.19], [0.982, -0.272], [0.935, -0.33], [q(0.41), -0.35], [q(0) - 0.06, -0.3]], Z, 56, true);
   }
   const ringN = (B, n, r, x, s, col, a0 = 0, g = PR.cyl8, d = 0.02) => { for (let k = 0; k < n; k++) { const a = a0 + (k / n) * TAU; put(B, g, T(x, Math.cos(a) * r, Math.sin(a) * r, s, d, s, 0, 0, Math.PI / 2), col); } };
   const cap = (B, r, x, c, c2) => { turn(B, [[r * 1.7, x - 0.05], [r * 1.55, x - 0.022], [r * 1.2, x - 0.012], [r * 1.02, x - 0.01]], c, 40); turn(B, [[r, x - 0.01], [r * 0.96, x + 0.006], [r * 0.7, x + 0.014], [0, x + 0.016]], c2, 32); };
@@ -98,7 +98,7 @@ export function createCarKit(THREE, K) {
   const wheels = new Map();
   function wheel(style, col = "silver", line) {
     const key = style + col + (line || ""); let w = wheels.get(key); if (w) return w; const B = Bucket(), Q = RIMC[col] || RIMC.silver, mud = style === "mud", b = mud ? 0.62 : 0.8, R = b - 0.022, D = "#17191c"; tyre(B, b, mud, LINES[line]?.c);
-    turn(B, [[b + 0.022, 0.3], [b + 0.018, 0.316], [b + 0.002, 0.322], [b - 0.014, 0.314], [R, 0.296]], Q.l); const in1 = { mesh: 0.16, dish: 0.1, wire: 0.1 }[style] ?? 0.296; turn(B, [[R, in1], [R - 0.014, in1 - 0.034], [R - 0.03, Math.min(0.2, in1 - 0.06)], [R - 0.046, 0.02], [R - 0.05, -0.1], [R - 0.036, -0.3]], D); lathe(B, [[R - 0.05, -0.16], [0, -0.16]], 24, "#0a0b0c");
+    turn(B, [[b + 0.022, 0.3], [b + 0.018, 0.316], [b + 0.002, 0.322], [b - 0.014, 0.314], [R, 0.296]], Q.l); const in1 = { mesh: 0.16, dish: 0.1, wire: 0.1 }[style] ?? 0.296; turn(B, [[R, in1], [R - 0.014, in1 - 0.034], [R - 0.03, Math.min(0.2, in1 - 0.06)], [R - 0.046, 0.02], [R - 0.05, -0.1], [R - 0.036, -0.3]], D); lathe(B, [[R - 0.05, -0.16], [0, -0.16]], 24, "#0a0b0c"); put(B, PR.back, T(-0.26, 0, 0, 1, R - 0.034, R - 0.034), "#17181b");
     RIMS[style](B, R, Q.f, Q.l); let spin = null; if (style === "spin") { const S = Bucket(); for (let k = 0; k < 3; k++) { arm(S, (k / 3) * TAU, { r0: 0.03, r1: 0.735, w0: 0.13, w1: 0.018, x0: 0.352, x1: 0.342, dish: -0.012, h: 0.036, dep: 0.02, skew: 0.12 }, Q.f); arm(S, (k / 3) * TAU + TAU / 6, { r0: 0.03, r1: 0.5, w0: 0.1, w1: 0.016, x0: 0.35, x1: 0.342, dish: -0.008, h: 0.03, dep: 0.02, skew: 0.12 }, Q.f); } turn(S, [[0.13, 0.33], [0.125, 0.362], [0.09, 0.376], [0, 0.38]], Q.l, 40); spin = toGeo(S); }
     w = { geo: toGeo(B), spin }; wheels.set(key, w); return w;
   }
