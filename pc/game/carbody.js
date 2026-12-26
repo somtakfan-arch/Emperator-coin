@@ -4,6 +4,7 @@
 
 import { smoothNormals } from "./buf.js";
 import { finish } from "./chores.js";
+import { WEAVE } from "./carkit.js";
 
 // размеры в метрах, расстояния от носа: h высота, b линия окон спереди и сзади, n кромка капота, c низ лобового,
 // d багажник у стекла, t корма, a оси, w [низ и верх лобового, верх и низ заднего], tum завал стёкол внутрь,
@@ -104,6 +105,11 @@ export function createBodies(THREE, TX) {
     const m = g.index.count, I = new Uint32Array(m + n); I.set(g.index.array); for (let i = 0; i < n; i++) I[m + i] = n0 + i; g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere(); return g;
   }
 
+  // крашеная деталь обвеса сама по себе: тот же лак, без окон и щелей
+  function part(g, S) { const n = g.attributes.position.count, Q = new Float32Array(n * 4).fill(1), T = new Float32Array(n * 3), c = cellOf(S); for (let i = 0; i < n; i++) { Q[i * 4] = -1; T[i * 3 + 1] = c; T[i * 3 + 2] = 9; } g.deleteAttribute("color"); g.setAttribute("aQ", new THREE.BufferAttribute(Q, 4)); g.setAttribute("aT", new THREE.BufferAttribute(T, 3)); return g; }
+  // сколько метров по борту от середины носа и от середины кормы до прямого места: по этой развёртке ложится плёнка
+  function arcs(S) { const F = shape(S), len = (f) => { let s = 0, px = 0; for (let k = 1; k <= 300; k++) { const x = f((k / 300) * 1.6); s += Math.hypot(x - px, 1.6 / 300); px = x; } return s; }, a = len((u) => F.plan(u)), b = len((u) => F.plan(F.L - u)); return [a, b, a + b + F.L - 3.2]; }
+
   // ───────── лица и кормы: одна картинка на все модели ─────────
   const CW = 256, CH = 256, COLS = 8, ROWS = Math.ceil((IDS.length * 2) / COLS), k0 = (globalThis.navigator?.deviceMemory || 8) <= 4 ? 0.5 : 1, X0 = -0.07, XW = 1.33, Y0 = 0.12, YH = 1.12;
   let tFas = null, tFasM = null, tLiv = null, tDim = null;
@@ -194,10 +200,10 @@ export function createBodies(THREE, TX) {
 
   // ───────── лак с окнами, щелями, фарами и бампером ─────────
   const U = { tFas: { value: null }, tFasM: { value: null }, tLiv: { value: null }, tDim: { value: null } };
-  function dress(m, liv = 0) {
-    m.customProgramCacheKey = () => "body3-" + liv;
+  function dress(m, liv = 0, own = null) { // liv: 1 полиция, 2 такси, 3 тачка с внешним тюнингом, own — её настройки
+    m.customProgramCacheKey = () => "body4-" + liv;
     m.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, TX.U, U);
+      Object.assign(sh.uniforms, TX.U, U, own || {});
       sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>
 attribute vec4 aQ; attribute vec3 aT; attribute vec4 aRest; uniform highp sampler2D tDim; varying float vDm;
 varying vec3 vCP; varying vec3 vCN; varying vec4 vQ; varying vec3 vT; flat varying vec4 vD1; flat varying vec4 vD2; flat varying vec4 vD3; flat varying vec4 vD4; flat varying vec4 vD5; flat varying vec4 vCL;`)
@@ -215,6 +221,10 @@ varying vec3 vCP; varying vec3 vCN; varying vec4 vQ; varying vec3 vT; flat varyi
 uniform sampler2D tNoise; uniform sampler2D tFas; uniform sampler2D tFasM; uniform sampler2D tLiv; uniform float uWet; uniform float uSnow; uniform float uNight;
 flat varying vec4 vCL; uniform vec3 uHor; uniform vec3 uZen;
 float cR; float cM; float cK; vec3 cE; float cPx; varying float vDm;
+#if LIV == 3
+uniform vec4 uOa; uniform vec4 uOb; uniform vec3 uLp; uniform vec3 uC2; uniform sampler2D tWr; uniform vec4 uWr; uniform vec3 uWa; uniform vec3 uWb; uniform vec3 uWc; uniform vec4 uWm; uniform vec3 uAr; uniform mat3 normalMatrix; vec3 cT;
+${WEAVE}
+#endif
 // трещины: стенки ячеек, чем сильнее удар, тем ячейки мельче
 float crack(vec2 p) { vec2 i = floor(p), f = fract(p); float a = 9.0, b = 9.0; for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) { vec2 g = vec2(float(x), float(y)), h = fract(sin(vec2(dot(i + g, vec2(127.1, 311.7)), dot(i + g, vec2(269.5, 183.3)))) * 43758.5453), r = g + h - f; float d = dot(r, r); if (d < a) { b = a; a = d; } else if (d < b) b = d; } return sqrt(b) - sqrt(a); }
 // салон за стеклом: торпедо, руль, сиденья, водитель. Луч от глаза идёт внутрь машины и ищет, во что упёрся
@@ -242,19 +252,49 @@ vec3 cabin(vec3 p, vec3 d, float yB, float E, bool two, bool drv) {
 }
 float inn(float d) { return clamp(d / cPx + 0.5, 0.0, 1.0); }                       // внутри на d метров
 float gap(float d, float w) { return clamp((w - abs(d)) / cPx + 0.5, 0.0, 1.0) * min(1.0, 2.6 * w / cPx + 0.15); }
-float rc(float a, float b, float r) { return a < r && b < r ? r - length(vec2(r - a, r - b)) : min(a, b); }`)
+float rc(float a, float b, float r) { return a < r && b < r ? r - length(vec2(r - a, r - b)) : min(a, b); }
+#if LIV == 3
+// плёнка. uWr: x вид (0 нет, 1 узор плиткой, 2 рисунок на весь борт, 3 полосы, 4 переход цвета, 5 полоса по борту), yz размер, w что-то своё у каждого вида. Три цвета: uWa, uWb, uWc; uWm.xyz — металл ли это, uWm.w прозрачность
+void wrap(vec3 p, vec3 n, float q, float yB, float E, float xE, float ax, float fz, float L2, float hw, float gc, inout vec3 col) {
+  float k = uWr.x; if (k < 0.5 || (q > -0.5 && q < 0.94)) return; vec3 a = vec3(0.0);
+  float u = q < -0.5 || vT.z > 1.5 ? uAr.x + fz - 1.6 : p.z < 0.0 ? vT.z : uAr.z - vT.z; bool up = q >= 3.0 || (q < -0.5 && abs(n.y) > 0.8);
+  if (k < 1.5) { vec2 m = up ? vec2(fz, 1.3 + hw - p.x) : vec2(u, p.y + (p.x < 0.0 ? 3.37 : 0.0)); a = texture2D(tWr, m / uWr.yz).rgb; }
+  else if (k < 2.5) { vec2 m = vec2(u / uAr.z, (q >= 3.0 ? E + xE - ax : p.y) / 2.1); a = texture2D(tWr, m).rgb; }
+  else if (k < 3.5) { if (q > 2.05 || abs(vT.z) < 0.9 || q < -0.5) { float x = uWr.w > 0.5 ? abs(p.x + hw * 0.36) : ax; a.r = uWr.w > 0.5 ? inn(uWr.z - x) : inn(uWr.z * 0.5 - abs(ax - uWr.y)); a.g = uWr.w > 0.5 ? inn(0.011 - abs(x - uWr.z - 0.034)) : inn(0.009 - abs(abs(ax - uWr.y) - uWr.z * 0.5 - 0.022)); } }
+  else if (k < 4.5) { float t = uWr.w > 0.5 ? (p.y - gc) / (vD5.w * 0.0 + 1.05) : fz / (2.0 * L2); t += (texture2D(tNoise, vec2(p.z, p.y + p.x) * 0.23).r - 0.5) * 0.10; a.r = smoothstep(uWr.y, uWr.z, t); }
+  else { float t = (p.y - gc) / max(0.1, yB - gc), v = p.y - gc - uWr.y * (yB - gc) - 0.05 * sin(u * 1.1), w = uWr.z * smoothstep(0.0, 1.4, u) * smoothstep(0.0, 0.5, uAr.z - u + 0.3); if (q < 2.0) { a.r = inn(w * 0.5 - abs(v)); a.g = inn(w * 0.09 - abs(v - w * 0.72)); a.b = inn(w * 0.05 - abs(v + w * 0.66)); } }
+  a *= uWm.w; col = mix(col, uWa, a.r); col = mix(col, uWb, a.g); col = mix(col, uWc, a.b); vec3 mt = a * uWm.xyz; float mk = max(mt.r, max(mt.g, mt.b)); cM = mix(mix(cM, 0.12, max(a.r, max(a.g, a.b))), 1.0, mk); cR = mix(cR, 0.26, mk);
+}
+#endif`)
         .replace("#include <color_fragment>", `#include <color_fragment>
 {
   vec3 p = vCP, n = (vCN / max(length(vCN), 1e-4)); float dist = length(vViewPosition), q = vQ.x, yB = vQ.y, E = vQ.z, xE = vQ.w, ax = abs(p.x), arc = p.z > 0.0 ? -vT.z : vT.z;
   cPx = max(max(length(dFdx(p)), length(dFdy(p))), 1e-5); cR = roughness; cM = metalness; cK = 1.0; cE = vec3(0.0);
   float L2 = vD2.x, hw = vD2.y, gc = vD2.z, wr = vD2.w, Ra = wr * 1.1 + 0.025, lag = vD5.w; int fl = int(vD3.z + 0.5);
+#if LIV == 3
+  cT = vec3(0.0); float fin = uOa.w, fz = p.z + vD2.x, flk = 1.0; vec3 vEye = normalize(vCL.xyz - p); float fcs = clamp(dot(vEye, n), 0.0, 1.0);
+#endif
   vec3 col = diffuseColor.rgb; float black = 0.0, gloss = 0.0, chr = 0.0, glass = 0.0, line = 0.0, s = xE > 0.01 ? ax / xE : 1.0;
   bool two = (fl & 16) != 0, bed = (fl & 32) != 0; vec3 inC = vec3(0.0);
+#if LIV == 3
+  // отделка: 0 металлик, 1 глянец, 2 сатин, 3 мат, 4 хром, 5 хамелеон, 6 блёстки
+  if (fin > 4.5 && fin < 5.5) { float f = 1.0 - fcs; col = mix(mix(col, uC2, smoothstep(0.10, 0.62, f)), col * 0.35 + uC2.brg * 0.5, smoothstep(0.6, 1.0, f)); cM = 0.62; cR = 0.3; }
+  wrap(p, n, q, yB, E, xE, ax, fz, L2, hw, gc, col);
+  if (fin > 0.5 && fin < 1.5) { cM = 0.0; cR = 0.3; flk = 0.0; } else if (fin > 1.5 && fin < 2.5) { cM = max(cM, 0.35); cR = 0.46; cK = 0.12; flk = 0.35; } else if (fin > 2.5 && fin < 3.5) { cM = 0.12; cR = 0.74; cK = 0.0; flk = 0.0; } else if (fin > 3.5 && fin < 4.5) { cM = 1.0; cR = 0.045; cK = 0.0; flk = 0.0; col = mix(col, vec3(1.0), 0.32) * 0.92; }
+  // карбоновый капот и крыша, чёрная или белая крыша, жабры на капоте
+  if (q > -0.5) {
+    float cb = 0.0, hx = xE * 0.93, nose = -L2 + 0.16 + 0.5 * pow(ax / hw, 3.0), hd = q > 2.05 && p.z < vD1.x - 0.05 && p.z > nose ? inn(hx - ax) : 0.0, rf = q > 2.0 && p.z > vD1.x - 0.02 && p.z < vD1.w + 0.02 ? 1.0 : 0.0;
+    if (uOa.x > 0.5 && uOa.x < 1.5) cb = hd; if (uOa.y > 1.5 && uOa.y < 2.5) cb = max(cb, rf); if (uOb.z > 0.5 && q > 2.05 && p.z > vD1.w + 0.05) cb = max(cb, inn(xE * 0.9 - ax));
+    if (rf > 0.5 && uOa.y > 0.5 && uOa.y < 1.5) { col = vec3(0.006); cM = 0.0; cR = 0.2; cK = 1.0; flk = 0.0; } if (rf > 0.5 && uOa.y > 2.5) { col = vec3(0.80, 0.80, 0.78); cM = 0.0; cR = 0.3; cK = 1.0; flk = 0.0; }
+    if (uOa.x > 1.5 && uOa.x < 2.5 && hd > 0.0) { float len = vD1.x + L2, vz = p.z + L2 - len * 0.5, vx = ax - xE * 0.46, b = rc(xE * 0.17 - abs(vx), len * 0.16 - abs(vz), 0.03); if (b > -0.02) { float r = fract((vz + 0.35 * vx) / 0.042), lv = smoothstep(0.02, 0.16, r) * smoothstep(1.0, 0.55, r); col = mix(col, mix(vec3(0.004), vec3(0.03), lv), inn(b)); cM *= 1.0 - inn(b); cR = mix(cR, 0.5, inn(b)); cK *= 1.0 - inn(b) * 0.8; col = mix(col, vec3(0.02), gap(b, 0.004)); } }
+    if (cb > 0.0) { vec4 w = weave(p.xz, cPx); col = mix(col, mix(vec3(0.007, 0.008, 0.010), vec3(0.046, 0.049, 0.056), w.z), cb); cT = vec3(w.x, 0.0, w.y) * cb; cM = mix(cM, 0.3, cb); cR = mix(cR, 0.3, cb); cK = mix(cK, 1.0, cb); flk *= 1.0 - cb; }
+  }
+#endif
   if (q > -0.5) {
     // крыша другого цвета и полосы
     if ((fl & 64) != 0 && q > 2.0 && p.z > vD1.x - 0.02 && p.z < vD1.w + 0.02) col = vD5.rgb;
     if ((fl & 8) != 0 && q > 2.2) col = mix(col, vD5.rgb, inn(0.075 - abs(ax - 0.17)));
-#if LIV > 0
+#if LIV == 1 || LIV == 2
     {
       float zm = (vD4.x + vD4.z) * 0.5, v = clamp((p.y - gc - 0.1) / max(0.1, yB - gc - 0.1), 0.0, 1.0); vec4 lv = vec4(0.0);
       if (q > 1.0 && q < 2.0 && abs(arc) > 1.0) { float u = 0.5 + (p.x > 0.0 ? -1.0 : 1.0) * (p.z - zm) / 3.0; if (u > 0.0 && u < 1.0) lv = texture2D(tLiv, vec2(u * 0.75, (LIV == 1 ? 0.5 : 0.0) + v * 0.5)); }
@@ -298,21 +338,37 @@ float rc(float a, float b, float r) { return a < r && b < r ? r - length(vec2(r 
     // пороги, обвес, арки: чёрный пластик; днище и ниши
     float pl = 0.0; if (q >= 0.94 && q < 2.0) { pl = inn(gc + 0.05 - p.y + 0.05 * step(abs(arc), 1.2)); if ((fl & 1) != 0) { float ra = min(length(vec2(p.z - vD3.x, p.y - wr)), length(vec2(p.z - vD3.y, p.y - wr))) - Ra - 0.05; pl = max(max(pl, inn(gc + 0.12 - p.y)), inn(-ra)); } }
     if (q < 0.94) pl = 1.0;
+#if LIV == 3
+    float hid = arc < 0.0 && q < 2.3 && abs(arc) < 1.25 ? inn(uOb.w - p.y) : 0.0; if (q >= 0.94) pl = max(pl, hid); // свои трубы: нарисованные заводские прячем под чёрной юбкой
+#endif
     // нос и корма
     vec4 fc = vec4(0.0); vec3 fm = vec3(0.0);
     if (q > 0.99 && q < 2.3 && abs(arc) < 1.25) {
       float id = floor(vT.y + 0.5) * 2.0 + step(0.0, p.z), cx = mod(id, 8.0), cy = floor(id / 8.0); vec2 uv = vec2((cx + clamp((abs(arc) + 0.07) / 1.33, 0.004, 0.996)) / 8.0, 1.0 - (cy + 1.0 - clamp((p.y - 0.12) / 1.12, 0.004, 0.996)) / ${ROWS}.0);
       fc = texture2D(tFas, uv); fm = texture2D(tFasM, uv).rgb;
+#if LIV == 3
+      fc.a *= 1.0 - hid;
+#endif
     }
     col = mix(col, vec3(0.022, 0.023, 0.026), pl); cR = mix(cR, 0.72, pl); cM *= 1.0 - pl; cK *= 1.0 - pl;
     col = mix(col, vec3(0.012), black); cR = mix(cR, gloss > 0.5 ? 0.12 : 0.7, black); cM *= 1.0 - black; cK = mix(cK, gloss, black);
     col = mix(col, vec3(0.8), chr); cM = mix(cM, 1.0, chr); cR = mix(cR, 0.14, chr);
     col = mix(col, vec3(0.010, 0.014, 0.018), glass); cR = mix(cR, 0.03, glass); cK = mix(cK, 1.0, glass);
-    if (glass > 0.02 && dist < 45.0) { vec3 e = normalize(p - vCL.xyz); float fr = 0.05 + 0.95 * pow(1.0 - max(0.0, dot(-e, n)), 5.0), tint = q < 3.02 && p.z > vD4.y && (fl & 4) != 0 ? 0.22 : p.z > vD4.y ? 0.5 : 0.72; inC = cabin(p, e, yB, max(E, yB + 0.2), two, vCL.w > 0.5) * vec3(0.92, 1.0, 0.97) * tint * (1.0 - fr) * smoothstep(45.0, 30.0, dist) * glass; col *= 1.0 - 0.9 * glass; }
+#if LIV == 3
+    if (uOb.x > 0.5) { float g = glass * (q > 2.99 && p.z < 0.0 ? 0.35 : 1.0); col = mix(col, uOb.x > 1.5 ? vec3(0.52, 0.30, 0.07) : vec3(0.36, 0.40, 0.44), g); cM = mix(cM, 1.0, g); cR = mix(cR, 0.05, g); }
+#endif
+    if (glass > 0.02 && dist < 45.0) { vec3 e = normalize(p - vCL.xyz); float fr = 0.05 + 0.95 * pow(1.0 - max(0.0, dot(-e, n)), 5.0), tint = q < 3.02 && p.z > vD4.y && (fl & 4) != 0 ? 0.22 : p.z > vD4.y ? 0.5 : 0.72;
+#if LIV == 3
+      tint *= q > 2.99 && p.z < 0.0 ? mix(1.0, uOa.z, 0.35) : uOa.z;
+#endif
+      inC = cabin(p, e, yB, max(E, yB + 0.2), two, vCL.w > 0.5) * vec3(0.92, 1.0, 0.97) * tint * (1.0 - fr) * smoothstep(45.0, 30.0, dist) * glass; col *= 1.0 - 0.9 * glass; }
     col *= 1.0 - 0.88 * line; cR = mix(cR, 0.7, line); cK *= 1.0 - line;
     if (fc.a > 0.003) {
       vec3 f = fc.rgb; col = mix(col, f, fc.a); cM = mix(cM, fm.g, fc.a); cR = mix(cR, mix(0.62, 0.07, fm.b), fc.a); cK = mix(cK, fm.b, fc.a);
       cE = f * fm.r * fc.a * (arc > 0.0 ? mix(1.5, 3.4, uNight) : mix(0.75, 1.9, uNight));
+#if LIV == 3
+      if (arc > 0.0) { cE *= uLp; if (uOb.y > 0.5) cE *= 0.75; } else if (uOb.y > 0.5) { col *= mix(1.0, 0.24, fm.b * fc.a); cE *= 0.4; }
+#endif
     }
     if (q < 0.94) { col = vec3(0.010); cR = 0.95; cK = 0.0; }
   }
@@ -331,6 +387,10 @@ float rc(float a, float b, float r) { return a < r && b < r ? r - length(vec2(r 
   }
   float soft = 1.0 - max(glass, max(black * gloss, step(0.05, cE.r + cE.g)));
   // блёстки металлика
+#if LIV == 3
+  soft *= flk;
+  if (fin > 5.5 && soft > 0.1) { vec3 g1 = floor(p * 420.0); float r1 = fract(sin(dot(g1, vec3(12.9898, 78.233, 37.719))) * 43758.5453), r2 = fract(r1 * 57.31), tw = pow(max(0.0, 1.0 - abs(fract(r2 + dot(vEye, vec3(3.1, 5.3, 4.7))) - 0.5) * 2.6), 10.0); cE += (col * 1.4 + vec3(0.12)) * tw * step(0.72, r1) * mix(2.2, 0.8, uNight) * smoothstep(0.006, 0.0012, cPx) * soft; cM = max(cM, 0.6); }
+#endif
   if (dist < 9.0) col *= 1.0 + 0.2 * soft * (fract(sin(dot(floor(p * 700.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453) - 0.5) * smoothstep(9.0, 3.0, dist);
   // грязь понизу и за колёсами, снег сверху
   vec4 nz = texture2D(tNoise, p.zy * vec2(0.55, 1.1) + p.x * 0.3); float dirt = clamp(smoothstep(gc + 0.36, gc + 0.02, p.y) * (0.12 + 0.6 * nz.r) * (0.5 + 0.5 * uWet) + 0.03 * nz.b, 0.0, 0.7);
@@ -342,11 +402,12 @@ float rc(float a, float b, float r) { return a < r && b < r ? r - length(vec2(r 
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = cR;").replace("#include <metalnessmap_fragment>", "float metalnessFactor = cM;")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += cE;")
         .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= cK;\n#endif");
+      if (liv === 3) sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(normal + normalMatrix * cT * 0.6);");
     };
     m.defines = { ...(m.defines || {}), LIV: liv };
     return m;
   }
   let ready = false;
   function init(RIDES) { if (ready) return; ready = true; dims(RIDES); paintFaces(); paintLivery(); U.tFas.value = tFas; U.tFasM.value = tFasM; U.tLiv.value = tLiv; U.tDim.value = tDim; }
-  return { body, bodySteps, join, dress, init, shape, relabel: paintLivery };
+  return { body, bodySteps, join, part, arcs, dress, init, shape, relabel: paintLivery };
 }
