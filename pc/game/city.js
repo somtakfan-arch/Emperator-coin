@@ -2957,7 +2957,7 @@ export async function createCity(kit, api) {
     homeLevel: () => HOME_LEVELS[C.home],
     setPaused: (v) => { paused = v; },
     heat: () => heat, setHeat: (v) => { heat = v; if (v < 0.5) calmAll(); },
-    openFitting: (m) => openWardrobe(m), currentTarget, goTo, buyHouse, collectRent, sellHouse, buyBiz, collectBiz, upgradeBiz, buyCar, callCar, rideColor, bank, carPic: (im, r, c) => salon.pic(im, r, c), brands: kit.HUM.brands, wearPic: (it, back) => wearPics().pic(it.slot, { [it.slot]: it.id }, C.wardrobe.body, back), openSalon: (t, id) => salon.open(t, id),
+    openFitting: (m) => openWardrobe(m), armory, currentTarget, goTo, buyHouse, collectRent, sellHouse, buyBiz, collectBiz, upgradeBiz, buyCar, callCar, rideColor, bank, carPic: (im, r, c) => salon.pic(im, r, c), brands: kit.HUM.brands, wearPic: (it, back) => wearPics().pic(it.slot, { [it.slot]: it.id }, C.wardrobe.body, back), openSalon: (t, id) => salon.open(t, id),
     taxiBlocked, taxiPrice, taxiRide, wear, unwear, buyItem, photoMode,
     openBigMap, openInventory,
     searchAddr: (q) => G.search(q, 25),

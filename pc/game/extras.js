@@ -124,9 +124,14 @@ export function createExtras(X) {
     const sp = X.spotNear(P.x, P.z, r0, r1, X.walkRoad);
     if (!sp) return false;
     X.putOn(p, sp, Math.random() < 0.5 ? 1 : -1);
-    p.lane = null; p.mode = "walk"; return X.walk.place(p);
+    p.lane = null; p.mode = "walk"; p.own = p.kind; return X.walk.place(p);
   }
-  function walkStep(p, dt, spd = 1.2) { p.mode = X.walk.step(p, dt, spd) ? "walk" : "stand"; } // по тротуару, через дорогу на зелёный
+  // по тротуару, через дорогу на зелёный. Сбитый отлежится, отбежит вместе с толпой и пойдёт дальше от ближайшей улицы
+  function walkStep(p, dt, spd = 1.2) {
+    if (p.doll || p.dead) return; if (p.kind === "amb" && p.own && p.own !== "amb") { if (p.mode !== "walk" && p.mode !== "stand") return; p.kind = p.own; }
+    if (!p.e) { const h = X.G.nearestEdge(p.x, p.z, X.walkRoad, 60); if (!h) { p.mode = "stand"; return; } p.e = h.e; p.s = h.s; p.fwd = Math.random() < 0.5; p.rs ||= 1; p.lane = null; p.cross = 0; }
+    p.mode = X.walk.step(p, dt, spd) ? "walk" : "stand";
+  }
 
   // ═════════ матч: фанаты идут колонной, ставки ═════════
   let fans = null;

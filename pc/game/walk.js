@@ -106,6 +106,7 @@ export function createWalk(G, { walkRoad, green }) {
   // ───────── шаг ─────────
   // true — человек идёт, false — ждёт зелёный
   function step(p, dt, v) {
+    if (!p.e) return false;
     if (p.cross === 1) { // у края дороги: ждём, пока поток встанет
       turn(p, Math.atan2(-p.hx, -p.hz), dt * 5); if ((p.ask -= dt) > 0) return false; p.ask = 0.4 + Math.random() * 0.5; if (!green(p.x, p.z, p.hx, p.hz)) return false; p.cross = 2;
     }
