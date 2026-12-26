@@ -967,7 +967,9 @@ export function createArt(THREE, renderer, scene, TX) {
     if (winter !== winter0) { winter0 = winter; S.value = winter ? want : 0; TX.U.uIce.value = winter ? 1 : 0; }
     TX.U.uWet.value += (wet - TX.U.uWet.value) * Math.min(1, dt * (wet ? 0.12 : 0.03));
     S.value += (want - S.value) * Math.min(1, dt * (want > S.value ? 0.06 : 0.02));
+    flake += ((snow ? Math.min(1, 0.55 + W.snow * 0.35) : 0) - flake) * Math.min(1, dt * (snow ? 0.045 : 0.06)); TX.U.uFlake.value = flake; // на одежду снег ложится только в снегопад и потом тает
   }
+  let flake = 0;
   function setTime(hr, cx, cz) {
     hour = ((hr % 24) + 24) % 24;
     let k = 0;

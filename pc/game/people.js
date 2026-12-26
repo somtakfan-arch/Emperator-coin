@@ -35,7 +35,7 @@ function stack(THREE, renderer, w, h, names, dir, srgb, note) {
 export function createPeople(THREE, TX, renderer) {
   const old = createHumans(THREE, TX), V3 = THREE.Vector3, M4 = THREE.Matrix4, L = META.layers;
   const cloth = stack(THREE, renderer, 1024, 1024, L.cloth, "cloth/", true), clothn = stack(THREE, renderer, 1024, 1024, L.cloth, "clothn/", false), skin = stack(THREE, renderer, 2048, 1024, L.skin, "skin/", true), skinn = stack(THREE, renderer, 2048, 1024, ["skinn"], "", false), hair = stack(THREE, renderer, 1024, 1024, L.hair, "hair/", true);
-  const U = { tCloth: { value: cloth.tex }, tClothN: { value: clothn.tex }, tSkin: { value: skin.tex }, tSkinN: { value: skinn.tex }, tHair: { value: hair.tex }, uDith: { value: 0 }, uSnow: TX.U.uSnow || { value: 0 }, uWet: TX.U.uWet || { value: 0 } }, brands = createBrands(THREE, renderer, TX); Object.assign(U, brands.U); const ready = Promise.all([...[cloth, clothn, skin, skinn, hair].map((q) => q.ready), brands.ready.catch((e) => console.warn("[hapuga] узоры", e?.message))]);
+  const U = { tCloth: { value: cloth.tex }, tClothN: { value: clothn.tex }, tSkin: { value: skin.tex }, tSkinN: { value: skinn.tex }, tHair: { value: hair.tex }, uDith: { value: 0 }, uFlake: TX.U.uFlake || { value: 0 }, uWet: TX.U.uWet || { value: 0 } }, brands = createBrands(THREE, renderer, TX); Object.assign(U, brands.U); const ready = Promise.all([...[cloth, clothn, skin, skinn, hair].map((q) => q.ready), brands.ready.catch((e) => console.warn("[hapuga] узоры", e?.message))]);
 
   // ───────── материал ─────────
   const PARS = `
@@ -53,8 +53,9 @@ attribute float aPr; flat varying int vPr; varying vec3 vPR;
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", `#include <common>
 precision highp sampler2DArray;
-uniform sampler2DArray tCloth, tClothN, tSkin, tSkinN, tHair; uniform float uSnow, uWet, uDith; varying vec2 vPU; varying vec4 vPM; varying vec4 vPT; varying vec3 vPN;
+uniform sampler2DArray tCloth, tClothN, tSkin, tSkinN, tHair; uniform float uFlake, uWet, uDith; varying vec2 vPU; varying vec4 vPM; varying vec4 vPT; varying vec3 vPN;
 float pSkin = 0.0, pAO = 1.0, pRough = 0.9, pShift = 0.5; vec3 pT = vec3(0.0, 1.0, 0.0);
+float grit(vec2 p) { vec2 i = floor(p), f = p - i; f *= f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7)), dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7)), dot(i + 1.0, vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
 float strand(vec3 T, vec3 H, float e) { float d = dot(T, H); return smoothstep(-1.0, 0.0, d) * pow(sqrt(max(0.0, 1.0 - d * d)), e); }
 vec3 skinNL(float d) { return saturate(vec3(d + 0.30, d + 0.10, d + 0.055) / vec3(1.30, 1.10, 1.055)); }
 #ifndef HAIR${WEAR}
@@ -74,8 +75,9 @@ else { vec4 c = textureGrad(tCloth, vec3(vPU, pLay), pdx * 0.7, pdy * 0.7); pNT 
 #if defined(DOUBLE_SIDED) && !defined(HAIR)
 if (!gl_FrontFacing) { pAO *= 0.45; pNT = vec4(0.5, 0.5, 0.95, 1.0); diffuseColor.rgb *= 0.7; }
 #endif
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.88, 0.92), uSnow * smoothstep(0.62, 0.95, vPN.y) * (1.0 - pSkin) * 0.75);
-pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
+pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));
+{ float sA = uFlake * smoothstep(0.30, 0.92, vPN.y) * (1.0 - pSkin); // в снегопад на плечи и шапки ложатся хлопья и крошка, вдали они сливаются в налёт
+if (sA > 0.01) { float w = max(length(pdx), length(pdy)), th = 1.0 - sA * 0.46, m = grit(vPU * 60.0) * 0.20 + grit(vPU * 330.0 + 7.3) * 0.44 + grit(vPU * 780.0) * 0.36; m = mix(smoothstep(th - 0.16, th + 0.06, m + 0.13) * 0.85, sA * sA * 0.30, smoothstep(0.0009, 0.0034, w)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.74, 0.77, 0.82), m); pRough = mix(pRough, 0.86, m); } }`)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = pRough;").replace("#include <metalnessmap_fragment>", "float metalnessFactor = metalness;\n#ifndef HAIR\nmetalnessFactor = max(metalness, gMet); totalEmissiveRadiance += gEm;\n#endif")
         .replace("#include <normal_fragment_maps>", `
 { vec3 e1 = dFdx(-vViewPosition), e2 = dFdy(-vViewPosition), q1 = cross(e2, normal), q2 = cross(normal, e1); vec3 tt = q1 * pdx.x + q2 * pdy.x, bb = q1 * pdx.y + q2 * pdy.y; float dd = max(dot(tt, tt), dot(bb, bb)), sc = dd == 0.0 ? 0.0 : inversesqrt(dd); vec2 nn = (pNT.xy * 2.0 - 1.0) * (1.0 - 0.55 * pSkin);

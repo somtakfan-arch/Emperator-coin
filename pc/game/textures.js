@@ -202,7 +202,7 @@ export function createTextures(THREE, renderer) {
   const noise = set("noise");
   noise.c = noise.n; // у шума цвета нет, только лист
   const U = {
-    tPr: { value: null }, uPr: { value: 0 }, uTime: { value: 0 }, uGr: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uIce: { value: 0 }, uNight: { value: 0 }, uFlat: { value: 0 },
+    tPr: { value: null }, uPr: { value: 0 }, uTime: { value: 0 }, uGr: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uFlake: { value: 0 }, uIce: { value: 0 }, uNight: { value: 0 }, uFlat: { value: 0 },
     uHor: { value: new THREE.Color("#bcd6ee") }, uZen: { value: new THREE.Color("#4f86c6") },
     uSun: { value: new THREE.Vector3(0.3, 0.8, 0.3) }, tNoise: noise.n, tSnow: set("snow").n, // снег: наклон, шероховатость, впадины
     // ямы лестниц в переходы: там не рисуем воду, которая лежит под всем городом
