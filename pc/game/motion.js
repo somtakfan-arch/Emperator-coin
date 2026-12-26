@@ -165,7 +165,7 @@ export function createMotion(THREE, SKEL, NAMES) {
   function glide(h, gait) {
     const a = (h.an ||= setup(h)), now = performance.now(), dt = a.t ? Math.min(0.1, Math.max(0.001, (now - a.t) / 1000)) : 0.016, c = CLIPS.skate, R = h.root.position; a.t = now; a.x = R.x; a.z = R.z; a.sp = h.iceSpeed || 0; a.it += dt; a.sk ??= 0.25; const v = a.sp;
     if (h.push) a.sk += (Math.max(0.35, Math.min(1.1, v / (c.stride * a.leg)))) * dt; else { const to = Math.round((a.sk - 0.25) * 2) / 2 + 0.25; a.sk += (to - a.sk) * Math.min(1, dt * 4); }
-    begin(); const k = h.skate, m = 0.35 + 0.65 * Math.min(1, v / 2.5), L = liftOf(a.sx), id = CLIPS[a.act || a.idle]; add(c, a.sk, k * m, L.skate); if (k * m < 0.999) add(id, a.it / id.sec, 1 - k * m, L[a.act || a.idle] + (k > 0.5 ? c.up * k : 0)); apply(h, a, 1);
+    begin(); const k = h.skate, m = 0.35 + 0.65 * Math.min(1, v / 2.5), L = liftOf(a.sx), id = CLIPS[a.act || a.idle]; add(c, a.sk, k * m, L.skate); if (k * m < 0.999) { add(id, a.it / id.sec, 1 - k * m, L[a.act || a.idle]); if (k > 0.5) off[1] += c.up * k / a.leg * (1 - k * m); } apply(h, a, 1); // стоит на коньках: выше на лезвие
   }
   function apply(h, a, amp) {
     const B = h.bones, F = fixOf(a.sx); for (let n = 0; n < NJ; n++) { const k = n * 4; qA.set(out[k], out[k + 1], out[k + 2], out[k + 3]).normalize(); const nm = JOINTS[n]; if ((amp > 1.01 || amp < 0.99) && (nm.startsWith("leg") || nm.startsWith("arm"))) { qB.copy(qA); qA.copy(id).slerp(qB, 1 + (amp - 1) * (nm[0] === "l" ? 1 : 0.6)); } B[IDX[n]].quaternion.copy(turn(qA, F[n])); }
