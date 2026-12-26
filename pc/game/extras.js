@@ -350,7 +350,7 @@ export function createExtras(X) {
   function drop(kind) { const c = parked[kind]; if (!c) return; parked[kind] = null; scene.remove(c.g); X.bikes.dispose(c.g); }
   function updParked(near) {
     for (const k in parked) {
-      const c = parked[k]; if (!c || P.car === c) continue; if (!c.g.parent) { parked[k] = null; continue; } c.g.rotation.z += (0.13 - c.g.rotation.z) * 0.2; const d = dist(c); if (d > (k === "moto" ? 400 : 120)) { drop(k); continue; }
+      const c = parked[k]; if (!c || P.car === c) continue; if (!c.g.parent) { parked[k] = null; continue; } if (c.body && !c.body.upright) X.crash?.pose(c); else c.g.rotation.z += (0.13 - c.g.rotation.z) * 0.2; const d = dist(c); if (d > (k === "moto" ? 400 : 120)) { drop(k); continue; }
       if (!P.car && d < 2) near(d + 0.3, { title: c.name, label: k === "moto" ? "Сесть" : "Встать на самокат", fn: () => { lastDir = c.dir; X.enterCar(c); } });
     }
   }

@@ -83,7 +83,7 @@ export function createMotion(THREE, SKEL, NAMES) {
   function lifts(sx) {
     const J = SKEL[sx].J, leg = J[0][1], L = {}, G = {}, P = {}; const FKL = ["hips", "legL", "shinL", "footL", "legR", "shinR", "footR"];
     for (const [n, c] of Object.entries(CLIPS)) {
-      const a = new Float32Array(c.n); if (c.sit) { L[n] = a.fill(SEAT[sx] / leg - 1); continue; }
+      const a = new Float32Array(c.n); if (c.kind === "rise") { L[n] = a; continue; } if (c.sit) { L[n] = a.fill(SEAT[sx] / leg - 1); continue; }
       for (let i = 0; i < c.n; i++) {
         let low = 9;
         for (const b of FKL) { const k = JOINTS.indexOf(b) * 4 + i * NJ * 4, p = b === "hips" ? null : b.startsWith("leg") ? "hips" : (b.startsWith("shin") ? "leg" : "shin") + b.slice(-1); qA.set(c.q[k], c.q[k + 1], c.q[k + 2], c.q[k + 3]).normalize(); const g = (G[b] ||= new THREE.Quaternion()), o = (P[b] ||= new THREE.Vector3()), A = J[BI[b]]; if (!p) { g.copy(qA); o.set(0, A[1] + c.p[i * 3 + 1] / 32000 * leg, 0); } else { const B = J[BI[p]]; v.set(A[0] - B[0], A[1] - B[1], A[2] - B[2]).applyQuaternion(G[p]); o.copy(P[p]).add(v); g.copy(G[p]).multiply(qA); } }

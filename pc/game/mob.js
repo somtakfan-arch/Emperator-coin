@@ -24,13 +24,13 @@ const FEST = [
 const N0 = PUPS.length; PUPS.push(...FEST); WINTER.push(...FEST);
 const WALK = [["walkFast", "walkFast", "walk", "walkPocket", "walkHeavy", "walkSwing", "walkProud", "walkPhone"], ["walkHips", "walkFast", "walkHips", "walkHips", "walkPhone", "walk"]];
 const IDLE = [["idle", "idlePocket", "idleFold", "smoke", "idleProud", "idleHeavy"], ["idle", "idleHips", "idleFold", "idlePocket", "idleLook"]];
-const USED = [...new Set([...WALK.flat(), ...IDLE.flat(), "walkSad", "idleOld", "jog", "sprint", "idlePhone", "argue", "laugh", "cheer", "idleWave", "dance", "dance2", "box", "traffic", "cold", "walkDrunk", "film", "walkHappy", "eat", "drink", "sit", "sitPhone", "sitTalk", "sitLaugh", "sitFold", "sitSmoke", "sitEat", "skate", "skateNew"])];
+const USED = [...new Set([...WALK.flat(), ...IDLE.flat(), "walkSad", "idleOld", "walkLimp", "jog", "sprint", "idlePhone", "argue", "laugh", "cheer", "idleWave", "dance", "dance2", "box", "traffic", "cold", "walkDrunk", "film", "walkHappy", "eat", "drink", "sit", "sitPhone", "sitTalk", "sitLaugh", "sitFold", "sitSmoke", "sitEat", "skate", "skateNew"])];
 
 export function createMob(THREE, K) {
   const { META, NAMES, SK, motion, weldSteps, dress, bodyMat, wear } = K, NB = NAMES.length, W = 2046, { CLIPS, JOINTS } = motion, ROWS = {}, JI = NAMES.map((n) => JOINTS.indexOf(n)); let tex = null, hands = null, total = 0, now0 = PUPS;
   for (const s of "mf") for (const n of USED) { ROWS[s + n] = total; total += CLIPS[n].n; }
   function bake() {
-    const D = new Float32Array(W * Math.ceil((total * NB * 3) / W) * 4), q = new THREE.Quaternion(), G = NAMES.map(() => new THREE.Matrix4()), m = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(); hands = new Float32Array(total * 3);
+    y0 = Math.ceil((total * NB * 3) / W); r0 = Math.ceil((y0 * W) / (NB * 3)); const D = new Float32Array(W * Math.ceil(((r0 + DOLLS) * NB * 3) / W) * 4), q = new THREE.Quaternion(), G = NAMES.map(() => new THREE.Matrix4()), m = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(); hands = new Float32Array(total * 3);
     for (const s of "mf") {
       const { J, inv } = SK[s], leg = J[0][1], L = motion.liftOf(s), F = motion.fixOf(s), loc = J.map((a, i) => (META.par[i] < 0 ? a : a.map((x, k) => x - J[META.par[i]][k])));
       for (const n of USED) {
@@ -44,7 +44,11 @@ export function createMob(THREE, K) {
       }
     }
     tex = new THREE.DataTexture(D, W, D.length / 4 / W, THREE.RGBAFormat, THREE.FloatType); tex.needsUpdate = true; U.tBone.value = tex;
+    const h = tex.image.height - y0; tail = new THREE.DataTexture(new Float32Array(W * h * 4), W, h, THREE.RGBAFormat, THREE.FloatType); here.set(0, y0);
   }
+  // Живые позы: сбитых ведёт физика (falls.js), готовой записи для них нет. Им отданы строки в хвосте той же таблицы, и за кадр в видеокарту досылается только эта полоска
+  const DOLLS = 48, here = new THREE.Vector2(), rows = []; let y0 = 0, r0 = 0, tail = null, fresh = false; for (let i = DOLLS - 1; i >= 0; i--) rows.push(i);
+  const live = { lend: () => (tex && rows.length ? rows.pop() : -1), free: (k) => { rows.push(k); }, at: (k) => { fresh = true; return ((r0 + k) * NB * 3 - y0 * W) * 4; }, get data() { return tail.image.data; }, row: (k) => r0 + k, flush(renderer) { if (!fresh) return; fresh = false; renderer.copyTextureToTexture(tail, tex, null, here, 0); } };
   const U = { tBone: { value: null } };
   const ATT = `
 attribute vec4 iP; attribute vec4 iS; attribute vec4 iA; attribute vec4 iB; attribute vec4 iD; attribute vec4 iC; attribute float iE; attribute vec4 skinIndex; attribute vec4 skinWeight; uniform highp sampler2D tBone;
@@ -88,10 +92,10 @@ vec3 crowdV(vec3 p, float j) { vec3 q = (PM * vec4(p, j)).xyz; q *= mix(vec3(1.0
   function act(p, now) {
     const s = p.female ? "f" : "m", k = p.female ? 1 : 0, r = (p.seed ??= Math.floor(Math.random() * 1e6)), old = now0[p.va].old; let n; const hold = p.prop && p.prop !== "light";
     switch (p.mode) {
-      case "walk": n = hold ? "walkPhone" : old ? "walkSad" : pick(WALK[k], r); break;
+      case "walk": n = p.limp > now ? "walkLimp" : hold ? "walkPhone" : old ? "walkSad" : pick(WALK[k], r); break;
       case "run": case "flee": n = r % 3 ? "jog" : "sprint"; break; case "march": case "drum": n = "walkProud"; break;
       case "sit": n = p.act || "sit"; break; case "talk": n = r % 3 ? "argue" : "laugh"; break; case "phone": n = "idlePhone"; break; case "clap": n = "cheer"; break; case "cheer": n = r % 2 ? "cheer" : "idleWave"; break;
-      case "skate": n = p.novice ? "skateNew" : "skate"; break; case "dance": n = p.prop === "light" ? "idleWave" : r % 2 ? "dance" : "dance2"; break; case "perform": n = r % 2 ? "dance2" : "dance"; break; case "strum": n = "idleFold"; break; case "fight": n = "box"; break;
+      case "skate": n = p.novice ? "skateNew" : "skate"; break; case "dance": n = p.prop === "light" ? "idleWave" : r % 2 ? "dance" : "dance2"; break; case "perform": n = r % 2 ? "dance2" : "dance"; break; case "strum": n = "idleFold"; break; case "fight": n = "box"; break; case "film": n = "film"; break;
       default: n = hold ? "idlePhone" : old ? "idleOld" : pick(IDLE[k], r >> 4);
     }
     const c = CLIPS[n], d = Math.min(1.2, Math.hypot(p.x - (p.lx ?? p.x), p.z - (p.lz ?? p.z))); p.lx = p.x; p.lz = p.z; p.cy = (p.cy ?? (r % 100) / 100) + (c.stride ? d / (c.stride * LEG[s] * p.h) : 0);
@@ -101,5 +105,5 @@ vec3 crowdV(vec3 p, float j) { vec3 q = (PM * vec4(p, j)).xyz; q *= mix(vec3(1.0
   const row = (p, n) => ROWS[(p.female ? "f" : "m") + n], H = [0, 0, 0];
   function hand(p) { const c = CLIPS[p.clip], o = (row(p, p.clip) + Math.floor(p.ct * c.n) % c.n) * 3; H[0] = hands ? hands[o] : 0.2; H[1] = hands ? hands[o + 1] : 0.9; H[2] = hands ? hands[o + 2] : 0; return H; }
   function write(a, o, p, now) { const c = CLIPS[p.clip], w = Math.max(0, 1 - (now - p.fade) / 260); a[o] = row(p, p.clip); a[o + 1] = c.n; a[o + 2] = p.ct * c.n; a[o + 3] = 0; if (w > 0.02 && p.was) { const q = CLIPS[p.was]; a[o + 4] = row(p, p.was); a[o + 5] = q.n; a[o + 6] = p.wasT * q.n; a[o + 7] = w; } else a[o + 7] = 0; }
-  return { bake: () => { if (!tex) bake(); }, get PUPS() { return now0; }, setWinter(on) { now0 = on ? WINTER : PUPS; }, FAB: PUPS.map(() => [0]), MARCH: [4, 19], FEST: { ded: N0, sneg: N0 + 1, m: [2, 3, 4, 5].map((k) => N0 + k), f: [6, 7, 8, 9].map((k) => N0 + k) }, mesh, samples, act, hand, write, pc: true };
+  return { bake: () => { if (!tex) bake(); }, get PUPS() { return now0; }, setWinter(on) { now0 = on ? WINTER : PUPS; }, FAB: PUPS.map(() => [0]), MARCH: [4, 19], FEST: { ded: N0, sneg: N0 + 1, m: [2, 3, 4, 5].map((k) => N0 + k), f: [6, 7, 8, 9].map((k) => N0 + k) }, mesh, samples, act, hand, write, live, pc: true };
 }

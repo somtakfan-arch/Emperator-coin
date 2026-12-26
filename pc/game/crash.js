@@ -111,6 +111,7 @@ export function createCrash(THREE, Q) {
       }
       if (h.dv > 1.4 && h.kind !== "ground") { hurt(c, h, mine ? 2 : 3.1); dent(c, b, h); } else if (h.kind === "ground" && b.up < 0.75 && h.dv > 1.6) { hurt(c, h, 1.6); dent(c, b, h, 0.6); }
       if (h.vt > 3.2 && h.dv > 0.004 && (h.kind !== "ground" || b.up < 0.8)) { scr = Math.max(scr, clamp(h.vt / 16, 0.15, 1)); fx?.scrape(h, b, dt); }
+      if (mine && c.bike && h.dv > 5.5 && h.kind !== "ground") { Q.thrown?.(c, h); return; }
       // кого задел ты
       if (mine && o && h.v > 2.5) blame(o, h); else if (o === P.car && h.v > 2.5 && c.byMe === T) blame(c, h); if (h.dv > 2 && !mine && c.state !== "chase") c.wait = Math.max(c.wait || 0, rnd(1.2, 2.2) + h.dv * 0.16);
     }
@@ -144,7 +145,7 @@ export function createCrash(THREE, Q) {
     const R = b.R; g.position.set(b.x - R[3] * b.ch, b.y - R[4] * b.ch + LIFT, b.z - R[5] * b.ch); g.quaternion.set(b.qx, b.qy, b.qz, b.qw); if (c.lean) g.rotateZ(c.lean);
   }
   return {
-    phys, live, extra, loose, dims, take, drop, forget, drive, step, chase, halt, traffic, pose, block, posts, round, hurt, ignite, explode, gather,
+    phys, live, extra, loose, dims, spec, take, drop, forget, drive, step, chase, halt, traffic, pose, block, posts, round, hurt, ignite, explode, gather,
     get scrape() { const v = scr; scr = 0; return v; }, get skid() { return skid; }, get list() { return list; }, wire(o) { if (o.fx) fx = o.fx; if (o.ped) ped = o.ped; if (o.props) props = o.props; }, get ped() { return ped; }, now: () => T,
   };
 }

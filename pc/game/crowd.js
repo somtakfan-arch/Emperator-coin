@@ -165,20 +165,21 @@ export function createCrowd(X) {
   const rec = new Float32Array(28); let spotN = 0, tk = 0; // раз в полсекунды смотрим, не зашёл ли прохожий в стену: такого не рисуем
   function draw(p, now) {
     const i = p.slot, h = p.h, w = 1 + (p.w - 1) * 0.55;
-    const away = Math.abs(p.x - P.x) + Math.abs(p.z - P.z); if (p.wall === undefined || (tk + i) % (away < 34 ? 7 : 30) === 0) p.wall = p.y < 0.5 && away < 130 && !!G.buildingAt(p.x, p.z, 0.3);
+    const away = Math.abs(p.x - P.x) + Math.abs(p.z - P.z); const doll = p.doll; if (doll) p.wall = false; else if (p.wall === undefined || (tk + i) % (away < 34 ? 7 : 30) === 0) p.wall = p.y < 0.5 && away < 130 && !!G.buildingAt(p.x, p.z, 0.3);
     if (p.wall) return;
     const by = p.y; // высота опоры (сцена, платформа)
     // в кадр попадает? вблизи рисуем всегда: видны тень и плечо. За домом не рисуем вовсе, а тень оставляем, если она выходит из-за угла
     const dx = p.x - cam.x, dz = p.z - cam.z, dist = Math.hypot(dx, by + 1 - cam.y, dz);
     const near = dist < 9 || (dx * fwd.x + (by + 1 - cam.y) * fwd.y + dz * fwd.z) / dist > viewCos; if (!near) return;
     const eye = X.sight.eye, tall = by + (p.prop && p.prop !== "light" ? 3 : 2.15) * h, see = eye.disc(p.x, p.z, p.prop ? 1.3 : 0.75, tall), cast = dist < lodAt[3] && (see || X.sight.casts(p.x - 0.5, p.z - 0.5, p.x + 0.5, p.z + 0.5, by + 2 * h)); if (!see && !cast) return; p.vt = tk;
-    KIT.act(p, now); const a = rec; // какое движение и где в нём
+    if (!doll || doll.st === "end") KIT.act(p, now); const a = rec; // какое движение и где в нём
     if (!(dist < 6 && X.camBlock(p.x, p.z))) {
       a[0] = p.x; a[1] = by; a[2] = p.z; a[3] = p.dir;
       a[4] = w; a[5] = h; a[6] = p.big ? 2.2 : 1; a[7] = p.hair;
       KIT.write(a, 8, p, now);
       a[20] = p.top; a[21] = p.pants; a[22] = p.skin; a[23] = 0;
       a[24] = p.shoes;
+      if (doll) { X.falls.blend(p, p.clip, p.ct); a[0] = doll.ox; a[1] = 0; a[2] = doll.oz; a[3] = 0; a[4] = a[5] = a[6] = 1; a[8] = KIT.live.row(doll.row); a[9] = 1; a[10] = a[11] = a[15] = 0; } // позу считает физика
       // подробных моделей не больше, чем положено графике: ближние по счёту с прошлого кадра
       if (see) {
         const rk = p.rk ?? 999; p.dd = dist; seen.push(p); let lod = dist < lodAt[0] && rk < lodN[0] ? 0 : dist < lodAt[1] && rk < lodN[1] ? 1 : dist < lodAt[2] && rk < lodN[2] ? 2 : 3, k = pack(lod, p.va);
@@ -187,7 +188,7 @@ export function createCrowd(X) {
       }
       if (cast) { const t = pack(dist < 12 ? 4 : 5, p.va); if (t && t.n < t.cap) t.a.set(a, t.n++ * 28); }
     }
-    if (!see) return; { const t = M.shadow.instanceMatrix.array, o = spotN++ * 16; t[o] = t[o + 10] = w; t[o + 5] = t[o + 15] = 1; t[o + 12] = p.x; t[o + 13] = by + 0.02; t[o + 14] = p.z; } // пятно под ногами
+    if (!see) return; { const t = M.shadow.instanceMatrix.array, o = spotN++ * 16; t[o] = t[o + 10] = doll ? 1.5 : w; t[o + 5] = t[o + 15] = 1; t[o + 12] = p.x; t[o + 13] = by + 0.02; t[o + 14] = p.z; } // пятно под ногами
     // предмет в правой руке: считаем кисть
     if (p.prop) {
       const hd = KIT.hand(p), lx = hd[0] * w, lz = hd[2] * w, c = Math.cos(p.dir), sn = Math.sin(p.dir);
@@ -283,7 +284,7 @@ export function createCrowd(X) {
     }
     nearL.length = 0;
     for (const p of people) {
-      if (p.dead || (p.y || 0) > 0.5) continue; const d = Math.hypot(p.x - P.x, p.z - P.z);
+      if (p.dead || p.kind === "doll" || (p.y || 0) > 0.5) continue; const d = Math.hypot(p.x - P.x, p.z - P.z);
       if (p.kind === "amb") {
         if (d > 140 && !p.lead) {
           const q = p.pal; if (q && q.lead === p && !q.dead) { release(q); n--; } p.pal = null;
@@ -295,25 +296,18 @@ export function createCrowd(X) {
       }
       p.mov = p.mode === "walk" && p.kind === "amb" && p.cross !== 1; if (d < 46) nearL.push(p);
     }
-    for (const o of X.npcs || []) if (!o.dead && Math.abs(o.x - P.x) < 46 && Math.abs(o.z - P.z) < 46) { o.mov = o.state === "walk" && !o.stand; nearL.push(o); }
+    for (const o of X.npcs || []) if (!o.dead && !o.doll && Math.abs(o.x - P.x) < 46 && Math.abs(o.z - P.z) < 46) { o.mov = o.state === "walk" && !o.stand; nearL.push(o); }
     if (!P.car) { me.x = P.x; me.z = P.z; nearL.push(me); } W.apart(nearL, dt);
   }
   const couples = [], nearL = [], me = { x: 0, z: 0, mov: false }, W = X.walk;
   function stepWalker(p, dt, d) {
-    // машина рядом: отскок в сторону
-    if (P.car && d < 3.2 && Math.abs(P.speed || 0) > 1) {
-      const dx = p.x - P.x, dz = p.z - P.z, l = Math.hypot(dx, dz) || 1;
-      p.x += (dx / l) * dt * 7; p.z += (dz / l) * dt * 7;
-      p.mode = "flee"; p.t = 1.5; p.dir = Math.atan2(-dx, -dz);
-      return;
-    }
     if (!P.car && d < 0.6) {
       const dx = p.x - P.x, dz = p.z - P.z, l = Math.hypot(dx, dz) || 1;
       p.x += (dx / l) * (0.6 - d); p.z += (dz / l) * (0.6 - d);
     }
     if (p.mode === "flee") { // бежит, куда глаза глядят, не сквозь стены
-      if ((p.t -= dt) > 0) { [p.x, p.z] = X.collide(p.x - Math.sin(p.dir) * 4.4 * dt, p.z - Math.cos(p.dir) * 4.4 * dt, 0.35, p); return; }
-      p.mode = "walk"; p.lead = null; const h = G.nearestEdge(p.x, p.z, X.walkRoad, 60); if (h) { p.e = h.e; p.s = h.s; p.cross = 0; p.rs ||= 1; p.fwd ??= true; }
+      if ((p.t -= dt) > 0) { const v = p.rush || 4.4; [p.x, p.z] = X.collide(p.x - Math.sin(p.dir) * v * dt, p.z - Math.cos(p.dir) * v * dt, 0.35, p); return; }
+      p.mode = "walk"; p.rush = 0; p.lead = null; const h = G.nearestEdge(p.x, p.z, X.walkRoad, 60); if (h) { p.e = h.e; p.s = h.s; p.cross = 0; p.rs ||= 1; p.fwd ??= true; }
     }
     // друг: как ведущий, так и он
     const l = p.lead; if (l && (l.dead || l.kind !== "amb" || l.pal !== p)) { p.lead = null; p.mode = "walk"; p.cross = 0; } else if (l) {
@@ -629,7 +623,7 @@ export function createCrowd(X) {
     pr.head += pr.speed * dt;
     if (pr.head - pr.len > R.L + 10) { endParade(); X.news?.("Парад на Тверской закончился"); return; }
     for (const p of pr.members) {
-      const sAt = pr.head - p.back;
+      if (p.kind !== "parade") continue; const sAt = pr.head - p.back;
       if (sAt < 0 || sAt > R.L) { p.y = -50; continue; }
       const a = along(R, sAt);
       p.x = a.x - a.dz * p.lat; p.z = a.z + a.dx * p.lat; p.dir = Math.atan2(-a.dx, -a.dz);
@@ -649,7 +643,7 @@ export function createCrowd(X) {
     updSpectators(now);
     // зрители рядом с колонной ликуют
     for (const p of pr.spect.values()) {
-      if (p.dead) continue;
+      if (p.dead || p.kind !== "spect") continue;
       if (p.prop === "flag" || p.prop === "balloon") { p.mode = "cheer"; continue; }
       let close = false;
       // проекция на маршрут грубо: по расстоянию до головы и хвоста
@@ -1017,7 +1011,7 @@ export function createCrowd(X) {
     // ближайший человек в толпе
     let best = null, bd = 1.7;
     for (const p of people) {
-      if (p.dead || p.y > 0.5 || p.kind === "band" || p.kind === "parade") continue;
+      if (p.dead || p.doll || p.y > 0.5 || p.kind === "band" || p.kind === "parade") continue;
       const dx = p.x - P.x, dz = p.z - P.z;
       if (Math.abs(dx) > bd || Math.abs(dz) > bd) continue;
       const d = Math.hypot(dx, dz);
@@ -1142,7 +1136,7 @@ export function createCrowd(X) {
     count: () => people.length, get people() { return people; },
     // кто из толпы рядом: для выстрелов и паники
     list: (x, z, r) => people.filter((p) => !p.dead && Math.abs(p.x - x) < r && Math.abs(p.z - z) < r && (p.y || 0) < 0.5),
-    scare: (x, z, r) => { for (const p of people) { const d = Math.hypot(p.x - x, p.z - z); if (p.dead || d > r || (p.y || 0) > 0.5) continue; if (p.kind === "spot" || p.kind === "gather" || p.kind === "fan" || p.kind === "spect" || (p.kind === "fair" && !p.clerk && p.mode !== "skate")) p.kind = "amb"; p.mode = "flee"; p.t = 3 + Math.random() * 3; p.dir = Math.atan2(x - p.x, z - p.z) + (Math.random() - 0.5) * 0.7; p.pal = p.lead = null; } },
+    scare: (x, z, r) => { for (const p of people) { const d = Math.hypot(p.x - x, p.z - z); if (p.dead || p.doll || d > r || (p.y || 0) > 0.5) continue; if (p.kind === "spot" || p.kind === "gather" || p.kind === "fan" || p.kind === "spect" || (p.kind === "fair" && !p.clerk && p.mode !== "skate")) p.kind = "amb"; p.mode = "flee"; p.t = 3 + Math.random() * 3; p.dir = Math.atan2(x - p.x, z - p.z) + (Math.random() - 0.5) * 0.7; p.pal = p.lead = null; } },
     release,
     _dbg: { NEAR, MOST, startParade, startConcert, spawnGather, endParade: () => parade && endParade(), endConcert: () => concert && endConcert(), people, get tray() { return tray; }, takeTray, sell, pickCrowd, firework, setParadeHead: (s) => { if (parade) parade.head = s; } },
   };

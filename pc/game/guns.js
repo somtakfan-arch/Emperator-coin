@@ -133,7 +133,7 @@ export function createGuns(X) {
   const maxHp = (n) => (n.cop ? 110 : n.gang || n.goon ? 90 : 55);
   function hurtTarget(t, dmg, o = {}) {
     if (t.kind === "shop") { X.inside().shop.hurt(t.o, dmg, o); return; }
-    if (t.kind === "crowd") { const n = X.fallen(t.o); if (n) hurtNpc(n, dmg, o); return; }
+    if (t.kind === "crowd") { X.falls.shot(t.o, dmg, o); return; }
     hurtNpc(t.o, dmg, o);
   }
   function hurtNpc(n, dmg, o) {
@@ -148,7 +148,7 @@ export function createGuns(X) {
     }
     n.hp = null;
     if (n.thief) { X.catchThief(n); return; }
-    n.state = "down"; n.t = o.stun || 45; n.looted = false; n.armed = false; n.fallT = 0;
+    n.looted = false; n.armed = false; if (!X.falls.down(n, X.falls.blow(o, { lie: n.goon || n.runner ? 1e9 : o.stun || rnd(42, 60), hard: 2, loot: true }))) { n.state = "down"; n.t = o.stun || 45; }
     if (n.goon) { X.beatGoon(n); return; }
     if (n.runner) return;
     if (n.gang) { C.gang[n.gang].beaten++; C.gang[n.gang].anger = Math.min(5, C.gang[n.gang].anger + 0.8); X.addHeat(o.stun ? 0.3 : 0.7); X.event("fight"); }
@@ -189,7 +189,7 @@ export function createGuns(X) {
       const h = cast(cp, d, w.rng * 1.25, touch() && i === 0 ? 0.28 : 0);
       if (i < 4) tracer(mz, h.p, w.cls === "taser" ? 0.006 : 0.012);
       const fall = clamp(1.25 - h.s / w.rng, 0.25, 1);
-      if (h.kind === "body") { anyBody = true; const was = h.t.o.state; hurtTarget(h.t, w.dmg * fall * (h.head ? 1.9 : 1) * rnd(0.9, 1.1), { stun: w.stun, head: h.head }); puff(h.p, "body"); if (h.t.o.state === "down" && was !== "down") down = true; }
+      if (h.kind === "body") { anyBody = true; const was = h.t.o.state; hurtTarget(h.t, w.dmg * fall * (h.head ? 1.9 : 1) * rnd(0.9, 1.1), { stun: w.stun, head: h.head, at: h.p, dir: d, k: w.cls === "shot" ? 4.6 : w.cls === "pistol" ? 2.4 : 3.2 }); puff(h.p, "body"); if (h.t.o.state === "down" && was !== "down") down = true; }
       else if (h.kind === "car") { puff(h.p, "metal"); hitCar(h.o, w.dmg); }
       else if (h.kind === "wall") { puff(h.p, "wall"); if (X.inside()) X.inside().shop?.shotAt?.(h.p, w); }
     }
@@ -229,7 +229,7 @@ export function createGuns(X) {
   function meleeHit() {
     const w = W(), me = X.me(), dir = look.yaw; let best = null, bd = w.rng + 0.3;
     for (const t of targets(6)) { const dx = t.x - me.x, dz = t.z - me.z, d = Math.hypot(dx, dz); if (d > bd) continue; const a = Math.atan2(-dx, -dz), da = Math.abs(Math.atan2(Math.sin(a - me.dir), Math.cos(a - me.dir))); if (da < 0.95 || d < 0.7) { bd = d; best = t; } }
-    if (best) { const dm = w.dmg * (1 + (X.life?.skillLvl?.("fight") || 0) * 0.08); hurtTarget(best, dm, {}); X.life?.skillXp?.("fight", 4); puff(new V3(best.x, 1.35, best.z), "body"); api.sfx.hit(); X.shake(0.15); ui.cross.classList.remove("hit", "kill"); void ui.cross.offsetWidth; ui.cross.classList.add("hit"); }
+    if (best) { const dm = w.dmg * (1 + (X.life?.skillLvl?.("fight") || 0) * 0.08); const fd = new V3(-Math.sin(me.dir), 0.12, -Math.cos(me.dir)); hurtTarget(best, dm, { at: new V3(best.x, 1.38, best.z), dir: fd, k: 2.6 }); X.life?.skillXp?.("fight", 4); puff(new V3(best.x, 1.35, best.z), "body"); api.sfx.hit(); X.shake(0.15); ui.cross.classList.remove("hit", "kill"); void ui.cross.offsetWidth; ui.cross.classList.add("hit"); }
     else X.inside()?.shop?.smash?.(me, dir, w);
   }
 
@@ -293,7 +293,7 @@ export function createGuns(X) {
   // ───────── каждый кадр ─────────
   const assist = { t: null };
   function update(dt) {
-    const w = W(); cool = Math.max(0, cool - dt); noise = Math.max(0, noise - dt); lastShot += dt; hurtAt += dt;
+    if (P.doll) fireDown = aimHold = false; const w = W(); cool = Math.max(0, cool - dt); noise = Math.max(0, noise - dt); lastShot += dt; hurtAt += dt;
     if (hurtAt > 7 && C.hp < 100 && !dead) C.hp = Math.min(100, C.hp + dt * 3.5);
     kick = Math.max(0, kick - dt * 7); spread = Math.max(P.moving ? 0.8 : 0, spread - dt * 7);
     if (P.running && !aiming()) spread = Math.max(spread, 2);
