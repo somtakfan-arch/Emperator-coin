@@ -145,8 +145,12 @@ export function createGuns(X) {
     hurtNpc(t.o, dmg, o);
   }
   function hurtNpc(n, dmg, o) {
-    if (n.state === "down" || n.dead) return;
+    if (n.state === "down" || n.dead) return; if (n.bot) { X.bots.hurt(n, dmg, o); return; }
     n.hp = (n.hp ?? maxHp(n)) - dmg; n.hurtT = 0.25;
+    if (o.by) { // не герой стрелял: ему ни розыска, ни мести
+      if (n.hp > 0) { if (n.cop || n.gang) { n.prey = o.by; n.preyL = 0; } return; } n.hp = null; n.looted = false; n.armed = false; n.prey = null; if (n.goon || n.thief) { n.hp = 20; return; }
+      if (!X.falls.down(n, X.falls.blow(o, { lie: rnd(24, 40), hard: 2, loot: true }))) { n.state = "down"; n.t = 30; } return;
+    }
     if (n.hp > 0 && !o.stun) {
       if (n.cop) { if (n.state !== "chase") { n.state = "chase"; n.cool = 0; } X.addHeat(0.5, true); n.armed = true; }
       else if (n.gang) { C.gang[n.gang].anger = Math.min(5, C.gang[n.gang].anger + 0.6); n.state = "hunt"; n.cool = 0; n.armed = true; }
@@ -274,6 +278,38 @@ export function createGuns(X) {
     flash(mz, 0.9); tracer(mz, to); sound(w.cls, 0.8, d);
     if (hit) hurtPlayer(w.pel ? rnd(14, 24) : clamp(w.dmg * 0.42, 6, 14) * (w.auto ? 0.42 : 1) * rnd(0.8, 1.2), n.x, n.z, n.cop ? "мент" : n.gang ? "боец из банды «" + (X.OWNERS[n.gang]?.gang || "") + "»" : n.guard ? "охранник" : "стрелок");
   }
+  // ───────── стреляют те, кто играет как живой (bots.js) ─────────
+  // Луч летит туда, куда человек навёл мышь, а не по монетке. Прохожих пули не трогают: ребята разбираются между собой
+  const solid = (n) => (n.bot || n.cop || n.gang || n.goon) && !n.dead && n.state !== "down" && !(n.b?.gone > 0) && !n.b?.car && !n.b?.pass, bF = new V3(), bD = new V3(), bT = new V3(), bO = new V3(), at0 = { x: 0, z: 0, h: 1.8 };
+  const nameBy = (n) => n.b?.r?.nick || (n.cop ? "мент" : n.gang ? "боец из банды «" + (X.OWNERS[n.gang]?.gang || "") + "»" : n.guard ? "охранник" : "стрелок");
+  function shotBy(n, w, yaw, pitch) {
+    const f = foe(n), far = Math.hypot(n.x - P.x, n.z - P.z), I = X.inside(), rays = w.pel ? 5 : 1; f.kick = 1; bF.set(n.x, (n.b?.y || 0) + 1.42, n.z);
+    const mz = bF.clone(); if (f.g?.parent && f.w && n.rig.root.visible) { f.g.updateWorldMatrix(true, false); mz.fromArray(f.w.muzzle).applyMatrix4(f.g.matrixWorld); }
+    for (let i = 0; i < rays; i++) {
+      const r = ((w.spr?.[1] || 1) / R2D) * Math.sqrt(Math.random()), q = Math.random() * TAU, a = yaw + Math.cos(q) * r, p = pitch + Math.sin(q) * r, c = Math.cos(p), max = w.rng; bD.set(-Math.sin(a) * c, Math.sin(p), -Math.cos(a) * c); bT.copy(bF).addScaledVector(bD, max);
+      let best = max, hit = null, kind = "none"; const wl = Math.min(G.hit(bF.x, bF.z, bT.x, bT.z, bF.y, bT.y), bD.y < 0 ? -bF.y / (bD.y * max) : 2); if (wl < 1) { best = wl * max; kind = "wall"; }
+      for (const L of [X.traffic, X.cars, X.pcars]) for (const c2 of L) { if (c2.off || !c2.g.visible || c2 === P.car || Math.abs(c2.x - bF.x) > max + 6 || Math.abs(c2.z - bF.z) > max + 6) continue; const s = rayCar(bF, bD, c2); if (s !== null && s < best) { best = s; kind = "car"; hit = c2; } }
+      const body = (o, x, z, y) => { at0.x = x; at0.z = z; bO.copy(bF); bO.y -= y; const s = rayCyl(bO, bD, at0, 0.31); if (s && s.s < best) { best = s.s; kind = "body"; hit = o; head = s.y > 1.5; } }; let head = false;
+      for (const t of X.npcs) if (t !== n && solid(t) && Math.abs(t.x - n.x) < max && Math.abs(t.z - n.z) < max) body(t, t.x, t.z, t.b?.y || 0);
+      if (!I && !P.doll && !P.knocked) { if (P.car) { const s = rayCar(bF, bD, P.car); if (s !== null && s < best) { best = s; kind = "ride"; hit = P; } } else body(P, P.x, P.z, P.y || 0); }
+      const to = bF.clone().addScaledVector(bD, best), fall = clamp(1.15 - best / (w.rng * 1.3), 0.35, 1);
+      if (kind === "body" && hit === P) hurtPlayer((w.pel ? rnd(3, 5.4) : clamp(w.dmg * 0.42, 6, 14) * (w.auto ? 0.42 : 1)) * (head ? 1.4 : 1) * rnd(0.85, 1.15), n.x, n.z, nameBy(n));
+      else if (kind === "body") hurtNpc(hit, (w.pel ? w.dmg * 1.1 : w.dmg * 0.62) * fall * (head ? 1.7 : 1) * rnd(0.9, 1.1), { by: n, at: to, dir: bD.clone(), k: w.pel ? 4.2 : 2.6, head });
+      else if (kind === "ride" && Math.random() < 0.35) hurtPlayer((w.pel ? 3 : 6) * rnd(0.8, 1.2), n.x, n.z, nameBy(n));
+      if (far < 130) { if (i < 3) tracer(mz, to); if (kind !== "none") puff(to, kind === "body" ? "body" : kind === "wall" ? "wall" : "metal"); }
+    }
+    if (far < 150) flash(mz, w.pel ? 1.4 : w.cls === "auto" ? 1.05 : 0.9); sound(w.cls, 0.8, far);
+  }
+  // удар вблизи: нож, бита, кулак
+  function blowBy(n, t, w) {
+    const dir = new V3(t.x - n.x, 0.15, t.z - n.z).normalize(), at = new V3(t.x, 1.35, t.z); if (t === P) { if (!P.car && !P.knocked) { hurtPlayer(clamp(w.dmg * 0.4, 7, 17), n.x, n.z, nameBy(n)); api.sfx.hit(); } } else { hurtNpc(t, w.dmg * 0.75, { by: n, at, dir, k: 2.6 }); if (Math.hypot(n.x - P.x, n.z - P.z) < 30) puff(at, "body"); }
+  }
+  // что у него в руках: null — убрал
+  function setHoldOf(n, id) { const f = foe(n); if (f.id !== id || f.rig !== n.rig) { f.rig = n.rig; if (f.id) setHold(f, null); if (id) setHold(f, id); } return f; }
+  function poseBot(n, id) {
+    const b = n.b, f = setHoldOf(n, id); if (!id) return; const w = WEAPONS[id]; f.k = b.aim; f.kick = Math.max(0, (f.kick || 0) - 0.12); if (b.aim > 0.3) n.rig.chest.rotation.x += clamp(b.pit * 0.35, -0.35, 0.35);
+    holdPose(n.rig, f, { aim: b.aim, pitch: b.pit, kick: f.kick, mv: b.go, ph: n.phase, run: b.run && b.aim < 0.3, rel: b.rel > 0 ? 1 - b.rel / (w.load || 1) : 0, sw: b.swing > 0 ? 1 - b.swing : 0 });
+  }
   function poseNpc(n, mv) {
     const f = foes.get(n); if (n.hands) { handsUp(n.rig); return; }
     if (!f?.id) return;
@@ -290,7 +326,7 @@ export function createGuns(X) {
     if (!aiming() || X.inside()) return;
     const cam = X.cam(); cam.getWorldDirection(cd); const me = X.me(); let bd = 9;
     for (const n of X.npcs) {
-      if (n.cop || n.gang || n.goon || n.thief || n.state === "down" || n.dead) continue;
+      if (n.cop || n.bot || n.gang || n.goon || n.thief || n.state === "down" || n.dead) continue;
       const dx = n.x - me.x, dz = n.z - me.z, d = Math.hypot(dx, dz); if (d > bd || d < 0.3) continue;
       if ((dx * cd.x + dz * cd.z) / (d * Math.hypot(cd.x, cd.z)) < 0.965 || !G.sees(me.x, me.z, n.x, n.z)) continue;
       bd = d; held = n;
@@ -359,7 +395,7 @@ export function createGuns(X) {
   window.addEventListener("blur", () => { fireDown = aimHold = false; });
 
   return { arc, arcEnd, muzzle,
-    update, render, poseHero, poseNpc, npcShoot, armNpc, holdPose, handsUp, setHold, enemyShot, hurtPlayer, hurtNpc, hurtTarget, select, cycle, aiming, armed, isGun, startReload, puff, flash, tracer, sound, cast,
+    update, render, poseHero, poseNpc, poseBot, setHoldOf, shotBy, blowBy, npcShoot, armNpc, holdPose, handsUp, setHold, enemyShot, hurtPlayer, hurtNpc, hurtTarget, select, cycle, aiming, armed, isGun, startReload, puff, flash, tracer, sound, cast,
     get cur() { return cur; }, W, slot, get aimK() { return aimK; }, get kick() { return kick; }, get held() { return held; }, get dead() { return dead; },
     stopFire: () => { fireDown = aimHold = aimT = false; }, stopAim: () => { aimT = false; }, scoped: () => aimT || aimHold, press: (v) => { fireDown = v; fired = false; }, setAim: (v) => { aimT = v; },
     guardPose: (p) => { const f = foe(p); if (!f.id) setHold(f, p.gunId); holdPose(p.rig, f, { aim: 0, pitch: 0, kick: 0, mv: false, ph: performance.now() / 900, run: false }); },

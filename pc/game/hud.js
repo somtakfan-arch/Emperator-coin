@@ -18,6 +18,17 @@ const EMOTES = [
   { id: "whistle", n: "Свистнуть", d: "M2 9h12.5a6 6 0 1 1-5.7 7.8L2 15zm12.5 3.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM13 6.5V2h2v4.5zM17.5 7l2.5-4 1.7 1-2.5 4z" },
 ];
 
+// жест: рука, танец, корточки. Одинаковый у героя и у ботов
+export function gesture(h, id, t) {
+  const u = Math.min(1, t * 5), s = Math.sin, L = 0, R = 1, A = h.arms, E = h.elbows;
+  if (id === "up") { for (const i of [0, 1]) { A[i].rotation.set(2.75 * u, 0, (i ? 1 : -1) * 0.32 * u); E[i].rotation.x = 0.5 * u; } }
+  else if (id === "wave") { A[R].rotation.set(2.7 * u, 0, 0.35 * u); E[R].rotation.x = 0.35; E[R].rotation.z = s(t * 11) * 0.45 * u; }
+  else if (id === "point") { A[R].rotation.set(1.5 * u, 0, 0); E[R].rotation.x = 0.05; h.chest.rotation.y = 0.12 * u; }
+  else if (id === "whistle") { A[R].rotation.set(1.25 * u, 0, -0.35 * u); E[R].rotation.x = 1.75 * u; h.head.rotation.x = -0.08; }
+  else if (id === "squat") { h.inner.position.y = -0.5 * u; for (const i of [0, 1]) { h.legs[i].rotation.set(1.95 * u, 0, (i ? 1 : -1) * 0.22 * u); h.knees[i].rotation.x = -2.35 * u; h.feet[i].rotation.x = 0.4 * u; A[i].rotation.set(0.95 * u, 0, 0); E[i].rotation.x = 0.35 * u; } h.torso.rotation.x = -0.35 * u; h.head.rotation.x = 0.25 * u; }
+  else if (id === "dance") { const b = t * 7.6; h.inner.position.y = -0.05 + Math.abs(s(b)) * 0.05; h.hips.rotation.y = s(b * 0.5) * 0.3; h.hips.rotation.z = s(b) * 0.08; h.chest.rotation.y = -s(b * 0.5) * 0.35; for (const i of [0, 1]) { const k = i ? 1 : -1; A[i].rotation.set(1.3 + s(b * 0.5 + i * 3.14) * 0.9, 0, k * (0.25 + 0.2 * s(b))); E[i].rotation.x = 1.3 + s(b + i * 1.6) * 0.4; h.legs[i].rotation.x = Math.max(0, s(b * 0.5 + i * 3.14)) * 0.55; h.knees[i].rotation.x = -Math.max(0, s(b * 0.5 + i * 3.14)) * 0.95 - 0.1; } h.head.rotation.x = s(b) * 0.1; }
+}
+
 export function createHud(X, o) {
   const { P, C, api, save, fmt, THREE } = X, $ = (s) => document.querySelector(s);
   const el = { comp: $("#c-comp"), feed: $("#c-feed"), goal: $("#c-goal"), goalT: $("#c-goal-t"), zone: $("#c-zone"), zoneT: $("#c-zone-t"), zoneS: $("#c-zone-s"), slots: $("#c-slots"), nick: $("#c-nick"), hpN: $("#c-hp-n"), bagF: $("#c-bag-f"), heat: $("#c-heat"), radial: $("#radial"), wheel: $("#radial-w"), emo: $("#c-emo-btn") }; calm(el);
@@ -123,15 +134,9 @@ export function createHud(X, o) {
   const stop = () => { emo = null; P.handsUp = false; };
   // поза жеста поверх обычной
   function pose(h, now, moving) {
-    if (!emo) return; const id = emo; emoT += o.dt(); const t = emoT, u = Math.min(1, t * 5), s = Math.sin;
+    if (!emo) return; const id = emo; emoT += o.dt(); const t = emoT;
     if ((moving && id !== "up") || P.car || X.guns.armed() || (["wave", "point", "whistle"].includes(id) && t > 2.6) || (id === "dance" && t > 14)) { stop(); return; }
-    const L = 0, R = 1, A = h.arms, E = h.elbows;
-    if (id === "up") { for (const i of [0, 1]) { A[i].rotation.set(2.75 * u, 0, (i ? 1 : -1) * 0.32 * u); E[i].rotation.x = 0.5 * u; } }
-    else if (id === "wave") { A[R].rotation.set(2.7 * u, 0, 0.35 * u); E[R].rotation.x = 0.35; E[R].rotation.z = s(t * 11) * 0.45 * u; }
-    else if (id === "point") { A[R].rotation.set(1.5 * u, 0, 0); E[R].rotation.x = 0.05; h.chest.rotation.y = 0.12 * u; }
-    else if (id === "whistle") { A[R].rotation.set(1.25 * u, 0, -0.35 * u); E[R].rotation.x = 1.75 * u; h.head.rotation.x = -0.08; }
-    else if (id === "squat") { h.inner.position.y = -0.5 * u; for (const i of [0, 1]) { h.legs[i].rotation.set(1.95 * u, 0, (i ? 1 : -1) * 0.22 * u); h.knees[i].rotation.x = -2.35 * u; h.feet[i].rotation.x = 0.4 * u; A[i].rotation.set(0.95 * u, 0, 0); E[i].rotation.x = 0.35 * u; } h.torso.rotation.x = -0.35 * u; h.head.rotation.x = 0.25 * u; }
-    else if (id === "dance") { const b = t * 7.6; h.inner.position.y = -0.05 + Math.abs(s(b)) * 0.05; h.hips.rotation.y = s(b * 0.5) * 0.3; h.hips.rotation.z = s(b) * 0.08; h.chest.rotation.y = -s(b * 0.5) * 0.35; for (const i of [0, 1]) { const k = i ? 1 : -1; A[i].rotation.set(1.3 + s(b * 0.5 + i * 3.14) * 0.9, 0, k * (0.25 + 0.2 * s(b))); E[i].rotation.x = 1.3 + s(b + i * 1.6) * 0.4; h.legs[i].rotation.x = Math.max(0, s(b * 0.5 + i * 3.14)) * 0.55; h.knees[i].rotation.x = -Math.max(0, s(b * 0.5 + i * 3.14)) * 0.95 - 0.1; } h.head.rotation.x = s(b) * 0.1; }
+    gesture(h, id, t);
   }
 
   function update(dt, yaw, cam) {

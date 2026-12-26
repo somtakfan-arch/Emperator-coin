@@ -42,10 +42,10 @@ export function createZap(THREE, X, Q) {
     let w = null, m = 45; for (const q of X.crowd.people) { if (q.dead || q.doll || q.kind !== "amb") continue; const d = hyp(q.x - P.x, q.z - P.z); if (d > m && !Q.shown(q.x, q.z, 1, 2)) { m = d; w = q; } } if (w) { T.release(w); p = T.alloc(o); } return p;
   }
   function car(c, at) {
-    const S = X.CAR_SPECS[c.g.userData.shape] || X.CAR_SPECS.sedan, mine = cars.includes(c), was = c.zap; arcs(onCar(c, S), 1, c, 0.02); { const s = Math.sin(c.dir), k = Math.cos(c.dir), dx = at.x - c.x, dz = at.z - c.z, lx = clamp(dx * k - dz * s, S.Wd / 2), lz = clamp(dx * s + dz * k, S.L / 2); wire((v) => { const s = Math.sin(c.dir), k = Math.cos(c.dir); v.set(c.x + lx * k + lz * s, at.y, c.z - lx * s + lz * k); }); }
+    const S = X.CAR_SPECS[c.g.userData.shape] || X.CAR_SPECS.sedan, bot = !!c.bot, mine = cars.includes(c) && !bot, was = c.zap; arcs(onCar(c, S), 1, c, 0.02); { const s = Math.sin(c.dir), k = Math.cos(c.dir), dx = at.x - c.x, dz = at.z - c.z, lx = clamp(dx * k - dz * s, S.Wd / 2), lz = clamp(dx * s + dz * k, S.L / 2); wire((v) => { const s = Math.sin(c.dir), k = Math.cos(c.dir); v.set(c.x + lx * k + lz * s, at.y, c.z - lx * s + lz * k); }); }
     if (was || mine || c.fled || c.wreck || c.hp <= 0 || c.fire) { if (T - told > 1.5) { told = T; api.toast("Внутри никого", 1100); } return false; }
     if (c.cop && (c.state === "block" || c.crew > 0)) { c.zap = 1; c.open = true; c.state = "empty"; c.path = c.seek = null; api.toast("Экипаж снаружи, патрулька пустая. Бери", 1800); return false; } // менты уже вышли
-    const b = Q.crash.take(c, c.v || 0), w = driver(c); c.zap = 1; c.fled = 1; c.open = true; if (c.cop) { c.state = "empty"; c.dead = 0; c.path = c.seek = null; } Q.crash.phys.wakeUp(b);
+    const b = Q.crash.take(c, c.v || 0), w = bot ? X.bots.unseat(c) : driver(c); if (bot) { w.after = "bot"; w.looted = false; c.open = true; } else { c.zap = 1; c.fled = 1; c.open = true; } if (c.cop) { c.state = "empty"; c.dead = 0; c.path = c.seek = null; } Q.crash.phys.wakeUp(b);
     if (w) {
       // сидел слева: вылетает в свою дверь, скорость машины остаётся при нём
       const s = Math.sin(c.dir), k = Math.cos(c.dir), side = S.Wd / 2 - 0.42, fw = S.L * 0.02; w.x = c.x - k * side - s * fw; w.z = c.z + s * side - k * fw; w.y = 0; w.dir = c.dir + 0.5;

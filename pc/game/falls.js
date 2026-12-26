@@ -108,7 +108,7 @@ export function createFalls(THREE, Q) {
     T += dt; blood = Math.max(0, blood - dt * 0.12); winter = Q.winter(); gather(dt); let fast = false; for (const h of hulls) if (h.sp > 0.4) { fast = true; break; }
     if (fast) {
       for (const p of Q.crowd().people) { if (p.dead || p.doll || (p.y || 0) > 0.5 || p.y < -1) continue; const dx = p.x - P.x, dz = p.z - P.z; if (abs(dx) < 62 && abs(dz) < 62) check(p, dt); }
-      for (const n of npcs) if (!n.dead && !n.doll && n.state !== "down" && n.rig && abs(n.x - P.x) < 62 && abs(n.z - P.z) < 62) check(n, dt); if (!P.car && !P.doll && !X.inside()) check(P, dt);
+      for (const n of npcs) if (!n.dead && !n.doll && n.state !== "down" && n.rig && !n.b?.car && !n.b?.pass && abs(n.x - P.x) < 62 && abs(n.z - P.z) < 62) check(n, dt); if (!P.car && !P.doll && !X.inside()) check(P, dt);
     }
     if (!P.car && !P.doll && P.running && P.speed > 6.4) barge();
     let k = 0; for (const e of [...dolls]) { const w = e.w; if (w.dead && e.kind !== "hero") { end(e); continue; } if (e.st === "fall" && !e.d.asleep && e.kind !== "hero" && ++k > SOLVE) { e.d.v.fill(0); } move(e, dt); if (e.w.doll === e && near && !P.car && !P.doll && w.looted === false && e.st !== "rise") { const d = hyp(P.x - w.x, P.z - w.z); if (d < 16) Q.dots.add(w.x, 0.4, w.z, d, 14); if (d < 1.8) near(d, { label: "Обыскать", fn: () => Q.frisk(w) }); } }
