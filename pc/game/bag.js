@@ -1,5 +1,5 @@
 // Инвентарь слотами: сумка на спине, оружие в руках, багажник тачки и схрон дома. Вещи таскаются пальцем или тапом.
-import { LOOT, WEAPONS, AMMO, AMMO_MAX, GEAR, BAGS, CATS, itemOf, nameOf, valueOf, stackOf, MASKS, bagKind } from "./items.js";
+import { LOOT, WEAPONS, AMMO, AMMO_MAX, GEAR, BAGS, CATS, itemOf, nameOf, valueOf, stackOf, endless, MASKS, bagKind } from "./items.js";
 import { ITEMS } from "./story.js";
 import { keyOf } from "./keys.js";
 
@@ -19,7 +19,8 @@ export function createBag(X) {
   C.stash = Array.isArray(C.stash) ? C.stash : [];
   if (!(C.hp > 0)) C.hp = 100;
   C.armor = C.armor || 0;
-  const clean = (a, n) => { for (let i = 0; i < a.length; i++) if (a[i] && !itemOf(a[i].id)) a[i] = null; while (a.length < n) a.push(null); return a; };
+  // убрать незнакомое и сложить в одну кучу то, что копится без лимита
+  const clean = (a, n) => { let one = null; for (let i = 0; i < a.length; i++) { const s = a[i]; if (!s) continue; if (!itemOf(s.id)) a[i] = null; else if (endless(s.id)) { const q = (one ||= {})[s.id]; if (q) { q.n += s.n || 1; a[i] = null; } else one[s.id] = s; } } while (a.length < n) a.push(null); return a; };
   for (let i = 0; i < HANDS; i++) if (C.hands[i] && !WEAPONS[C.hands[i].id]) C.hands[i] = null;
 
   // ───────── вместилища ─────────
@@ -151,7 +152,8 @@ export function createBag(X) {
       if (W && sel.box === "bag") row.append(btn("В руки", () => { let k = C.hands.findIndex((h) => !h); if (k < 0) k = 0; const old = C.hands[k]; C.hands[k] = { id: s.id, mag: s.mag || 0 }; S[i] = old ? { ...old, n: 1 } : null; sel = { box: "hands", i: k }; X.guns?.select(k); }, !other));
       if (W && sel.box === "hands") { row.append(btn("Достать", () => { X.guns?.select(i); close(); }, true)); row.append(btn("Убрать в сумку", () => { if (put(bagSlots(), s.id, 1, { mag: s.mag })) { C.hands[i] = null; X.guns?.select(-1); sel = null; } else api.toast("В сумке нет места", 1200); })); }
       if (Q?.use && sel.box === "bag") row.append(btn(Q.armor ? "Надеть" : "Использовать", () => { if (useGear(s.id)) sel = null; }, !other));
-      if (sel.box !== "other") row.append(btn("Выбросить", () => { S[i] = null; if (sel.box === "hands") X.guns?.select(-1); sel = null; }));
+      // большую кучу одним нажатием не выкидываем: сначала спросим
+      if (sel.box !== "other") { const many = s.n > 5; if (many) row.append(btn("Выбросить 1 шт.", () => { s.n--; })); row.append(btn(!many ? "Выбросить" : sel.sure ? `Точно все ${s.n}?` : `Выбросить все ${s.n}`, () => { if (many && !sel.sure) { sel.sure = true; return; } S[i] = null; if (sel.box === "hands") X.guns?.select(-1); sel = null; })); }
     } else p.textContent = other ? "Нажми на вещь, чтобы переложить, или перетащи её мышкой." : used() ? "Нажми на вещь, чтобы посмотреть цену, использовать или выбросить. Наведи на неё и нажми клавишу, например R, и она будет срабатывать с этой клавиши." : "Пока пусто. Вещи забираешь с полок в магазинах, из чужих домов и багажников.";
     const id = picked(), at = id && X.binds.key(id); if (id) { const w = X.binds.want === id, b = btn(w ? "Жду клавишу…" : at ? `Клавиша ${X.binds.label(at)}` : "На клавишу", () => X.binds.ask(w ? null : id)); if (w) { b.classList.add("wait"); p.replaceChildren(name, " Нажми любую клавишу, и вещь будет срабатывать с неё." + (at ? " Delete — убрать." : "")); } row.append(b); }
     ui.info.append(p); if (row.children.length) ui.info.append(row);

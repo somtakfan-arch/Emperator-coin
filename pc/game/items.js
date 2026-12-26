@@ -47,11 +47,11 @@ export const AMMO = {
 export const AMMO_MAX = 5000; // столько патронов одного калибра держим на поясе
 // снаряжение: носится на себе или тратится
 export const GEAR = {
-  medkit: { n: "Аптечка", v: 350, st: 3, use: true, desc: "возвращает здоровье полностью" },
-  bandage: { n: "Бинт", v: 90, st: 6, use: true, desc: "плюс 40 здоровья" },
+  medkit: { n: "Аптечка", v: 350, st: Infinity, use: true, desc: "возвращает здоровье полностью" },
+  bandage: { n: "Бинт", v: 90, st: Infinity, use: true, desc: "плюс 40 здоровья" },
   mask: { n: "Бандана", v: 300, st: 2, desc: "с ней на лице тебя не запомнят: розыск растёт на треть меньше" },
-  vest1: { n: "Лёгкий бронежилет", v: 2400, st: 1, use: true, armor: 50, desc: "броня 50" },
-  vest2: { n: "Бронежилет с плитами", v: 7800, st: 1, use: true, armor: 100, desc: "броня 100" },
+  vest1: { n: "Лёгкий бронежилет", v: 2400, st: Infinity, use: true, armor: 50, desc: "броня 50" },
+  vest2: { n: "Бронежилет с плитами", v: 7800, st: Infinity, use: true, armor: 100, desc: "броня 100" },
   jammer: { n: "Глушилка", v: 1900, st: 2, desc: "сигнализация в магазине молчит на 40 секунд дольше" },
   charge: { n: "Термитный заряд", v: 2600, st: 2, desc: "прожигает сейф без отмычки, но громко" },
 };
@@ -82,6 +82,7 @@ export const itemOf = (id) => LOOT[id] || GEAR[id] || WEAPONS[id] || null;
 export const nameOf = (id) => itemOf(id)?.n || id;
 export const valueOf = (id) => LOOT[id]?.v || GEAR[id]?.v || WEAPONS[id]?.price || 0;
 export const stackOf = (id) => LOOT[id]?.st || GEAR[id]?.st || 1;
+export const endless = (id) => GEAR[id]?.st === Infinity; // аптечки, бинты и броники: сколько угодно в одном слоте
 
 export function createItems(THREE, { TX, envMap, renderer }) {
   const cm = 0.01, mats = new Map(), geos = new Map();

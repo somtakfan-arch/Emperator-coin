@@ -1,6 +1,6 @@
 // Чёрный рынок: подвалы по всей Москве. Стволы висят на стене, патроны и сумки на стеллаже,
 // барыга скупает награбленное по цене дня. Через телефон можно заказать закладку.
-import { LOOT, CATS, WEAPONS, AMMO, GEAR, BAGS, BAG_ORDER, nameOf, bagKind } from "./items.js";
+import { LOOT, CATS, WEAPONS, AMMO, GEAR, BAGS, BAG_ORDER, nameOf, bagKind, endless } from "./items.js";
 
 const STOCK = ["knife", "bat", "crowbar", "taser", "osa", "pm", "nagan", "tt", "glock", "deagle", "sawn", "pump", "uzi", "aksu", "ak"];
 const GEARS = ["bandage", "medkit", "mask", "vest1", "vest2", "jammer", "charge"];
@@ -58,7 +58,7 @@ export function createMarket(X) {
   function buyGear() {
     X.dialog({ title: "Снаряжение", text: "Броня, маски, аптечки и всё для сейфов.", options: [
       { label: `Отмычки, 5 штук за ${fmt(350)}`, sub: `у тебя ${C.picks}`, keep: true, disabled: X.money() < 350, fn: () => { if (X.pay(350)) { C.picks += 5; api.persist(); buyGear(); } } },
-      ...GEARS.map((id) => ({ label: `${GEAR[id].n}, ${fmt(GEAR[id].v)}`, sub: GEAR[id].desc, keep: true, disabled: X.money() < GEAR[id].v, fn: () => { if (!bag.room(bag.bagSlots(), id)) { api.toast("Сумка забита", 1100); return; } if (X.pay(GEAR[id].v)) { if (GEAR[id].armor && !(C.armor > 0)) { C.armor = GEAR[id].armor; api.toast("Надел броню", 1100); } else bag.add(id, 1); api.sfx.coin?.(); buyGear(); } } })),
+      ...GEARS.flatMap((id) => (endless(id) ? [1, 10] : [1]).map((k) => ({ label: `${GEAR[id].n}, ${k > 1 ? `${k} штук за ` : ""}${fmt(GEAR[id].v * k)}`, sub: k > 1 ? `у тебя ${bag.count(id)}, в сумке занимают один слот` : GEAR[id].desc, keep: true, disabled: X.money() < GEAR[id].v * k, fn: () => { if (!bag.room(bag.bagSlots(), id)) { api.toast("Сумка забита", 1100); return; } if (X.pay(GEAR[id].v * k)) { let n = k; if (GEAR[id].armor && !(C.armor > 0)) { C.armor = GEAR[id].armor; api.toast("Надел броню", 1100); n--; } if (n) bag.add(id, n); api.sfx.coin?.(); buyGear(); } } }))),
       { label: "Назад" }] });
   }
   function buyBag() {

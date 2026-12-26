@@ -2,7 +2,7 @@
 // Платишь сразу, забираешь у любого барыги. Оплаченное лежит в C.orders (это поле есть только на компе) и при аресте не пропадает.
 //
 // createArmory(X, { makeHuman, pose, look, kit: { post, TX, cars3d }, setRender, onOpen, onClose }) → { open, take, count, lines }
-import { WEAPONS, AMMO, AMMO_MAX, GEAR, MASKS, BAGS, BAG_ORDER, bagKind } from "./items.js";
+import { WEAPONS, AMMO, AMMO_MAX, GEAR, MASKS, BAGS, BAG_ORDER, bagKind, endless } from "./items.js";
 import { ITEMS } from "./story.js";
 import { studio, tall } from "./fitting.js";
 
@@ -31,7 +31,7 @@ export function createArmory(X, o) {
     if (t === "a") { const a = AMMO[id]; const free = Math.floor(bag.ammoRoom(id) / a.pack) - waits(k); return { t, id, n: a.n, v: a.price, max: Math.max(0, Math.min(10, free)), done: free < 1 ? "больше не унести" : "", pic: "am_" + id, have: C.ammo[id] ? `у тебя ${C.ammo[id]}` : "", text: `В пачке ${a.pack} штук. Лежат на поясе, места в сумке не занимают.` }; }
     if (t === "b") { const b = BAGS[id], own = BAG_ORDER.indexOf(id) <= BAG_ORDER.indexOf(bagKind(C)); return { t, id, n: b.n, v: b.price, lvl: b.lvl || 1, max: 1, pic: id, done: own ? (bagKind(C) === id ? "на спине" : "есть лучше") : waits(k) ? "ждёт у барыги" : "", have: `${b.slots} слотов`, text: `${b.slots} слотов. Всё, что лежит в старой сумке, переложишь сразу.` }; }
     if (t === "m") { const m = MASKS[id], own = X.masks.has(id); return { t, id, n: X.masks.name(id), v: m.v, max: 1, img: `./tex/masks/${id}.webp`, done: own ? "есть" : waits(k) ? "ждёт у барыги" : "", have: "", text: `${up(m.desc)}. Надевается кнопкой X.` }; }
-    if (t === "g") { const g = GEAR[id]; return { t, id, n: g.n, v: g.v, max: 6, pic: id, have: bag.count(id) ? `в сумке ${bag.count(id)}` : "", text: up(g.desc) + "." }; }
+    if (t === "g") { const g = GEAR[id]; return { t, id, n: g.n, v: g.v, max: endless(id) ? 200 : 6, pic: id, have: bag.count(id) ? `в сумке ${bag.count(id)}` : "", text: up(g.desc) + "." }; }
     if (t === "p") return { t, id, n: "Отмычки", v: 350, max: 10, pic: "picks", have: `у тебя ${C.picks || 0}`, text: `${PICKS} штук в наборе. Вскрывают двери, витрины, багажники и сейфы.` };
     const it = ITEMS[id]; return { t, id, n: it.name, v: it.price, max: 10, pic: id === "smoke" ? "smoke" : id, have: C.inv[id] ? `у тебя ${C.inv[id]}` : "", text: up(it.desc) + "." };
   }
@@ -50,7 +50,7 @@ export function createArmory(X, o) {
   }
   function take() {
     const L = orders().slice().sort((a, b) => (b.k[0] === "b") - (a.k[0] === "b")), left = [], got = []; if (!L.length) return;
-    for (const q of L) { let n = q.n; while (n > 0 && give(q.k)) n--; if (n < q.n) got.push(info(q.k).n + (q.n - n > 1 ? ` × ${q.n - n}` : "")); if (n) left.push({ k: q.k, n }); }
+    for (const q of L) { let n = q.n, id = q.k.slice(2); while (n > 0 && give(q.k)) { n--; if (n && q.k[0] === "g" && endless(id) && !(GEAR[id].armor && !(C.armor > 0))) n -= bag.add(id, n); } if (n < q.n) got.push(info(q.k).n + (q.n - n > 1 ? ` × ${q.n - n}` : "")); if (n) left.push({ k: q.k, n }); }
     C.orders = left; X.guns?.select(-1); X.onBag?.(); api.persist(); if (got.length) api.sfx.big(); else api.sfx.hit?.();
     // что осталось и почему: патроны упёрлись в пояс, остальное не влезло в сумку. Лишнее из сумки барыга может закинуть домой
     const name = (q) => info(q.k).n + (q.n > 1 ? ` × ${q.n}` : ""), belt = left.filter((q) => q.k[0] === "a"), full = left.filter((q) => q.k[0] !== "a"), S = bag.stashSlots(), home = full.some((q) => bag.room(S, slotId(q.k)) > 0), text = [];
@@ -107,10 +107,10 @@ export function createArmory(X, o) {
         parts.push(el("h3", "", i.n)); if (i.t === "w") { const w = WEAPONS[i.id]; parts.push(bar("Урон", (w.dmg * (w.pel ? w.pel * 0.6 : 1)) / 95, w.stun ? "валит" : w.pel ? `${w.dmg} × ${w.pel}` : w.dmg)); if (w.cls !== "melee") parts.push(bar("Дальность", w.rng / 120, `${w.rng} м`), bar("Магазин", w.mag / 32, w.mag)); parts.push(bar(w.cls === "melee" ? "Скорость" : "Скорострельность", w.cls === "melee" ? w.rpm / 120 : w.rpm / 640, w.rpm)); }
         if (i.t === "b") parts.push(bar("Слоты", BAGS[i.id].slots / 180, BAGS[i.id].slots)); if (i.t === "m") parts.push(bar("Прячет от розыска", (1 - MASKS[i.id].hide) * 1.8, `на ${Math.round((1 - MASKS[i.id].hide) * 100)}%`)); parts.push(el("p", "", i.text));
         const r = el("div", "map-row"); if (i.t === "w") r.append(btn(WEAPONS[i.id].cls === "melee" ? "Ударить" : "Прицелиться", () => { if (WEAPONS[i.id].cls === "melee") sw = sw || 0.001; else raise = 2.6; }));
-        const add = btn(i.done ? up(i.done) : lock ? `С ${i.lvl} уровня` : n >= i.max ? "Больше не дадут" : `В корзину за ${fmt(i.v)}`, () => put(cur, 1), !cart.size); add.disabled = !!i.done || lock || n >= i.max; r.append(add); parts.push(r);
+        const add = btn(i.done ? up(i.done) : lock ? `С ${i.lvl} уровня` : n >= i.max ? "Больше не дадут" : `В корзину за ${fmt(i.v)}`, () => put(cur, 1), !cart.size); add.disabled = !!i.done || lock || n >= i.max; r.append(add); if (i.t === "g" && endless(i.id)) { const ten = btn(`Сразу 10 за ${fmt(i.v * 10)}`, () => put(cur, 10)); ten.disabled = n >= i.max; r.append(ten); } parts.push(r);
       }
       if (cart.size) {
-        const l = el("div", "fitr-buy"); for (const [k, q] of cart) { const g = info(k), p = el("p"), x = el("button", "", q > 1 ? "Минус один" : "Убрать"); x.addEventListener("click", () => put(k, -1)); p.append(el("span", "", g.n + (q > 1 ? ` × ${q}` : "")), el("b", "", fmt(g.v * q)), x); l.append(p); }
+        const l = el("div", "fitr-buy"); for (const [k, q] of cart) { const g = info(k), p = el("p"), x = el("button", "", q > 10 ? "Минус 10" : q > 1 ? "Минус один" : "Убрать"); x.addEventListener("click", () => put(k, q > 10 ? -10 : -1)); p.append(el("span", "", g.n + (q > 1 ? ` × ${q}` : "")), el("b", "", fmt(g.v * q)), x); l.append(p); }
         const sum = total(), pay = btn(sum > X.money() ? `Не хватает ${fmt(sum - X.money())}` : `Заказать за ${fmt(sum)}`, buy, true); pay.disabled = sum > X.money(); const r = el("div", "map-row"); r.append(pay); parts.push(el("h3", "arms-cart", "Корзина"), l, r);
       } else if (tab === "order") parts.push(el("h3", "", "Корзина пустая"), el("p", "", "Выбери вещи в соседних разделах, заказать можно всё разом."));
       card.replaceChildren(...parts); cash.textContent = fmt(X.money());
