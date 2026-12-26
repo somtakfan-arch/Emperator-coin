@@ -9,6 +9,7 @@ import { createMob } from "./mob.js";
 import { pool } from "./pool.js";
 import { slimIndex } from "./slim.js";
 import { finish } from "./chores.js";
+import { createBrands, WEAR } from "./brands.js";
 
 const BASE = "/assets/people/";
 const [META, BIN] = await Promise.all([fetch(BASE + "people.json").then((r) => r.json()), fetch(BASE + "people.bin").then((r) => r.arrayBuffer())]);
@@ -34,25 +35,30 @@ function stack(THREE, renderer, w, h, names, dir, srgb, note) {
 export function createPeople(THREE, TX, renderer) {
   const old = createHumans(THREE, TX), V3 = THREE.Vector3, M4 = THREE.Matrix4, L = META.layers;
   const cloth = stack(THREE, renderer, 1024, 1024, L.cloth, "cloth/", true), clothn = stack(THREE, renderer, 1024, 1024, L.cloth, "clothn/", false), skin = stack(THREE, renderer, 2048, 1024, L.skin, "skin/", true), skinn = stack(THREE, renderer, 2048, 1024, ["skinn"], "", false), hair = stack(THREE, renderer, 1024, 1024, L.hair, "hair/", true);
-  const ready = Promise.all([cloth, clothn, skin, skinn, hair].map((q) => q.ready)), U = { tCloth: { value: cloth.tex }, tClothN: { value: clothn.tex }, tSkin: { value: skin.tex }, tSkinN: { value: skinn.tex }, tHair: { value: hair.tex }, uDith: { value: 0 }, uSnow: TX.U.uSnow || { value: 0 }, uWet: TX.U.uWet || { value: 0 } };
+  const U = { tCloth: { value: cloth.tex }, tClothN: { value: clothn.tex }, tSkin: { value: skin.tex }, tSkinN: { value: skinn.tex }, tHair: { value: hair.tex }, uDith: { value: 0 }, uSnow: TX.U.uSnow || { value: 0 }, uWet: TX.U.uWet || { value: 0 } }, brands = createBrands(THREE, renderer, TX); Object.assign(U, brands.U); const ready = Promise.all([...[cloth, clothn, skin, skinn, hair].map((q) => q.ready), brands.ready.catch((e) => console.warn("[hapuga] узоры", e?.message))]);
 
   // ───────── материал ─────────
   const PARS = `
-attribute vec4 aMat; attribute vec4 aTint; attribute vec2 aUV; varying vec2 vPU; varying vec4 vPM; varying vec4 vPT; varying vec3 vPN;`;
+attribute vec4 aMat; attribute vec4 aTint; attribute vec2 aUV; varying vec2 vPU; varying vec4 vPM; varying vec4 vPT; varying vec3 vPN;
+#ifndef HAIR
+attribute float aPr; flat varying int vPr; varying vec3 vPR;
+#endif`;
   // ткань двусторонняя: в штанине, рукаве и вороте видно тёмную изнанку, а не пустоту. Тень считаем по изнанке, как у обычных вещей
   function bodyMat(o = {}, isHair = false) {
     const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, side: THREE.DoubleSide, shadowSide: isHair ? null : THREE.BackSide, ...o });
-    m.customProgramCacheKey = () => "people3" + (isHair ? "h" : "b"); if (isHair) m.defines = { HAIR: 1, CARDS: L.hair.indexOf("cards").toFixed(1) };
+    m.customProgramCacheKey = () => "people4" + (isHair ? "h" : "b"); if (isHair) m.defines = { HAIR: 1, CARDS: L.hair.indexOf("cards").toFixed(1) };
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U);
-      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>" + PARS).replace("#include <begin_vertex>", "#include <begin_vertex>\nvPU = aUV; vPM = aMat; vPT = aTint; vPN = normal;");
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>" + PARS).replace("#include <begin_vertex>", "#include <begin_vertex>\nvPU = aUV; vPM = aMat; vPT = aTint; vPN = normal;\n#ifndef HAIR\nvPr = int(aPr + 0.5); vPR = position;\n#endif");
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", `#include <common>
 precision highp sampler2DArray;
 uniform sampler2DArray tCloth, tClothN, tSkin, tSkinN, tHair; uniform float uSnow, uWet, uDith; varying vec2 vPU; varying vec4 vPM; varying vec4 vPT; varying vec3 vPN;
 float pSkin = 0.0, pAO = 1.0, pRough = 0.9, pShift = 0.5; vec3 pT = vec3(0.0, 1.0, 0.0);
 float strand(vec3 T, vec3 H, float e) { float d = dot(T, H); return smoothstep(-1.0, 0.0, d) * pow(sqrt(max(0.0, 1.0 - d * d)), e); }
-vec3 skinNL(float d) { return saturate(vec3(d + 0.30, d + 0.10, d + 0.055) / vec3(1.30, 1.10, 1.055)); }`)
+vec3 skinNL(float d) { return saturate(vec3(d + 0.30, d + 0.10, d + 0.055) / vec3(1.30, 1.10, 1.055)); }
+#ifndef HAIR${WEAR}
+#endif`)
         .replace("#include <map_fragment>", `
 int pTy = int(vPM.x + 0.5); float pLay = floor(vPM.y + 0.5); vec2 pdx = dFdx(vPU), pdy = dFdy(vPU); vec3 pTint = vPT.rgb * vPT.rgb; pAO = vPT.a; vec4 pNT = vec4(0.5, 0.5, 0.9, 1.0);
 #ifdef HAIR
@@ -61,24 +67,33 @@ int pTy = int(vPM.x + 0.5); float pLay = floor(vPM.y + 0.5); vec2 pdx = dFdx(vPU
   float lod = max(0.0, 0.5 * log2(max(dot(pdx, pdx), dot(pdy, pdy)) * 1048576.0)), al = pLay == CARDS ? c.a * (1.0 + lod * 0.2) : vPM.w > 128.0 ? c.a * (1.0 - smoothstep(1.2, 3.2, lod)) : c.a, th = uDith > 0.5 ? mix(pLay == CARDS ? 0.10 : 0.26, 0.86, fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uDith, vec2(0.06711056, 0.00583715))))) : 0.40; if (al < th) discard;
   if (pLay == CARDS) { pShift = c.g; diffuseColor.rgb = pTint * c.r * 4.67; pNT.z = 0.62; } else { diffuseColor.rgb = min(c.rgb * 4.67, vec3(3.0)) * pTint; pNT.z = 0.52; } }
 #else
+vec3 pRx = dFdx(vPR), pRy = dFdy(vPR);
 if (pTy == 1) { vec4 c = textureGrad(tSkin, vec3(vPU, pLay), pdx * 0.6, pdy * 0.6); pNT = textureGrad(tSkinN, vec3(vPU, 0.0), pdx * 0.6, pdy * 0.6); diffuseColor.rgb = c.rgb * pTint; pSkin = 1.0; pNT.z = mix(0.62, 0.36, pNT.z); if (vPM.w > 0.5) { pNT.z = mix(pNT.z, 0.95, vPM.w / 255.0); pSkin = 1.0 - 0.75 * vPM.w / 255.0; } }
-else { vec4 c = textureGrad(tCloth, vec3(vPU, pLay), pdx * 0.7, pdy * 0.7); pNT = textureGrad(tClothN, vec3(vPU, pLay), pdx * 0.7, pdy * 0.7); diffuseColor.rgb = c.rgb * mix(vec3(1.0), pTint * 4.67, c.a); if (vPM.w > 0.5) pNT.z = vPM.w / 255.0; }
+else { vec4 c = textureGrad(tCloth, vec3(vPU, pLay), pdx * 0.7, pdy * 0.7); pNT = textureGrad(tClothN, vec3(vPU, pLay), pdx * 0.7, pdy * 0.7); if (vPr > 0 && gl_FrontFacing) wear(pTint, c, pNT.z, pRx, pRy); diffuseColor.rgb = c.rgb * mix(vec3(1.0), pTint * 4.67, c.a); if (vPM.w > 0.5) pNT.z = vPM.w / 255.0; }
 #endif
 #if defined(DOUBLE_SIDED) && !defined(HAIR)
 if (!gl_FrontFacing) { pAO *= 0.45; pNT = vec4(0.5, 0.5, 0.95, 1.0); diffuseColor.rgb *= 0.7; }
 #endif
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.88, 0.92), uSnow * smoothstep(0.62, 0.95, vPN.y) * (1.0 - pSkin) * 0.75);
 pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
-        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = pRough;")
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = pRough;").replace("#include <metalnessmap_fragment>", "float metalnessFactor = metalness;\n#ifndef HAIR\nmetalnessFactor = max(metalness, gMet); totalEmissiveRadiance += gEm;\n#endif")
         .replace("#include <normal_fragment_maps>", `
 { vec3 e1 = dFdx(-vViewPosition), e2 = dFdy(-vViewPosition), q1 = cross(e2, normal), q2 = cross(normal, e1); vec3 tt = q1 * pdx.x + q2 * pdy.x, bb = q1 * pdx.y + q2 * pdy.y; float dd = max(dot(tt, tt), dot(bb, bb)), sc = dd == 0.0 ? 0.0 : inversesqrt(dd); vec2 nn = (pNT.xy * 2.0 - 1.0) * (1.0 - 0.55 * pSkin);
 #ifdef HAIR
  if (pLay == CARDS) { normal *= faceDirection; pT = normalize(bb + vec3(0.0, 1e-6, 0.0)); } else
 #endif
- normal = normalize(tt * sc * nn.x + bb * sc * nn.y + normal * sqrt(max(0.1, 1.0 - dot(nn, nn)))); }`)
+ normal = normalize(tt * sc * nn.x + bb * sc * nn.y + normal * sqrt(max(0.1, 1.0 - dot(nn, nn))));
+#ifndef HAIR
+ float hx = dFdx(gRel), hy = dFdy(gRel); if (abs(hx) + abs(hy) > 0.0) { float dt = dot(e1, q1); normal = normalize(abs(dt) * normal - sign(dt) * (hx * q1 + hy * q2)); } // вышивка и толстая краска выпуклые
+#endif
+ }`)
         .replace("#include <aomap_fragment>", `
 { float ao = pAO * pNT.a; reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao * ao * HSPEC; reflectedLight.directDiffuse *= mix(1.0, ao, 0.4); reflectedLight.directSpecular *= ao;
- float fr = pow(1.0 - saturate(dot(normal, geometryViewDir)), 4.0); reflectedLight.indirectDiffuse *= 1.0 + fr * (1.0 - pSkin) * 1.1; }`);
+ float fr = pow(1.0 - saturate(dot(normal, geometryViewDir)), 4.0); 
+#ifndef HAIR
+ fr *= 1.0 + gShe * 3.0;
+#endif
+ reflectedLight.indirectDiffuse *= 1.0 + fr * (1.0 - pSkin) * 1.1; }`);
       // кожа: свет заходит за границу тени красноватым
       // волосы: два блика вдоль пряди, как на настоящих: белый ближе к корню и цветной ближе к кончику
       const LP = THREE.ShaderChunk.lights_physical_pars_fragment, spec = "reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );"; if (!LP.includes(spec)) console.warn("[hapuga] блик волос: строка шейдера изменилась");
@@ -191,10 +206,10 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     const nk = collar(list);
     const parts = list.map((q) => ({ ...q, m: PART[q.id] })).filter((q) => q.m && !(lod > 2 && TINY.has(q.m.slot))), ord = [...parts.filter((q) => q.m.mat !== "hair"), ...parts.filter((q) => q.m.mat === "hair")];
     let nv = 0, ni = 0; for (const q of ord) { q.l = q.m.lods[Math.min(lod, 2)]; q.s = lod > 2 ? lite(q.id) : null; nv += q.s ? q.s.use.length : q.l[1]; ni += q.s ? q.s.ix.length : q.l[2]; }
-    const P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), T = new Uint16Array(nv * 2), SI = new Uint8Array(nv * 4), SW = new Uint8Array(nv * 4), C = new Uint8Array(nv * 4), A = new Uint8Array(nv * 4), IX = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let v = 0, i = 0, solid = 0; const V = [0, 0, 0];
+    const P = new Float32Array(nv * 3), N = new Int8Array(nv * 4), T = new Uint16Array(nv * 2), SI = new Uint8Array(nv * 4), SW = new Uint8Array(nv * 4), C = new Uint8Array(nv * 4), A = new Uint8Array(nv * 4), PR = slots ? null : new Uint16Array(nv), IX = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni); let v = 0, i = 0, solid = 0; const V = [0, 0, 0];
     for (const q of ord) {
       if (v) yield q.id; const [o, n0, k0, big] = q.l, use = q.s?.use, n = use ? use.length : n0, k = use ? q.s.ix.length : k0, p = new Int16Array(BIN, o, n0 * 4), nr = new Int8Array(BIN, o + n0 * 8, n0 * 4), uv = new Uint16Array(BIN, o + n0 * 12, n0 * 2), si = new Uint8Array(BIN, o + n0 * 16, n0 * 4), sw = new Uint8Array(BIN, o + n0 * 20, n0 * 4), ix = use ? q.s.ix : big ? new Uint32Array(BIN, o + n0 * 24, k) : new Uint16Array(BIN, o + n0 * 24, k);
-      const t = q.tint || WHITE, sc = q.scalp, r = enc(t[0]), g = enc(t[1]), b = enc(t[2]), ty = TYPE[q.mat || q.m.mat], ly = q.layer ?? q.m.layer, x = q.xf, uo = q.uv ? [q.uv[0] * 65535, q.uv[1] * 65535] : [0, 0], gr = q.grow || 0, cov = q.hat || q.into, hid = cov || q.under || q.low || q.vee || q.cut || (nk && q.m.slot === "head") ? new Uint8Array(n) : null, sl = slots && !q.fix ? { top: 1, over: 1, full: 1, legs: 2, hair: 4, beard: 4, brows: 4, feet: 5 }[q.m.slot] || 0 : 0;
+      const t = q.tint || WHITE, sc = q.scalp, r = enc(t[0]), g = enc(t[1]), b = enc(t[2]), ty = TYPE[q.mat || q.m.mat], ly = q.layer ?? q.m.layer, x = q.xf, uo = q.uv ? [q.uv[0] * 65535, q.uv[1] * 65535] : [0, 0], gr = q.grow || 0, cov = q.hat || q.into, hid = cov || q.under || q.low || q.vee || q.cut || (nk && q.m.slot === "head") ? new Uint8Array(n) : null, sl = slots && !q.fix ? { top: 1, over: 1, full: 1, legs: 2, hair: 4, beard: 4, brows: 4, feet: 5, hat: 6 }[q.m.slot] || 0 : 0; if (PR && q.pr) PR.fill(q.pr, v, v + n);
       for (let i0 = 0; i0 < n; i0++) {
         if (i0 && i0 % 3000 === 0) yield q.id; const j = use ? use[i0] : i0; let X = p[j * 4] / 16000, Y = p[j * 4 + 1] / 16000, Z = p[j * 4 + 2] / 16000; if (x) { V[0] = X; V[1] = Y; V[2] = Z; seat(x, V); X = V[0]; Y = V[1]; Z = V[2]; }
         if (gr) { X += nr[j * 4] / 127 * gr; Y += nr[j * 4 + 1] / 127 * gr; Z += nr[j * 4 + 2] / 127 * gr; }
@@ -215,7 +230,7 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
       if (q.m.mat !== "hair") solid = i;
     }
     yield "сшито"; const g = new THREE.BufferGeometry(), at = (n, a, s, z) => g.setAttribute(n, new THREE.BufferAttribute(a, s, z));
-    at("position", P, 3); at("normal", N, 4, true); at("aUV", T, 2, true); at("skinIndex", SI, 4); at("skinWeight", SW, 4, true); at("aTint", C, 4, true); at("aMat", A, 4); g.setIndex(new THREE.BufferAttribute(i < ni ? IX.slice(0, i) : IX, 1));
+    at("position", P, 3); at("normal", N, 4, true); at("aUV", T, 2, true); at("skinIndex", SI, 4); at("skinWeight", SW, 4, true); at("aTint", C, 4, true); at("aMat", A, 4); if (PR) at("aPr", PR, 1); g.setIndex(new THREE.BufferAttribute(i < ni ? IX.slice(0, i) : IX, 1));
     g.addGroup(0, solid, 0); if (i > solid) g.addGroup(solid, i - solid, 1); g.boundingSphere = new THREE.Sphere(new V3(0, 0.9, 0), 1.4); return g;
   }
 
@@ -236,7 +251,7 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
       yield "костюм"; paint.start?.(all); for (let i = 0; i < n0; i++) { if (i % 2500 === 0) yield "краска"; const o = all[i], r = paint(o); if (!r) continue; if (r.l) { w.set(...r.l).applyMatrix4(back[o.bi]); P[i * 3] = w.x; P[i * 3 + 1] = w.y; P[i * 3 + 2] = w.z; } if (r.p) P.set(r.p, i * 3); for (let k = 0; k < 3; k++) { if (r.c) T[i * 4 + k] = enc(r.c[k]); if (r.up) P[i * 3 + k] += o.n[k] * r.up; } if (r.c) A[i * 4 + 2] = 0; if (r.rough) A[i * 4 + 3] = r.rough * 255; }
     }
     if (!items.length) return g; let nv = n0, ni = 0; for (const q of items) { nv += q.geo.attributes.position.count; ni += q.geo.index ? q.geo.index.count : q.geo.attributes.position.count; }
-    const grow = (n, z, K) => { const a = new K(nv * z); a.set(at[n].array); return a; }, P = grow("position", 3, Float32Array), N = grow("normal", 4, Int8Array), T = grow("aUV", 2, Uint16Array), SI = grow("skinIndex", 4, Uint8Array), SW = grow("skinWeight", 4, Uint8Array), C = grow("aTint", 4, Uint8Array), A = grow("aMat", 4, Uint8Array), X0 = [], v = new V3(), n = new V3(), M = new M4(), W = new M4(); let o = n0;
+    const grow = (n, z, K) => { const a = new K(nv * z); a.set(at[n].array); return a; }, P = grow("position", 3, Float32Array), N = grow("normal", 4, Int8Array), T = grow("aUV", 2, Uint16Array), SI = grow("skinIndex", 4, Uint8Array), SW = grow("skinWeight", 4, Uint8Array), C = grow("aTint", 4, Uint8Array), A = grow("aMat", 4, Uint8Array), PR = at.aPr && grow("aPr", 1, Uint16Array), X0 = [], v = new V3(), n = new V3(), M = new M4(), W = new M4(); let o = n0;
     for (const q of items) {
       yield "пришить"; const a = q.geo.attributes, c = a.position.count, B = BI[q.bone || "chest"], tint = q.tint || WHITE; M.copy(inv[B]).invert().multiply(W.makeTranslation(-J[B][0], -J[B][1], -J[B][2])); // из позы покоя в позу, в которой хранятся вещи
       for (let i = 0; i < c; i++) {
@@ -247,7 +262,7 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
       const m = q.geo.index ? q.geo.index.count : c; for (let i = 0; i < m; i++) X0.push(o + (q.geo.index ? q.geo.index.getX(i) : i)); o += c;
     }
     yield "пришить"; const ix = g.index.array, hair = g.groups.find((q) => q.materialIndex === 1), solid = hair ? hair.start : ix.length, IX = new (nv > 65535 ? Uint32Array : Uint16Array)(ix.length + ni); IX.set(ix.subarray(0, solid)); IX.set(X0, solid); IX.set(ix.subarray(solid), solid + ni);
-    const r = new THREE.BufferGeometry(), put = (k, a, s, z) => r.setAttribute(k, new THREE.BufferAttribute(a, s, z)); put("position", P, 3); put("normal", N, 4, true); put("aUV", T, 2, true); put("skinIndex", SI, 4); put("skinWeight", SW, 4, true); put("aTint", C, 4, true); put("aMat", A, 4); r.setIndex(new THREE.BufferAttribute(IX, 1));
+    const r = new THREE.BufferGeometry(), put = (k, a, s, z) => r.setAttribute(k, new THREE.BufferAttribute(a, s, z)); put("position", P, 3); put("normal", N, 4, true); put("aUV", T, 2, true); put("skinIndex", SI, 4); put("skinWeight", SW, 4, true); put("aTint", C, 4, true); put("aMat", A, 4); if (PR) put("aPr", PR, 1); r.setIndex(new THREE.BufferAttribute(IX, 1));
     r.addGroup(0, solid + ni, 0); if (hair) r.addGroup(solid + ni, hair.count, 1); r.boundingSphere = g.boundingSphere; return r;
   }
 
@@ -298,6 +313,8 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     if (style !== "bald") { const mesh = L.find((q) => PART[q.id].slot === "hair"), k = !mesh || mesh.id === "m_h_under" ? 0.93 : mesh.id === "m_h_knot" ? 0.66 : 0.9; if (k) L[0].scalp = { ...xf, col: k === 0.9 ? hc.map((v) => v * 0.55) : hc, k }; }
     const hcol = lin(o.hatColor || "#23262c"); if (hat === "cop") L.push({ id: "m_copcap", tint: lin("#101c38"), xf: { ...xf, b: PART.m_head0 } }); else if (hat === "beanie") add(`beanie${f}`, { tint: hcol }); else if (hat === "cap") L.push({ id: "m_cap", tint: hcol, xf: { ...xf, b: PART.m_head0 } });
     if (o.mask && s === "m") add(`${o.mask === "balaclava" ? "balaclava" : "bandana"}${f}`, { tint: [0.012, 0.012, 0.014] });
+    // фирменный вид: вещи из магазина несут знаки и узоры своего бренда
+    if (o.wear) { const R = { top: "top", over: "top", full: "top", legs: "pants", feet: "shoes", hat: "hat" }, sx = s === "f" ? 1 : 0; for (const q of L) { const it = !q.fix && o.wear[R[PART[q.id]?.slot]]; if (it) q.pr = brands.row(it, sx); } }
     return L;
   }
 
@@ -429,5 +446,5 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     g.translate(-o3[0], -o3[1], -o3[2]); col.set(typeof color === "string" ? color : "#e2ad3e"); const hsl = col.getHSL({}); const m = new THREE.Mesh(g, typeof color !== "string" ? TM.gold : hsl.l < 0.12 ? TM.black : hsl.s < 0.22 ? TM.steel : hsl.h < 0.07 || hsl.h > 0.9 ? TM.rose : TM.gold); m.castShadow = true; h.chest.add(m); const d = h.dispose; h.dispose = () => { g.dispose(); d(); };
   }
   const costume = createCostumes(THREE, SK, NAMES, { m: PART.m_under?.layer, f: PART.f_under?.layer }), crowdKit = createMob(THREE, { META, NAMES, SK, motion, weldSteps, dress, bodyMat, wear: function* (g, s, kind, lod) { const c = kind && costume(kind, s, lod); if (c) yield "костюм"; return c ? yield* graftSteps(g, s, c.items, c.paint) : g; } });
-  return { ...old, chores, makeSteps, dressed: () => sum.k / Math.max(1, sum.n), grip: (h, s, k, name) => (h.pc ? fingers.grip(h, s, k, name) : old.grip(h, s, k)), gripMix: (h, s, a, b, k) => h.pc && fingers.mix(h, s, a, b, k), knuckle: fingers.knuckle, dither: (v) => { U.uDith.value = v; }, make, pose, setBag, setEnv, motion, dress, crowdKit, rig: { SK, NAMES, par: META.par, motion }, blades, MATS: { ...old.MATS, people: MATS }, ready, old };
+  return { ...old, brands, chores, makeSteps, dressed: () => sum.k / Math.max(1, sum.n), grip: (h, s, k, name) => (h.pc ? fingers.grip(h, s, k, name) : old.grip(h, s, k)), gripMix: (h, s, a, b, k) => h.pc && fingers.mix(h, s, a, b, k), knuckle: fingers.knuckle, dither: (v) => { U.uDith.value = v; }, make, pose, setBag, setEnv, motion, dress, crowdKit, rig: { SK, NAMES, par: META.par, motion }, blades, MATS: { ...old.MATS, people: MATS }, ready, old };
 }
