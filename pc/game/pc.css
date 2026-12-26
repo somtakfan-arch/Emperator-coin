@@ -135,3 +135,35 @@ body:has(#map-wait:not([hidden], .still)) #city-hud { opacity: 0; }
 /* ушёл из виду: полиция ещё ищет, звёзды мигают */
 .heat.lost i.on { animation: heat-lost 1s steps(1) infinite; }
 @keyframes heat-lost { 50% { opacity: 0.3; } }
+.dlg.card .btn .opt-pic { flex: none; width: 54px; height: 54px; margin: -6px -6px -6px auto; object-fit: contain; }
+.dlg.card .btn:disabled .opt-pic { opacity: 0.55; }
+.slot img[src*="/masks/"] { inset: 0; width: 100%; height: 100%; }
+.inv-wrap.big .inv { width: min(1240px, 100%); }
+.inv-wrap.big #inv-bag { grid-template-columns: repeat(12, minmax(0, 1fr)); max-height: 62vh; overflow-y: auto; padding-right: 6px; scrollbar-width: thin; scrollbar-color: #6c6f78 transparent; }
+.inv-wrap.big.two #inv-bag { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+#c-stamina.boost { overflow: visible; }
+#c-stamina.boost #c-stamina-fill { background: #f2b632; }
+#c-stamina.boost::after { content: attr(data-t); position: absolute; left: 50%; bottom: 100%; margin-bottom: 5px; transform: translateX(-50%); font: 800 17px/1 var(--font-cond); color: #ffd46b; white-space: nowrap; text-shadow: 0 1px 3px #000; }
+.arms .salon-list { top: 132px; }
+.arms .s-card img { width: 100%; aspect-ratio: 1.25; object-fit: contain; border-radius: 4px; background: linear-gradient(#3a3d44, #24262b); margin-bottom: 5px; }
+.arms .s-card.lock img { opacity: 0.4; }
+.arms .s-card em { position: absolute; right: 12px; top: 12px; min-width: 24px; padding: 4px 6px; border-radius: 4px; background: var(--sodium); color: #17181c; font: 800 17px/1 var(--font-cond); text-align: center; }
+.arms div.s-card { cursor: default; }
+.arms .arms-cart { font-size: 21px; margin-top: 4px; }
+.arms .fitr-buy { max-height: 22vh; }
+.arms-go { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; margin-top: 6px; padding: 10px 12px; border-radius: 6px; background: rgba(23, 24, 28, 0.86); }
+.arms-go b { font: 800 18px/1.1 var(--font-cond); }
+.arms-go span { grid-row: 2; font-size: 13px; color: #c9c9cd; }
+.arms-go .map-btn { grid-column: 2; grid-row: 1 / 3; }
+.s-card.tune { position: relative; align-content: start; }
+.s-card.tune img { aspect-ratio: 1.5; border-radius: 4px; background: linear-gradient(#3a3d44, #24262b); margin-bottom: 6px; }
+.s-card.tune em { position: absolute; right: 14px; top: 13px; min-width: 24px; padding: 4px 6px; border-radius: 4px; background: rgba(244, 244, 244, 0.16); color: #f4f4f4; font: 800 17px/1 var(--font-cond); text-align: center; }
+.salon-card .map-row { flex-wrap: wrap; }
+#c-stamina.nos { overflow: visible; }
+#c-stamina.nos #c-stamina-fill { background: #4fa3ff; }
+#c-stamina.nos::after { content: attr(data-t); position: absolute; left: 50%; bottom: 100%; margin-bottom: 5px; transform: translateX(-50%); font: 800 17px/1 var(--font-cond); color: #bcdcff; white-space: nowrap; text-shadow: 0 1px 3px #000; }
+.arms .s-card img:not([src*="/masks/"]), .s-card.tune img { filter: brightness(0.8) contrast(1.3) saturate(1.15); }
+#c-kmh { position: absolute; right: 20px; bottom: 74px; font: 700 18px/1 var(--font-cond); color: #e6e6ea; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); pointer-events: none; }
+#c-kmh[hidden] { display: none; }
+#c-kmh b { font: italic 800 50px/0.9 var(--font-cond); color: #fff; font-variant-numeric: tabular-nums; }
+#c-kmh.fast b { color: var(--sodium); }

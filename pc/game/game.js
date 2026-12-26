@@ -6,6 +6,7 @@ import * as acc from "./account.js";
 import { createRenderer } from "./render3d.js";
 import { createCity } from "./city.js";
 import { keyOf } from "./keys.js";
+import { RANKS } from "./life.js";
 
 const $ = (s) => document.querySelector(s);
 const canvas = $("#game");
@@ -1006,6 +1007,16 @@ $("#code-btn").addEventListener("click", () => {
   sfx.stash();
   const text = `В сейф +${ru(sum)}. Теперь там ${ru(save.coins)}.` + (sum < want ? " За раз на аккаунт больше нельзя: подожди секунд десять и нажми ещё раз." : "");
   note.textContent = text;
+  if (me) { clearTimeout(cloudTimer); cloudTimer = 0; acc.saveCloud(me.uid, save).then((ok) => { if (!ok) setTimeout(cloudNow, 6000); note.textContent = text + (ok ? " Аккаунт сохранён." : " В аккаунт запишется через несколько секунд."); }); }
+});
+// уровень по тому же коду: ставим опыт на начало выбранного уровня
+$("#lvl-btn").addEventListener("click", () => {
+  const note = $("#code-note"), C = save.city;
+  if ($("#code-in").value.trim().toUpperCase() !== MONEY_CODE) { note.textContent = "Неверный код."; sfx.hit(); return; }
+  if (!C || C.xp === undefined) { note.textContent = "Город ещё грузится. Подожди пару секунд и нажми ещё раз."; sfx.hit(); return; }
+  save.codeOk = true; const l = Math.max(1, Math.min(RANKS.length, Math.floor(+$("#code-lvl").value || 1))), next = RANKS[l]?.[0] ?? Infinity;
+  if (C.xp < RANKS[l - 1][0] || C.xp >= next) C.xp = RANKS[l - 1][0];
+  $("#code-lvl").value = l; persist(); refreshMenu(); sfx.stash(); const text = `Уровень ${l}: ${RANKS[l - 1][1]}.`; note.textContent = text;
   if (me) { clearTimeout(cloudTimer); cloudTimer = 0; acc.saveCloud(me.uid, save).then((ok) => { if (!ok) setTimeout(cloudNow, 6000); note.textContent = text + (ok ? " Аккаунт сохранён." : " В аккаунт запишется через несколько секунд."); }); }
 });
 // пять быстрых нажатий на «Звук» открывают код, в том числе с аккаунтом. Сам звук остаётся как был

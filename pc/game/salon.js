@@ -1,6 +1,7 @@
 // Кастомизация: серая студия, слева карточки, справа тачка на круге. Краска, подсветка днища, свой номер и оружие.
 // Рисует тем же рендером, что и город: пока студия открыта, город стоит на паузе.
 import { WEAPONS, AMMO } from "./items.js";
+import { PARTS, tuneOf, partPrice } from "./tuning.js";
 
 export const PAINTS = [
   ["#f4f4f4", "Белый"], ["#b9bdc4", "Серебро"], ["#6d727b", "Графит"], ["#1b1b1f", "Чёрный"], ["#c8352e", "Красный"], ["#7a1c22", "Вишня"], ["#ff7a2f", "Оранжевый"], ["#f2c230", "Жёлтый"],
@@ -16,7 +17,7 @@ export function createSalon(X, o) {
   const { THREE, C, api, fmt, cars3d, TX, items } = X, { RIDES, CAR_SPECS, renderer, post } = o;
   C.paint = C.paint || {}; C.glow = C.glow || {}; C.plate = C.plate || {};
   const $ = (s) => document.querySelector(s), ui = { box: $("#salon"), tabs: $("#salon-tabs"), list: $("#salon-list"), card: $("#salon-card"), cash: $("#salon-cash") };
-  const TABS = [["cars", "Транспорт"], ["paint", "Краска"], ["glow", "Подсветка"], ["plate", "Номер"], ["guns", "Оружие"], ["me", "Персонаж"]];
+  const TABS = [["cars", "Транспорт"], ["tune", "Тюнинг"], ["paint", "Краска"], ["glow", "Подсветка"], ["plate", "Номер"], ["guns", "Оружие"], ["me", "Персонаж"]];
   let opened = false, tab = "cars", id = null, show = null, spin = 0.7, vel = 0.25, drag = null, S = null, dirty = true, gun = null, pre = null; // pre: примерка краски или подсветки до оплаты
   const thumbs = new Map(), queue = [];
   const ride = (k = id) => RIDES.find((r) => r.id === k), own = (k) => C.garage.includes(k), colorOf = (r) => C.paint[r.id] || r.color;
@@ -82,7 +83,7 @@ export function createSalon(X, o) {
     if (!drag) { vel += (0.25 - vel) * Math.min(1, dt * 1.5); spin += vel * dt; } S.turn.rotation.y = spin;
     const W = innerWidth, H = innerHeight, tall = W / H < 0.9, lr = ui.list.getBoundingClientRect(), cam = S.cam; cam.aspect = W / H;
     // свободное от карточек место: туда и встаёт тачка
-    const x0 = tall ? 0 : lr.right, y0 = tall ? 96 : 60, y1 = tall ? ui.card.getBoundingClientRect().top : H - 60, x1 = !tall && H < 620 ? W - ui.card.offsetWidth * 0.85 : W, fw = Math.max(120, x1 - x0), fh = Math.max(120, y1 - y0), t = Math.tan(Math.PI / 12);
+    const x0 = tall ? 0 : lr.right, y0 = tall ? 96 : 60, y1 = tall ? ui.card.getBoundingClientRect().top : H - 60, x1 = !tall && (H < 620 || ui.card.offsetHeight > H * 0.42) ? W - ui.card.offsetWidth * 0.92 : W, fw = Math.max(120, x1 - x0), fh = Math.max(120, y1 - y0), t = Math.tan(Math.PI / 12);
     let D = Math.max((show.L * 0.56 + 0.35) / (t * (fw / H)), (show.H * 0.62 + 0.35) / (t * (fh / H)));
     // на узком экране отъезжать некуда, за спиной стена студии: шире угол
     const far = 10.5, wide = Math.max(1, D / far); D = Math.min(D, far); cam.fov = (Math.atan(t * wide) * 360) / Math.PI;
@@ -109,8 +110,8 @@ export function createSalon(X, o) {
       const keep = ui.list.scrollTop, rest = RIDES.filter((q) => !own(q.id));
       group("Твои", RIDES.filter((q) => own(q.id)), carCard); group("Попроще", rest.filter((q) => q.price < 20000), carCard); group("Солидные", rest.filter((q) => q.price >= 20000 && q.price < 90000), carCard); group("Дорогие", rest.filter((q) => q.price >= 90000), carCard);
       ui.list.scrollTop = keep; const need = X.life.carLevel(r.price), lock = !mine && X.life.level() < need;
-      ui.card.append(el("h3", "", r.name), el("p", "", r.tag[0].toUpperCase() + r.tag.slice(1)), bar("Скорость", r.speed / 27, r.speed > 14.5 ? "уйдёт от ментов" : "менты догонят", 14.5 / 27), bar("Багажник", o.trunkSize(r.id) / 26, o.trunkSize(r.id) + " слотов"));
-      const row = el("div", "map-row"); if (mine) row.append(btn("Подать сюда", () => { C.ride = r.id; api.persist(); close(); o.callCar(); }, true), btn("Покрасить", () => pickTab("paint")));
+      ui.card.append(el("h3", "", r.name), el("p", "", r.tag[0].toUpperCase() + r.tag.slice(1)), bar("Максималка", (r.speed * tuneOf(C, r.id).top) / 36, `${Math.round(kmh(r.speed * tuneOf(C, r.id).top))} км/ч`, 14.5 / 36), bar("Багажник", o.trunkSize(r.id) / 26, o.trunkSize(r.id) + " слотов"));
+      const row = el("div", "map-row"); if (mine) row.append(btn("Подать сюда", () => { C.ride = r.id; api.persist(); close(); o.callCar(); }, true), btn("Тюнинг", () => pickTab("tune")), btn("Покрасить", () => pickTab("paint")));
       else row.append(btn(lock ? `Откроется с ${need} уровня` : X.money() < r.price ? `Нужно ${fmt(r.price)}` : `Купить за ${fmt(r.price)}`, () => { if (o.buyCar(r)) { draw(); } }, true, lock || X.money() < r.price)); ui.card.append(row); return;
     }
     // дальше всё про купленную тачку
@@ -118,6 +119,7 @@ export function createSalon(X, o) {
     const act = (label, price, ok, fn) => { const row = el("div", "map-row"); row.append(btn(ok ? `${label} за ${fmt(price)}` : label, () => { if (!X.pay(price)) { api.toast("Не хватает денег", 1200); return; } fn(); pre = null; dirty = true; api.persist(); api.sfx.big(); o.refreshOwn(id); draw(); }, true, !ok || X.money() < price)); ui.card.append(row); };
     const sw = (L, cur, on) => group(tab === "paint" ? "Цвет кузова" : "Свет под днищем", L, ([c, n]) => { const b = el("button", "s-sw" + (cur === c ? " on" : "")), i = el("i"); if (c) i.style.background = c; else i.className = "none"; b.append(i, el("span", "", n)); b.addEventListener("click", () => on(c)); return b; });
     ui.card.append(el("h3", "", r.name));
+    if (tab === "tune") return drawTune(r);
     if (tab === "paint") { const cur = pre || colorOf(r); sw(PAINTS, cur, (c) => { pre = c; dirty = true; draw(); }); ui.card.append(el("p", "", pre && pre !== colorOf(r) ? "Нравится? Маляр сделает сразу." : "Выбери цвет, тачка перекрасится тут же для примерки.")); act("Покрасить", PRICE.paint, pre && pre !== colorOf(r), () => { C.paint[id] = pre; }); }
     else if (tab === "glow") { const cur = pre !== null ? pre : C.glow[id] || ""; sw(GLOWS, cur, (c) => { pre = c; dirty = true; draw(); }); const ch = pre !== null && pre !== (C.glow[id] || ""); ui.card.append(el("p", "", "Ленты под порогами. Ночью видно за квартал.")); act(pre === "" ? "Снять" : "Поставить", pre === "" ? 0 : PRICE.glow, ch, () => { if (pre) C.glow[id] = pre; else delete C.glow[id]; }); }
     else if (tab === "plate") {
@@ -126,6 +128,22 @@ export function createSalon(X, o) {
       inp.addEventListener("input", () => { const at = inp.selectionStart; inp.value = inp.value.toUpperCase(); inp.setSelectionRange(at, at); const p = cleanPlate(inp.value); if (p && p !== pre) { pre = p; dirty = true; ui.card.replaceChildren(el("h3", "", r.name)); foot(); } });
       const foot = () => { ui.card.append(el("p", "", "Блатной номер ставят спереди и сзади.")); act("Прикрутить", PRICE.plate, pre && pre !== C.plate[id], () => { C.plate[id] = pre; }); }; foot();
     }
+  }
+  // ───────── тюнинг: детали карточками, справа видно, что станет с тачкой ─────────
+  const kmh = (v) => v * 3.6 * 1.9; // столько же показывает спидометр
+  function drawTune(r) {
+    const group = (name, L, make) => { ui.list.append(el("h3", "", name)); const g = el("div", "s-grid"); g.append(...L.map(make)); ui.list.append(g); };
+    const T = C.tune?.[id] || {}, keep = ui.list.scrollTop, cur = pre && pre.k ? pre : null, now = tuneOf(C, id), next = cur ? tuneOf(C, id, cur) : now; let full = true; for (const k in PARTS) if ((T[k] || 0) < PARTS[k].L.length) full = false;
+    for (const [k, Q] of Object.entries(PARTS)) group(Q.n, Q.L.map((p, i) => [k, i + 1, p]), ([k, l, p]) => {
+      const has = T[k] || 0, b = el("button", "s-card tune" + (cur?.k === k && cur.l === l ? " on" : "")), im = el("img"); im.alt = ""; im.src = items.icon(Q.pic, 256); b.append(im, el("em", "", l), el("b", "", p[0]), el("span", has >= l ? "own" : "", has === l ? "стоит" : has > l ? "есть лучше" : fmt(partPrice(k, l, r)))); b.addEventListener("click", () => { pre = has >= l ? null : { k, l }; draw(); }); return b;
+    });
+    ui.list.scrollTop = keep; const pc = (v) => (v > 1.001 ? `+${Math.round((v - 1) * 100)}%` : "сток"), two = (a, b, f) => (Math.abs(a - b) > 0.001 ? `${f(a)} → ${f(b)}` : f(a)), V = (t) => kmh(r.speed * t.top), sp = (v) => `${Math.round(v)} км/ч`;
+    if (cur) ui.card.append(el("p", "", PARTS[cur.k].L[cur.l - 1][3])); else ui.card.append(el("p", "", full ? "Собрана по максимуму. Быстрее в Москве не найти." : "Выбери деталь слева, и здесь будет видно, что она даст."));
+    ui.card.append(bar("Максималка", V(now) / 400, two(V(now), V(next), sp), V(next) / 400), bar("Разгон", (now.acc - 0.6) / 1.5, two(now.acc, next.acc, pc), (next.acc - 0.6) / 1.5), bar("Сцепление", (now.grip - 0.6) / 0.7, two(now.grip, next.grip, pc), (next.grip - 0.6) / 0.7), bar("Тормоза", (now.brk - 0.6) / 0.9, two(now.brk, next.brk, pc), (next.brk - 0.6) / 0.9), bar("Закись", now.nos / 8, two(now.nos, next.nos, (v) => (v ? `${v} с` : "нет")), next.nos / 8));
+    const put = (L, sum) => { if (!X.pay(sum)) { api.toast("Не хватает денег", 1200); return; } const Q = ((C.tune ||= {})[id] ||= {}); for (const [k, l] of L) Q[k] = l; pre = null; api.persist(); api.sfx.big(); draw(); }, row = el("div", "map-row");
+    if (cur) { const p = partPrice(cur.k, cur.l, r); row.append(btn(X.money() < p ? `Нужно ${fmt(p)}` : `Поставить за ${fmt(p)}`, () => put([[cur.k, cur.l]], p), true, X.money() < p)); }
+    if (!full) { const L = Object.keys(PARTS).filter((k) => (T[k] || 0) < PARTS[k].L.length).map((k) => [k, PARTS[k].L.length]), sum = L.reduce((a, [k, l]) => a + partPrice(k, l, r), 0); row.append(btn(`Всё лучшее за ${fmt(sum)}`, () => put(L, sum), !cur, X.money() < sum)); } else row.append(btn("Подать сюда", () => { C.ride = id; api.persist(); close(); o.callCar(); }, true));
+    ui.card.append(row);
   }
   function drawGuns() {
     const L = [...new Set([...C.hands.filter(Boolean).map((h) => h.id), ...X.bag.bagSlots().filter((s) => s && WEAPONS[s.id]).map((s) => s.id)])];

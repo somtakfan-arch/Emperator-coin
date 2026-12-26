@@ -54,14 +54,28 @@ export const GEAR = {
   jammer: { n: "Глушилка", v: 1900, st: 2, desc: "сигнализация в магазине молчит на 40 секунд дольше" },
   charge: { n: "Термитный заряд", v: 2600, st: 2, desc: "прожигает сейф без отмычки, но громко" },
 };
+// маски: hide — во сколько раз медленнее растёт розыск
+export const MASKS = {
+  bandana: { n: "Бандана", v: 300, hide: 0.66, desc: "розыск растёт на треть медленнее, но мент рядом насторожится" },
+  balaclava: { n: "Балаклава", v: 900, hide: 0.55, desc: "видно только глаза, розыск растёт почти вдвое медленнее. Мент рядом насторожится" },
+  nordic: { n: "Вязаная маска с оленями", v: 900, hide: 0.55, desc: "прячет как балаклава, а зимой менты на неё не смотрят" },
+  coon: { n: "Голова енота", v: 4900, hide: 0.5, desc: "розыск вдвое медленнее, менты не цепляются, прохожие платят за фото" },
+  bear: { n: "Голова медведя", v: 4900, hide: 0.5, desc: "розыск вдвое медленнее, менты не цепляются, прохожие платят за фото" },
+  matr: { n: "Голова матрёшки", v: 5500, hide: 0.5, desc: "розыск вдвое медленнее, менты не цепляются, прохожие платят за фото" },
+  snowy: { n: "Голова снеговика", v: 3900, hide: 0.5, desc: "розыск вдвое медленнее, менты не цепляются, прохожие платят за фото" },
+  ded: { n: "Костюм Деда Мороза", v: 6900, hide: 0.5, desc: "шуба, валенки и мешок. Поздравляй прохожих за деньги, зимой менты не цепляются" },
+};
 export const BAGS = {
   pockets: { n: "Карманы", slots: 6, price: 0 },
   sling: { n: "Барыжка через плечо", slots: 9, price: 900, lvl: 1 },
   pack: { n: "Рюкзак", slots: 14, price: 3500, lvl: 2 },
   sport: { n: "Спортивная сумка", slots: 20, price: 12000, lvl: 4 },
   heist: { n: "Сумка налётчика", slots: 28, price: 40000, lvl: 7 },
+  huge: { n: "Рюкзак «Экспедиция»", slots: 180, price: 350000 },
 };
-export const BAG_ORDER = ["pockets", "sling", "pack", "sport", "heist"];
+export const BAG_ORDER = ["pockets", "sling", "pack", "sport", "heist", "huge"];
+// какая сумка на спине. Экспедиционный рюкзак есть только на компе: в общем сохранении он числится сумкой налётчика с пометкой
+export const bagKind = (C) => (C.bag?.big ? "huge" : C.bag?.kind || "pockets");
 
 export const itemOf = (id) => LOOT[id] || GEAR[id] || WEAPONS[id] || null;
 export const nameOf = (id) => itemOf(id)?.n || id;
@@ -172,6 +186,18 @@ export function createItems(THREE, { TX, envMap, renderer }) {
     charge: () => { const K = Kit(); K.rbox(mat("paper", "#c9a46a"), 0, 4, 0, 16, 8, 10, 0.8); for (const x of [-4, 4]) K.box(mat("plastic", "#17181b"), x, 4, 0, 1.6, 8.3, 10.3); K.rbox(mat("plastic", "#1b1c20"), 0, 9, 0, 7, 3, 5, 0.6); K.sph(mat("screen", "#ff3a2a"), 2, 10.4, 1, 0.6); return K; },
     ammo: () => { const K = Kit(); K.box(print("9 мм", "#b99a5a", "#2a2016"), 0, 3.6, 0, 13, 7, 8); for (let i = 0; i < 3; i++) K.cyl(mat("gold", "#d9a84a"), -3 + i * 3, 2, 7, 0.9, 0.9, 4); return K; },
     cash: () => BOXSET.bonds(),
+    // детали тюнинга
+    t_engine: () => { const K = Kit(), al = mat("steel", "#b4b8be"), dk = mat("plastic", "#17181b"), bl = mat("blued", "#474b53"), rd = mat("gloss", "#c8202a");
+      K.rbox(bl, 0, 6, 0, 38, 11, 36, 2); K.rbox(al, 0, 21, 0, 44, 22, 38, 2); for (const s of [-1, 1]) { K.rbox(al, s * 13, 36, 0, 17, 11, 38, 1.6, 0, 0, -s * 0.42); K.rbox(rd, s * 17, 43, 0, 15, 6, 37, 2, 0, 0, -s * 0.42); for (let i = 0; i < 4; i++) { K.cyl(dk, s * 19, 47, -13.5 + i * 9, 1.8, 1.8, 3.4); K.cyl(al, s * 26, 25, -13.5 + i * 9, 2.6, 2.2, 13); } }
+      K.rbox(dk, 0, 45, -2, 13, 9, 32, 2.6); for (let i = 0; i < 4; i++) K.cyl(al, 0, 47.6, -13.5 + i * 8, 6.6, 6.6, 3.2, "x"); K.cyl(al, 0, 13, 20.5, 9, 9, 3.4, "z", 30); K.cyl(dk, 0, 13, 22.4, 3, 3, 1, "z"); K.cyl(al, -14, 31, 20.5, 5.4, 5.4, 3, "z", 24); K.cyl(al, 14, 31, 20.5, 5.4, 5.4, 3, "z", 24); K.ring(dk, 0, 13, 20.6, 9.3, 0.8); K.box(dk, -8.6, 22.6, 20.6, 1.2, 25, 2.2, 0, 0, 0.5); K.box(dk, 8.6, 22.6, 20.6, 1.2, 25, 2.2, 0, 0, -0.5); K.box(dk, 0, 36.2, 20.6, 28, 1.2, 2.2); return K; },
+    t_turbo: () => { const K = Kit(), al = mat("steel", "#c4c8ce"), ir = mat("blued", "#7a5a48"), dk = mat("plastic", "#101114"), go = mat("gold", "#d9b45a");
+      K.ring(al, 0, 20, 4, 11, 6.4); K.cyl(al, 0, 20, 4, 11, 11, 8, "z", 30); K.cyl(al, 0, 20, 12, 8.6, 9.6, 7, "z", 30); K.cyl(dk, 0, 20, 15.4, 7.6, 7.6, 0.5, "z", 30); for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; K.box(al, Math.sin(a) * 4, 20 + Math.cos(a) * 4, 15.9, 0.6, 6.6, 1.2, 0, 0.5, -a + 0.35); } K.sph(go, 0, 20, 16.2, 1.7); K.cyl(al, 15.4, 31, 4, 5.2, 5.8, 20); K.ring(go, 15.4, 40, 4, 5.4, 0.7, Math.PI / 2);
+      K.cyl(mat("blued", "#3c3f46"), 0, 20, -6, 6.4, 6.4, 12, "z"); K.ring(ir, 0, 20, -15, 10, 6.6); K.cyl(ir, 0, 20, -15, 10, 10, 9, "z", 28); K.cyl(ir, 0, 20, -24, 8.4, 7.4, 8, "z", 28); K.cyl(ir, -14, 9, -15, 5.4, 6.2, 18); K.rbox(ir, -14, 0.4, -15, 17, 2, 15, 0.6); K.cyl(go, 0, 27, -6, 1.5, 1.5, 6); return K; },
+    t_tyres: () => BOXSET.tyres(),
+    t_brakes: () => { const K = Kit(), st = mat("steel", "#aeb2b8"), dk = mat("plastic", "#101114"), rd = mat("gloss", "#d8261e"); K.cyl(st, 0, 20, 1.5, 19, 19, 1.2, "z", 48); K.cyl(dk, 0, 20, 0, 17.5, 17.5, 1.9, "z", 40); K.cyl(st, 0, 20, -1.5, 19, 19, 1.2, "z", 48); for (let i = 0; i < 36; i++) { const a = (i / 36) * Math.PI * 2, r = 11.6 + (i % 3) * 2.5; K.cyl(dk, Math.sin(a) * r, 20 + Math.cos(a) * r, 2.15, 0.55, 0.55, 0.2, "z", 8); } K.cyl(mat("blued", "#4a4d54"), 0, 20, 3.4, 8.6, 9.2, 4, "z", 30); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; K.cyl(st, Math.sin(a) * 5.6, 20 + Math.cos(a) * 5.6, 5.8, 0.8, 0.8, 1.6, "z", 8); }
+      K.rbox(rd, -14.6, 27, 0.6, 9.5, 23, 11, 2.2, 0, 0, 0.5); K.box(mat("paper", "#f4f1e8"), -15.2, 27.4, 6.2, 2, 13, 0.2, 0, 0, 0.5); return K; },
+    t_weight: () => { const K = Kit(), cb = mat("gloss", "#1a1b20"), dk = mat("plastic", "#0c0d0f"), li = mat("gloss", "#2a2c33"); K.rbox(cb, 0, 24, 0, 62, 46, 2.6, 2.4, -0.22); for (const s of [-1, 1]) { for (let i = 0; i < 4; i++) K.box(dk, s * 16, 16 + i * 4.4, 3.4 - (i * 4.4 + 16 - 24) * 0.22, 15, 2, 1.4, -0.5); K.box(li, s * 27.5, 24, 1.6, 1.4, 42, 1, -0.22); } K.rbox(li, 0, 32, 0.6, 20, 12, 3.4, 1.6, -0.22); K.box(dk, 0, 28.6, 3.2, 16, 3.4, 1.4, -0.22); for (let i = 0; i < 7; i++) K.box(li, -24 + i * 8, 24, 1.42, 0.5, 45, 0.3, -0.22, 0, 0.5); return K; },
+    t_nitro: () => { const K = Kit(), bl = mat("gloss", "#1c62d8"), st = mat("steel", "#c9ccd2"), go = mat("gold", "#d9b45a"); K.cyl(bl, 0, 23, 0, 8.4, 8.4, 34, "y", 30); K.sph(bl, 0, 40, 0, 8.4, 1, 0.75, 1); K.sph(bl, 0, 6, 0, 8.4, 1, 0.5, 1); K.cyl(print("ЗАКИСЬ", "#1c62d8", "#ffffff"), 0, 24, 0, 8.5, 8.5, 15, "y", 30); K.cyl(go, 0, 47.5, 0, 2.6, 2.6, 5); K.cyl(go, 3.4, 48.6, 0, 1.2, 1.2, 6, "x"); K.cyl(st, 0, 51.5, 0, 3.4, 3.4, 1.4); K.cyl(st, -3, 48.4, 0, 2.6, 2.6, 1.6, "x"); for (const y of [11, 36.5]) K.ring(st, 0, y, 0, 8.7, 0.7, Math.PI / 2); return K; },
     picks: () => { const K = Kit(); K.rbox(mat("leather", "#3a2a20"), 0, 0.6, 0, 20, 1.2, 13, 0.5); for (let i = 0; i < 5; i++) { const x = -7 + i * 3.5; K.box(mat("steel", "#c9ccd2"), x, 1.5, -0.5, 0.7, 0.4, 13 - i); K.box(mat("steel", "#c9ccd2"), x + 0.5, 1.5, -6.6 + i * 0.5, 1.6, 0.4, 0.7); K.box(mat("plastic", i % 2 ? "#c8342a" : "#17181b"), x, 1.6, 5.2, 1.1, 0.9, 4); } return K; },
     am_cart: () => { const K = Kit(); for (const x of [-4.6, 0, 4.6]) { K.rbox(mat("plastic", "#17181b"), x, 3, 0, 4, 6, 5, 0.6); K.box(mat("plastic", "#f2c21c"), x, 4.8, 0.1, 4.1, 1.4, 5.1); } return K; },
     am_r18: () => { const K = Kit(); K.box(print("18×45", "#2f6b3a", "#ffffff"), 0, 4, 0, 13, 8, 8); for (let i = 0; i < 3; i++) K.cyl(mat("plastic", "#2f2f33"), -4 + i * 4, 1.8, 7, 1.7, 1.7, 3.6); return K; },
@@ -180,6 +206,7 @@ export function createItems(THREE, { TX, envMap, renderer }) {
     am_r5: () => { const K = Kit(); K.box(print("5,45", "#5d6146", "#e8e2c8"), 0, 4.5, 0, 16, 9, 9); for (let i = 0; i < 4; i++) { K.cyl(mat("steel", "#6d7a4e"), -6 + i * 4, 2, 7.4, 0.75, 0.75, 4); K.cyl(mat("gold", "#c98a4a"), -6 + i * 4, 4.9, 7.4, 0.3, 0.62, 1.9); } return K; },
     smoke: () => { const K = Kit(); K.cyl(mat("steel", "#5d6a4e"), 0, 6.5, 0, 3.2, 3.2, 12); K.cyl(mat("plastic", "#d8d8d8"), 0, 7.4, 0, 3.26, 3.26, 1.6); K.cyl(mat("steel", "#8a8d92"), 0, 13.4, 0, 1.4, 1.8, 2.4); K.box(mat("steel", "#c9ccd2"), 1.9, 11, 0, 0.6, 6, 1.6); return K; },
     energy: () => { const K = Kit(); K.cyl(print("ТОК", "#1b2a5a", "#c6ff2e"), 0, 7, 0, 2.9, 2.9, 13); K.cyl(mat("steel", "#c9ccd2"), 0, 13.8, 0, 2.5, 2.8, 0.7); return K; },
+    turbo: () => { const K = Kit(), lb = print("ТУРБИНА", "#0c0c0f", "#f2b632"); lb.map.wrapS = THREE.RepeatWrapping; lb.map.repeat.set(2, 1); K.cyl(lb, 0, 9, 0, 3.4, 3.4, 17, "y", 30); K.cyl(mat("steel", "#d9a63a"), 0, 17.9, 0, 2.9, 3.3, 0.8); K.cyl(mat("steel", "#d9a63a"), 0, 0.3, 0, 3.2, 3.0, 0.7); K.cyl(mat("steel", "#8a6a1e"), 0.6, 18.45, 0, 0.9, 0.9, 0.25); return K; },
     cap: () => { const K = Kit(); K.sph(mat("cloth", "#22242a"), 0, 2, 0, 9, 0.8, 1.05, 1); K.rbox(mat("cloth", "#22242a"), 0, 2.4, 10, 13, 1, 9, 0.5); K.rbox(mat("gloss", "#101114"), 0, 9.6, 2, 12, 3, 3, 1); return K; },
     envelope: () => { const K = Kit(); K.box(mat("paper", "#e6d5b0"), 0, 0.8, 0, 22, 1.4, 13); K.box(mat("paper", "#d6c298"), 0, 1.6, -2, 21, 0.2, 6); K.cyl(mat("gloss", "#a8262a"), 0, 1.8, 1, 1.6, 1.6, 0.4); return K; },
     disk: () => { const K = Kit(); K.rbox(mat("steel", "#a9adb4"), 0, 1.3, 0, 10, 2.4, 14.6, 0.5); K.box(mat("paper", "#f2f2f2"), 0, 2.55, 1, 8, 0.1, 8); return K; },
@@ -200,8 +227,10 @@ export function createItems(THREE, { TX, envMap, renderer }) {
     const g = p.g.clone(), parts = {}; for (const o of g.children) if (o.name) parts[o.name] = o;
     return { ...p, g, parts, muzzle: p.muzzle.map((v) => v * cm), fore: p.fore?.map((v) => v * cm), sight: (p.sight || p.muzzle[1] + 2) * cm, two: !!p.two };
   }
+  let bagOf = null; // модели сумок приходят от людей: city.js
   function model(id) {
     if (WEAPONS[id]) return weapon(id).g;
+    if (BAGS[id] && bagOf) return bagOf(id);
     let p = protos.get(id);
     if (!p) { p = (BOXSET[id] || BOXSET.snack)().g; protos.set(id, p); }
     return p.clone();
@@ -226,23 +255,22 @@ export function createItems(THREE, { TX, envMap, renderer }) {
 
   // ───────── картинки для слотов ─────────
   const icons = new Map();
-  let ic = null;
-  function icon(id) {
-    let u = icons.get(id);
+  const ics = {};
+  function icon(id, S = 128) {
+    const key = S === 128 ? id : id + S; let u = icons.get(key), ic = ics[S];
     if (u) return u;
-    const S = 128;
     if (!ic) {
       const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(26, 1, 0.01, 10);
       scene.environment = envMap; scene.add(new THREE.HemisphereLight("#ffffff", "#5a564e", 1.7));
       const d = new THREE.DirectionalLight("#fff4e0", 2.6); d.position.set(-1.2, 2.2, 1.8); scene.add(d);
       const e = new THREE.DirectionalLight("#a8c4ff", 1.1); e.position.set(2, 0.6, -1.4); scene.add(e);
       const cv = document.createElement("canvas"); cv.width = cv.height = S;
-      ic = { scene, cam, rt: new THREE.WebGLRenderTarget(S * 2, S * 2, { samples: 4 }), cv, buf: new Uint8Array(S * S * 16) };
+      ic = ics[S] = { scene, cam, rt: new THREE.WebGLRenderTarget(S * 2, S * 2, { samples: 4 }), cv, buf: new Uint8Array(S * S * 16) };
       ic.rt.texture.colorSpace = THREE.SRGBColorSpace;
     }
     const g = model(id), wrap = new THREE.Group();
     wrap.add(g);
-    wrap.rotation.set(0, WEAPONS[id] ? Math.PI / 2 : -0.6, 0);
+    wrap.rotation.set(0, WEAPONS[id] ? Math.PI / 2 : BAGS[id] ? 0.45 : -0.6, 0);
     ic.scene.add(wrap); wrap.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(wrap), c = bb.getCenter(new THREE.Vector3()), r = bb.getSize(new THREE.Vector3()).length() / 2;
     const dir = WEAPONS[id] ? new THREE.Vector3(0.12, 0.2, 1) : new THREE.Vector3(0.1, 0.55, 1);
@@ -258,8 +286,8 @@ export function createItems(THREE, { TX, envMap, renderer }) {
     for (let yy = 0; yy < S; yy++) for (let xx = 0; xx < S; xx++) { let a = 0, R = 0, Gn = 0, B = 0; for (let q = 0; q < 4; q++) { const i = ((N - 1 - (yy * 2 + (q >> 1))) * N + xx * 2 + (q & 1)) * 4, al = px[i + 3]; a += al; R += px[i]; Gn += px[i + 1]; B += px[i + 2]; } const o = (yy * S + xx) * 4, al = a / 4; im.data[o] = 255 * G1(R / 4 / 255 / Math.max(al / 255, 0.01)); im.data[o + 1] = 255 * G1(Gn / 4 / 255 / Math.max(al / 255, 0.01)); im.data[o + 2] = 255 * G1(B / 4 / 255 / Math.max(al / 255, 0.01)); im.data[o + 3] = al; }
     x.putImageData(im, 0, 0);
     u = ic.cv.toDataURL("image/png");
-    if (TX.ready) icons.set(id, u);
+    if (TX.ready) icons.set(key, u);
     return u;
   }
-  return { weapon, model, parts, icon, mat, Kit, label, print, cm };
+  return { weapon, model, parts, icon, mat, Kit, label, print, cm, set bagOf(f) { bagOf = f; } };
 }

@@ -43,7 +43,9 @@ await go("магазин одежды", () => { d.leaveInterior(); d.C.brand = {
 await go("дома", () => { d.leaveInterior(); d.enterInterior("home", 3); });
 await go("примерочная", () => { d.leaveInterior(); d.openWardrobe("shop"); });
 await go("тачки", () => { document.querySelector(".fitr .salon-foot .map-btn").click(); d.salon.open("cars"); });
-await go("Красная площадь", () => { d.salon.close(); d.teleport(200, -160); d.look.yaw = d.X.P.dir = -0.7; });
+await go("тюнинг", () => { d.salon.close(); d.C.garage = [...new Set([...d.C.garage, "bugatti"])]; d.salon.open("tune", "bugatti"); });
+await go("Арсенал", async () => { d.salon.close(); const A = d.X.armory.open("guns"); A.pick("w:ak"); await new Promise((r) => setTimeout(r, 1500)); A.pick("b:huge"); await new Promise((r) => setTimeout(r, 1500)); A.pick("m:bear"); window.__arms = A; });
+await go("Красная площадь", () => { window.__arms?.close(); d.salon.close(); d.teleport(200, -160); d.look.yaw = d.X.P.dir = -0.7; });
 await go("Малая Пироговская", () => { d.teleport(-2700, 2320); });
 // авария на настоящей видеокарте Windows: своя тачка врезается в чужую, сбивает людей, потом взрывается. Ничего не должно собираться посреди удара
 { const q = await p.evaluate(async () => { const X = d.X, P = X.P, G = d.G, next = () => new Promise((r) => requestAnimationFrame(r)), wait = (ms) => new Promise((r) => setTimeout(r, ms)), late = d.post.late().length; d.C.hp = 100; d.C.mode = "free"; d.C.garage = [...new Set([...d.C.garage, "bmw"])]; d.C.ride = "bmw"; d.ownCarToggle(); await wait(800); if (!P.car && d.ownCar) X.enterCar(d.ownCar); await wait(500); if (!P.car) return { сел: false };

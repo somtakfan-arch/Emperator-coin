@@ -1,12 +1,12 @@
 // Инвентарь слотами: сумка на спине, оружие в руках, багажник тачки и схрон дома. Вещи таскаются пальцем или тапом.
-import { LOOT, WEAPONS, AMMO, GEAR, BAGS, CATS, itemOf, nameOf, valueOf, stackOf } from "./items.js";
+import { LOOT, WEAPONS, AMMO, GEAR, BAGS, CATS, itemOf, nameOf, valueOf, stackOf, MASKS, bagKind } from "./items.js";
 import { ITEMS } from "./story.js";
 import { keyOf } from "./keys.js";
 
 // сколько влезает в багажник по кузову
 const TRUNK = { kopeyka: 10, diga: 10, niva: 14, solaris: 12, sedan: 12, mini: 8, camry: 14, bmw: 12, pickup: 26, tesla: 14, gelik: 22, kruzak: 26, merin: 14, porsche: 6, lambo: 4, urus: 20, ferrari: 4, rolls: 16, maybach: 16, bugatti: 3, moto: 2, scooter: 1 };
 const HANDS = 3;
-const STORY_ICON = { smoke: "smoke", energy: "energy", cap: "cap", envelope: "envelope", parcel: "envelope", disk: "disk", video: "envelope", folder: "book", laptop: "laptop", book: "book" };
+const STORY_ICON = { smoke: "smoke", energy: "energy", turbo: "turbo", cap: "cap", envelope: "envelope", parcel: "envelope", disk: "disk", video: "envelope", folder: "book", laptop: "laptop", book: "book" };
 
 export function createBag(X) {
   const { C, api, fmt } = X;
@@ -23,7 +23,7 @@ export function createBag(X) {
   for (let i = 0; i < HANDS; i++) if (C.hands[i] && !WEAPONS[C.hands[i].id]) C.hands[i] = null;
 
   // ───────── вместилища ─────────
-  const bagSlots = () => clean(C.bag.slots, BAGS[C.bag.kind].slots);
+  const bagSlots = () => clean(C.bag.slots, BAGS[bagKind(C)].slots);
   const stashSize = () => 24 + (C.home || 0) * 12;
   const stashSlots = () => clean(C.stash, stashSize());
   const trunkSize = (id) => TRUNK[id] ?? 12;
@@ -47,7 +47,7 @@ export function createBag(X) {
     return n - left;
   }
   const used = () => bagSlots().filter(Boolean).length;
-  const size = () => BAGS[C.bag.kind].slots;
+  const size = () => BAGS[bagKind(C)].slots;
   const fill = () => used() / size();
   const isLoot = (s) => !!(s && LOOT[s.id]);
   const lootValue = (S = bagSlots()) => S.reduce((a, s) => a + (isLoot(s) ? LOOT[s.id].v * s.n : 0), 0);
@@ -69,7 +69,7 @@ export function createBag(X) {
   const addAmmo = (t, n) => { C.ammo[t] = Math.min(600, (C.ammo[t] || 0) + n); api.persist(); };
   function setBag(kind) {
     const old = bagSlots().filter(Boolean);
-    C.bag.kind = kind; C.bag.slots = []; const S = bagSlots();
+    if (kind === "huge") { C.bag.big = true; C.bag.kind = "heist"; } else { C.bag.big = false; C.bag.kind = kind; } C.bag.slots = []; const S = bagSlots();
     old.forEach((s, i) => { if (i < S.length) S[i] = s; });
     api.persist(); look();
   }
@@ -83,7 +83,7 @@ export function createBag(X) {
   // цвет ячейки по цене: сразу видно, что тащить первым
   const rar = (id) => { const v = LOOT[id]?.v ?? GEAR[id]?.v ?? (WEAPONS[id] ? WEAPONS[id].price / 6 : 0); return v < 100 ? 0 : v < 320 ? 1 : v < 800 ? 2 : v < 2000 ? 3 : 4; };
   const FULL = 30, XS = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
-  const tile = (id, icon, label, count) => { const b = document.createElement("button"); b.className = "slot" + (sel?.box === "pocket" && sel.i === id ? " on" : ""); b.setAttribute("aria-label", label); b.title = label; const im = document.createElement("img"); im.src = X.items.icon(icon); im.alt = ""; im.draggable = false; b.append(im); if (count !== undefined) { const n = document.createElement("i"); n.textContent = count; b.append(n); } return b; };
+  const tile = (id, icon, label, count) => { const b = document.createElement("button"); b.className = "slot" + (sel?.box === "pocket" && sel.i === id ? " on" : ""); b.setAttribute("aria-label", label); b.title = label; const im = document.createElement("img"); im.src = icon.includes("/") ? icon : X.items.icon(icon); im.alt = ""; im.draggable = false; b.append(im); if (count !== undefined) { const n = document.createElement("i"); n.textContent = count; b.append(n); } return b; };
   function cell(box, i, s) {
     const b = document.createElement("button");
     b.className = "slot" + (sel && sel.box === box && sel.i === i ? " on" : "") + (box === "hands" ? " slot-gun" : "") + (s ? " r" + rar(s.id) : " empty");
@@ -99,7 +99,7 @@ export function createBag(X) {
   }
   function draw() {
     const S = bagSlots(), v = lootValue();
-    ui.title.textContent = BAGS[C.bag.kind].n;
+    ui.wrap.classList.toggle("big", S.length > 60); ui.title.textContent = BAGS[bagKind(C)].n;
     ui.sub.textContent = `Занято ${used()} из ${size()}. ${v ? `Товара на ${fmt(v)}` : "Товара пока нет"}`;
     ui.hands.replaceChildren(...C.hands.map((h, i) => cell("hands", i, h)));
     const closed = []; for (let i = S.length; i < FULL; i++) { const x = document.createElement("div"); x.className = "slot-x"; x.innerHTML = XS; x.title = "Откроется с сумкой побольше"; closed.push(x); }
@@ -108,8 +108,8 @@ export function createBag(X) {
     const wr = (id, icon, label, count, on, desc, use, act) => { const b = tile(id, icon, label, count); if (!on) b.classList.add("ghost"); b.addEventListener("click", () => { sel = { box: "pocket", i: id, name: label, desc, use, act }; draw(); }); return b; };
     ui.wear.replaceChildren(
       wr("w-arm", C.armor > 50 ? "vest2" : "vest1", "Броня", C.armor > 0 ? Math.round(C.armor) : undefined, C.armor > 0, C.armor > 0 ? `Осталось ${Math.round(C.armor)}. Пули сначала снимают её.` : "Брони нет. Жилеты лежат на чёрном рынке."),
-      wr("w-bag", "bagIcon", BAGS[C.bag.kind].n, undefined, C.bag.kind !== "pockets", `${BAGS[C.bag.kind].slots} слотов. Сумку побольше продаёт барыга.`),
-      wr("w-mask", "mask", "Бандана", undefined, !!C.maskOn, C.maskOn ? "Лицо закрыто, свидетели тебя не опознают." : "Надеваешь перед делом. Копы запоминают лицо хуже.", () => { if (!X.wearMask(!C.maskOn)) api.toast("Банданы нет, она лежит на чёрном рынке", 1500); }, C.maskOn ? "Снять" : "Надеть"));
+      wr("w-bag", "bagIcon", BAGS[bagKind(C)].n, undefined, bagKind(C) !== "pockets", `${BAGS[bagKind(C)].slots} слотов. Сумку побольше продаёт барыга.`),
+      ...X.masks.all().map((k) => { const on = C.maskOn && X.masks.cur() === k, b = wr("w-" + k, `./tex/masks/${k}.webp`, X.masks.name(k), undefined, X.masks.has(k), `${MASKS[k].desc[0].toUpperCase()}${MASKS[k].desc.slice(1)}. Быстро надеть или снять: клавиша X.`, () => { if (!X.masks.wear(!on, k)) api.toast("Банданы нет, она лежит на чёрном рынке", 1500); }, on ? "Снять" : "Надеть"); if (on) b.classList.add("r3"); return b; }));
     ui.otherBox.hidden = !other; ui.wrap.classList.toggle("two", !!other);
     if (other) {
       const O = other.slots();

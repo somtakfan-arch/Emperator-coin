@@ -83,7 +83,7 @@ export function createPhysics(W = {}) {
     const lim = Math.min(0.56, Math.atan((b.wb * mg * 1.02) / Math.max(1, vf * vf)) + 0.035), beta = sp > 3 ? Math.atan2(b.vr, abs(vf)) : 0; let want = -b.steer * lim; if (vf > 4 && !b.hand && (b.firm || b.loose < 0.15)) want -= clamp(beta, -0.5, 0.5) * 0.75; // сам ловит занос рулём
     b.st += clamp(want - b.st, -h * 3.4, h * 3.4); if (!on) { for (const w of b.wheels) w.rate *= 0.995; b.slip = 0; return; }
     // мотор и тормоза: ускорение вдоль машины
-    const g = b.gas; let a = 0, brake = 0; if (g > 0.02) { if (vf < -0.4) brake = 18; else { a = clamp((b.top * g - vf) * 1.25, -6, b.acc); if (a > 0) a = Math.max(a, Math.min(1.2, (b.top * g - vf) * 4)); } } else if (g < -0.02) { if (vf > 0.6) brake = 19 * -g; else a = -clamp((vf + 6.5) * 1.6, 0, 6.5) * -g; } else brake = Math.min(3 + abs(vf) * 0.22, abs(vf) / h);
+    const g = b.gas; let a = 0, brake = 0; if (g > 0.02) { if (vf < -0.4) brake = 18; else { a = clamp((b.top * g - vf) * 1.25, -6, b.acc * Math.min(1, 30 / Math.max(1, vf))); if (a > 0) a = Math.max(a, Math.min(1.2, (b.top * g - vf) * 4)); } } else if (g < -0.02) { if (vf > 0.6) brake = 19 * -g * (b.brk || 1); else a = -clamp((vf + 6.5) * 1.6, 0, 6.5) * -g; } else brake = Math.min(3 + abs(vf) * 0.22, abs(vf) / h);
     if (b.dead) { a = 0; brake = Math.max(brake, 2.5); } const M = b.m, cs = Math.cos(b.st), sn = Math.sin(b.st); let slipMax = 0;
     for (const w of b.wheels) {
       if (!w.on) { w.slip = 0; w.rate *= 0.99; continue; } const share = w.N / sum, c = w.rear ? 1 : cs, s = w.rear ? 0 : sn, fx = F.fx * c - F.rx * s, fz = F.fz * c - F.rz * s, rx = -fz, rz = fx; // куда смотрит колесо

@@ -21,6 +21,8 @@ const ICONS = {
   camera: "M9 4h6l1.5 2H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h3.5zm3 4a5 5 0 1 0 0 10 5 5 0 0 0 0-10z",
   settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 5v-2l-2.2-.6-.6-1.4 1.1-2-1.4-1.4-2 1.1-1.4-.6L14 4h-2l-.6 2.2-1.4.6-2-1.1-1.4 1.4 1.1 2-.6 1.4L5 11v2l2.2.6.6 1.4-1.1 2 1.4 1.4 2-1.1 1.4.6L12 20h2l.6-2.2 1.4-.6 2 1.1 1.4-1.4-1.1-2 .6-1.4z",
   bag: "M9 6V5a3 3 0 0 1 6 0v1h3.2a1 1 0 0 1 1 .9l1.1 12a2 2 0 0 1-2 2.1H5.7a2 2 0 0 1-2-2.1l1.1-12a1 1 0 0 1 1-.9zm2 0h2V5a1 1 0 0 0-2 0z",
+  tune: "M20.6 6.2l-3.4 3.4-2.8-.6-.6-2.8 3.4-3.4a5.6 5.6 0 0 0-7.2 7.3L3 17.1a2.7 2.7 0 0 0 3.8 3.8l7-7a5.6 5.6 0 0 0 6.8-7.7zM5 19.8a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8z",
+  arms: "M2.5 7.2h17.8l1.2 1.4v2.6h-6.3l-.9 2.6h-3.9L8.6 19.5H4.4L6 12.4 2.5 10.8zM11 11.2l-.7 1.8h2.6l.6-1.8z",
   shadow: "M12 3a7 7 0 0 0-7 7v3.5L3.5 16v2h5v2.5h7V18h5v-2L19 13.5V10a7 7 0 0 0-7-7zm-3 7a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm6 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z",
   market: "M3 4h2.5l2.3 10.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 1.9-1.4L21 8H7M10 21a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm8 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z",
   profile: "M4 20V10h3v10zm6.5 0V4h3v16zM17 20v-7h3v7z",
@@ -38,7 +40,7 @@ const APPS = [
   ["estate", "Жильё", "#4cc178"], ["biz", "Бизнес", "#ffb23f"], ["taxi", "Такси", "#f2c230"], ["shop", "Шмотки", "#e8609a"],
   ["wardrobe", "Гардероб", "#b98cff"], ["cars", "Тачки", "#3f74ff"], ["map", "Карта", "#2a9d9a"], ["addr", "Адреса", "#1f7fd1"], ["bank", "Банк", "#2f8f4a"],
   ["story", "Задания", "#ff7a2f"], ["contacts", "Связи", "#5bc0be"], ["news", "Новости", "#c8352e"], ["camera", "Камера", "#6b6e78"],
-  ["shadow", "Тень", "#5b2a86"], ["market", "Маркет", "#d9a21b"], ["bag", "Сумка", "#8a6430"], ["profile", "Профиль", "#3f9e4a"], ["settings", "Настройки", "#4a4f6b"],
+  ["arms", "Арсенал", "#c8352e"], ["tune", "Тюнинг", "#2a6fd6"], ["shadow", "Тень", "#5b2a86"], ["market", "Маркет", "#d9a21b"], ["bag", "Сумка", "#8a6430"], ["profile", "Профиль", "#3f9e4a"], ["settings", "Настройки", "#4a4f6b"],
 ];
 const svg = (d, size = 26) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path d="${d}"/></svg>`;
 
@@ -652,10 +654,11 @@ export function createPhone(x) {
         const cv = el("img", "ph-car"); cv.alt = "";
         x.carPic(cv, r, x.rideColor(r));
         const c = card(`${r.name} · ${own ? "твоя" : fmt(r.price)}`, `скорость ${r.speed} · ${r.tag}`, cv);
-        const bar = el("div", "ph-speed"); bar.style.setProperty("--v", Math.min(1, r.speed / 27)); c.append(bar);
+        const bar = el("div", "ph-speed"); bar.style.setProperty("--v", Math.min(1, r.speed / 36)); c.append(bar);
         if (own) c.append(row(
           btn(x.C.ride === r.id ? "Ездишь на ней" : "Выбрать", () => { x.C.ride = r.id; x.api.persist(); refresh(); }, { disabled: x.C.ride === r.id }),
           btn("Подать сюда", () => leaveTo(() => { x.C.ride = r.id; x.callCar(); })),
+          btn("Тюнинг", () => leaveTo(() => x.openSalon("tune", r.id))),
         ));
         else { const need = x.life.carLevel(r.price); c.append(row(btn(x.life.level() < need ? `С ${need} уровня` : "Купить", () => { if (x.buyCar(r)) refresh(); }, { main: true, disabled: x.life.level() < need || x.money() < r.price }))); }
         body.append(c);
@@ -764,9 +767,12 @@ export function createPhone(x) {
       for (const [t, text] of list) { const b = el("div", "ph-msg"); b.append(el("b", null, t), el("span", null, text)); body.append(b); }
     },
     // чёрный рынок: точки, спрос дня и заказ закладкой
+    arms() { leaveTo(() => x.armory.open()); },
+    tune() { leaveTo(() => x.openSalon("tune")); },
     shadow(tab = "sell") {
       title.textContent = "Тень";
-      const M = x.market, C = x.C;
+      const M = x.market, C = x.C, wait = x.armory.count();
+      body.append(card(wait ? `Заказ ждёт у барыги, вещей: ${wait}` : "Онлайн-магазин «Арсенал»", wait ? x.armory.lines().join(", ") : "стволы, броня, сумки и маски: заказал здесь, забрал у барыги", row(btn("Открыть магазин", () => leaveTo(() => x.armory.open(wait ? "order" : undefined)), { main: true }))));
       body.append(chips([["sell", "Точки"], ["guns", "Стволы"], ["ammo", "Патроны"], ["gear", "Снаряга"]], tab, (t) => go("shadow", t, false)));
       if (C.drop) body.append(card("Закладка ждёт", "подойди к метке и забери", row(btn("Показать путь", () => leaveTo(() => x.markXZ(C.drop.x, C.drop.z, "Закладка")), { main: true }))));
       if (tab === "sell") {

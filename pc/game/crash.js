@@ -49,10 +49,15 @@ export function createCrash(THREE, Q) {
 
   // ───────── твой руль ─────────
   let was = { x: 0, z: 0, cv: 0, c: null };
+  // закись: горит, пока держишь Shift, потом сама накапливается
+  function nitro(c, T, gas) {
+    const dt = Math.min(0.05, Q.dt()), on = T.nos > 0 && Q.nos() && gas > 0.2 && (P.nos ?? 1) > (P.burn ? 0 : 0.12) && !P.locked; if (!T.nos) { P.nosMax = 0; P.burn = false; return false; }
+    if (on && !P.burn) Q.whoosh?.(c); P.burn = on; P.nosMax = T.nos; P.nos = Math.max(0, Math.min(1, (P.nos ?? 1) + (on ? -dt / T.nos : dt / 13))); if (on) Q.flame?.(c); return on;
+  }
   function drive(gas, steer, hand) {
     const c = P.car, b = take(c), moved = was.c === c && (abs(P.x - was.x) + abs(P.z - was.z) > 0.03); if (was.c !== c) { b.asleep = false; was.c = c; } else if (moved) { const v = b.vf, far = abs(P.x - was.x) + abs(P.z - was.z) > 6; phys.put(b, P.x, P.z, P.dir); if (!far && P.cv === was.cv) { b.vx = -Math.sin(P.dir) * v; b.vz = -Math.cos(P.dir) * v; } }
     if (P.cv !== was.cv) { const k = was.cv ? clamp(P.cv / was.cv, -1, 1) : 0; b.vx *= k; b.vz *= k; } // остановили снаружи: кортеж, перекрытый мост
-    b.firm = true; b.dead = c.hp <= 0; b.top = (c.speed || 15) * Q.carMul() * (c.hp < 25 ? 0.62 : c.hp < 50 ? 0.85 : 1); b.grip = Q.grip() * (c.flat ? 0.75 : 1); b.gas = gas; b.steer = steer; b.hand = hand; if (gas || steer || hand) phys.wakeUp(b);
+    b.firm = true; b.dead = c.hp <= 0; const T = Q.tune(c), N = nitro(c, T, gas); b.brk = T.brk; b.acc0 ??= b.acc; b.acc = b.acc0 * T.acc * (N ? 1.45 : 1); b.top = (c.speed || 15) * T.top * (N ? 1.15 : 1) * Q.carMul() * (c.hp < 25 ? 0.62 : c.hp < 50 ? 0.85 : 1); b.grip = Q.grip() * T.grip * (c.flat ? 0.75 : 1); b.gas = gas; b.steer = steer; b.hand = hand; if (gas || steer || hand) phys.wakeUp(b);
   }
   function sync(c) { const b = c.body; c.x = b.x; c.z = b.z; c.dir = b.dir; c.v = b.vf; }
 

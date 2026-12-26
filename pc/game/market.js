@@ -1,6 +1,6 @@
 // Чёрный рынок: подвалы по всей Москве. Стволы висят на стене, патроны и сумки на стеллаже,
 // барыга скупает награбленное по цене дня. Через телефон можно заказать закладку.
-import { LOOT, CATS, WEAPONS, AMMO, GEAR, BAGS, BAG_ORDER, nameOf } from "./items.js";
+import { LOOT, CATS, WEAPONS, AMMO, GEAR, BAGS, BAG_ORDER, nameOf, bagKind } from "./items.js";
 
 const STOCK = ["knife", "bat", "crowbar", "taser", "osa", "pm", "nagan", "tt", "glock", "deagle", "sawn", "pump", "uzi", "aksu", "ak"];
 const GEARS = ["bandage", "medkit", "mask", "vest1", "vest2", "jammer", "charge"];
@@ -62,8 +62,8 @@ export function createMarket(X) {
       { label: "Назад" }] });
   }
   function buyBag() {
-    const cur = BAG_ORDER.indexOf(C.bag.kind);
-    X.dialog({ title: "Сумки", text: `Сейчас: ${BAGS[C.bag.kind].n.toLowerCase()}, ${BAGS[C.bag.kind].slots} слотов.`, options: [...BAG_ORDER.slice(1).map((k, i) => { const b = BAGS[k], own = i + 1 <= cur, lock = level() < b.lvl; return { label: own ? `${b.n}: есть` : `${b.n}, ${fmt(b.price)}`, sub: lock && !own ? `с ${b.lvl} уровня` : `${b.slots} слотов`, main: i === cur, disabled: own || lock || X.money() < b.price, fn: () => { if (X.pay(b.price)) { bag.setBag(k); api.sfx.big(); api.toast(`${b.n}: ${b.slots} слотов`, 1500); } } }; }), { label: "Назад" }] });
+    const cur = BAG_ORDER.indexOf(bagKind(C));
+    X.dialog({ title: "Сумки", text: `Сейчас: ${BAGS[bagKind(C)].n.toLowerCase()}, ${BAGS[bagKind(C)].slots} слотов.`, options: [...BAG_ORDER.slice(1).map((k, i) => { const b = BAGS[k], own = i + 1 <= cur, lock = level() < b.lvl; return { label: own ? `${b.n}: есть` : `${b.n}, ${fmt(b.price)}`, sub: lock && !own ? `с ${b.lvl} уровня` : `${b.slots} слотов`, main: i === cur, disabled: own || lock || X.money() < b.price, fn: () => { if (X.pay(b.price)) { bag.setBag(k); api.sfx.big(); api.toast(`${b.n}: ${b.slots} слотов`, 1500); } } }; }), { label: "Назад" }] });
   }
 
   // ───────── подвал ─────────
@@ -103,7 +103,7 @@ export function createMarket(X) {
     // стеллаж со снаряжением и сумками у левой стены
     const st = col("#4c5056", 0.45, 0.6), sx = -W / 2 + 0.42;
     for (const z of [-0.9, 2.5]) for (const dx of [-0.24, 0.24]) R.mesh(GEO.box, st, sx + dx, 1.05, z, 0.04, 2.1, 0.04); for (const y of [0.25, 0.95, 1.6]) R.mesh(GEO.box, st, sx, y, 0.8, 0.56, 0.035, 3.5); R.boxes.push([-W / 2, -1.0, sx + 0.3, 2.6, 2.1]);
-    BAG_ORDER.slice(1).forEach((k, i) => { const b = kit.bagModel(k); b.position.set(sx + 0.05, 0.95 + 0.02, -0.5 + i * 0.85); const bb = new THREE.Box3().setFromObject(b); b.position.y += 0.97 - bb.min.y; b.position.z += (-0.5 + i * 0.85) - (bb.min.z + bb.max.z) / 2; b.position.x += sx - (bb.min.x + bb.max.x) / 2; R.root.add(b); });
+    BAG_ORDER.slice(1).forEach((k, i) => { const b = kit.bagModel(k); if (k === "huge") { b.rotation.y = Math.PI / 2; const q = new THREE.Box3().setFromObject(b); b.position.set(sx + 0.1 - (q.min.x + q.max.x) / 2, 0.01 - q.min.y, 3.12 - (q.min.z + q.max.z) / 2); R.root.add(b); return; } /* большой стоит на полу */ b.position.set(sx + 0.05, 0.95 + 0.02, -0.5 + i * 0.85); const bb = new THREE.Box3().setFromObject(b); b.position.y += 0.97 - bb.min.y; b.position.z += (-0.5 + i * 0.85) - (bb.min.z + bb.max.z) / 2; b.position.x += sx - (bb.min.x + bb.max.x) / 2; R.root.add(b); });
     let gz = -0.7; for (const id of ["medkit", "medkit", "bandage", "mask", "vest1", "vest2", "jammer", "charge", "medkit"]) { const m = items.model(id), bb = new THREE.Box3().setFromObject(m), s = bb.getSize(new THREE.Vector3()); m.position.set(sx, 1.62 - bb.min.y, gz + s.z / 2); m.rotation.y = Math.PI / 2; R.root.add(m); gz += Math.max(0.24, Math.max(s.x, s.z) + 0.05); if (gz > 2.3) break; }
     for (let i = 0; i < 4; i++) R.mesh(GEO.box, crate, sx, 0.45, -0.5 + i * 0.85, 0.44, 0.36, 0.6);
     S.acts.push({ x: sx + 0.85, z: 0.0, r: 0.9, label: "Сумки", fn: buyBag }, { x: sx + 0.85, z: 1.7, r: 0.9, label: "Снаряжение и броня", fn: buyGear }, { x: 1.9, z: wz + 1.0, r: 0.7, label: "Патроны", fn: buyAmmo });
@@ -112,7 +112,9 @@ export function createMarket(X) {
     const cash = col("#7d9a72", 0.8); for (let i = 0; i < 11; i++) R.mesh(GEO.box, cash, tx0 - 0.6 + (i % 4) * 0.17, 0.82 + Math.floor(i / 4) * 0.025, tz0 + 0.05, 0.15, 0.024, 0.07, (i % 3) * 0.05);
     const lp = items.model("laptop"); lp.position.set(tx0 + 0.45, 0.805, tz0 - 0.05); R.root.add(lp); const ig = items.model("ingot"); ig.position.set(tx0 + 0.02, 0.805, tz0 + 0.2); R.root.add(ig); const cm = items.model("camera"); cm.position.set(tx0 - 0.1, 0.805, tz0 - 0.2); R.root.add(cm);
     F.painting(R, 3.7, 1.6, -D / 2 + 0.12, 0, 17); F.boxes(R, W / 2 - 0.8, 1.3, 5); F.sofa(R, -0.6, D / 2 - 0.62, Math.PI, "#4a3a30", 2.0); F.poster(R, 1.4, 1.55, D / 2 - 0.12, Math.PI, "#1b1b1f", "#ffb84a", "ТЕНЬ");
-    S.acts.push({ x: tx0, z: tz0 + 0.95, r: 1.1, label: "Барыга: сбыть товар", fn: talk });
+    S.acts.push({ x: tx0, z: tz0 + 0.95, r: 1.1, get label() { const n = X.armory?.count() || 0; return n ? `Забрать заказ, вещей: ${n}` : "Барыга: сбыть товар"; }, fn: talk });
+    // заказы из интернета лежат коробками у стола
+    if (X.armory?.count()) { const cb = col("#b08a5c", 0.86), tape = col("#d8cfae", 0.5); for (const [x, y, z, w, h, d, r] of [[4.12, 0.2, -0.95, 0.52, 0.4, 0.42, 0.08], [4.14, 0.55, -0.93, 0.42, 0.3, 0.36, -0.14], [4.1, 0.16, -0.3, 0.44, 0.32, 0.4, 0.3]]) { R.mesh(GEO.box, cb, x, y, z, w, h, d, r); R.mesh(GEO.box, tape, x, y, z, w * 1.004, h * 1.004, 0.055, r); } R.boxes.push([3.85, -1.2, 4.4, -0.1, 0.6]); }
     // люди: барыга за столом и его охранник у двери
     const mkMan = (o, x, z, dir) => { const rig = kit.makeHuman(o); R.scene.add(rig.root); const p = { rig, x, z, dir, hdir: dir, phase: Math.random() * 6, state: "idle", hands: false, seed: Math.random() * 9 }; S.people.push(p); return p; };
     mkMan({ top: "#2a2d33", pants: "#1b1d22", skin: "#d9a882", hair: "#1b1410", look: "jacket", beard: true, hat: "cap", hatColor: "#1b1b1f", chain: true, watch: true }, tx0, tz0 - 0.78, Math.PI);
@@ -142,7 +144,8 @@ export function createMarket(X) {
   }
   function talk() {
     X.dialog({ title: "Барыга", text: `Сегодня в цене ${CATS[hot()]}. Беру из сумки${sources().length > 1 ? " и из твоего багажника" : "; подгонишь тачку к дверям, возьму и из багажника"}.`, options: [
-      { label: "Сбыть товар", main: true, fn: () => sell(RATE, "Барыга", true) }, { label: "Патроны", fn: buyAmmo }, { label: "Снаряжение и броня", fn: buyGear }, { label: "Сумки", fn: buyBag }, { label: "Уйти" } ] });
+      ...(X.armory?.count() ? [{ label: "Забрать заказ", sub: X.armory.lines().join(", "), main: true, fn: () => X.armory.take() }] : []),
+      { label: "Сбыть товар", main: !X.armory?.count(), fn: () => sell(RATE, "Барыга", true) }, { label: "Патроны", fn: buyAmmo }, { label: "Снаряжение и броня", fn: buyGear }, { label: "Маски", fn: () => X.masks.shop("Маски", ["bandana", "balaclava", "coon", "bear", "matr"]) }, { label: "Сумки", fn: buyBag }, { label: "Уйти" } ] });
   }
 
   // ───────── закладка по телефону ─────────

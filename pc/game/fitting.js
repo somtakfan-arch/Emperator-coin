@@ -14,7 +14,7 @@ const FULL = [0.91, 2.2];
 
 let S = null; // студия, создаётся один раз
 const pics = new Map(), SZ = 264;
-function studio(THREE) {
+export function studio(THREE) {
   if (S) return S;
   const s = new THREE.Scene(), pts = [new THREE.Vector2(0.01, 0), new THREE.Vector2(5, 0)]; for (let i = 1; i <= 14; i++) { const a = -Math.PI / 2 + (i / 14) * (Math.PI / 2); pts.push(new THREE.Vector2(5 + Math.cos(a) * 3, 3 + Math.sin(a) * 3)); } pts.push(new THREE.Vector2(8, 9));
   const wall = new THREE.Mesh(new THREE.LatheGeometry(pts, 72), new THREE.MeshStandardMaterial({ color: "#9b9ea4", roughness: 0.92, side: THREE.DoubleSide })), disc = new THREE.Mesh(new THREE.CylinderGeometry(0.86, 0.88, 0.04, 96), new THREE.MeshStandardMaterial({ color: "#74777d", roughness: 0.42, metalness: 0.25 })), rim = new THREE.Mesh(new THREE.TorusGeometry(0.872, 0.006, 6, 120).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#c6ff2e" }));
@@ -23,7 +23,7 @@ function studio(THREE) {
   const a = new THREE.DirectionalLight("#bcd4ff", 1.5); a.position.set(3.4, 2.6, 3.2); s.add(a); const b = new THREE.DirectionalLight("#ffd9b0", 0.7); b.position.set(-3.4, 1.4, 2.4); s.add(b);
   S = { s, set, key, cam: new THREE.PerspectiveCamera(24, 1, 0.1, 40), pc: new THREE.PerspectiveCamera(16, 1, 0.1, 20), turn: new THREE.Group(), stand: new THREE.Group(), hero: null, rt: null, lut: null, hv: new THREE.Vector3() }; s.add(S.turn, S.stand); return S;
 }
-const tall = (h) => { h.root.updateMatrixWorld(true); return (S.hv.setFromMatrixPosition(h.head.matrixWorld).y - h.root.position.y) / 1.56; }; // женская фигура ниже: сдвигаем камеру
+export const tall = (h) => { h.root.updateMatrixWorld(true); return (S.hv.setFromMatrixPosition(h.head.matrixWorld).y - h.root.position.y) / 1.56; }; // женская фигура ниже: сдвигаем камеру
 
 // ───────── картинка вещи: надеваем её на манекен и снимаем крупно ─────────
 // o: { THREE, makeHuman, pose, look(wear, body), kit: { renderer, TX } }. Нужна и примерочной, и магазину в телефоне. root — что прокручивается
