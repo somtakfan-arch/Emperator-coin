@@ -222,9 +222,9 @@ void main() { vec2 u = vU; float t = uTime + vS; float w = n(vec2(u.x * 5.0, u.y
   car("solaris", "#4c504a", 4.6, 15.5, 1.25); car("diga", "#6b6256", -14.2, 4.6, 1.75); car("niva", "#3c4a3a", 13.6, 11.4, -0.5);
 
   // ───────── стены для ног, пуль и камеры ─────────
-  const wall = (x0, z0, x1, z1, h) => { const c = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map((p) => W(...p)); for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; G.addSeg(a[0], a[1], b[0], b[1], { h, hub: true }); } };
+  const wall = (x0, z0, x1, z1, h) => { const c = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map((p) => W(...p)), o = { h, hub: true }; for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4]; G.addSeg(a[0], a[1], b[0], b[1], o); } };
   wall(-13.1, -9, 14.1, 0.45, 9); wall(16, -1.7, 27, -1.3, 3.7); wall(10.4, 1.3, 15.5, 2.65, 1.6);
-  for (const w of motors.walls) { const h = w[w.length - 1], q = w.slice(0, -1).map((p) => W(...motors.at(...p))), n = q.length > 2 ? q.length : 1; for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % q.length]; G.addSeg(a[0], a[1], b[0], b[1], { h, hub: true }); } }
+  for (const w of motors.walls) { const h = w[w.length - 1], q = w.slice(0, -1).map((p) => W(...motors.at(...p))), n = q.length > 2 ? q.length : 1, o = { h, hub: true, basin: n < 2 }; for (let i = 0; i < n; i++) { const a = q[i], b = q[(i + 1) % q.length]; G.addSeg(a[0], a[1], b[0], b[1], o); } }
   // то же для sight.js: за баром, стеной с росписью и ангаром ничего не видно, значит, и рисовать не надо
   const occ = [], shut = (a, b, h) => occ.push(...a, ...b, h, ...b, ...a, h); for (const [x0, x1, h] of PARTS) { const c = [[x0 + 0.05, -8.9], [x1 - 0.05, -8.9], [x1 - 0.05, -0.2], [x0 + 0.05, -0.2]].map((p) => W(...p)); for (let i = 0; i < 4; i++) shut(c[i], c[(i + 1) % 4], h - 0.1); }
   shut(W(16.05, -1.5), W(26.95, -1.5), 3.6); { const [a, b] = motors.walls[0]; shut(W(...motors.at(...a)), W(...motors.at(...b)), 5.4); }

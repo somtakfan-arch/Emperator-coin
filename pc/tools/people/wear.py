@@ -82,8 +82,8 @@ class Piece:
     # ── места на ткани ──
     def at(s, w, x, y, soft=False, side=None):
         """точка выкройки → место, нормаль, веса. x со знаком: + справа, − слева. Для рукава side='R'/'L'"""
-        x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float)); sh = x.shape; x, y = x.ravel(), y.ravel(); q = np.stack([np.abs(x) if side is None else x, y], 1); D = s.tri[w]; t = D.find_simplex(q); bad = t < 0
-        if bad.any(): j = cKDTree(D.points).query(q[bad])[1]; c = D.points[D.simplices].mean(1); t[bad] = [np.argmin(np.where((D.simplices == i).any(1), ((c - p) ** 2).sum(1), 9)) for i, p in zip(j, q[bad])]
+        x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float)); sh = x.shape; x, y = x.ravel(), y.ravel(); q = np.stack([np.abs(x) if side is None else x, y], 1); D = s.tri[w]; t = D.find_simplex(q); flat = np.isnan(D.transform).any((1, 2)); bad = (t < 0) | flat[t]  # вытянутые в нитку треугольники по краю не годятся
+        if bad.any(): j = cKDTree(D.points).query(q[bad])[1]; c = D.points[D.simplices].mean(1); t[bad] = [np.argmin(np.where((D.simplices == i).any(1) & ~flat, ((c - p) ** 2).sum(1), 9)) for i, p in zip(j, q[bad])]
         M = D.transform[t]; u = np.einsum('nij,nj->ni', M[:, :2], q - M[:, 2]); B = np.c_[u, 1 - u.sum(1)]
         if bad.any(): B = np.where(bad[:, None], np.clip(B, -0.6, 1.6), B); B /= B.sum(1, keepdims=True)
         V = D.simplices[t]; X, N = (s.soft, s.Ns) if soft else (s.X, s.N); I = {k: s.B.I[w + k].ravel() for k in 'RL'}; r = (x >= 0) if side is None else np.full(len(x), side == 'R'); J = np.where(r[:, None], I['R'][V], I['L'][V]); g = lambda A: (A[J] * B[..., None]).sum(1); return g(X).reshape(*sh, 3), unit(g(N)).reshape(*sh, 3), g(s.W).reshape(*sh, 27)

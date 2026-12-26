@@ -34,7 +34,7 @@ export function createFalls(THREE, Q) {
   function check(w, dt, d) {
     for (const h of hulls) {
       if ((h.lane && w !== P) || h.sp < 0.4 || h.R[4] < 0.4) continue; const reach = h.L / 2 + 1 + h.sp * 0.95, ax = w.x - h.x, az = w.z - h.z; if (abs(ax) > reach || abs(az) > reach) continue; if (w === P && h.who === P.car) continue;
-      const [u, v] = local(h, w.x, w.z), vu = h.R[0] * h.vx + h.R[2] * h.vz, vv = h.R[6] * h.vx + h.R[8] * h.vz, r = 0.2;
+      if (w === P && P.y > 0.55) continue; const [u, v] = local(h, w.x, w.z), vu = h.R[0] * h.vx + h.R[2] * h.vz, vv = h.R[6] * h.vx + h.R[8] * h.vz, r = 0.2;
       const x0 = -h.hw - r + Math.min(0, vu * dt * 1.4), x1 = h.hw + r + Math.max(0, vu * dt * 1.4), y0 = -h.L / 2 - r + Math.min(0, vv * dt * 1.4), y1 = h.L / 2 + r + Math.max(0, vv * dt * 1.4);
       if (u > x0 && u < x1 && v > y0 && v < y1) {
         const end = abs(v) > h.L / 2 - 0.35, s = end ? Math.max(0, vv * Math.sign(v)) : Math.max(0, vu * Math.sign(u)); if (s < 0.3) continue; if (s < 2.1) { shove(w, h, u, v, s, dt); continue; } hit(w, h, s, u, v); return true;
@@ -67,7 +67,7 @@ export function createFalls(THREE, Q) {
     if (c === P.car) { Q.jolt(clamp(s / 26, 0.08, 0.5), { nx: -h.vx / (h.sp || 1), ny: 0, nz: -h.vz / (h.sp || 1) }); crash.hurt(c, { dv: 2.2 + s * 0.12 }, 2); }
     if (mine) guilt(w, s, hard); if (hard || Math.random() < 0.5) fear(w.x, w.z, hard);
   }
-  const walk = (w) => { const v = w === P ? (P.moving ? P.speed || 0 : 0) : w.rig ? (w.state === "walk" ? w.speed || 1.2 : w.state === "down" || w.stand ? 0 : 4.5) : w.mode === "walk" ? w.spd : w.mode === "flee" || w.mode === "run" ? 4.4 : 0, s = Math.min(8.4, v); return [-Math.sin(w.dir) * s, 0, -Math.cos(w.dir) * s]; };
+  const walk = (w) => { if (w === P) return P.moving || P.air ? [P.vx || 0, P.air ? P.air.v : 0, P.vz || 0] : [0, 0, 0]; const v = w.rig ? (w.state === "walk" ? w.speed || 1.2 : w.state === "down" || w.stand ? 0 : 4.5) : w.mode === "walk" ? w.spd : w.mode === "flee" || w.mode === "run" ? 4.4 : 0, s = Math.min(8.4, v); return [-Math.sin(w.dir) * s, 0, -Math.cos(w.dir) * s]; };
   // водитель, который кого-то сбил, встаёт
   function brake(c, h, s) { const b = c.body || crash.take(c, c.v || 0); if (c !== P.car && c.state !== "chase") { c.wait = Math.max(c.wait || 0, rnd(2.5, 5)); if (Math.random() < 0.5) say(any("horn", 2), { v: 0.35, x: c.x, z: c.z, ref: 8 }); } const k = Math.min(0.12, (62 * s) / (b.m * Math.max(1, h.sp))); b.vx *= 1 - k; b.vz *= 1 - k; }
   function guilt(w, s, hard) {
@@ -114,7 +114,7 @@ export function createFalls(THREE, Q) {
     LIVE.flush(Q.renderer);
   }
   // на полном бегу врезался в прохожего
-  function barge() { const fx = -Math.sin(P.dir), fz = -Math.cos(P.dir); for (const L of [Q.crowd().people, npcs]) for (const w of L) { if (w.dead || w.doll || w.state === "down" || (w.y || 0) > 0.5 || w.kind === "parade" || w.gang || w.goon || w.thief) continue; const dx = w.x - P.x, dz = w.z - P.z, d = hyp(dx, dz); if (d > 0.72 || (dx * fx + dz * fz) / (d || 1) < 0.72 || w.dodge > T) continue; w.dodge = T + 2.5; say(any("thud", 3), { v: 0.4, rate: 1.15, x: w.x, z: w.z, ref: 5 }); const e = down(w, { v: [fx * 3.4, 0.7, fz * 3.4], lie: rnd(0.3, 1), quick: 1.6, self: true }); if (e) { push(e, { x: w.x, y: 1.25, z: w.z, v: [fx * 2.4, 0.2, fz * 2.4], rest: 0 }); if (w.cop) { X.addHeat(0.7); w.back = "chase"; } } if (Math.random() < 0.5) voice(w, 0.6, true); else setTimeout(() => curse(w), 700); P.stamina = Math.max(0, P.stamina - 7); Q.jolt(0.12, { nx: fx, ny: 0, nz: fz }); return; } }
+  function barge() { const v0 = hyp(P.vx || 0, P.vz || 0), fx = v0 > 1 ? P.vx / v0 : -Math.sin(P.dir), fz = v0 > 1 ? P.vz / v0 : -Math.cos(P.dir); for (const L of [Q.crowd().people, npcs]) for (const w of L) { if (w.dead || w.doll || w.state === "down" || (w.y || 0) > 0.5 || w.kind === "parade" || w.gang || w.goon || w.thief) continue; const dx = w.x - P.x, dz = w.z - P.z, d = hyp(dx, dz); if (d > 0.72 || (dx * fx + dz * fz) / (d || 1) < 0.72 || w.dodge > T) continue; w.dodge = T + 2.5; say(any("thud", 3), { v: 0.4, rate: 1.15, x: w.x, z: w.z, ref: 5 }); const e = down(w, { v: [fx * 3.4, 0.7, fz * 3.4], lie: rnd(0.3, 1), quick: 1.6, self: true }); if (e) { push(e, { x: w.x, y: 1.25, z: w.z, v: [fx * 2.4, 0.2, fz * 2.4], rest: 0 }); if (w.cop) { X.addHeat(0.7); w.back = "chase"; } } if (Math.random() < 0.5) voice(w, 0.6, true); else setTimeout(() => curse(w), 700); P.stamina = Math.max(0, P.stamina - 7); Q.jolt(0.12, { nx: fx, ny: 0, nz: fz }); return; } }
   function move(e, dt) {
     const d = e.d, w = e.w; e.t += dt;
     if (e.st === "fall" || e.st === "lie") {

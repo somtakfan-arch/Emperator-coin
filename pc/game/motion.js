@@ -83,14 +83,14 @@ export function createMotion(THREE, SKEL, NAMES) {
   function lifts(sx) {
     const J = SKEL[sx].J, leg = J[0][1], L = {}, G = {}, P = {}; const FKL = ["hips", "legL", "shinL", "footL", "legR", "shinR", "footR"];
     for (const [n, c] of Object.entries(CLIPS)) {
-      const a = new Float32Array(c.n); if (c.kind === "rise") { L[n] = a; continue; } if (c.sit) { L[n] = a.fill(SEAT[sx] / leg - 1); continue; }
+      const a = new Float32Array(c.n); if (c.kind === "rise") { L[n] = a; continue; } const air = c.kind === "jump" ? [Math.floor(c.a * c.n), Math.min(c.n - 1, Math.ceil(c.b * c.n))] : null; if (c.sit) { L[n] = a.fill(SEAT[sx] / leg - 1); continue; }
       for (let i = 0; i < c.n; i++) {
         let low = 9;
         for (const b of FKL) { const k = JOINTS.indexOf(b) * 4 + i * NJ * 4, p = b === "hips" ? null : b.startsWith("leg") ? "hips" : (b.startsWith("shin") ? "leg" : "shin") + b.slice(-1); qA.set(c.q[k], c.q[k + 1], c.q[k + 2], c.q[k + 3]).normalize(); const g = (G[b] ||= new THREE.Quaternion()), o = (P[b] ||= new THREE.Vector3()), A = J[BI[b]]; if (!p) { g.copy(qA); o.set(0, A[1] + c.p[i * 3 + 1] / 32000 * leg, 0); } else { const B = J[BI[p]]; v.set(A[0] - B[0], A[1] - B[1], A[2] - B[2]).applyQuaternion(G[p]); o.copy(P[p]).add(v); g.copy(G[p]).multiply(qA); } }
         for (const s of "LR") { const A = J[BI["foot" + s]], T = J[BI["toe" + s]]; for (const [dx, dy, dz] of [[0, -A[1], 0.05], [T[0] - A[0], -A[1], T[2] - A[2]], [T[0] - A[0], -A[1], (T[2] - A[2]) * 1.45]]) low = Math.min(low, v.set(dx, dy, dz).applyQuaternion(G["foot" + s]).add(P["foot" + s]).y); }
         a[i] = -low;
       }
-      const run = /jog|sprint|run/.test(n); if (run) { const b = [...a].sort((x, y) => x - y)[Math.floor(c.n * 0.93)]; a.fill(b); } else { const b = a.slice(); for (let i = 0; i < c.n; i++) { let s = 0; for (let k = -2; k <= 2; k++) s += b[(i + k + c.n) % c.n]; a[i] = s / 5; } }
+      const run = /jog|sprint|run/.test(n); if (air) { for (let i = air[0] + 1; i < air[1]; i++) a[i] = a[air[0]] + ((a[air[1]] - a[air[0]]) * (i - air[0])) / (air[1] - air[0]); } else if (run) { const b = [...a].sort((x, y) => x - y)[Math.floor(c.n * 0.93)]; a.fill(b); } else { const b = a.slice(); for (let i = 0; i < c.n; i++) { let s = 0; for (let k = -2; k <= 2; k++) s += b[(i + k + c.n) % c.n]; a[i] = s / 5; } }
       for (let i = 0; i < c.n; i++) a[i] = (a[i] + (c.up || 0)) / leg; L[n] = a; // up: на коньках человек выше на лезвие
     }
     return L;
@@ -112,17 +112,54 @@ export function createMotion(THREE, SKEL, NAMES) {
     if (o.hero) { w = "walkFast"; i = "idle"; } else if (o.cop) { w = r % 3 ? "walkFast" : "walkProud"; i = r % 2 ? "idleProud" : "idleCop"; } else if (o.old) { w = "walkSad"; i = "idleOld"; }
     return { sx: f ? "f" : "m", walk: w, idle: i, ph: (r % 97) / 97, it: (r % 31) / 3, sp: 0, x: null, z: 0, t: 0, act: null, actK: 0, leg: SKEL[f ? "f" : "m"].J[0][1] };
   }
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), qY = new THREE.Quaternion(), qP = new THREE.Quaternion(), qI = new THREE.Quaternion();
+  // Ноги отдельно от взгляда (h.twist): тело смотрит за мышкой, таз и ступни повёрнуты туда, куда идём. Пятится — ноги идут назад.
+  // Стоит — ступни остаются на месте, пока тело не довернётся заметно, потом переступают
+  function feet(h, a, dt, dx, dz, s) {
+    const yaw = h.root.rotation.y; if (a.fy === undefined || a.lost) { a.fy = yaw; a.back = a.turn = a.rest = 0; } a.lost = false;
+    if (s > 0.3 && dx * dx + dz * dz > 1e-7) {
+      let o = wrap(Math.atan2(-dx, -dz) - yaw); const back = Math.abs(o) > (a.back ? 1.5 : 1.8) ? 1 : 0; if (back) o = wrap(o + Math.PI); if (back !== a.back) { a.back = back; a.flip = 0; } a.fy += wrap(yaw + o - a.fy) * (1 - Math.exp(-dt * 13)); a.turn = a.rest = 0;
+    } else {
+      const e = wrap(yaw - a.fy); a.rest = Math.abs(e) > 0.1 ? a.rest + dt : 0; if (Math.abs(e) > 0.72 || a.rest > 0.8) a.turn = 1; if (a.turn) { a.fy += Math.sign(e) * Math.min(Math.abs(e), dt * (3.2 + Math.abs(e) * 5)); if (Math.abs(e) < 0.03) a.turn = 0; }
+    }
+    const tw = Math.max(-1.15, Math.min(1.15, wrap(a.fy - yaw))); a.fy = yaw + tw; a.stepK = (a.stepK || 0) + ((a.turn ? 1 : 0) - (a.stepK || 0)) * Math.min(1, dt * 9); return tw;
+  }
+  // таз повернуть на tw, а поясница и грудь возвращают верх обратно
+  function split(h, tw) {
+    if (Math.abs(tw) < 0.004) return; const B = h.bones, H = B[BI.hips].quaternion; H.premultiply(qY.setFromAxisAngle(UP, tw)); qP.copy(H);
+    for (const [n, k] of [["spine", 0.45], ["chest", 0.55]]) { const q = B[BI[n]].quaternion; q.premultiply(qP).premultiply(qY.setFromAxisAngle(UP, -tw * k)).premultiply(qI.copy(qP).invert()); qP.multiply(q); }
+  }
+  // голова смотрит туда же, куда игрок
+  function gaze(h, yaw, nod) { const B = h.bones; for (const [n, k] of [["neck", 0.4], ["head", 0.6]]) { const q = B[BI[n]].quaternion; q.premultiply(qY.setFromAxisAngle(UP, yaw * k)); q.multiply(qI.setFromAxisAngle(qX, nod * k)); } }
+  const qX = new THREE.Vector3(1, 0, 0);
+  // Прыжок (h.air = { on, s, run }): s — где мы в полёте, 0 отрыв, 1 касание, считает физика. После касания доигрывается приземление. Возвращает вес прыжка
+  const LEGS = ["legL", "shinL", "legR", "shinR"].map((n) => JOINTS.indexOf(n) * 4), JW = { in: 24 };
+  const alike = (q, i, r, j) => { let s = 0; for (const k of LEGS) { const x = i * NJ * 4 + k, y = j * NJ * 4 + k; s += Math.abs(q[x] * r[y] + q[x + 1] * r[y + 1] + q[x + 2] * r[y + 2] + q[x + 3] * r[y + 3]) / 1.024e9; } return s; };
+  const SYNC = {}; // с какого шага бежать дальше, когда приземлился
+  function syncOf(name) { if (SYNC[name] !== undefined) return SYNC[name]; const c = CLIPS[name], g = CLIPS.sprint; let best = -1, at = 0; for (let j = 0; j < g.n; j++) { const v = alike(c.q, c.n - 1, g.q, j); if (v > best) { best = v; at = j; } } return (SYNC[name] = at / g.n); }
+  function leap(h, a, dt, s) {
+    const J = h.air; if (!J || (!J.on && !a.jp)) { a.jw = 0; return 0; } const U = CLIPS.jumpUp, N = CLIPS.jumpRun; if (!U || !N) return 0;
+    if (J.on) {
+      if (!a.jp || a.jn !== J.n) { a.jp = 1; a.jn = J.n; a.jr = J.run; a.jl = 0; const g = CLIPS.sprint, j = Math.floor((a.ph - Math.floor(a.ph)) * g.n), i = Math.floor(N.a * N.n); a.jm = J.run > 0.2 && alike(CLIPS.jumpRunM.q, i, g.q, j) > alike(N.q, i, g.q, j) ? "jumpRunM" : "jumpRun"; }
+      a.js = J.s; a.jw += (1 - a.jw) * (1 - Math.exp(-dt * JW.in));
+    } else {
+      if (!a.jl) { a.jT = s > 1 ? 0.34 : 0.52; if (a.jr > 0.3) a.ph = syncOf(a.jm) - (a.jT * s) / Math.max(0.3, CLIPS.sprint.stride * a.leg); a.jw = Math.max(a.jw, 0.6); a.j0 = a.jw; } a.jl += dt; const u = a.jl / a.jT; if (u >= 1) { a.jp = 0; a.jw = 0; return 0; } a.js = 1 + u; a.jw = a.j0 * (1 - sm(s > 1 ? 0.15 : 0.35, 1, u));
+    }
+    return a.jw;
+  }
+  const jumpT = (c, s) => Math.min(1 - 1.01 / c.n, s <= 1 ? c.a + (c.b - c.a) * s : c.b + (1 - c.b) * (s - 1));
   // поставить человека в кадр: gait 0 стоит, иначе идёт; скорость берём из настоящего перемещения
   function pose(h, gait) {
     if (h.skate > 0.01) return glide(h, gait);
-    const a = (h.an ||= setup(h)), now = performance.now(), dt = a.t ? Math.min(0.1, Math.max(0.001, (now - a.t) / 1000)) : 0.016, R = h.root.position; a.t = now; let d = 0; if (a.x !== null) { d = Math.hypot(R.x - a.x, R.z - a.z); if (d > 2.5) d = 0; } a.x = R.x; a.z = R.z;
+    const a = (h.an ||= setup(h)), now = performance.now(), dt = a.t ? Math.min(0.1, Math.max(0.001, (now - a.t) / 1000)) : 0.016, R = h.root.position; a.t = now; let d = 0, mx = 0, mz = 0; if (a.x !== null) { mx = R.x - a.x; mz = R.z - a.z; d = Math.hypot(mx, mz); if (d > 2.5) { d = 0; a.lost = true; } } a.x = R.x; a.z = R.z;
     const want = gait < 0.02 ? 0 : h.speed ?? Math.min(9, d / dt); a.sp += (want - a.sp) * Math.min(1, dt * (want < a.sp ? 9 : 7)); const s = a.sp, L = liftOf(a.sx);
-    const wk = CLIPS[a.walk], jg = CLIPS.jog, sp = CLIPS.sprint, run = sm(1.9, 3.1, s), fast = sm(3.4, 5.2, s), still = 1 - sm(0.04, 0.4, s);
-    const natural = ((wk.stride * (1 - run) + jg.stride * run) * (1 - fast) + sp.stride * fast) * a.leg, amp = Math.max(1, Math.min(1.42, s / (natural * 1.55))), stride = natural * amp * (run > 0.5 ? 1 : Math.max(0.72, Math.min(1.25, 0.6 + s * 0.33)));
-    if (s > 0.02) a.ph += (h.speed != null ? s * dt : Math.max(d, s * dt * 0.5)) / Math.max(0.3, stride); a.it += dt; begin();
-    const id = CLIPS[a.act || a.idle]; if (still > 0) add(id, a.it / id.sec, still, L[a.act || a.idle]);
-    if (still < 1) { const m = 1 - still; add(wk, a.ph / wk.cyc, m * (1 - run), L[a.walk]); add(jg, a.ph / jg.cyc, m * run * (1 - fast), L.jog); add(sp, a.ph / sp.cyc, m * fast, L.sprint); }
-    apply(h, a, 1 + (amp - 1) * run);
+    const tw = h.twist ? feet(h, a, dt, mx, mz, s) : 0, wk = CLIPS[a.back ? "back" : a.walk], jg = CLIPS.jog, sp = CLIPS.sprint, run = sm(1.9, 3.1, s), fast = sm(3.4, 5.2, s) * (1 - (a.back || 0)), still = (1 - sm(0.04, 0.4, s)) * (1 - 0.5 * (a.stepK || 0));
+    const natural = ((wk.stride * (1 - run) + jg.stride * run) * (1 - fast) + sp.stride * fast) * a.leg, amp = a.back ? 0.62 : Math.max(1, Math.min(1.42, s / (natural * 1.55))), stride = natural * amp * (run > 0.5 ? 1 : Math.max(0.72, Math.min(1.25, 0.6 + s * 0.33)));
+    if (s > 0.02) a.ph += ((h.speed != null ? s * dt : Math.max(d, s * dt * 0.5)) / Math.max(0.3, stride)) * (a.back ? -1 : 1); if (a.stepK > 0.02 && s < 0.4) a.ph += dt * 1.7 * a.stepK; a.it += dt; begin();
+    const jw = h.air ? leap(h, a, dt, s) : 0, G = 1 - jw; if (jw > 0) { add(CLIPS.jumpUp, jumpT(CLIPS.jumpUp, a.js), jw * (1 - a.jr), L.jumpUp); add(CLIPS[a.jm], jumpT(CLIPS[a.jm], a.js), jw * a.jr, L[a.jm]); }
+    const id = CLIPS[a.act || a.idle]; if (still > 0) add(id, a.it / id.sec, still * G, L[a.act || a.idle]);
+    if (still < 1) { const m = (1 - still) * G; add(wk, (a.back ? -a.ph : a.ph) / wk.cyc, m * (1 - run), L[a.back ? "back" : a.walk]); add(jg, a.ph / jg.cyc, m * run * (1 - fast), L.jog); add(sp, a.ph / sp.cyc, m * fast, L.sprint); }
+    apply(h, a, 1 + (amp - 1) * run * G); if (tw) split(h, tw); if (h.gaze || h.nod) gaze(h, h.gaze || 0, h.nod || 0);
   }
   // герой на коньках: толкается, пока жмёшь, иначе катится, ноги почти вместе
   function glide(h, gait) {
@@ -131,7 +168,7 @@ export function createMotion(THREE, SKEL, NAMES) {
     begin(); const k = h.skate, m = 0.35 + 0.65 * Math.min(1, v / 2.5), L = liftOf(a.sx), id = CLIPS[a.act || a.idle]; add(c, a.sk, k * m, L.skate); if (k * m < 0.999) add(id, a.it / id.sec, 1 - k * m, L[a.act || a.idle] + (k > 0.5 ? c.up * k : 0)); apply(h, a, 1);
   }
   function apply(h, a, amp) {
-    const B = h.bones, F = fixOf(a.sx); for (let n = 0; n < NJ; n++) { const k = n * 4; qA.set(out[k], out[k + 1], out[k + 2], out[k + 3]).normalize(); const nm = JOINTS[n]; if (amp > 1.01 && (nm.startsWith("leg") || nm.startsWith("arm"))) { qB.copy(qA); qA.copy(id).slerp(qB, 1 + (amp - 1) * (nm[0] === "l" ? 1 : 0.6)); } B[IDX[n]].quaternion.copy(turn(qA, F[n])); }
+    const B = h.bones, F = fixOf(a.sx); for (let n = 0; n < NJ; n++) { const k = n * 4; qA.set(out[k], out[k + 1], out[k + 2], out[k + 3]).normalize(); const nm = JOINTS[n]; if ((amp > 1.01 || amp < 0.99) && (nm.startsWith("leg") || nm.startsWith("arm"))) { qB.copy(qA); qA.copy(id).slerp(qB, 1 + (amp - 1) * (nm[0] === "l" ? 1 : 0.6)); } B[IDX[n]].quaternion.copy(turn(qA, F[n])); }
     const o = h.base, l = a.leg / Math.max(0.5, sum); h.hips.position.set(o.x + off[0] * l, o.y + off[1] * l, o.z + off[2] * l); h.inner.position.set(0, 0, 0); h.inner.rotation.set(0, 0, 0);
     for (const s of [0, 1]) { const q = s ? 1 : -1; h.fingers[s][0].rotation.set(0, 0, -q * 0.3); h.fingers[s][1].rotation.set(0, 0, -q * 0.46); }
   }

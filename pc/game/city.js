@@ -615,7 +615,7 @@ export async function createCity(kit, api) {
   }
 
   // ───────── игрок ─────────
-  const P = { x: homeMarker.x, z: homeMarker.z, dir: Math.atan2(-homeMarker.nx, -homeMarker.nz), phase: 0, moving: false, car: null, stamina: 100, speed: 0, cv: 0 };
+  const P = { x: homeMarker.x, z: homeMarker.z, dir: Math.atan2(-homeMarker.nx, -homeMarker.nz), phase: 0, moving: false, car: null, stamina: 100, speed: 0, cv: 0, y: 0, air: null, ask: 0, vx: 0, vz: 0 };
   // сумка на спине: какая куплена, такая и видна
   const bagLook = () => (C.bag?.kind && C.bag.kind !== "pockets" ? C.bag.kind : null);
   const bikes = createBikes(THREE, { reach: kit.reach, grip: kit.grip }); cars3d.onEnv?.((e) => bikes.setEnv(e)); let helmetM = null;
@@ -1655,13 +1655,14 @@ export async function createCity(kit, api) {
     I.moving = m > 0.08;
     if (I.moving) {
       const run = (sprint || keys.has("shift")) && !P.knocked;
-      const sp = P.knocked ? 0.75 : run ? 4.4 : 1.3 + 1.8 * m;
+      const sp = (P.knocked ? 0.75 : run ? 4.4 : 1.3 + 1.8 * m) * sideways(mx, mz);
       const n = Math.hypot(mx, mz);
       [I.x, I.z] = I.R.collide(I.x + (mx / n) * sp * dt, I.z + (mz / n) * sp * dt, 0.28);
-      I.dir = fpv || aiming() ? look.yaw : turn(I.dir, Math.atan2(-mx, -mz), Math.min(1, dt * 12));
+      I.dir = facing(I.dir, mx, mz, dt);
       I.phase += dt * (4 + sp * 1.4);
       I.gait = run ? 1 : 0.45;
-    } else if (fpv || aiming()) I.dir = look.yaw;
+    } else I.dir = facing(I.dir, 0, 0, dt);
+    hop(dt, true);
     action = null; dots.begin();
     let best = 99;
     for (const s of I.R.spots) {
@@ -1676,8 +1677,8 @@ export async function createCity(kit, api) {
     const t = now / 1000;
     R.update(t, art.night);
     hero.root.visible = true;
-    hero.root.position.set(I.x, 0, I.z);
-    hero.root.rotation.set(0, I.dir, 0);
+    hero.root.position.set(I.x, P.y, I.z);
+    hero.root.rotation.set(0, I.dir, 0); attend(I.dir);
     pose(hero, I.phase, false, false, bag.fill(), I.moving ? I.gait : 0);
     hud.pose(hero, now, I.moving); knock.pose(hero, I.phase, I.moving);
     I.shop?.render(now);
@@ -1689,7 +1690,7 @@ export async function createCity(kit, api) {
       R.cull?.(null);
     } else {
       guns.poseHero(hero, I.moving, I.gait > 0.6, I.phase); reachOut();
-      shoulderCam(inCam, I.x, P.knocked ? -0.2 : 0, I.z, lastDt, (x0, y0, z0, x1, y1, z1) => roomHit(R, x0, y0, z0, x1, y1, z1));
+      shoulderCam(inCam, I.x, (P.knocked ? -0.2 : 0) + camLift(lastDt), I.z, lastDt, (x0, y0, z0, x1, y1, z1) => roomHit(R, x0, y0, z0, x1, y1, z1));
       inCam.near = 0.05;
       hero.root.visible = tp.dist > 0.55;
       R.cull?.(inCam.position);
@@ -1868,7 +1869,7 @@ export async function createCity(kit, api) {
   }
   function exitCar(remove, thrown) {
     const c = P.car;
-    if (!c) return; const b0 = c.body, sp0 = b0 && !remove && !thrown && !c.bike && !inside ? Math.hypot(b0.vx, b0.vz) : 0; if (sp0 > 5.5) { const e = tumble(c, [b0.vx * 0.86 + Math.cos(P.dir) * 1.4, 1.1, b0.vz * 0.86 - Math.sin(P.dir) * 1.4], (sp0 - 5) * 2.2, 0, "асфальт"); if (e) return; }
+    if (!c) return; look.yaw = (fpv ? P.dir : tp.yaw) + (look.carYaw || 0); look.carYaw = 0; look.base = look.ret = null; const b0 = c.body, sp0 = b0 && !remove && !thrown && !c.bike && !inside ? Math.hypot(b0.vx, b0.vz) : 0; if (sp0 > 5.5) { const e = tumble(c, [b0.vx * 0.86 + Math.cos(P.dir) * 1.4, 1.1, b0.vz * 0.86 - Math.sin(P.dir) * 1.4], (sp0 - 5) * 2.2, 0, "асфальт"); if (e) return; }
     P.car = null; if (!c.bike) { api.snd?.play("carOpen", { v: 0.4 }); api.snd?.play("carShut", { v: 0.6, at: 0.45 }); }
     leaveCab(); if (hero.root.parent !== scene) scene.add(hero.root); if (c.bike === "moto") refreshHero(); hero.root.visible = true;
     if (c.body) { c.body.gas = c.body.steer = 0; c.body.hand = false; c.body.firm = false; }
@@ -2550,10 +2551,13 @@ export async function createCity(kit, api) {
   const keys = new Set();
   window.addEventListener("keydown", (e) => {
     if (!active || e.target instanceof HTMLInputElement) return;
-    const k = keyOf(e); keys.add(k); if (k === " " && !paused) e.preventDefault(); // пробел — ручник, а не нажатие на кнопку, которая была в фокусе
+    const k = keyOf(e); keys.add(k); if (k === " " && !paused) { e.preventDefault(); if (!e.repeat) P.ask = 0.16; } // пробел — прыжок и ручник, а не нажатие на кнопку, которая была в фокусе
     if ((k === "e" || k === "enter") && action && !paused) { if (action.hold) hold.on = true; else if (!e.repeat) { reachNow(); action.fn(); } }
   });
   window.addEventListener("keyup", (e) => { keys.delete(keyOf(e)); });
+  // колесо зажато или C: осмотреться, не поворачивая героя
+  window.addEventListener("mousedown", (e) => { if (e.button === 1 && active && !paused) { e.preventDefault(); keys.add("mid"); } });
+  window.addEventListener("mouseup", (e) => { if (e.button === 1) keys.delete("mid"); });
   window.addEventListener("blur", () => { keys.clear(); hold.on = false; }); // свернул игру с зажатой клавишей
   // обычное действие — нажал, долгое (грести кассу, полку) — держишь
   let actHold = 0, lastTouch = matchMedia("(pointer: coarse)").matches;
@@ -2584,13 +2588,13 @@ export async function createCity(kit, api) {
   const eye = { a: new THREE.Vector3(), on: false }, eh = new THREE.Vector3(), eb = new THREE.Vector3();
   scene.add(camera);
   function eyeCam(cam, x, z, dt, moving, running) {
-    const c = Math.cos(look.yaw), s = Math.sin(look.yaw), a = eye.a;
-    hero.root.updateWorldMatrix(true, true); hero.head.getWorldPosition(eh); const dx = eh.x - x, dz = eh.z - z; eh.set(dx * c - dz * s, eh.y, dx * s + dz * c);
+    const c = Math.cos(look.yaw), s = Math.sin(look.yaw), a = eye.a, by = hero.root.position.y; tp.dip = (tp.dip || 0) * Math.exp(-dt * 7);
+    hero.root.updateWorldMatrix(true, true); hero.head.getWorldPosition(eh); const dx = eh.x - x, dz = eh.z - z; eh.set(dx * c - dz * s, eh.y - by, dx * s + dz * c);
     const far = eb.copy(eh).sub(a).length(); if (!eye.on || far > 1.2) { a.copy(eh); eye.on = true; } else a.lerp(eh, 1 - Math.exp(-dt * (3 + 70 * Math.max(0, far - 0.08))));
     eh.sub(a).multiplyScalar(0.42).add(a); const [, ey, ez] = hero.eye || [0, 0.06, -0.1], p = look.pitch, cp = Math.cos(p), sp = Math.sin(p);
     const lz = Math.max(-0.42, Math.min(0.3, eh.z + ey * sp + ez * cp - 0.05 * Math.max(0, -sp))), lx = Math.max(-0.25, Math.min(0.25, eh.x));
     shake = Math.max(0, shake - dt * 1.6); const q = shake * 0.05;
-    cam.position.set(x + lx * c + lz * s + (Math.random() - 0.5) * q, Math.max(0.16, eh.y + ey * cp - ez * sp + (Math.random() - 0.5) * q), z - lx * s + lz * c);
+    cam.position.set(x + lx * c + lz * s + (Math.random() - 0.5) * q, Math.max(0.16, by - tp.dip + eh.y + ey * cp - ez * sp + (Math.random() - 0.5) * q), z - lx * s + lz * c);
     cam.rotation.set(p, look.yaw, moving && !P.knocked ? Math.sin(P.phase) * (running ? 0.007 : 0.003) : 0, "YXZ");
     const f = aiming() && guns.scoped() ? baseFov * 0.78 : baseFov + (running ? 4 : 0); tp.fov = tp.fov ? tp.fov + (f - tp.fov) * Math.min(1, dt * 9) : f; cam.fov = tp.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   }
@@ -2646,7 +2650,7 @@ export async function createCity(kit, api) {
   function setView(on) {
     fpv = on;
     ui.view.classList.toggle("on", fpv);
-    look.yaw = inside ? inside.dir : P.dir; look.pitch = fpv ? -0.04 : -0.12; look.carYaw = 0; tp.dist = tp.fov = 0; leaveCab();
+    look.yaw = inside ? inside.dir : P.car ? P.dir : look.yaw; look.pitch = fpv ? -0.04 : -0.12; look.carYaw = 0; tp.dist = tp.fov = 0; leaveCab();
     cutAt.value.y = 1e6;
     camera.near = 0.08;
     camera.far = 1600;
@@ -2682,7 +2686,7 @@ export async function createCity(kit, api) {
     look.idle = 0;
     if (aiming()) k *= 0.6; k *= opts.sens; dy *= opts.invert;
     if (P.car) { look.carYaw = (look.carYaw || 0) - dx * k; if (fpv) look.carYaw = Math.max(-1.9, Math.min(1.9, look.carYaw)); }
-    else look.yaw -= dx * k;
+    else { look.yaw -= dx * k; if (look.ret != null) look.ret -= dx * k; }
     look.pitch = Math.max(fpv ? -1.25 : -1.1, Math.min(fpv ? 1.1 : 0.75, look.pitch - dy * k));
   }
 
@@ -3045,9 +3049,10 @@ export async function createCity(kit, api) {
     const ex = ax - dx * t, ez = az - dz * t; return ex * ex + ez * ez < 0.22;
   }
   // длинный шаг (мало кадров, быстрая тачка) идёт по частям: иначе за один кадр можно проскочить сквозь стену
-  function collide(x, z, r, o) {
-    if (!o) return G.collide(x, z, x, z, r); const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), n = d > 6 ? 1 : Math.ceil(d / (r * 0.7)); if (n < 2) return G.collide(o.x, o.z, x, z, r);
-    let p = [o.x, o.z]; for (let i = 0; i < n; i++) p = G.collide(p[0], p[1], p[0] + dx / n, p[1] + dz / n, r); return p;
+  // y — на какой высоте ноги: низкое не держит
+  function collide(x, z, r, o, y = 0) {
+    if (!o) return G.collide(x, z, x, z, r, y); const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), n = d > 6 ? 1 : Math.ceil(d / (r * 0.7)); if (n < 2) return G.collide(o.x, o.z, x, z, r, y);
+    let p = [o.x, o.z]; for (let i = 0; i < n; i++) p = G.collide(p[0], p[1], p[0] + dx / n, p[1] + dz / n, r, y); return p;
   }
   const turn = (from, to, k) => { let d = to - from; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return from + d * k; };
 
@@ -3165,6 +3170,57 @@ export async function createCity(kit, api) {
   }
 
   let hideCrowd = false, hideToast = false;
+  // ───────── пешком: перед там, куда смотрит мышь ─────────
+  // Герой повёрнут за камерой, ноги идут туда, куда жмёшь (motion.js, feet). C или колесо мыши — оглядеться, не поворачиваясь
+  const free = () => !P.car && !fpv && !aiming() && (keys.has("c") || keys.has("mid"));
+  function front() { if (free()) look.base ??= look.yaw; else if (look.base != null) { look.ret = look.base; look.base = null; } return look.base ?? look.ret ?? look.yaw; }
+  // отпустил: взгляд возвращается за спину
+  function lookBack(dt) { if (look.ret == null) return; if (P.car || fpv) { look.ret = null; return; } look.yaw = turn(look.yaw, look.ret, 1 - Math.exp(-dt * 13)); if (Math.abs(look.yaw - look.ret) < 0.01) look.ret = null; }
+  // куда идём относительно взгляда: 0 вперёд, ±π назад
+  const slant = (mx, mz) => { const a = Math.atan2(-mx, -mz) - front(); return Math.atan2(Math.sin(a), Math.cos(a)); };
+  // боком чуть медленнее, спиной вперёд — заметно
+  const sideways = (mx, mz) => { const a = Math.abs(slant(mx, mz)); return a < 0.9 ? 1 : a < 1.75 ? 0.9 : P.running || keys.has("shift") ? 0.55 : 0.74; };
+  function facing(dir, mx, mz, dt) {
+    const f = front(), go = mx || mz; if (fpv || aiming()) return f; if (opts.lock === false) return go ? turn(dir, Math.atan2(-mx, -mz), Math.min(1, dt * 12)) : dir;
+    let o = 0; if (go) { o = slant(mx, mz); if (Math.abs(o) > 1.65) o -= Math.sign(o) * Math.PI; } return turn(dir, f + o * 0.42, 1 - Math.exp(-dt * 22)); // боком корпус идёт вполоборота
+  }
+  // голова смотрит, куда смотрит игрок
+  function attend(dir) {
+    hero.twist = dir != null; hero.air = P.leap; if (dir == null || fpv || P.knocked) { hero.gaze = hero.nod = 0; return; } let a = look.yaw - dir; a = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(a) > 1.9) a = 0;
+    const k = 1 - Math.exp(-lastDt * 10); hero.gaze = (hero.gaze || 0) + (Math.max(-1.1, Math.min(1.1, a)) - (hero.gaze || 0)) * k; hero.nod = (hero.nod || 0) + ((aiming() ? 0 : Math.max(-0.45, Math.min(0.4, (look.pitch + 0.12) * 0.6))) - (hero.nod || 0)) * k;
+  }
+  // шаг: на земле скорость сразу та, что нажали, в воздухе летим по инерции и чуть подруливаем
+  function stride(dt, vx, vz) {
+    if (P.air) { const k = Math.min(1, dt * (vx || vz ? 3.2 : 0.8)); P.vx += (vx - P.vx) * k; P.vz += (vz - P.vz) * k; } else { P.vx = vx; P.vz = vz; } if (Math.abs(P.vx) + Math.abs(P.vz) < 0.02) return;
+    const x = P.x, z = P.z; [P.x, P.z] = collide(...crash.block(x + P.vx * dt, z + P.vz * dt, 0.34, null, P.y), P.air ? 0.3 : 0.4, P, P.y); if (P.air) { const q = 1 / Math.max(dt, 1e-3), ax = (P.x - x) * q, az = (P.z - z) * q; if (Math.hypot(ax - P.vx, az - P.vz) > 1) { P.vx = ax; P.vz = az; } }
+  }
+  // ───────── прыжок ─────────
+  // Пробел: отрыв сразу, отпустил раньше — прыжок ниже. Над лавкой, клумбой, оградкой и капотом ноги проходят, встать можно на всё, что окажется под ними
+  const JUMP = 4.7, DROP = 12.6, ride = { c: null, x: 0, z: 0, dir: 0 }; let camY = 0, leaps = 0;
+  const canJump = () => !P.knocked && !P.handsUp && !P.doll && !P.car;
+  function hop(dt, room) {
+    // тачка под ногами поехала: едем вместе с ней
+    if (ride.c && !room && !P.air) { const c = ride.c, d = c.dir - ride.dir, dx = P.x - ride.x, dz = P.z - ride.z, s = Math.sin(d), k = Math.cos(d); if (Math.hypot(c.x - ride.x, c.z - ride.z) < 3) { P.x = c.x + dx * k + dz * s; P.z = c.z - dx * s + dz * k; look.yaw += d; P.dir += d; } }
+    P.ask = Math.max(0, P.ask - dt); const F = room ? null : crash.deck(P.x, P.z, P.y), top = room ? 0 : Math.max(F.y, P.y > 0.15 ? G.deck(P.x, P.z, P.y) : 0); ride.c = F && F.y > 0 && F.y >= top ? F.who : null; if (ride.c) { ride.x = ride.c.x; ride.z = ride.c.z; ride.dir = ride.c.dir; }
+    if (!P.air) {
+      if (top < P.y - 0.12) { P.air = { v: 0, t: 0 }; P.leap = { on: true, n: ++leaps, s: 0.55, run: Math.hypot(P.vx, P.vz) > 2.2 ? 1 : 0 }; } else P.y += (top - P.y) * Math.min(1, dt * 16); // сошёл с края или идёт по кузову
+      P.rest = (P.rest || 0) + dt; if ((P.ask > 0 || (keys.has(" ") && P.rest > 0.3 && P.leap)) && canJump()) {
+        P.ask = 0; P.air = { v: room ? 3.7 : JUMP, t: 0, v0: room ? 3.7 : JUMP, pad: P.pad }; P.pad = 0; P.leap = { on: true, n: ++leaps, s: 0, run: Math.min(1, Math.max(0, (Math.hypot(P.vx, P.vz) - 1.6) / 2)) }; if (room) P.leap.run = inside.moving ? 1 : 0; if (!(P.boost > 0)) P.stamina = Math.max(0, P.stamina - 6); api.snd?.play(api.snd.any("step", 6), { v: 0.4, rate: 0.86 });
+      }
+    }
+    const A = P.air; if (!A) return; A.t += dt; if (!room && A.v0) { const h = G.crest(P.x, P.z, P.y) - 0.1; if (h > P.y) A.v = Math.max(A.v, Math.sqrt(2 * DROP * (h - P.y))); } // над стенкой по пояс подтягивается, чтобы ноги не шли сквозь неё
+     if (A.v0 && !A.cut && A.t > 0.07 && A.v > 1.8 && !keys.has(" ") && !A.pad) { A.cut = 1; A.v *= 0.74; }
+    const v1 = A.v - DROP * dt; P.y += ((A.v + v1) / 2) * dt; A.v = v1; P.leap.s = Math.max(P.leap.s, Math.min(0.97, A.v0 ? (A.v0 - A.v) / (2 * A.v0) : 0.55 - A.v * 0.06));
+    if (A.v <= 0 && P.y <= top) { // приземлился
+      const hard = -A.v; P.y = P.y < top - 0.2 ? P.y : top; P.air = null; P.rest = 0; P.leap.on = false; tp.dip = Math.min(0.16, hard * 0.018); api.snd?.play(room ? api.snd.any("wood", 3) : ride.c ? "bump" + (leaps % 3) : api.snd.any("step", 6), { v: ride.c ? 0.5 : 0.75, rate: ride.c ? 1.3 : 0.82 });
+      if (ride.c && hard > 2.4) { // прыгнул на чужую тачку: вмятина, гудок, а патрульным это не понравится
+        const c = ride.c, dx = P.x - c.x, dz = P.z - c.z, s = Math.sin(c.dir), k = Math.cos(c.dir); c.g.userData.dent?.([dx * k - dz * s, top - 0.045, dx * s + dz * k], [0, -1, 0], hard * 0.55); const now = performance.now(); if (!c.own && now - (c.honk || 0) > 4000) { c.honk = now; if (pcars.includes(c)) addHeat(0.6); if (traffic.includes(c)) api.snd?.play("horn" + (leaps & 1), { v: 0.8, at: 0.15, x: c.x, z: c.z, ref: 9 }); }
+      }
+    }
+  }
+  // камера за прыжком идёт мягко, при касании чуть проседает
+  function camLift(dt) { camY += (P.y - camY) * Math.min(1, dt * 13); tp.dip = (tp.dip || 0) * Math.exp(-dt * 7); return camY - tp.dip; }
+
   function update(dt) {
     if (post.waiting) return; // шейдеры ещё собираются, экран закрыт: город ждёт
     // район достраивается и при открытой карточке, иначе за ней голая вода
@@ -3179,10 +3235,11 @@ export async function createCity(kit, api) {
     if (keys.has("s") || keys.has("arrowdown") || keys.has("ы")) mz += 1;
     if (falls.heroStep()) mx = mz = 0; lastDt = dt; things.update(P, dt); street.update(dt); festive.update(P, neon.lit); iconic.update(gameHour()); stucco.update(P, camera.position); under3d.update(P, Math.min(1, art.night * 1.6)); marks.update(P); monuments.update(P); forest.update(P, post.mode); grass.update(P, real3d || season.winter ? "low" : post.mode); drifts.update(P, season.winter && !real3d, post.mode === "low" ? 60 : 150);
     if (loadingMap) { if (loadReady) finishLoad(); else return; }
-    // джойстик вперёд-назад и вбок — относительно того, куда смотрит камера
+    // вперёд, назад и вбок — относительно того, куда смотрит камера, и на улице, и в помещении
+    lookBack(dt);
     if (P.car) { driveUpdate(dt); mx = mz = 0; }
-    if (!inside) { crash.step(dt); smash.step(dt); if (!P.car && P.moving && !P.knocked) smash.kick(P.x, P.z, -Math.sin(P.dir), -Math.cos(P.dir), P.running ? 5 : 1.8); fx.update(dt, { x: camera.position.x, z: camera.position.z }, extras?.weather?.wind || 1); }
-    else { const c = Math.cos(look.yaw), s2 = Math.sin(look.yaw), fx = mx, fz = mz; mx = fx * c + fz * s2; mz = -fx * s2 + fz * c; }
+    else { const a = front(), c = Math.cos(a), s2 = Math.sin(a), ux = mx, uz = mz; mx = ux * c + uz * s2; mz = -ux * s2 + uz * c; }
+    if (!inside) { crash.step(dt); smash.step(dt); if (!P.car && P.moving && !P.knocked && P.y < 0.3) smash.kick(P.x, P.z, mx / Math.max(0.01, Math.hypot(mx, mz)), mz / Math.max(0.01, Math.hypot(mx, mz)), P.running ? 5 : 1.8); fx.update(dt, { x: camera.position.x, z: camera.position.z }, extras?.weather?.wind || 1); }
     if (inside) { insideUpdate(dt, mx, mz); guns.update(dt); knock.update(dt); if (knock.on) action = null; updateHud(); return; }
     guns.update(dt); cuffT = Math.max(0, cuffT - dt); knock.update(dt);
     if (paused) return;
@@ -3198,15 +3255,16 @@ export async function createCity(kit, api) {
     const slide = P.car || P.doll ? null : extras?.ice?.(dt, mx, mz, P.running); // на катке едет с накатом
     if (slide) {
       const x = P.x, z = P.z; [P.x, P.z] = collide(P.x + slide[0], P.z + slide[1], 0.4, P); const v = extras.slid(P.x - x, P.z - z, dt), go = P.moving; P.moving = go || v > 0.25;
-      if (fpv || aiming()) P.dir = look.yaw; else if (go) P.dir = turn(P.dir, Math.atan2(-mx, -mz), Math.min(1, dt * 5)); if (!extras.ny?.rent) P.phase += dt * (2 + v * 1.4);
+      if (fpv || aiming()) P.dir = look.yaw; else if (go) P.dir = turn(P.dir, Math.atan2(-mx, -mz), Math.min(1, dt * 5)); P.y = 0; P.air = null; P.ask = 0; if (!extras.ny?.rent) P.phase += dt * (2 + v * 1.4);
     } else if (P.moving && !P.car) {
       const slow = P.knocked ? 0.2 : P.handsUp ? 0.5 : aiming() ? 0.55 : 1;
-      const sp = (P.running ? 8.4 : 1.6 + 2.8 * m) * (P.boost > 0 ? 1.35 : 1) * slow;
+      const sp = (P.running ? 8.4 : 1.6 + 2.8 * m) * (P.boost > 0 ? 1.35 : 1) * slow * sideways(mx, mz);
       const n = Math.hypot(mx, mz);
-      [P.x, P.z] = collide(...crash.block(P.x + (mx / n) * sp * dt, P.z + (mz / n) * sp * dt, 0.34), 0.4, P);
-      P.dir = fpv || aiming() ? look.yaw : turn(P.dir, Math.atan2(-mx, -mz), Math.min(1, dt * 12));
-      P.phase += dt * (4 + sp * 1.4);
-    } else if (!P.car && !P.doll && (fpv || aiming())) P.dir = look.yaw;
+      stride(dt, (mx / n) * sp, (mz / n) * sp);
+      P.dir = facing(P.dir, mx, mz, dt);
+      if (!P.air) P.phase += dt * (4 + sp * 1.4);
+    } else if (!P.car && !P.doll) { stride(dt, 0, 0); P.dir = facing(P.dir, 0, 0, dt); }
+    if (!P.car && !P.doll) hop(dt, false); else { P.y = 0; P.air = null; P.ask = 0; }
     P.speed = Math.hypot(P.x - ox, P.z - oz) / Math.max(dt, 1e-3);
 
     updateChunks(false);
@@ -3728,12 +3786,12 @@ export async function createCity(kit, api) {
     const ride = P.car?.bike ? P.car : null, inCab = fpv && !!P.car && !ride && !menu.on; if (!inCab) leaveCab();
     hero.root.visible = menu.on || !P.car || !!ride || inCab;
     if (!P.car || menu.on) {
-      if (hero.root.parent !== scene) { scene.add(hero.root); eye.on = false; } hero.root.position.set(P.x, 0, P.z); hero.root.rotation.set(0, P.dir, 0);
+      if (hero.root.parent !== scene) { scene.add(hero.root); eye.on = false; } hero.root.position.set(P.x, menu.on ? 0 : P.y, P.z); hero.root.rotation.set(0, P.dir, 0); attend(menu.on ? null : P.dir);
       pose(hero, P.phase, false, false, bag.fill(), P.moving ? (P.running ? 1 : 0.45) : 0); hud.pose(hero, now, P.moving); knock.pose(hero, P.phase, P.moving);
       const eyes = fpv && !menu.on; if (eyes) { falls.pose(P, hero); eyeCam(camera, P.x, P.z, lastDt, P.moving, P.running); } guns.poseHero(hero, P.moving, P.running, P.phase, eyes ? camera : null); reachOut(eyes ? camera : null); if (!eyes) falls.pose(P, hero); // лёжа поза оружия не нужна
     }
     if (P.car) { P.car.x = P.x; P.car.z = P.z; P.car.dir = P.dir; crash.pose(P.car); if (menu.on) ; else if (inCab) cabCam(now, lastDt); else if (ride) { ride.sit?.(hero, { steer: P.steer || 0, v: P.cv || 0, now }); if (fpv) bikeCam(lastDt); } }
-    if (!fpv) { if (P.car) carCam(lastDt); else { const F = falls.eye(lastDt); shoulderCam(camera, F ? F.x : P.x, (P.knocked ? -0.2 : 0) - (F ? F.k * 0.55 : 0), F ? F.z : P.z, lastDt, footHit); } if (!P.car && !photo && !menu.on && !P.doll && tp.dist <= 0.55) hero.root.visible = false; }
+    if (!fpv) { if (P.car) carCam(lastDt); else { const F = falls.eye(lastDt); shoulderCam(camera, F ? F.x : P.x, (P.knocked ? -0.2 : 0) - (F ? F.k * 0.55 : 0) + camLift(lastDt), F ? F.z : P.z, lastDt, footHit); } if (!P.car && !photo && !menu.on && !P.doll && tp.dist <= 0.55) hero.root.visible = false; }
     cutAt.value.set(P.x, 1e6, P.z);
     if (menu.on) { menuCam(); cutAt.value.set(P.x, 1e6, P.z); }
     sight.on = !real3d; sight.look(camera, TX.U.uSun.value); gather();
@@ -3809,7 +3867,7 @@ export async function createCity(kit, api) {
     if ((earT -= dt) < 0) { earT = 0.25; const D = (c) => Math.hypot(c.x - ear.x, c.z - ear.z); near.cars = [...traffic, ...pcars].filter((c) => D(c) < 45).sort((a, b) => D(a) - D(b)).slice(0, 3); near.cop = pcars.filter((c) => c.state === "chase").sort((a, b) => D(a) - D(b))[0] || null; near.people = crowd?.list?.(ear.x, ear.z, 32)?.length || 0; const h = G.nearestEdge(ear.x, ear.z, anyRoad, 60); near.grass = !h || h.d > h.e.w / 2 + 9; near.green = districtAt(ear.x, ear.z).id === "rublevka" || near.grass ? 1 : 0.25; near.dens = districtAt(ear.x, ear.z).id === "rublevka" ? 0.25 : 1; fires ||= [[-5.2, 6.6], [6.6, 7.6]].map(([x, z]) => hub.W(x, z)); }
     for (const c of near.cars) { const v = c.hx != null ? Math.hypot(c.x - c.hx, c.z - c.hz) / Math.max(0.004, dt) : 0; c.hx = c.x; c.hz = c.z; c.hv = (c.hv || 0) * 0.9 + Math.min(30, v) * 0.1; }
     const S = P.car && (CAR_SPECS[P.car.g.userData.shape] || CAR_SPECS.sedan), W = extras?.weather || {}, bar = hub.W(0, 0.6);
-    api.snd.update(dt, { on: (active && !paused) || menu.on, ear, inside: !!inside, night: art.night, wet: TX.U.uWet.value, rain: W.rain ? Math.min(1, W.rain) : 0, people: near.people, green: near.green, dens: near.dens, grass: near.grass, moving: P.moving && !P.knocked && !menu.on, run: P.running, sneak: P.sneak, phase: hero.an?.ph || 0, bar: { x: bar[0], z: bar[1] }, fire: fires || [], cop: near.cop, cars: near.cars.map((c) => ({ x: c.x, z: c.z, sp: c.hv || 0 })), skid: menu.on || inside ? 0 : crash.skid, scrape: menu.on || inside ? 0 : crash.scrape, winter: TX.U.uSnow?.value || 0, car: S && !menu.on ? { sp: P.cv || 0, gas: P.gas || 0, sport: S.price > 60000 ? 1.12 : S.price < 3000 ? 0.9 : 1 } : null });
+    api.snd.update(dt, { on: (active && !paused) || menu.on, ear, inside: !!inside, night: art.night, wet: TX.U.uWet.value, rain: W.rain ? Math.min(1, W.rain) : 0, people: near.people, green: near.green, dens: near.dens, grass: near.grass, moving: P.moving && !P.knocked && !P.air && !menu.on, run: P.running, sneak: P.sneak, phase: hero.an?.ph || 0, bar: { x: bar[0], z: bar[1] }, fire: fires || [], cop: near.cop, cars: near.cars.map((c) => ({ x: c.x, z: c.z, sp: c.hv || 0 })), skid: menu.on || inside ? 0 : crash.skid, scrape: menu.on || inside ? 0 : crash.scrape, winter: TX.U.uSnow?.value || 0, car: S && !menu.on ? { sp: P.cv || 0, gas: P.gas || 0, sport: S.price > 60000 ? 1.12 : S.price < 3000 ? 0.9 : 1 } : null });
   }
   const opts = { fov: 52, sens: 1, invert: 1 }, menu = { on: false, keep: null, t: 0, ok: false };
   function menuView(v) {
@@ -3821,8 +3879,8 @@ export async function createCity(kit, api) {
   function menuCam() {
     const a = hub.HUB.a, s = Math.sin(menu.t * 0.11), [x, z] = hub.W(2.3 + s * 0.35, 15.9 + Math.cos(menu.t * 0.09) * 0.25), [lx, lz] = hub.W(2.1, 6); camera.position.set(x, 1.42 + Math.sin(menu.t * 0.17) * 0.05, z); camera.fov = 36; camera.lookAt(lx, 2.15, lz); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); return a;
   }
-  function setOptions(o) { opts.fov = o.fov; opts.sens = o.sens / 100; opts.invert = o.invert ? -1 : 1; if (C.settings.gfx !== o.gfx) { C.settings.gfx = o.gfx; C.settings.gfxAuto = false; if (active || menu.on) applyGfx(); } C.settings.gfxAuto = false; baseFov = o.fov; if (!menu.on) { camera.fov = baseFov; tp.fov = 0; camera.updateProjectionMatrix(); } }
-  const padMove = (x, y) => { joy.dx = x; joy.dy = y; }, padLook = (x, y) => { if (!paused) turnLook(x, y, 0.0026); }, padRun = () => { if (!P.car) ui.run.click(); }, padDrive = (rt, lt, hand) => { const on = !!P.car && !paused; P.trig = on ? rt - lt : 0; P.brake = on && hand; }, padGun = (f, a) => { if (menu.f !== f) { menu.f = f; guns.press(f); } if (menu.a !== a) { menu.a = a; guns.setAim(a); } };
+  function setOptions(o) { opts.fov = o.fov; opts.sens = o.sens / 100; opts.invert = o.invert ? -1 : 1; opts.lock = o.lock !== false; if (C.settings.gfx !== o.gfx) { C.settings.gfx = o.gfx; C.settings.gfxAuto = false; if (active || menu.on) applyGfx(); } C.settings.gfxAuto = false; baseFov = o.fov; if (!menu.on) { camera.fov = baseFov; tp.fov = 0; camera.updateProjectionMatrix(); } }
+  const padMove = (x, y) => { joy.dx = x; joy.dy = y; }, padLook = (x, y) => { if (!paused) turnLook(x, y, 0.0026); }, padRun = () => { if (!P.car) ui.run.click(); }, padJump = () => { if (!P.car && !paused) { P.ask = 0.16; if (P.air) P.air.pad = 1; else P.pad = 1; } }, padDrive = (rt, lt, hand) => { const on = !!P.car && !paused; P.trig = on ? rt - lt : 0; P.brake = on && hand; }, padGun = (f, a) => { if (menu.f !== f) { menu.f = f; guns.press(f); } if (menu.a !== a) { menu.a = a; guns.setAim(a); } };
 
   let baseFov = 60;
   function resize(w, h) {

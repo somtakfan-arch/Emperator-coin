@@ -133,11 +133,21 @@ export function createCrash(THREE, Q) {
     props?.blast(c.x, c.z, 9); Q.blast?.(c, 7.5);
   }
 
+  // ───────── что под ногами: капот, стекло, крыша ─────────
+  // высота кузова под точкой, если туда достают ноги (y — их высота). who — чья машина, u и v — место на ней
+  const DECK = { y: 0, who: null };
+  const topAt = (c, u, v) => { const S = dims(spec(c)); return abs(u) > S.W / 2 + 0.06 || abs(v) > S.L / 2 ? -1 : S.top(clamp(S.L / 2 - v, 0, S.L)) + LIFT; };
+  const flat = (c) => !c.bike && !c.off && c.g?.visible !== false && (!c.body || c.body.up > 0.9);
+  function deck(x, z, y) {
+    DECK.y = 0; DECK.who = null; for (const L of [list, live]) for (const c of L) { if (c === P.car || (L === list && c.body) || !flat(c)) continue; const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz > 14) continue; const s = Math.sin(c.dir), k = Math.cos(c.dir), h = topAt(c, dx * k - dz * s, -dx * s - dz * k); if (h > DECK.y && h <= y + 0.34) { DECK.y = h; DECK.who = c; } } return DECK;
+  }
+
   // ───────── люди обходят кузов ─────────
-  function block(x, z, r, skip) {
+  // y — высота ног: над капотом и крышей кузов не мешает
+  function block(x, z, r, skip, y = 0) {
     for (const L of [list, live]) for (const c of L) {
       if (c === skip || c === P.car || (L === list && c.body) || c.bike) continue; const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz > 12) continue; let ex = (c.W || 1.8) / 2, ez = (c.L || 4.5) / 2, fx1 = -Math.sin(c.dir), fz = -Math.cos(c.dir); if (c.body) { const F = c.body.F; if (F.cy - F.ey > 1.3) continue; ex = F.ex; ez = F.ez; fx1 = F.fx; fz = F.fz; }
-      const u = dx * -fz + dz * fx1, v = dx * fx1 + dz * fz, qx = clamp(u, -ex, ex), qz = clamp(v, -ez, ez); let eu = u - qx, ev = v - qz, d = hyp(eu, ev); if (d >= r) continue; if (d < 1e-4) { const a = ex - abs(u), e = ez - abs(v); if (a < e) { eu = Math.sign(u || 1); ev = 0; d = -a; } else { eu = 0; ev = Math.sign(v || 1); d = -e; } } else { eu /= d; ev /= d; }
+      const u = dx * -fz + dz * fx1, v = dx * fx1 + dz * fz, qx = clamp(u, -ex, ex), qz = clamp(v, -ez, ez); if (y > 0.2 && flat(c)) { const h = topAt(c, qx * 0.98, qz * 0.98); if (h >= 0 && h <= y + 0.34) continue; } let eu = u - qx, ev = v - qz, d = hyp(eu, ev); if (d >= r) continue; if (d < 1e-4) { const a = ex - abs(u), e = ez - abs(v); if (a < e) { eu = Math.sign(u || 1); ev = 0; d = -a; } else { eu = 0; ev = Math.sign(v || 1); d = -e; } } else { eu /= d; ev /= d; }
       const k = r - d; x += (eu * -fz + ev * fx1) * k; z += (eu * fx1 + ev * fz) * k;
     } return [x, z];
   }
@@ -148,7 +158,7 @@ export function createCrash(THREE, Q) {
     const R = b.R; g.position.set(b.x - R[3] * b.ch, b.y - R[4] * b.ch + LIFT, b.z - R[5] * b.ch); g.quaternion.set(b.qx, b.qy, b.qz, b.qw); if (c.lean) g.rotateZ(c.lean);
   }
   return {
-    phys, live, extra, loose, dims, spec, take, drop, forget, drive, step, chase, open, halt, traffic, pose, block, posts, round, hurt, ignite, explode, gather,
+    phys, live, extra, loose, dims, spec, deck, topAt, take, drop, forget, drive, step, chase, open, halt, traffic, pose, block, posts, round, hurt, ignite, explode, gather,
     get scrape() { const v = scr; scr = 0; return v; }, get skid() { return skid; }, get list() { return list; }, wire(o) { if (o.fx) fx = o.fx; if (o.ped) ped = o.ped; if (o.props) props = o.props; }, get ped() { return ped; }, now: () => T,
   };
 }

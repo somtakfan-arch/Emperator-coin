@@ -23,7 +23,7 @@ export async function loadUnder(url, T) {
     const x0 = t.i * T, z0 = t.j * T, k = t.i + "," + t.j; t.down = own.get(k) || []; t.pits = []; t.mdoors = doorsBy.get(k) || [];
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of own.get(t.i + a + "," + (t.j + b)) || []) if (q.box[0] < x0 + T && q.box[2] > x0 && q.box[1] < z0 + T && q.box[3] > z0) t.pits.push(q);
     for (const q of t.down) { // борта с трёх сторон и край лестницы
-      const w = q.W / 2 + WALL / 2, o = { h: q.kind === 2 ? 2.7 : 1.06, mh: 0, rh: 0, street: 1 }, low = { h: 0.3, mh: 0, rh: 0, street: 1 }, S = (s0, e0, s1, e1, ow) => addSeg(...world(q, s0, e0), ...world(q, s1, e1), ow); S(-0.1, -w, q.len + 0.15, -w, o); S(-0.1, w, q.len + 0.15, w, o); S(q.len + 0.15, -w, q.len + 0.15, w, o); S(0.16, -w, 0.16, w, low);
+      const w = q.W / 2 + WALL / 2, o = { h: q.kind === 2 ? 2.7 : 1.06, mh: 0, rh: 0, street: 1, pit: 1 }, low = { h: 0.3, mh: 0, rh: 0, street: 1, pit: 1 }, S = (s0, e0, s1, e1, ow) => addSeg(...world(q, s0, e0), ...world(q, s1, e1), ow); S(-0.1, -w, q.len + 0.15, -w, o); S(-0.1, w, q.len + 0.15, w, o); S(q.len + 0.15, -w, q.len + 0.15, w, o); S(0.16, -w, 0.16, w, low);
     }
     if (!t.pits.length) return; const free = (x, z, m) => !t.pits.some((q) => { const dx = x - q.x, dz = z - q.z, s = dx * q.ux + dz * q.uz, e = dx * q.uz - dz * q.ux; return s > -1.6 - m && s < q.len + WALL + m && Math.abs(e) < q.W / 2 + WALL + m; });
     t.tree = t.tree.filter((v) => free(v[0], v[1], 1.1)); t.lamp = t.lamp.filter((v) => free(v[0], v[1], 0.4)); t.sig = t.sig.filter((v) => free(v[0], v[1], 0.2)); if (t.st) t.st.items = t.st.items.filter((v) => free(v.x, v.z, v.k === "stop" ? 1.6 : 0.6));

@@ -41,7 +41,7 @@ export function createMeters(X) {
     for (const d of tryD) { const x = bx + m.nz * d + m.nx * out, z = bz - m.nx * d + m.nz * out, [cx, cz] = X.collide(x, z, wall ? 0.32 : 0.5, { x: x + m.nx * 1.2, z: z + m.nz * 1.2 }); if (Math.hypot(cx - x, cz - z) < 0.12) { place(s, x, z, Math.atan2(m.nx, m.nz)); return; } }
     s.p = false;
   }
-  function place(s, x, z, ry) { s.p = { x, z, ry }; const c = Math.cos(ry), n = Math.sin(ry), q = (a, b) => [x + a * c + b * n, z - a * n + b * c], R = [q(-0.33, -0.27), q(0.33, -0.27), q(0.33, 0.27), q(-0.33, 0.27)]; for (let i = 0; i < 4; i++) G.addSeg(...R[i], ...R[(i + 1) % 4], { h: 1.7, hub: true }); }
+  function place(s, x, z, ry) { s.p = { x, z, ry }; const c = Math.cos(ry), n = Math.sin(ry), q = (a, b) => [x + a * c + b * n, z - a * n + b * c], R = [q(-0.33, -0.27), q(0.33, -0.27), q(0.33, 0.27), q(-0.33, 0.27)], o = { h: 1.7, hub: true, basin: 1 }; for (let i = 0; i < 4; i++) G.addSeg(...R[i], ...R[(i + 1) % 4], o); }
   const add = (x, z, ry) => { const s = { m: { x, z }, p: null }; place(s, x, z, ry); L.push(s); };
 
   let t = 0;

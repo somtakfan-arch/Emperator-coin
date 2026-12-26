@@ -87,7 +87,7 @@ export function stationFacade({ THREE, TX, G, envMap }) {
     B.flush(g, own);
     // стены, крыло и машины не проходятся насквозь; отрезки ставим один раз
     const W = (x, z) => [mk.fx + mk.nz * x + mk.nx * z, mk.fz - mk.nx * x + mk.nz * z];
-    if (!solid.has(mk.id)) { solid.add(mk.id); for (const [x, z, ry] of cars) { const a = ry ? 2.45 : 0.95, b = ry ? 0.95 : 2.45; walls.push([x - a, z - b, x + a, z - b, 1.4], [x + a, z - b, x + a, z + b, 1.4], [x + a, z + b, x - a, z + b, 1.4], [x - a, z + b, x - a, z - b, 1.4]); } for (const [x0, z0, x1, z1, h = 8] of walls) G.addSeg(...W(x0, z0), ...W(x1, z1), { h, hub: true }); }
+    if (!solid.has(mk.id)) { solid.add(mk.id); for (const [x, z, ry] of cars) { const a = ry ? 2.45 : 0.95, b = ry ? 0.95 : 2.45; walls.push([x - a, z - b, x + a, z - b, 1.4], [x + a, z - b, x + a, z + b, 1.4], [x + a, z + b, x - a, z + b, 1.4], [x - a, z + b, x - a, z - b, 1.4]); } for (const [x0, z0, x1, z1, h = 8] of walls) G.addSeg(...W(x0, z0), ...W(x1, z1), { h, hub: true, basin: 1 }); }
     // куда поставить патрульные машины: [x, z, поворот]
     return cars.map(([x, z, side]) => [...W(x, z), side ? Math.atan2(mk.nz, -mk.nx) : Math.atan2(-mk.nx, -mk.nz)]);
   };
