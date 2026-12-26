@@ -66,6 +66,8 @@ export function createCrash(THREE, Q) {
   }
   // есть ли кто прямо перед носом
   function blocked(c, far) { const fx1 = -Math.sin(c.dir), fz = -Math.cos(c.dir), hit = (x, z) => { const dx = x - c.x, dz = z - c.z, f = dx * fx1 + dz * fz; return f > 0.5 && f < far && abs(dx * fz - dz * fx1) < 1.5; }; if (hit(P.x, P.z)) return true; for (const o of live) if (o !== c && hit(o.x, o.z)) return true; for (const o of list) if (o !== c && !o.body && hit(o.x, o.z)) return true; return false; }
+  // свободна ли прямая до точки: гонщики смотрят, с какой стороны обойти
+  function open(c, tx, tz) { const dx = tx - c.x, dz = tz - c.z, L = hyp(dx, dz) || 1, ux = dx / L, uz = dz / L, hit = (o) => { const ex = o.x - c.x, ez = o.z - c.z, f = ex * ux + ez * uz; return f > 1.5 && f < L + 3 && abs(ex * uz - ez * ux) < 2.2; }; for (const o of live) if (o !== c && hit(o)) return false; for (const o of list) if (o !== c && !o.body && hit(o)) return false; return true; }
   // вызывает поток машин: true — машина занята своим делом, по полосе её не ведём
   function traffic(c, dt) {
     if (c.body) { c.free = 1; recover(c, dt); return true; }
@@ -92,7 +94,7 @@ export function createCrash(THREE, Q) {
     for (const c of [...live]) {
       const b = c.body; if (!b || c === P.car) continue; b.firm = c.state === "chase"; const far = hyp(c.x - P.x, c.z - P.z); if (far > 170) { const was = c; if (Q.traffic.includes(c)) { forget(c); Q.resetTraffic(c); } else if (loose.includes(c)) forget(c); else drop(was); continue; }
       if (!b.asleep) continue; // спит и стоит на колёсах: тело больше не нужно
-      if (b.up > 0.996) { if (c.state === "chase") continue; if (Q.traffic.includes(c) && (c.hp > 0 && !c.fled)) continue; const w = c.hp <= 0 || c.fled; drop(c); if (w && Q.traffic.includes(c)) c.wreck = 1; }
+      if (b.up > 0.996) { if (c.state === "chase") continue; if (Q.traffic.includes(c) && (c.hp > 0 && !c.fled)) continue; const w = c.hp <= 0 || c.fled; drop(c); if (w && (Q.traffic.includes(c) || extra.has(c))) c.wreck = 1; }
     }
     if (fx) { for (const c of live) if (c.hp < 39 || c.fire) fx.car(c, dt); for (const c of list) if (!c.body && (c.hp < 39 || c.fire)) { fx.car(c, dt); if (c.fire) burn(c, dt); } }
     // разбитые исчезают, когда их никто не видит
@@ -146,7 +148,7 @@ export function createCrash(THREE, Q) {
     const R = b.R; g.position.set(b.x - R[3] * b.ch, b.y - R[4] * b.ch + LIFT, b.z - R[5] * b.ch); g.quaternion.set(b.qx, b.qy, b.qz, b.qw); if (c.lean) g.rotateZ(c.lean);
   }
   return {
-    phys, live, extra, loose, dims, spec, take, drop, forget, drive, step, chase, halt, traffic, pose, block, posts, round, hurt, ignite, explode, gather,
+    phys, live, extra, loose, dims, spec, take, drop, forget, drive, step, chase, open, halt, traffic, pose, block, posts, round, hurt, ignite, explode, gather,
     get scrape() { const v = scr; scr = 0; return v; }, get skid() { return skid; }, get list() { return list; }, wire(o) { if (o.fx) fx = o.fx; if (o.ped) ped = o.ped; if (o.props) props = o.props; }, get ped() { return ped; }, now: () => T,
   };
 }

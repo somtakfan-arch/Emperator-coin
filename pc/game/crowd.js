@@ -172,7 +172,7 @@ export function createCrowd(X) {
     const dx = p.x - cam.x, dz = p.z - cam.z, dist = Math.hypot(dx, by + 1 - cam.y, dz);
     const near = dist < 9 || (dx * fwd.x + (by + 1 - cam.y) * fwd.y + dz * fwd.z) / dist > viewCos; if (!near) return;
     const eye = X.sight.eye, tall = by + (p.prop && p.prop !== "light" ? 3 : 2.15) * h, see = eye.disc(p.x, p.z, p.prop ? 1.3 : 0.75, tall), cast = dist < lodAt[3] && (see || X.sight.casts(p.x - 0.5, p.z - 0.5, p.x + 0.5, p.z + 0.5, by + 2 * h)); if (!see && !cast) return; p.vt = tk;
-    if (!doll || doll.st === "end") KIT.act(p, now); const a = rec; // какое движение и где в нём
+    if (!doll || doll.st === "end" || !p.clip) KIT.act(p, now); const a = rec; // какое движение и где в нём
     if (!(dist < 6 && X.camBlock(p.x, p.z))) {
       a[0] = p.x; a[1] = by; a[2] = p.z; a[3] = p.dir;
       a[4] = w; a[5] = h; a[6] = p.big ? 2.2 : 1; a[7] = p.hair;

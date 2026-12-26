@@ -218,15 +218,16 @@ export function createLife(X) {
     X.putOn(c, sp, 1);
     const [ax, az, hx, hz] = X.aim(c, X.laneOff(c.e));
     c.x = ax; c.z = az; c.dir = Math.atan2(-hx, -hz);
-    g.position.set(c.x, 0, c.z); g.rotation.y = c.dir;
+    g.position.set(c.x, 0, c.z); g.rotation.y = c.dir; X.crash?.extra.add(c);
     return c;
   }
   function driveCar(c, dt) {
+    if (X.crash?.traffic(c, dt)) return; // после удара водитель приходит в себя и возвращается на полосу
     X.stepAgent(c, c.speed * dt, lane, true);
     const [x, z] = X.aim(c, X.laneOff(c.e));
     X.follow(c, x, z, c.speed * 1.4, dt, 6);
-    c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.dir;
   }
+  const gone = (c) => { X.crash?.extra.delete(c); X.crash?.drop(c); };
   const dist = (a, b = P) => Math.hypot(a.x - b.x, a.z - b.z);
 
   // ───────── события на карте ─────────
@@ -292,7 +293,7 @@ export function createLife(X) {
       const { g } = X.buildCar(spec.color, false, shape);
       const c = { g, lux: true, open: true, x: p.x - p.dz * off * rs, z: p.z + p.dx * off * rs, dir: Math.atan2(-p.dx * rs, -p.dz * rs), value: rndi(8000, 15000), speed: Math.min(20, spec.speed) };
       g.position.set(c.x, 0, c.z); g.rotation.y = c.dir;
-      e.car = c; e.t = 110; e.stage = "go"; e.title = "Брошенная тачка: " + spec.name;
+      X.crash?.extra.add(c); e.car = c; e.t = 110; e.stage = "go"; e.title = "Брошенная тачка: " + spec.name;
     }
     ev2 = e;
     api.sfx.coin();
@@ -324,7 +325,7 @@ export function createLife(X) {
     const e = ev2;
     if (!e) return;
     ev2 = null; evT = rnd(100, 160);
-    if (e.car && !(e.type === "lux" && win)) { if (P.car === e.car) X.exitCar(true); scene.remove(e.car.g); }
+    if (e.car) X.crash?.extra.delete(e.car); if (e.car && !(e.type === "lux" && win)) { gone(e.car); if (P.car === e.car) X.exitCar(true); scene.remove(e.car.g); }
     if (e.npc) scene.remove(e.npc.rig.root);
     if (e.box) scene.remove(e.box);
     if (win) {
@@ -347,7 +348,7 @@ export function createLife(X) {
       const c = e.car;
       if (e.stage === "drive") {
         driveCar(c, dt);
-        if (P.car && dist(c) < 5) { e.stage = "stopped"; e.t = Math.max(e.t, 40); P.cv = 0; api.sfx.hit(); api.toast("Подрезал кортеж! Хватай подарки", 2000); X.addHeat(0.8); }
+        if (P.car && (c.body ? dist(c) < 8 : dist(c) < 4.6)) { e.stage = "stopped"; e.t = Math.max(e.t, 40); c.v = 0; api.toast("Подрезал кортеж! Хватай подарки", 2000); X.addHeat(0.8); }
       } else if (!P.car && dist(c) < 3.6) {
         near(dist(c) - 0.5, { label: "Схватить подарки", fn: () => X.mash({
           title: "Свадьба", text: "Дружки держат багажник. Долби «Бей».", quit: "Отойти",
@@ -366,9 +367,9 @@ export function createLife(X) {
       const c = e.car;
       if (e.stage === "drive") {
         driveCar(c, dt);
-        if (P.car && dist(c) < 5) {
-          e.stage = "stopped"; e.t = Math.max(e.t, 45); P.cv = 0;
-          api.sfx.hit(); api.toast("Протаранил! Инкассатор встал. Выходи и вскрывай", 2200);
+        if (P.car && c.body && dist(c) < 9) {
+          e.stage = "stopped"; e.t = Math.max(e.t, 45); c.v = 0;
+          api.toast("Протаранил! Инкассатор встал. Выходи и вскрывай", 2200);
           X.addHeat(1);
         }
       } else if (!P.car && dist(c) < 3.6) {
@@ -480,7 +481,8 @@ export function createLife(X) {
     race.route = R; race.bet = bet; race.stage = "count"; race.t = 3; race.cp = 0; race.time = 0;
     race.ai = (race.big ? [["#f2c230", "lambo"], ["#d42a2a", "ferrari"]] : [["#d42a2a", "bmw"], ["#f2c230", "porsche"]]).map(([col, shape], i) => {
       const { g } = X.buildCar(col, false, shape);
-      return { g, s: 0, off: i ? -3.4 : 3.4, v: top * (race.big ? rnd(0.9, 0.99) : rnd(0.86, 0.97)), x: 0, z: 0, dir: 0, done: false };
+      const v = top * (race.big ? rnd(0.9, 0.99) : rnd(0.86, 0.97)), a = { g, s: 0, off: i ? -3.4 : 3.4, v, sp: v, speed: v + 1, x: 0, z: 0, dir: 0, done: false, name: { lambo: "Ламба", ferrari: "Феррари", bmw: "Бэха", porsche: "Порше" }[shape] };
+      X.crash?.extra.add(a); return a;
     });
     race.ring = new THREE.Mesh(new THREE.TorusGeometry(6, 0.35, 8, 32), new THREE.MeshBasicMaterial({ color: "#3fd6ff" }));
     scene.add(race.ring);
@@ -488,7 +490,7 @@ export function createLife(X) {
   }
   function endRace() {
     if (!race) return;
-    for (const a of race.ai || []) scene.remove(a.g);
+    for (const a of race.ai || []) { gone(a); scene.remove(a.g); }
     if (race.ring) scene.remove(race.ring);
     race = null;
     if (ev2?.type === "race") { ev2 = null; evT = rnd(100, 160); }
@@ -515,17 +517,31 @@ export function createLife(X) {
     if (r.stage === "count") { r.t -= dt; if (r.t <= 0) { r.stage = "race"; api.toast("Погнали!", 1200); } }
     // соперники едут по маршруту, в поворотах тормозят
     for (const a of r.ai) {
+      if (a.out) continue;
+      // рядом с тобой едут по-настоящему: их можно подрезать, вытолкнуть и разбить. Далеко — ровно по линии
+      if (X.crash && (a.body || (r.stage === "race" && !a.done && dist(a) < 60))) {
+        if (a.hp <= 0 || a.fire) { a.out = true; X.crash.halt(a); api.toast(`${a.name} сошла с трассы`, 1800); continue; }
+        if (r.stage !== "race" || a.done) { X.crash.halt(a); continue; }
+        const vf = Math.max(0, a.body?.vf ?? a.sp), q = at(R.pts, R.acc, Math.min(R.L, a.s + 7 + vf * 0.55)), far1 = at(R.pts, R.acc, Math.min(R.L, a.s + 10 + vf * 1.5)), far2 = at(R.pts, R.acc, Math.min(R.L, a.s + 12 + vf * 1.1)), o2 = a.off * 0.45; a.o ??= o2;
+        let pick = o2, cost = 1e9; for (const o of [o2, -o2, 0, o2 * 2.3, -o2 * 2.3]) { const x = far2.x + Math.cos(far2.dir) * o, z = far2.z - Math.sin(far2.dir) * o, w = Math.abs(o - a.o) * 0.3 + Math.abs(o) * 0.1 + (X.crash.open(a, x, z) ? 0 : 6) + (G.tileAt(x, z)?.onRoad(x, z, -0.8) ? 0 : 4); if (w < cost) { cost = w; pick = o; } }
+        a.o += Math.max(-dt * 5, Math.min(dt * 5, pick - a.o));
+        let turn = Math.abs(far1.dir - a.dir); if (turn > Math.PI) turn = Math.PI * 2 - turn;
+        X.crash.chase(a, q.x + Math.cos(q.dir) * a.o, q.z - Math.sin(q.dir) * a.o, a.sp * (1 - Math.min(0.55, turn * 0.42)) * (cost > 5.5 ? 0.5 : 1), dt);
+        let best = 1e9, bs = a.s; for (let s = Math.max(0, a.s - 6); s < Math.min(R.L, a.s + 26); s += 2) { const w = at(R.pts, R.acc, s), D = Math.hypot(w.x - a.x, w.z - a.z) + Math.abs(s - a.s) * 0.02; if (D < best) { best = D; bs = s; } }
+        a.s = bs; if (bs >= R.L - 6) { a.done = true; a.t = r.time; }
+        if (bs > (a.far || 0) + 2) { a.far = bs; a.lost = 0; } else a.lost = (a.lost || 0) + dt; // застрял: как отвернёшься, вернётся на трассу
+        if (dist(a) > 85 || (a.lost > 4 && dist(a) > 24 && (a.lost > 9 || !X.shown?.(a.x, a.z, 3, 3)))) { gone(a); X.crash.extra.add(a); a.lost = 0; } else continue;
+      }
       if (r.stage === "race" && !a.done) {
         const ahead = at(R.pts, R.acc, Math.min(R.L, Math.max(0, a.s) + 14)), here = at(R.pts, R.acc, Math.max(0, a.s));
         let dd = Math.abs(ahead.dir - here.dir); if (dd > Math.PI) dd = Math.PI * 2 - dd;
-        a.s += a.v * (1 - Math.min(0.45, dd * 0.5)) * dt;
+        a.s += a.sp * (1 - Math.min(0.45, dd * 0.5)) * dt;
         if (a.s >= R.L) { a.done = true; a.t = r.time; }
       }
       const p = at(R.pts, R.acc, Math.max(0, a.s));
       // в начале стоят по бокам от тебя, потом съезжаются на свою полосу
       const off = a.off * Math.max(0.35, 1 - a.s / 120);
       a.x = p.x + Math.cos(p.dir) * off; a.z = p.z - Math.sin(p.dir) * off; a.dir = p.dir;
-      a.g.position.set(a.x, 0, a.z); a.g.rotation.y = a.dir;
     }
     const cp = R.cps[r.cp];
     r.ring.position.set(cp.x, 3, cp.z); r.ring.rotation.y = cp.dir;

@@ -1895,7 +1895,7 @@ export async function createCity(kit, api) {
   function cleanupMission() {
     if (!ms) return;
     for (const n of ms.goons) { n.dead = true; scene.remove(n.rig.root); }
-    if (ms.car) scene.remove(ms.car.g);
+    if (ms.car) { crash.extra.delete(ms.car); crash.drop(ms.car); scene.remove(ms.car.g); }
     if (ms.crate) scene.remove(ms.crate.mesh);
     ms = null;
   }
@@ -1996,10 +1996,10 @@ export async function createCity(kit, api) {
     const c = { g, x: P.x, z: P.z, dir: 0, dist: 0, goal: m.steps * 48, speed: m.speed, ref: { name: "Машина" } };
     const sp = spotNear(P.x, P.z, 25, 70, (e) => carRoad(e) && e.cl <= 7);
     if (sp) { putOn(c, sp, 1); const [x, z, hx, hz] = aim(c, laneOff(c.e)); c.x = x; c.z = z; c.dir = Math.atan2(-hx, -hz); }
-    return c;
+    crash.extra.add(c); return c;
   }
   function driveStoryCar(c, dt) {
-    if (!c.e) return;
+    if (!c.e || crash.traffic(c, dt)) return;
     stepAgent(c, c.speed * dt, (e) => carRoad(e) && e.cl <= 7, true);
     const [x, z] = aim(c, laneOff(c.e));
     c.dist += follow(c, x, z, c.speed * 1.4, dt, 6);
@@ -3748,7 +3748,7 @@ export async function createCity(kit, api) {
     under.position.set(Math.round(camera.position.x / 30) * 30, -1.36, Math.round(camera.position.z / 30) * 30);
 
     for (const c of cars) if (c !== P.car) crash.pose(c);
-    for (const c of [ownCar, rentC]) if (c && c !== P.car) crash.pose(c); for (const c of crash.loose) crash.pose(c);
+    for (const c of [ownCar, rentC]) if (c && c !== P.car) crash.pose(c); for (const c of crash.loose) crash.pose(c); for (const c of crash.extra) if (c !== P.car) crash.pose(c);
     for (const c of traffic) { crash.pose(c); c.g.userData.driver?.(!c.fled); }
     for (const c of cars) c.g.userData.driver?.(c === P.car); for (const c of [ownCar, rentC]) c?.g.userData.driver?.(c === P.car); P.car?.g.userData.driver?.(!fpv);
     const blink = Math.floor(now / 160) % 2;
