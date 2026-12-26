@@ -1,5 +1,5 @@
 // Инвентарь слотами: сумка на спине, оружие в руках, багажник тачки и схрон дома. Вещи таскаются пальцем или тапом.
-import { LOOT, WEAPONS, AMMO, GEAR, BAGS, CATS, itemOf, nameOf, valueOf, stackOf, MASKS, bagKind } from "./items.js";
+import { LOOT, WEAPONS, AMMO, AMMO_MAX, GEAR, BAGS, CATS, itemOf, nameOf, valueOf, stackOf, MASKS, bagKind } from "./items.js";
 import { ITEMS } from "./story.js";
 import { keyOf } from "./keys.js";
 
@@ -66,7 +66,8 @@ export function createBag(X) {
     return add(id, 1, { mag }) > 0;
   }
   const hasWeapon = (id) => C.hands.some((h) => h?.id === id) || count(id) > 0;
-  const addAmmo = (t, n) => { C.ammo[t] = Math.min(600, (C.ammo[t] || 0) + n); api.persist(); };
+  const ammoRoom = (t) => Math.max(0, AMMO_MAX - (C.ammo[t] || 0)); // сколько ещё унесём
+  const addAmmo = (t, n) => { const k = Math.min(n, ammoRoom(t)); C.ammo[t] = (C.ammo[t] || 0) + k; api.persist(); return k; };
   function setBag(kind) {
     const old = bagSlots().filter(Boolean);
     if (kind === "huge") { C.bag.big = true; C.bag.kind = "heist"; } else { C.bag.big = false; C.bag.kind = kind; } C.bag.slots = []; const S = bagSlots();
@@ -228,7 +229,7 @@ export function createBag(X) {
     api.sfx.coin?.(); take(id, 1); return true;
   }
   return {
-    add, take, count, put, room, bagSlots, stashSlots, trunkSlots, trunkSize, used, size, fill, lootValue, dropLoot, confiscate, giveWeapon, hasWeapon, addAmmo, setBag, useGear, isLoot,
+    add, take, count, put, room, bagSlots, stashSlots, trunkSlots, trunkSize, used, size, fill, lootValue, dropLoot, confiscate, giveWeapon, hasWeapon, addAmmo, ammoRoom, setBag, useGear, isLoot,
     open, close, get opened() { return opened; },
     openStash: () => open({ title: "Схрон", slots: stashSlots }),
     openTrunk: (id, name) => open({ title: "Багажник «" + name + "»", slots: () => trunkSlots(id) }),

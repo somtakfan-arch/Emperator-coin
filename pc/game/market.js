@@ -48,12 +48,12 @@ export function createMarket(X) {
     const w = WEAPONS[id], price = Math.round(w.price * k), lock = level() < (w.lvl || 1), am = w.ammo && AMMO[w.ammo];
     X.dialog({ title: w.n, text: `${spec(w)}.${w.note ? ` ${w.note[0].toUpperCase() + w.note.slice(1)}.` : ""}${am ? ` Патроны: ${am.n.toLowerCase()}, у тебя ${C.ammo[w.ammo] || 0}.` : ""}`, options: [
       { label: lock ? `С ${w.lvl} уровня` : `Купить за ${fmt(price)}`, main: !lock, disabled: lock || X.money() < price, sub: lock ? "барыга тебя ещё не знает" : bag.hasWeapon(id) ? "такой у тебя уже есть" : "", fn: () => { if (!C.hands.includes(null) && !bag.room(bag.bagSlots(), id)) { api.toast("Некуда положить: руки и сумка заняты", 1500); return; } if (!X.pay(price)) return; bag.giveWeapon(id); if (w.ammo) bag.addAmmo(w.ammo, w.mag); api.sfx.big(); api.toast(`${w.n} твой`, 1400); X.event("buygun"); } },
-      ...(am ? [{ label: `Патроны ${am.pack} шт. за ${fmt(am.price)}`, keep: true, disabled: X.money() < am.price, fn: () => { if (X.pay(am.price)) { bag.addAmmo(w.ammo, am.pack); api.sfx.coin?.(); buyGun(id, k); } } }] : []),
+      ...(am ? [{ label: `Патроны ${am.pack} шт. за ${fmt(am.price)}`, sub: bag.ammoRoom(w.ammo) < am.pack ? "больше на пояс не влезет" : "", keep: true, disabled: X.money() < am.price || bag.ammoRoom(w.ammo) < am.pack, fn: () => { if (X.pay(am.price)) { bag.addAmmo(w.ammo, am.pack); api.sfx.coin?.(); buyGun(id, k); } } }] : []),
       { label: "Назад" },
     ] });
   }
   function buyAmmo() {
-    X.dialog({ title: "Патроны", text: "Лежат на поясе, места в сумке не занимают.", options: [...Object.entries(AMMO).map(([t, a]) => ({ label: `${a.n}, ${a.pack} шт. за ${fmt(a.price)}`, sub: `у тебя ${C.ammo[t] || 0}`, keep: true, disabled: X.money() < a.price, fn: () => { if (X.pay(a.price)) { bag.addAmmo(t, a.pack); api.sfx.coin?.(); buyAmmo(); } } })), { label: "Назад" }] });
+    X.dialog({ title: "Патроны", text: "Лежат на поясе, места в сумке не занимают.", options: [...Object.entries(AMMO).map(([t, a]) => ({ label: `${a.n}, ${a.pack} шт. за ${fmt(a.price)}`, sub: `у тебя ${C.ammo[t] || 0}${bag.ammoRoom(t) < a.pack ? ", больше не влезет" : ""}`, keep: true, disabled: X.money() < a.price || bag.ammoRoom(t) < a.pack, fn: () => { if (X.pay(a.price)) { bag.addAmmo(t, a.pack); api.sfx.coin?.(); buyAmmo(); } } })), { label: "Назад" }] });
   }
   function buyGear() {
     X.dialog({ title: "Снаряжение", text: "Броня, маски, аптечки и всё для сейфов.", options: [
