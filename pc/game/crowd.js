@@ -139,8 +139,9 @@ export function createCrowd(X) {
     };
     if (o?.mode === "march" || o?.mode === "drum") p.va = KIT.MARCH[female ? 1 : 0];
     { const u = KIT.PUPS[p.va]; if (u.face === (female ? 5 : 7)) p.hair = 0x0f0c0a; else if (u.old) p.hair = pickR([0x8a8a88, 0xa9a7a2, 0x6e6a66, 0x5e4229]); }
+    KIT.clothe?.(p, { ...o?.look, ...(o?.top !== undefined && { top: 1 }), ...(o?.pants !== undefined && { pants: 1 }), ...(o?.shoes !== undefined && { shoes: 1 }) });
     if (o?.look) Object.assign(p, o.look);
-    else if (brand && p.kind === "amb" && Math.random() < brand.share) p.top = brand.color;
+    else if (brand && p.kind === "amb" && Math.random() < brand.share) { p.top = brand.color; p.dt = 0; }
     if (p.kind === "amb" && umbrella && Math.random() < umbrella) { p.prop = "umbrella"; p.propCol = pickR([0x16171b, 0x2a5fb0, 0xc8352e, 0x55603a, 0xe8609a, 0xf2c230]); }
     people.push(p);
     return p;
@@ -177,7 +178,7 @@ export function createCrowd(X) {
       a[0] = p.x; a[1] = by; a[2] = p.z; a[3] = p.dir;
       a[4] = w; a[5] = h; a[6] = p.big ? 2.2 : 1; a[7] = p.hair;
       KIT.write(a, 8, p, now);
-      a[20] = p.top; a[21] = p.pants; a[22] = p.skin; a[23] = 0;
+      a[20] = p.top; a[21] = p.pants; a[22] = p.skin; a[23] = p.dt; a[25] = p.dp; a[26] = p.ds; a[27] = p.dh; a[16] = p.hatc; // цвета и номера рисунков одежды
       a[24] = p.shoes;
       if (doll) { X.falls.blend(p, p.clip, p.ct); a[0] = doll.ox; a[1] = 0; a[2] = doll.oz; a[3] = 0; a[4] = a[5] = a[6] = 1; a[8] = KIT.live.row(doll.row); a[9] = 1; a[10] = a[11] = a[15] = 0; } // позу считает физика
       // подробных моделей не больше, чем положено графике: ближние по счёту с прошлого кадра

@@ -46,6 +46,21 @@ vec3 skyRef(vec3 R, float city) {
   return mix(sky, bl, b);
 }`;
 
+// цвет снега по глубине впадины и следы людей: тропинки в трёх направлениях, на каждой отпечатки через шаг. xy — наклон, z — глубина
+export const SNOW_GLSL = /* glsl */ `
+vec3 snowC(float h) { return mix(vec3(0.42, 0.48, 0.59), vec3(0.69, 0.71, 0.745), clamp(h, 0.0, 1.0)); }
+vec4 tracks(vec2 p) {
+  vec4 r = vec4(0.0);
+  for (int i = 0; i < 3; i++) {
+    float f = float(i), a = f * 1.05 + 0.35, c = cos(a), s = sin(a); vec2 q = vec2(c * p.x + s * p.y, c * p.y - s * p.x + f * 1.7); q.y += 0.55 * sin(q.x * 0.31 + f * 2.1) + 0.2 * sin(q.x * 0.83 + f); // тропа вьётся
+    float w = 3.4 + f * 1.7, ln = floor(q.y / w), h = fract(sin(ln * 91.7 + f * 17.3) * 4375.85), sg = floor(q.x / 17.0 + h * 5.0); if (fract(sin(dot(vec3(sg, ln, f), vec3(127.1, 311.7, 74.7))) * 43758.5) < 0.36) continue; // где-то не ходили
+    float v = (fract(q.y / w) - 0.5) * w - (h - 0.5) * (w - 1.1), u = q.x / 0.66 + h * 9.0, n = floor(u), j = fract(sin(n * 57.3 + ln * 13.1 + f) * 9731.7), sd = mod(n, 2.0) * 2.0 - 1.0, to = h > 0.5 ? 1.0 : -1.0;
+    vec2 e = vec2((fract(u) - 0.5) * 0.66 + (j - 0.5) * 0.10, v - sd * (0.10 + 0.03 * j)); vec2 R = vec2(0.150, 0.050 + 0.009 * clamp(e.x * to * 11.0, -1.0, 1.0)), z = e / R, az = abs(z); float l = max(0.001, pow(az.x * az.x * az.x + az.y * az.y * az.y, 0.3333)), t = clamp((l - 0.74) / 0.40, 0.0, 1.0), d = (1.0 - t * t * (3.0 - 2.0 * t)) * (1.0 - 0.45 * smoothstep(0.034, 0.008, abs(e.x * to + 0.040))); // носок и каблук
+    vec2 g = z * az / (R * l * l) * (6.0 * t * (1.0 - t) / 0.40) * 0.0095; r.z = max(r.z, d); r.xy -= vec2(c * g.x - s * g.y, s * g.x + c * g.y); r.w = max(r.w, (1.0 - smoothstep(1.0, 1.5, l)) * step(1.0, l));
+  }
+  return r;
+}`;
+
 export function createTextures(THREE, renderer) {
   const SRGB = THREE.SRGBColorSpace;
   const aniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
@@ -189,7 +204,7 @@ export function createTextures(THREE, renderer) {
   const U = {
     tPr: { value: null }, uPr: { value: 0 }, uTime: { value: 0 }, uGr: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uIce: { value: 0 }, uNight: { value: 0 }, uFlat: { value: 0 },
     uHor: { value: new THREE.Color("#bcd6ee") }, uZen: { value: new THREE.Color("#4f86c6") },
-    uSun: { value: new THREE.Vector3(0.3, 0.8, 0.3) }, tNoise: noise.n, tSnow: set("snow").c,
+    uSun: { value: new THREE.Vector3(0.3, 0.8, 0.3) }, tNoise: noise.n, tSnow: set("snow").n, // снег: наклон, шероховатость, впадины
     // ямы лестниц в переходы: там не рисуем воду, которая лежит под всем городом
     uPitA: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 1)) }, uPitB: { value: Array.from({ length: 8 }, () => new THREE.Vector4(1, 0, 0, 0)) },
   };
@@ -271,6 +286,7 @@ uniform sampler2D tC; uniform sampler2D tN; uniform sampler2D tC2; uniform sampl
 uniform vec4 uW; uniform vec4 uW2; uniform vec2 uCells; uniform vec3 uPaint; uniform float uWet; uniform float uSnow; uniform float uFlat; uniform float uTime; uniform float uGr;
 ${REFLECT_GLSL}
 vec3 wN3; float wRough; vec3 wEm;
+${SNOW_GLSL}
 void wTake(sampler2D c, sampler2D n, vec2 uv, float k, out vec3 col, out vec4 aux) {
 #ifdef W_STOCH
   vec2 dx = dFdx(uv), dy = dFdy(uv);
@@ -400,9 +416,19 @@ if (uCut.z > -9e8 && cutD.z > 1.5 && abs(cutD.x) < 13.0 && vWP.y > cutD.z * uCut
   if (uSnow > 0.01) {
     float cover = uW2.y > 0.85 ? min(1.35, uSnow * 2.6 * uW2.y) : uSnow * uW2.y * 1.25; // газоны, крыши и клумбы белые всю зиму, дорожки чистят
     float k = smoothstep(1.0 - cover, 1.28 - cover, nz.r * 0.45 + nf.r * 0.35 + (1.0 - aux.a) * 0.3) * smoothstep(0.35, 0.75, gN.y);
-    vec3 sn = texture2D(tSnow, vWP.xz * 0.4).rgb;
-    diffuseColor.rgb = mix(diffuseColor.rgb, sn * 0.95, k);
-    wRough = mix(wRough, 0.75, k); nn *= 1.0 - 0.7 * k; wEm *= 1.0 - k;
+    vec4 s0 = texture2D(tSnow, vWP.xz * 0.5), s1 = texture2D(tSnow, mat2(0.829, 0.559, -0.559, 0.829) * vWP.xz * 0.137 + 0.31); // второй раз крупнее и под углом: повтора не видно
+    vec2 sg = (s0.xy * 2.0 - 1.0) * 0.9 + mat2(0.829, -0.559, 0.559, 0.829) * (s1.xy * 2.0 - 1.0) * 0.8; float sh = s0.a * 0.6 + s1.a * 0.4;
+    vec4 st = vec4(0.0);
+#ifndef W_UV
+    if (uW2.y > 0.6 && k > 0.15 && dist < 34.0 && top && vWP.y < 0.8) st = tracks(vWP.xz) * (1.0 - smoothstep(18.0, 34.0, dist)); // натоптано везде, кроме проезжей части
+#endif
+    vec3 sn = snowC(sh - st.z * 0.55 + st.w * 0.12) * (0.94 + 0.12 * nz.r); sg = sg * (1.0 - 0.6 * st.z) + st.xy;
+    float sr = 0.78;
+#if TQ > 0
+    if (dist < 7.0) { float gh = fract(sin(dot(mod(floor(vWP.xz * 150.0), 1024.0), vec2(12.9898, 78.233))) * 43758.5453); if (gh > 0.988) { float ga = gh * 9000.0; sg += vec2(cos(ga), sin(ga)) * 0.35; sr = 0.16; } } // отдельные снежинки ловят солнце
+#endif
+    wRough = mix(wRough, sr, k);
+    diffuseColor.rgb = mix(diffuseColor.rgb, sn, k); nn = mix(nn, nn * 0.25 + sg, k); wEm *= 1.0 - k;
   }
 #endif
 #ifdef W_GLOW
@@ -468,7 +494,7 @@ vec3 bankRef(vec3 R, float city) {
   wEm = bankRef(R, uK.w) * F * 0.9;
   if (uIce > 0.01) { // зимой вода подо льдом: где-то его замело, где-то он тёмный и гладкий, с трещинами
     vec4 q = texture2D(tNoise, vWP.xz * 0.017), q2 = texture2D(tNoise, vWP.xz * 0.13 + 0.37), q3 = texture2D(tNoise, vWP.xz * 0.045 + 0.7); float drift = smoothstep(0.30, 0.56, q.r * 0.55 + q2.g * 0.25 + q3.b * 0.2 + (uSnow - 0.55) * 0.45);
-    float wd = 0.012 + dist * 0.0006, crack = smoothstep(wd, 0.0, abs(q3.r - 0.5)) * 0.7 + smoothstep(wd * 0.7, 0.0, abs(q2.r - 0.52)) * 0.35; vec3 bare = mix(vec3(0.115, 0.150, 0.165), vec3(0.24, 0.29, 0.31), q2.b) + crack * 0.22, snowC = texture2D(tSnow, vWP.xz * 0.4).rgb * 0.95;
+    float wd = 0.012 + dist * 0.0006, crack = smoothstep(wd, 0.0, abs(q3.r - 0.5)) * 0.7 + smoothstep(wd * 0.7, 0.0, abs(q2.r - 0.52)) * 0.35; vec3 bare = mix(vec3(0.115, 0.150, 0.165), vec3(0.24, 0.29, 0.31), q2.b) + crack * 0.22, snowC = mix(vec3(0.60, 0.68, 0.80), vec3(0.88, 0.90, 0.93), texture2D(tSnow, vWP.xz * 0.5).a);
     vec2 g = (q2.rg - 0.5) * mix(0.02, 0.16, drift); vec3 iN = normalize(vec3(g.x, 1.0, g.y)); float iF = (0.04 + 0.5 * pow(1.0 - clamp(dot(vd, iN), 0.0, 1.0), 5.0)) * (1.0 - drift); vec3 iR = reflect(-vd, iN); iR.y = abs(iR.y);
     iceK = uIce; diffuseColor.rgb = mix(diffuseColor.rgb, mix(bare, snowC, drift), iceK); wEm = mix(wEm, bankRef(iR, uK.w) * iF * 0.8, iceK); wN3 = normalize(mix(wN3, iN, iceK));
   }

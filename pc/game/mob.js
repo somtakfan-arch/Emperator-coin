@@ -27,7 +27,7 @@ const IDLE = [["idle", "idlePocket", "idleFold", "smoke", "idleProud", "idleHeav
 const USED = [...new Set([...WALK.flat(), ...IDLE.flat(), "walkSad", "idleOld", "walkLimp", "jog", "sprint", "idlePhone", "argue", "laugh", "cheer", "idleWave", "dance", "dance2", "box", "traffic", "cold", "walkDrunk", "film", "walkHappy", "eat", "drink", "sit", "sitPhone", "sitTalk", "sitLaugh", "sitFold", "sitSmoke", "sitEat", "skate", "skateNew"])];
 
 export function createMob(THREE, K) {
-  const { META, NAMES, SK, motion, weldSteps, dress, bodyMat, wear } = K, NB = NAMES.length, W = 2046, { CLIPS, JOINTS } = motion, ROWS = {}, JI = NAMES.map((n) => JOINTS.indexOf(n)); let tex = null, hands = null, total = 0, now0 = PUPS;
+  const { brands, META, NAMES, SK, motion, weldSteps, dress, bodyMat, wear } = K, NB = NAMES.length, W = 2046, { CLIPS, JOINTS } = motion, ROWS = {}, JI = NAMES.map((n) => JOINTS.indexOf(n)); let tex = null, hands = null, total = 0, now0 = PUPS;
   for (const s of "mf") for (const n of USED) { ROWS[s + n] = total; total += CLIPS[n].n; }
   function bake() {
     y0 = Math.ceil((total * NB * 3) / W); r0 = Math.ceil((y0 * W) / (NB * 3)); const D = new Float32Array(W * Math.ceil(((r0 + DOLLS) * NB * 3) / W) * 4), q = new THREE.Quaternion(), G = NAMES.map(() => new THREE.Matrix4()), m = new THREE.Matrix4(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3(); hands = new Float32Array(total * 3);
@@ -51,7 +51,7 @@ export function createMob(THREE, K) {
   const live = { lend: () => (tex && rows.length ? rows.pop() : -1), free: (k) => { rows.push(k); }, at: (k) => { fresh = true; return ((r0 + k) * NB * 3 - y0 * W) * 4; }, get data() { return tail.image.data; }, row: (k) => r0 + k, flush(renderer) { if (!fresh) return; fresh = false; renderer.copyTextureToTexture(tail, tex, null, here, 0); } };
   const U = { tBone: { value: null } };
   const ATT = `
-attribute vec4 iP; attribute vec4 iS; attribute vec4 iA; attribute vec4 iB; attribute vec4 iD; attribute vec4 iC; attribute float iE; attribute vec4 skinIndex; attribute vec4 skinWeight; uniform highp sampler2D tBone;
+attribute vec4 iP; attribute vec4 iS; attribute vec4 iA; attribute vec4 iB; attribute vec4 iD; attribute vec4 iC; attribute vec4 iE; attribute vec4 skinIndex; attribute vec4 skinWeight; uniform highp sampler2D tBone;
 vec4 bR(int i) { return texelFetch(tBone, ivec2(i % ${W}, i / ${W}), 0); }
 mat4 bM(float b, int row) { int i = (row * ${NB} + int(b + 0.5)) * 3; vec4 x = bR(i), y = bR(i + 1), z = bR(i + 2); return mat4(x.x, y.x, z.x, 0.0, x.y, y.y, z.y, 0.0, x.z, y.z, z.z, 0.0, x.w, y.w, z.w, 1.0); }
 mat4 bS(int row) { mat4 m = bM(skinIndex.x, row) * skinWeight.x + bM(skinIndex.y, row) * skinWeight.y;
@@ -73,20 +73,28 @@ void crowdM() { PM = bC(iA); if (iB.w > 0.02) PM = PM * (1.0 - iB.w) + bC(iB) * 
 vec3 crowdV(vec3 p, float j) { vec3 q = (PM * vec4(p, j)).xyz; q *= mix(vec3(1.0), vec3(iS.x, iS.y, iS.x), j); float c = cos(iP.w), s = sin(iP.w); return vec3(q.x * c + q.z * s, q.y, -q.x * s + q.z * c) + iP.xyz * j; }`;
   const wire = (sh) => { Object.assign(sh.uniforms, U); sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>" + ATT); };
   const mats = {}, matOf = (lod) => (mats[lod] ||= [false, true].map((hair) => {
-    const m = bodyMat(lod === 2 && !hair ? { side: THREE.FrontSide } : {}, hair), f = m.onBeforeCompile; m.defines = { ...(m.defines || {}), ...(lod === 2 ? { FAR: 1 } : {}) }; m.customProgramCacheKey = () => "mob1" + hair + (lod === 2);
-    m.onBeforeCompile = (sh) => { f(sh); wire(sh); sh.vertexShader = sh.vertexShader.replace("#include <beginnormal_vertex>", "crowdM(); vec3 objectNormal = normalize(crowdV(normal, 0.0));").replace("#include <begin_vertex>\n", "vec3 transformed = crowdV(position, 1.0);\n").replace("vPT = aTint;", "vPT = aTint; { float sl = aMat.z; if (sl > 0.5) vPT.rgb *= hexC(sl < 1.5 ? iC.x : sl < 2.5 ? iC.y : sl < 4.5 ? iS.w : iE); }"); }; return m;
+    const m = bodyMat(lod === 2 && !hair ? { side: THREE.FrontSide } : {}, hair), f = m.onBeforeCompile; m.defines = { ...(m.defines || {}), ...(lod === 2 ? { FAR: 1 } : {}) }; m.customProgramCacheKey = () => "mob2" + hair + (lod === 2);
+    m.onBeforeCompile = (sh) => { f(sh); wire(sh); sh.vertexShader = sh.vertexShader.replace("#include <beginnormal_vertex>", "crowdM(); vec3 objectNormal = normalize(crowdV(normal, 0.0));").replace("#include <begin_vertex>\n", "vec3 transformed = crowdV(position, 1.0);\n").replace("vPT = aTint;", "vPT = aTint; { float sl = aMat.z; if (sl > 0.5) vPT.rgb *= hexC(sl < 1.5 ? iC.x : sl < 2.5 ? iC.y : sl < 4.5 ? iS.w : sl < 5.5 ? iE.x : iD.x); }").replace("vPr = int(aPr + 0.5);", "{ float sl = aMat.z; vPr = int((sl < 0.5 ? 0.0 : sl < 1.5 ? iC.w : sl < 2.5 ? iE.y : sl < 4.5 ? 0.0 : sl < 5.5 ? iE.z : iE.w) + 0.5); }"); }; return m;
   }));
   const depth = {}; const depthOf = (lod) => (depth[lod] ||= (() => { const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); m.defines = lod === 2 ? { FAR: 1 } : {}; m.customProgramCacheKey = () => "mobd" + (lod === 2); m.onBeforeCompile = (sh) => { wire(sh); sh.vertexShader = sh.vertexShader.replace("#include <begin_vertex>", "crowdM(); vec3 transformed = crowdV(position, 1.0);"); }; return m; })());
 
   // dark: копия только для карт теней
   function* mesh(i, lod, cap, dark = false) {
-    if (!tex) bake(); const o = now0[i], raw = yield* weldSteps(dress({ ...o, uid: "pup" + i, top: "#ffffff", pants: "#ffffff", hair: "#ffffff", shoes: "#ffffff", hatColor: ["#23262c", "#3a4a5a", "#5a2a2a", "#2f3a2c"][i % 4], pup: 1 }), lod, true); if (o.fest) yield "костюм"; const g0 = yield* wear(raw, o.female ? "f" : "m", o.fest, lod), g = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const [k, a] of Object.entries(g0.attributes)) g.setAttribute(k, a); g.groups = g0.groups;
-    const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * 28), 28, 1); buf.setUsage(THREE.DynamicDrawUsage); ["iP", "iS", "iA", "iB", "iD", "iC"].forEach((n, k) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(buf, 4, k * 4))); g.setAttribute("iE", new THREE.InterleavedBufferAttribute(buf, 1, 24)); g.instanceCount = 0;
+    if (!tex) bake(); const o = now0[i], raw = yield* weldSteps(dress({ ...o, uid: "pup" + i, top: "#ffffff", pants: "#ffffff", hair: "#ffffff", shoes: "#ffffff", hatColor: "#ffffff", pup: 1 }), lod, true); if (o.fest) yield "костюм"; const g0 = yield* wear(raw, o.female ? "f" : "m", o.fest, lod), g = new THREE.InstancedBufferGeometry(); g.index = g0.index; for (const [k, a] of Object.entries(g0.attributes)) g.setAttribute(k, a); g.groups = g0.groups;
+    const buf = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * 28), 28, 1); buf.setUsage(THREE.DynamicDrawUsage); ["iP", "iS", "iA", "iB", "iD", "iC"].forEach((n, k) => g.setAttribute(n, new THREE.InterleavedBufferAttribute(buf, 4, k * 4))); g.setAttribute("iE", new THREE.InterleavedBufferAttribute(buf, 4, 24)); g.instanceCount = 0;
     const L = Math.min(lod, 2); if (dark) g.groups = []; const m = new THREE.Mesh(g, dark ? matOf(L)[0] : matOf(L)); m.customDepthMaterial = depthOf(L); if (dark) { m.castShadow = true; m.layers.set(3); } m.frustumCulled = false; m.visible = false;
     return { m, a: buf.array, n: 0, cap, begin() { this.n = 0; }, end() { g.instanceCount = this.n; m.visible = this.n > 0; if (this.n) { buf.clearUpdateRanges(); buf.addUpdateRange(0, this.n * 28); buf.needsUpdate = true; } } };
   }
   // образцы: ближние и дальние люди и их тени. Шейдеры собираются заранее, а не когда первый прохожий вышел из-за угла
   function samples() { const g = new THREE.Group(), q = new THREE.PlaneGeometry(0.1, 0.1); for (const L of [1, 2]) for (const m of matOf(L)) { const o = new THREE.Mesh(q, m); o.customDepthMaterial = depthOf(L); o.castShadow = true; g.add(o); } g.visible = false; g.userData.still = true; return g; }
+  // что надето на каждом виде: по этим моделям прохожему подбираются вещи с вешалки брендов
+  const sets = new Map(); function worn(i) { const key = i + (now0 === WINTER ? 1000 : 0); let r = sets.get(key); if (r) return r; r = {}; for (const q of dress({ ...now0[i], uid: "pup" + i, top: "#ffffff", pants: "#ffffff", hair: "#ffffff", shoes: "#ffffff", pup: 1 })) { const s = META.parts[q.id].slot, n = q.id.slice(2).replace(/^(beanie|cap)\d$/, "$1"); if (q.fix) continue; if (s === "top" || s === "over" || s === "full") r.top = n; else if (s === "legs") r.pants = n; else if (s === "feet") r.shoes = n; else if (s === "hat") r.hat = n; } sets.set(key, r); return r; }
+  // половина народу в фирменном: цвет вещи свой, рисунок свой. Остальные в простом
+  const HATC = [0x23262c, 0x3a4a5a, 0x5a2a2a, 0x2f3a2c, 0x16171b, 0x8a857a];
+  function clothe(p, look) {
+    const k = worn(p.va), sx = p.female ? 1 : 0, get = (part, odds, key) => { const v = part && Math.random() < odds ? brands.any(part, sx) : null; if (v) p[key] = v.hex; return v ? v.row : 0; }; p.dt = p.dp = p.ds = p.dh = 0; p.hatc = HATC[Math.floor(Math.random() * HATC.length)]; if (!brands || now0[p.va].fest) return;
+    if (!look?.top) p.dt = get(k.top, 0.6, "top"); if (!look?.pants) p.dp = get(k.pants, 0.4, "pants"); if (!look?.shoes) p.ds = get(k.shoes, 0.6, "shoes"); p.dh = get(k.hat, 0.7, "hatc");
+  }
   const pick = (a, r) => a[r % a.length], LEG = { m: META.skel.m.J[0][1], f: META.skel.f.J[0][1] };
   // какое движение у прохожего сейчас: имя клипа и доля; фаза ходьбы — по пройденному пути
   function act(p, now) {
@@ -105,5 +113,5 @@ vec3 crowdV(vec3 p, float j) { vec3 q = (PM * vec4(p, j)).xyz; q *= mix(vec3(1.0
   const row = (p, n) => ROWS[(p.female ? "f" : "m") + n], H = [0, 0, 0];
   function hand(p) { const c = CLIPS[p.clip], o = (row(p, p.clip) + Math.floor(p.ct * c.n) % c.n) * 3; H[0] = hands ? hands[o] : 0.2; H[1] = hands ? hands[o + 1] : 0.9; H[2] = hands ? hands[o + 2] : 0; return H; }
   function write(a, o, p, now) { const c = CLIPS[p.clip], w = Math.max(0, 1 - (now - p.fade) / 260); a[o] = row(p, p.clip); a[o + 1] = c.n; a[o + 2] = p.ct * c.n; a[o + 3] = 0; if (w > 0.02 && p.was) { const q = CLIPS[p.was]; a[o + 4] = row(p, p.was); a[o + 5] = q.n; a[o + 6] = p.wasT * q.n; a[o + 7] = w; } else a[o + 7] = 0; }
-  return { bake: () => { if (!tex) bake(); }, get PUPS() { return now0; }, setWinter(on) { now0 = on ? WINTER : PUPS; }, FAB: PUPS.map(() => [0]), MARCH: [4, 19], FEST: { ded: N0, sneg: N0 + 1, m: [2, 3, 4, 5].map((k) => N0 + k), f: [6, 7, 8, 9].map((k) => N0 + k) }, mesh, samples, act, hand, write, live, pc: true };
+  return { bake: () => { if (!tex) bake(); }, get PUPS() { return now0; }, setWinter(on) { now0 = on ? WINTER : PUPS; }, FAB: PUPS.map(() => [0]), MARCH: [4, 19], FEST: { ded: N0, sneg: N0 + 1, m: [2, 3, 4, 5].map((k) => N0 + k), f: [6, 7, 8, 9].map((k) => N0 + k) }, mesh, samples, act, hand, write, live, clothe, stock: () => brands.stock(), pc: true };
 }

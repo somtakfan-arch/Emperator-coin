@@ -314,7 +314,10 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     const hcol = lin(o.hatColor || "#23262c"); if (hat === "cop") L.push({ id: "m_copcap", tint: lin("#101c38"), xf: { ...xf, b: PART.m_head0 } }); else if (hat === "beanie") add(`beanie${f}`, { tint: hcol }); else if (hat === "cap") L.push({ id: "m_cap", tint: hcol, xf: { ...xf, b: PART.m_head0 } });
     if (o.mask && s === "m") add(`${o.mask === "balaclava" ? "balaclava" : "bandana"}${f}`, { tint: [0.012, 0.012, 0.014] });
     // фирменный вид: вещи из магазина несут знаки и узоры своего бренда
-    if (o.wear) { const R = { top: "top", over: "top", full: "top", legs: "pants", feet: "shoes", hat: "hat" }, sx = s === "f" ? 1 : 0; for (const q of L) { const it = !q.fix && o.wear[R[PART[q.id]?.slot]]; if (it) q.pr = brands.row(it, sx); } }
+    const sx = s === "f" ? 1 : 0; if (!o.wear && !o.hero && !o.pup && !o.cop && !o.ghost && o.brand !== 0) { // прохожие: shop — любая вещь с вешалки, остальным подбираем по цвету
+      const odds = { top: 0.7, over: 0.6, full: 0.5, legs: 0.4, feet: 0.6, hat: 0.7 }; L.forEach((q, i) => { const sl = PART[q.id].slot; if (q.fix || !odds[sl] || /^._(vest|work|copshirt)/.test(q.id)) return; const h = hash(rnd + sl), part = q.id.slice(2).replace(/^(beanie|cap)\d$/, "$1"); if ((h % 997) / 997 > odds[sl]) return; const v = o.shop ? brands.any(part, sx, ((h >>> 10) % 991) / 991) : brands.near(part, sx, { feet: o.shoes, legs: o.pants, hat: o.hatColor }[sl] || o.top || "#5a5f6a"); if (v) { q.pr = v.row; if (o.shop) q.tint = lin(v.it.color); } });
+    }
+    if (o.wear) { const R = { top: "top", over: "top", full: "top", legs: "pants", feet: "shoes", hat: "hat" }; for (const q of L) { const it = !q.fix && o.wear[R[PART[q.id]?.slot]]; if (it) q.pr = brands.row(it, sx); } }
     return L;
   }
 
@@ -445,6 +448,6 @@ pRough = mix(pNT.z, min(pNT.z, 0.45), uWet * 0.55 * (1.0 - pSkin));`)
     }
     g.translate(-o3[0], -o3[1], -o3[2]); col.set(typeof color === "string" ? color : "#e2ad3e"); const hsl = col.getHSL({}); const m = new THREE.Mesh(g, typeof color !== "string" ? TM.gold : hsl.l < 0.12 ? TM.black : hsl.s < 0.22 ? TM.steel : hsl.h < 0.07 || hsl.h > 0.9 ? TM.rose : TM.gold); m.castShadow = true; h.chest.add(m); const d = h.dispose; h.dispose = () => { g.dispose(); d(); };
   }
-  const costume = createCostumes(THREE, SK, NAMES, { m: PART.m_under?.layer, f: PART.f_under?.layer }), crowdKit = createMob(THREE, { META, NAMES, SK, motion, weldSteps, dress, bodyMat, wear: function* (g, s, kind, lod) { const c = kind && costume(kind, s, lod); if (c) yield "костюм"; return c ? yield* graftSteps(g, s, c.items, c.paint) : g; } });
+  const costume = createCostumes(THREE, SK, NAMES, { m: PART.m_under?.layer, f: PART.f_under?.layer }), crowdKit = createMob(THREE, { brands, META, NAMES, SK, motion, weldSteps, dress, bodyMat, wear: function* (g, s, kind, lod) { const c = kind && costume(kind, s, lod); if (c) yield "костюм"; return c ? yield* graftSteps(g, s, c.items, c.paint) : g; } });
   return { ...old, brands, chores, makeSteps, dressed: () => sum.k / Math.max(1, sum.n), grip: (h, s, k, name) => (h.pc ? fingers.grip(h, s, k, name) : old.grip(h, s, k)), gripMix: (h, s, a, b, k) => h.pc && fingers.mix(h, s, a, b, k), knuckle: fingers.knuckle, dither: (v) => { U.uDith.value = v; }, make, pose, setBag, setEnv, motion, dress, crowdKit, rig: { SK, NAMES, par: META.par, motion }, blades, MATS: { ...old.MATS, people: MATS }, ready, old };
 }

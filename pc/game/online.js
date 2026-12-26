@@ -3,6 +3,8 @@
 // Хранилище — Firestore проекта игры, нужен вход в аккаунт. Без входа играешь один.
 // Для теста без сервера: ?mp=local — вкладки одного браузера видят друг друга через localStorage.
 
+import { ITEM_BY_ID, modelOf } from "./fashion.js";
+
 const V = "12.19.0";
 const CDN = `https://www.gstatic.com/firebasejs/${V}`;
 const CELL = 500;           // метров: игроков ищем в 3×3 клетки вокруг
@@ -144,7 +146,8 @@ export function createOnline(X) {
   // ───────── игроки на улицах ─────────
   function look() {
     const o = X.outfit();
-    return { top: o.top, pants: o.pants, skin: o.skin, hair: o.hair, look: o.look, female: !!o.female, hat: o.hat, hatColor: o.hatColor };
+    const w = {}; for (const [k, it] of Object.entries(o.wear || {})) if (it && ITEM_BY_ID.has(it.id)) w[k] = it.id;
+    return { top: o.top, pants: o.pants, skin: o.skin, hair: o.hair, look: o.look, female: !!o.female, hat: o.hat, hatColor: o.hatColor, shoes: o.shoes, shoeLook: o.shoeLook, hairStyle: o.hairStyle || "short", beard: !!o.beard, w };
   }
   function sendLive(force) {
     const car = P.car ? (P.car.g?.userData?.shape || "sedan") : "";
@@ -206,7 +209,10 @@ export function createOnline(X) {
       if (lk !== o.lk) {
         drop(o); o.lk = lk;
         if (d.car) { const { g } = X.buildCar(d.carColor || "#888", false, d.car); o.car = g; }
-        else { o.rig = X.makeHuman({ ...(d.look || {}), lodDist: 90 }); scene.add(o.rig.root); }
+        else {
+          const q = d.look || {}, w = {}, f = !!q.female; for (const k of ["top", "pants", "shoes", "hat"]) { const it = ITEM_BY_ID.get(q.w?.[k]); if (it?.slot === k) w[k] = it; } // чужим номерам вещей не верим на слово
+          o.rig = X.makeHuman({ ...q, w: undefined, wear: w, uid: "p" + d.id, ids: { top: modelOf(w.top, f), legs: modelOf(w.pants, f), feet: modelOf(w.shoes, f) }, lodDist: 90 }); scene.add(o.rig.root);
+        }
         o.label = nameTag((d.tag ? `[${d.tag}] ` : "") + d.nick, crew && d.tag === crew.tag ? "#7dffa8" : "#ffd23f");
         scene.add(o.label);
       }

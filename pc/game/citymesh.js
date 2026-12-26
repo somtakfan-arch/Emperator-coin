@@ -16,7 +16,7 @@ export function createMesher(THREE, art, cutAt, opt = {}) {
     const mx = Math.max(...rgb), mn = Math.min(...rgb), s = mx ? (mx - mn) / mx : 0;
     if (s < 0.08) { const v = mx / 255; if (v > 0.3 && v < 0.76) { const k = 255 * (v + (0.76 - v) * 0.6) / mx; return [rgb[0] * k, rgb[1] * k * 0.985, rgb[2] * k * 0.95]; } return rgb; }
     const warm = rgb[0] === mx && rgb[2] <= rgb[1] * 1.1, lilac = rgb[1] === mn && rgb[2] > rgb[1] * 1.12, green = !warm && !lilac && rgb[1] === mx && rgb[2] < mx * 0.92, lim = warm ? 0.62 : lilac ? 0.13 : green ? 0.115 : 0.21; // сиреневых и ярко-синих домов в центре нет, есть пастельные
-    if ((warm || green) && s > 0.4 && mx > 150 && rgb[1] > mx * 0.88 && rgb[2] < mx * 0.75) { const v = Math.min(mx, 232), q = 1 - Math.min(s, 0.5); return [v, v * (1 - (1 - q) * 0.36), v * q]; } // «yellow» и «lime» из карты это московская охра
+    if ((warm || green) && s > 0.4 && mx > 150 && rgb[1] > mx * 0.88 && rgb[2] < mx * 0.75) { const v = Math.min(mx, 226), q = 1 - Math.min(s, 0.42); return [v, v * (1 - (1 - q) * 0.38), v * q]; } // «yellow» и «lime» из карты это московская охра
     if (warm && s > 0.45 && mx > 226) { const k = 226 / mx, m = 1 - 0.52 / s; return rgb.map((c) => (c + (mx - c) * Math.max(0, m)) * k); }
     if (s <= lim) return rgb;
     const S = lim + (s - lim) * 0.15, up = warm ? 1 : Math.min(212 / mx, Math.max(1, 186 / mx)), k = S / s, out = rgb.map((c) => (mx - (mx - c) * k) * up);

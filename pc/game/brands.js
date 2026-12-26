@@ -50,6 +50,9 @@ function look(it, female) {
   const V = (list) => list[turn % list.length]();
   const zip = /Бомбер|Олимпийка|Пуховик|Кожанка|Парка|Пальто|Пиджак|Рубашка/.test(t) || (/Флиска/.test(t) && false);
 
+  if (b === HOUSE) { // стартовый комплект «Хапуги»: спокойный, знаки мелкие
+    if (d.kind === 0) { put(F, 0.085, 1.315, 0.066); put(B, 0, 1.165, 0.27, "big"); put(L, 0, -0.13, 0.062, "tag"); } else if (d.kind === 1) put(F, 0.13, 0.75, 0.058); else if (d.kind === 2) shoe("mark", 0.046); else put(F, 0, 1.634, 0.040); return d;
+  }
   switch (t) {
     case "Худи": V([
       () => { put(F, 0.085, 1.315, 0.062); put(B, 0, 1.165, 0.29, "big"); },
@@ -248,7 +251,7 @@ export function createBrands(THREE, renderer, TX) {
 
   function fill(it, sx) {
     const d = look(it, !!sx), o = strip.image.data; o.fill(0); const v = (i, a) => o.set(a, i * 4), P = d.pat, size = P ? P.size : 0.17, n = Math.max(1, Math.round(0.9425 / size));
-    v(0, [d.b, d.cuts.length, P ? 1 : 0, d.fin]); d.cuts.forEach((c, i) => v(1 + i, c)); v(5, [...d.c2, d.kind]); v(6, [...d.c3, d.sheen || 0]);
+    v(0, [d.b, d.cuts.length, P ? 1 : 0, d.fin]); d.cuts.forEach((c, i) => v(1 + i, c)); v(5, [...d.c2, it.look === "suit" ? 4 : d.kind]); v(6, [...d.c3, d.sheen || 0]);
     v(7, [...d.ink[0], P ? n / 0.9425 : 0]); v(8, [...d.ink[1], P ? P.tile ?? Math.min(99, d.b) : 0]); v(9, [...d.ink[2], d.kind === 0 && /^Худи/.test(it.name) ? (sx ? 0.03 : 0.02) : 0]); v(10, [...d.ink2[0], 0]); v(11, [...d.ink2[1], 0]);
     if (P) { v(12, [...P.cols[0], P.k[0]]); v(13, [...P.cols[1], P.k[1]]); v(14, [...P.cols[2], P.k[2]]); v(15, [P.where, P.p, P.q, 0]); }
     d.dec.forEach((L2, r) => L2.forEach((q, i) => { const [x, y, hw, hh, a, s] = q, k = 16 + r * 4 + i * 2; v(k, [x, y, hw, hh]); v(k + 1, [a[0] / 512 + (s ? 2 : 0), a[1] / 256, a[2] / 512, a[3] / 256]); }));
@@ -258,6 +261,26 @@ export function createBrands(THREE, renderer, TX) {
     if (!it || !["top", "pants", "shoes", "hat"].includes(it.slot)) return 0; const r = num(it) * 2 + (sx ? 1 : 0); need(it.brand); if (made[r]) return r; made[r] = 1; fill(it, sx);
     const x = (r * PW) % LW, y = Math.floor((r * PW) / LW); rows.set(strip.image.data, (y * LW + x) * 4); here.set(x, y); strip.needsUpdate = true; renderer.copyTextureToTexture(strip, tLook, null, here, 0); return r;
   }
+  // стартовые вещи: цвет выбирает игрок, поэтому строк шестнадцать и они переписываются по кругу
+  const own = new Map(); function house(slot, color) { const k = slot + color; let it = own.get(k); if (it) return it; const i = own.size % 16; for (const [q, v] of own) if (+v.id.split("-")[1] === i) own.delete(q); it = { id: `${HOUSE}-${i}`, brand: HOUSE, name: { top: "Худи, своё", pants: "Спортивки, свои", shoes: "Кроссовки, свои", hat: "Шапка, своя" }[slot], slot, color }; const r = num(it) * 2; made[r] = made[r + 1] = 0; own.set(k, it); return it; }
+
+  // ───────── одежда прохожих ─────────
+  // По городу одновременно ходят вещи двадцати двух брендов: столько листов спокойно лежит в памяти. Каждый запуск игры бренды другие
+  const pool = []; { const want = { street: 7, sport: 5, outdoor: 6, classic: 3, party: 1 }, luck = [1, 1.2, 1.3, 1.3, 0.8, 0.45]; for (const st in want) { const L = BRANDS.filter((b) => b.style === st).map((b) => [Math.random() ** (1 / luck[b.tier]), b]).sort((a, b) => b[0] - a[0]); for (const [, b] of L.slice(0, want[st])) pool.push(b); } }
+  const LINES = { hoodie: ["Худи"], tee: ["Футболка оверсайз", "Футболка"], polo: ["Футболка"], jacket: ["Бомбер", "Олимпийка"], puffer: ["Пуховик"], coat: ["Пальто", "Парка"], suit: ["Пиджак"], suit2: ["Пиджак"], knit: ["Флиска", "Свитер"], sweater: ["Свитер", "Флиска"], shirt: ["Рубашка"], stripe: ["Рубашка с принтом"], lace: ["Рубашка с принтом"], blouse: ["Рубашка"], jeans: ["Джинсы широкие"], jeans1: ["Джинсы широкие"], jeans5: ["Джинсы рваные"], ripped: ["Джинсы рваные"], track: ["Спортивки"], tight: ["Спортивки", "Чиносы"], cargo: ["Карго", "Карго утеплённые"], trousers: ["Брюки", "Чиносы"], shorts: ["Шорты"], run: ["Кроссовки", "Кроссовки беговые"], comfy: ["Кроссовки беговые", "Кроссовки"], tennis: ["Кеды", "Кроссовки"], boots: ["Ботинки"], oxford: ["Оксфорды", "Лоферы"], flat: ["Лоферы", "Оксфорды"], beanie: ["Шапка", "Шапка с отворотом"], cap: ["Кепка", "Бейсболка"] };
+  const racks = new Map(), RACK = 18;
+  // как часто такой цвет встречается на улице: тёмное и бежевое часто, яркое изредка
+  const calm = (hex) => { const [l, a, b] = lab(lin(hex)), c = Math.hypot(a, b); return c < 0.045 ? (l < 0.36 ? 3 : l < 0.62 ? 2.2 : l < 0.86 ? 1.1 : 0.5) : l < 0.43 ? 1.4 : c < 0.085 ? 1.2 : 0.07; };
+  // вешалка: полтора десятка вещей на каждую модель одежды
+  function rack(part, sx) {
+    const k = part + sx; let r = racks.get(k); if (r) return r; const T = LINES[part]; if (!T) return []; const L = pool.flatMap((b) => b.items.filter((it) => T.includes(kindOf(it)))).map((it) => { const w = calm(it.color); return [Math.random() ** (1 / w), it, w]; }).sort((a, b) => b[0] - a[0]);
+    let sum = 0; r = L.slice(0, RACK).map(([, it, w]) => ({ it, row: row(it, sx), hex: parseInt(it.color.slice(1), 16), lab: lab(lin(it.color)), to: (sum += w) })); racks.set(k, r); return r;
+  }
+  const any = (part, sx, r = Math.random()) => { const L = rack(part, sx); if (!L.length) return null; const v = r * L[L.length - 1].to; return L.find((q) => q.to >= v) || L[0]; };
+  // самая похожая по цвету вещь: у своих и чужих банд цвет менять нельзя
+  function near(part, sx, color, lim = 0.11) { const c = lin(color); let r = null, m = lim; for (const q of rack(part, sx)) { const g = gap(lin(q.it.color), c); if (g < m) { m = g; r = q; } } return r; }
+  function* stock() { hold("crowd", pool.map((b) => b.id)); for (const part in LINES) for (const sx of [0, 1]) { rack(part, sx); yield part; } }
+
   const U = { tLook: { value: tLook }, tPrint: { value: prints.tex }, tTile: { value: tiles.tex }, uLay: { value: uLay }, uDark: TX?.U?.uNight || { value: 0 } };
 
   // ───────── знак бренда для экранов: цветной, на своём фоне или на прозрачном ─────────
@@ -267,5 +290,8 @@ export function createBrands(THREE, renderer, TX) {
     const hex = (q) => [1, 3, 5].map((i) => parseInt(q.slice(i, i + 2), 16)), K = [o.a || P.a, o.b || P.b, o.c || P.c].map(hex), bg = hex(o.bg || P.bg);
     c.done = data(b).then((d) => { const im = new ImageData(w, h), q = im.data; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((y0 + y) * 512 + x0 + x) * 4, u = (y * w + x) * 4, r = d[i] / 255, g = d[i + 1] / 255, l = d[i + 2] / 255, s = Math.min(1, r + g + l), z = s > 0 ? s / (r + g + l) : 0; for (let k = 0; k < 3; k++) { const v = (K[0][k] * r + K[1][k] * g + K[2][k] * l) * z; q[u + k] = o.clear ? (s > 0 ? v / s : 0) : v + bg[k] * (1 - s); } q[u + 3] = o.clear ? s * 255 : 255; } c.getContext("2d").putImageData(im, 0, 0); }).catch(() => {}); return c;
   }
-  return { U, row, need, hold, ready, art, pal, data, HOUSE, has: (b) => at[b] >= 0, look, stat: () => ({ листов: slot.filter((b) => b >= 0).length, строк: made.reduce((a, v) => a + v, 0) }) };
+  // то же самое картинкой для страницы
+  const urls = new Map();
+  function logo(b, what = "mark", o = {}) { const im = document.createElement("img"), k = [b, what, JSON.stringify(o)].join(); im.alt = ""; im.draggable = false; im.className = "b-logo"; im.decoding = "async"; const u = urls.get(k); if (u) im.src = u; else { const c = art(b, what, o); c.done.then(() => { let v = urls.get(k); if (!v) urls.set(k, (v = c.toDataURL("image/png"))); im.src = v; }); } return im; }
+  return { U, row, need, hold, ready, art, logo, pal, data, house, pool, any, near, stock, HOUSE, has: (b) => at[b] >= 0, look, stat: () => ({ листов: slot.filter((b) => b >= 0).length, строк: made.reduce((a, v) => a + v, 0) }) };
 }

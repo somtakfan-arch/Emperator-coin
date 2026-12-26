@@ -90,6 +90,7 @@ const MODEL = {
 export const modelOf = (it, female) => (it ? MODEL[it.name.split(",")[0]]?.[female ? 1 : 0] : undefined);
 export const ITEM_BY_ID = new Map(BRANDS.flatMap((b) => b.items.map((it) => [it.id, it])));
 export const SLOTS = [["top", "Верх"], ["pants", "Низ"], ["shoes", "Обувь"], ["hat", "Голова"], ["glasses", "Очки"], ["chain", "Цепь"]];
+export const brandLine = (b) => [TIERS[b.tier], STYLE_WORDS[b.style]].filter((v, i, A) => !i || v !== A[0].toLowerCase()).join(", "); // «Люкс, тусовка»; «спорт» второй раз не пишем
 export const STYLE_WORDS = { street: "улица", sport: "спорт", classic: "классика", outdoor: "на мороз", party: "тусовка" };
 
 // стиль от 0 до 100: сумма надетого

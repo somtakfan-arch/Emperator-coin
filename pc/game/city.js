@@ -37,7 +37,7 @@ import { loadGeo } from "./geo.js";
 import { createMesher } from "./citymesh.js";
 import { patchGeo, createPirogovka, addRealPlaces } from "./pirogovka.js";
 import { createInteriors } from "./interior.js";
-import { openFitting } from "./fitting.js";
+import { openFitting, createShots } from "./fitting.js";
 import { modelOf } from "./fashion.js";
 import { neonOf, createSigns } from "./signs.js";
 import { GOOGLE_KEY } from "./google-key.js";
@@ -622,6 +622,7 @@ export async function createCity(kit, api) {
   function refreshHero() {
     hero.root.parent?.remove(hero.root);
     hero.dispose?.();
+    kit.HUM.brands?.hold("hero", [100, ...Object.values(C.wardrobe.wear).map((id) => ITEM_BY_ID.get(id)?.brand ?? 100)]); // листы своих брендов всегда в памяти
     const B = C.wardrobe.body, me1 = fpv && !menu?.on; // своё тело без головы нужно только в игре: в меню герой виден целиком
     const moto = P.car?.bike === "moto" ? { hairStyle: "buzz", hat: "none", glasses: null, shades: false } : null; // под шлемом волосы не торчат
     hero = shift?.kind === "cop"
@@ -2836,11 +2837,13 @@ export async function createCity(kit, api) {
     api.persist(); refreshHero();
   }
   // примерочная: образ целиком, предпросмотр на своём персонаже. fitR рисует её вместо города
-  let fitR = null;
+  let fitR = null, shots = null; const lookOf = (w, b) => ({ ...outfit(w, b), bag: null });
+  // картинки вещей для телефона: снимаются в той же студии, по одной за кадр
+  const wearPics = () => (shots ||= createShots({ THREE, makeHuman, pose, look: lookOf, kit: { renderer, TX, HUM: kit.HUM } }, null));
   function openWardrobe(mode = "closet") {
     paused = true;
     openFitting({
-      THREE, makeHuman, pose, C, mode, fmt, money, look: (w, b) => ({ ...outfit(w, b), bag: null }), kit: { renderer, post, TX, cars3d }, setRender: (f) => { fitR = f; },
+      THREE, makeHuman, pose, C, mode, fmt, money, look: lookOf, kit: { renderer, post, TX, cars3d, HUM: kit.HUM }, setRender: (f) => { fitR = f; },
       onClose: () => { paused = false; api.resetClock?.(); },
       onDone: (draft, body, need) => {
         const cost = need.reduce((a, it) => a + it.price, 0);
@@ -2868,8 +2871,9 @@ export async function createCity(kit, api) {
   // что надето: своё или то, что примеряют
   function outfit(W = C.wardrobe.wear, body = C.wardrobe.body) {
     const g = (s) => ITEM_BY_ID.get(W[s]);
-    const top = g("top"), pants = g("pants"), shoes = g("shoes"), hat = g("hat"), gl = g("glasses"), ch = g("chain");
+    const top = g("top"), pants = g("pants"), shoes = g("shoes"), hat = g("hat"), gl = g("glasses"), ch = g("chain"), own = kit.HUM.brands?.house; // чего не купил, то своё, от «Хапуги»
     return {
+      wear: { top: top || own?.("top", api.skinColor()), pants: pants || own?.("pants", "#212228"), shoes, hat },
       hero: 1, uid: "hero", face: body.face || 0, ...body, ids: { top: modelOf(top, body.female), legs: modelOf(pants, body.female), feet: modelOf(shoes, body.female) },
       shoeLook: shoes?.look === "shoes" ? "shoes" : shoes?.look === "boots" ? "boots" : "sneakers",
       top: top ? top.color : api.skinColor(), look: top ? top.look : "hoodie",
@@ -2967,7 +2971,7 @@ export async function createCity(kit, api) {
     homeLevel: () => HOME_LEVELS[C.home],
     setPaused: (v) => { paused = v; },
     heat: () => heat, setHeat: (v) => { heat = v; if (v < 0.5) calmAll(); },
-    openFitting: (m) => openWardrobe(m), currentTarget, goTo, buyHouse, collectRent, sellHouse, buyBiz, collectBiz, upgradeBiz, buyCar, callCar, rideColor, bank, carPic: (im, r, c) => salon.pic(im, r, c), openSalon: (t, id) => salon.open(t, id),
+    openFitting: (m) => openWardrobe(m), currentTarget, goTo, buyHouse, collectRent, sellHouse, buyBiz, collectBiz, upgradeBiz, buyCar, callCar, rideColor, bank, carPic: (im, r, c) => salon.pic(im, r, c), brands: kit.HUM.brands, wearPic: (it, back) => wearPics().pic(it.slot, { [it.slot]: it.id }, C.wardrobe.body, back), openSalon: (t, id) => salon.open(t, id),
     taxiBlocked, taxiPrice, taxiRide, wear, unwear, buyItem, photoMode,
     openBigMap, openInventory,
     searchAddr: (q) => G.search(q, 25),
@@ -3713,6 +3717,7 @@ export async function createCity(kit, api) {
   function render(now) {
     hear(Math.min(0.05, (now - (hearAt || now)) / 1000)); hearAt = now; if (waitGfx && !loadingMap && !post.waiting && performance.now() - waitAt > 1500) post.onWait(0, 0, 0); // ждать нечего
     chores.run(menu.on || paused || post.waiting || fitR || salon.opened ? 8 : Math.max(2.4, Math.min(6, lastDt * 170))); // в меню и пока собираются шейдеры времени больше. В магазине город за стеной тоже достраивается
+    if (paused && !fitR && shots?.left) shots.step();
     if (fitR || salon.opened || inside || !q3() || real3d) probe.use(false);
     if (fitR) { fitR(now, Math.min(0.05, (now - (salonT || now)) / 1000)); salonT = now; return; }
     if (salon.opened) { salon.render(now, Math.min(0.05, (now - (salonT || now)) / 1000)); salonT = now; return; }

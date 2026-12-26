@@ -2,7 +2,7 @@
 // Все действия с миром делает city.js, телефон только показывает и зовёт их через x.
 
 import { WEAPONS, AMMO, GEAR, CATS } from "./items.js";
-import { BRANDS, ITEM_BY_ID, SLOTS, TIERS, STYLE_WORDS, styleScore } from "./fashion.js";
+import { BRANDS, ITEM_BY_ID, SLOTS, TIERS, brandLine, styleScore } from "./fashion.js";
 import { keyOf } from "./keys.js";
 
 const ICONS = {
@@ -583,7 +583,7 @@ export function createPhone(x) {
     shop(arg) {
       if (arg != null && arg !== "") return brandPage(arg);
       title.textContent = "Шмотки";
-      const fit = btn("Примерочная: собрать образ и посмотреть на себе", () => { close?.(); x.openFitting("shop"); }, { main: true });
+      const fit = btn("Собрать образ в примерочной", () => { close?.(); x.openFitting("shop"); }, { main: true });
       fit.classList.add("ph-wide");
       body.append(fit);
       const tier = app.tier ?? -1;
@@ -602,8 +602,8 @@ export function createPhone(x) {
           if (s && !b.name.toLowerCase().includes(s)) continue;
           const min = Math.min(...b.items.map((i) => i.price));
           const owned = b.items.filter((i) => x.C.wardrobe.owned.includes(i.id)).length;
-          const c = card(b.name, `${TIERS[b.tier]} · ${STYLE_WORDS[b.style]} · ${b.items.length} вещей от ${fmt(min)}${owned ? ` · у тебя ${owned}` : ""}`);
-          c.classList.add("tap");
+          const c = card(b.name, `${brandLine(b)}, ${b.items.length} вещей от ${fmt(min)}${owned ? ` · у тебя ${owned}` : ""}`);
+          c.classList.add("tap", "ph-brand"); c.prepend(x.brands.logo(b.id));
           c.addEventListener("click", () => go("shop", b.id));
           box.append(c);
         }
@@ -622,7 +622,7 @@ export function createPhone(x) {
         const r = el("div", "ph-swatches");
         for (const it of own) {
           const b = el("button", "ph-sw" + (W.wear[slot] === it.id ? " on" : ""));
-          b.style.background = it.color;
+          b.classList.add("pic"); b.append(x.wearPic(it), x.brands.logo(it.brand));
           b.title = `${BRANDS[it.brand].name}: ${it.name}`;
           b.setAttribute("aria-label", b.title);
           b.addEventListener("click", () => { x.wear(it.id); refresh(); });
@@ -777,7 +777,7 @@ export function createPhone(x) {
       body.append(note("Положат в тайник неподалёку. Наценка 15%, забирать самому."));
       const line = (kind, id, name, sub, price, lvl = 1) => {
         const p = Math.round(price * 1.15), lock = M.level() < lvl, c = card(name, lock ? `с ${lvl} уровня · ${sub}` : sub, row(btn(`Заказать за ${fmt(p)}`, () => { if (M.order(kind, id)) refresh(); }, { main: true, disabled: lock || !!C.drop || x.money() < p })));
-        const im = el("img", "ph-item"); im.alt = ""; im.src = kind === "ammo" ? "" : x.items.icon(id); if (kind !== "ammo") c.prepend(im); body.append(c);
+        const im = el("img", "ph-ic"); im.alt = ""; im.src = kind === "ammo" ? "" : x.items.icon(id); if (kind !== "ammo") c.prepend(im); body.append(c);
       };
       if (tab === "guns") for (const id of M.STOCK) line("gun", id, WEAPONS[id].n, M.spec(WEAPONS[id]), WEAPONS[id].price, WEAPONS[id].lvl || 1);
       if (tab === "ammo") for (const [id, a] of Object.entries(AMMO)) line("ammo", id, `${a.n}, ${a.pack} шт.`, `у тебя ${C.ammo[id] || 0}`, a.price);
@@ -832,9 +832,10 @@ export function createPhone(x) {
   };
 
   function brandPage(id) {
-    const b = BRANDS[id];
-    title.textContent = b.name;
-    body.append(note(`${TIERS[b.tier]} · ${STYLE_WORDS[b.style]} · ${b.items.length} вещей`));
+    const b = BRANDS[id], hd = el("div", "ph-bhead"), word = x.brands.logo(id, "word");
+    title.textContent = b.name; word.alt = b.name;
+    hd.style.background = x.brands.pal(id).bg; hd.append(x.brands.logo(id), word);
+    body.append(hd, note(`${brandLine(b)}, ${b.items.length} вещей`));
     const slot = app.slot || "all";
     const has = SLOTS.filter(([s]) => b.items.some((i) => i.slot === s));
     body.append(chips([["all", "Всё"], ...has], slot, (s) => { app.slot = s; refresh(); }));
@@ -844,8 +845,7 @@ export function createPhone(x) {
       if (slot !== "all" && it.slot !== slot) continue;
       const own = W.owned.includes(it.id), on = W.wear[it.slot] === it.id;
       const c = el("div", "ph-item");
-      const sw = el("i"); sw.style.background = it.color;
-      c.append(sw, el("b", null, it.name), el("span", "ph-sub", own ? (on ? "надето" : "твоё") : fmt(it.price)));
+      c.append(x.wearPic(it, it.slot === "top" && !/Рубашка|Пиджак|Пальто|Свитер/.test(it.name)), el("b", null, it.name), el("span", "ph-sub", own ? (on ? "надето" : "твоё") : fmt(it.price)));
       c.append(own
         ? btn(on ? "Надето" : "Надеть", () => { x.wear(it.id); refresh(); }, { small: true, disabled: on })
         : btn("Купить", () => { if (x.buyItem(it)) refresh(); }, { small: true, main: true, disabled: x.money() < it.price }));

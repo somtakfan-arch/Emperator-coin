@@ -85,7 +85,7 @@ export function createStreet(THREE, { scene, TX, things, envMap, hour, mode }) {
   bPat = smoothstep(0.50, 0.95, (1.0 - vAO) * 0.75 + max(0.0, n.y) * 0.30 + (run - 0.5) * 0.9 + (a.r - 0.5) * 0.55 + (b.r - 0.5) * 0.25 + 0.12);
   float edge = smoothstep(0.86, 1.0, vAO) * (0.5 + 0.5 * b.g);
   vec3 c = mix(vec3(0.150, 0.098, 0.052), vec3(0.260, 0.165, 0.080), edge * 0.6 + (b.r - 0.5) * 0.4); c = mix(c, vec3(0.155, 0.235, 0.190), bPat * 0.72);
-  bSn = uSnow * smoothstep(0.45, 0.85, n.y + (a.r - 0.5) * 0.3); diffuseColor.rgb = mix(c * (0.35 + 0.65 * vAO), texture2D(tSnow, vBP.xz * 0.4).rgb * 0.95, bSn);
+  bSn = uSnow * smoothstep(0.45, 0.85, n.y + (a.r - 0.5) * 0.3); diffuseColor.rgb = mix(c * (0.35 + 0.65 * vAO), mix(vec3(0.60, 0.68, 0.80), vec3(0.88, 0.90, 0.93), texture2D(tSnow, vBP.xz * 0.5).a), bSn);
 }`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(mix(0.40, 0.78, bPat), 0.8, bSn);")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = mix(0.82, 0.18, bPat) * (1.0 - bSn);")
