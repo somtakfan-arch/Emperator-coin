@@ -7,6 +7,7 @@ export const FISTS = { n: "Кулаки", cls: "melee", dmg: 15, rpm: 135, rng: 
 export function createHold({ THREE, items, look, reach, grip, gripMix, knuckle }) {
   const V3 = THREE.Vector3, Quat = THREE.Quaternion, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), st = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, cm = 0.01;
   function setHold(h, id) {
+    if (h.rig) h.rig.held = h;
     if (h.id === id && h.g?.parent) return;
     h.g?.parent?.remove(h.g); h.g = null; h.id = id; h.an = null;
     if (id && id !== "fists") { const w = items.weapon(id); h.g = new THREE.Group(); h.g.add(w.g); h.w = w; }
@@ -63,7 +64,7 @@ export function createHold({ THREE, items, look, reach, grip, gripMix, knuckle }
 
   // o: aim 0…1, pitch, kick, run, ph (фаза шага), rel 0…1 (перезарядка), sw 0…1 (удар), mag — сколько осталось
   function holdPose(rig, h, o) {
-    if (!h.id) return;
+    if (!h.id) return; rig.held = h;
     const w = WEAPONS[h.id] || FISTS, root = rig.root, melee = w.cls === "melee", two = !!w.two;
     const sway = Math.sin(o.ph || 0) * (o.run ? 0.05 : 0.02) * (o.mv ? 1 : 0.15), k = o.aim * o.aim * (3 - 2 * o.aim);
     let x, y, z, p, ya, ro = 0;

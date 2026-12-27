@@ -51,7 +51,7 @@ export function createKnock(X, o) {
 
   // ───────── провал ─────────
   function lose() {
-    if (!on) return; const cash = C.cash, loot = X.bag.lootValue(); clear(); X.pause(true); document.exitPointerLock?.(); document.body.classList.add("failed"); el.fail.hidden = false; failT = 10; api.sfx.tone?.(60, 1.4, "sine", 0.16, -20);
+    if (!on) return; const cash = C.cash, loot = X.bag.lootValue(); X.lan?.lost(cash); clear(); X.pause(true); document.exitPointerLock?.(); document.body.classList.add("failed"); el.fail.hidden = false; failT = 10; api.sfx.tone?.(60, 1.4, "sine", 0.16, -20);
     el.why.textContent = `${by ? "Тебя уложил " + by + ". " : "Ты не встал. "}` + (cash > 0 || loot > 0 ? `Пропало ${[cash > 0 ? fmt(cash) + " налом" : "", loot ? "товара на " + fmt(loot) : ""].filter(Boolean).join(" и ")}. ` : "Терять при себе было нечего. ") + "Стволы, багажник, схрон и сейф целы.";
     const L = o.places(); place = L[0];
     el.list.replaceChildren(...L.map((p) => { const b = document.createElement("button"); b.className = "fail-p" + (p === place ? " on" : ""); b.append(p.name); const s = document.createElement("small"); s.textContent = p.sub; b.append(s); b.addEventListener("click", () => { place = p; failT = 99; el.auto.textContent = "Время не ограничено"; [...el.list.children].forEach((q) => q.classList.toggle("on", q === b)); }); return b; }));
@@ -68,17 +68,18 @@ export function createKnock(X, o) {
   addEventListener("keyup", (e) => { const k = keyOf(e); if (k === "h" || k === "р") healOn = false; });
 
   // поза: на четвереньках, руки и колени по очереди
-  function pose(h, phase, moving) {
-    if (!on) return;
-    if (cuff > 0) {
+  // other — ползёт не герой, а другой игрок с сервера
+  function pose(h, phase, moving, other) {
+    if (!on && !other) return;
+    if (cuff > 0 && !other) {
       const w = Math.sin(performance.now() / 300) * 0.03, k = Math.min(1, cuff * 3); h.inner.position.y = -0.42; h.hips.rotation.set(-0.1, 0, 0); h.torso.rotation.set(-0.1 + w, 0, 0); h.chest.rotation.set(-0.08, 0, 0); h.head.rotation.set(-0.5 + w, 0, 0);
       for (const i of [0, 1]) { const s = i ? 1 : -1; h.legs[i].rotation.set(0.1, 0, s * 0.1); h.knees[i].rotation.set(-1.62, 0, 0); h.feet[i].rotation.set(-0.9, 0, 0); h.arms[i].rotation.set(-0.72 * k, 0, -s * 0.2 * k); h.elbows[i].rotation.set(0.5 * k, -s * 0.9 * k, 0); }
       return;
     }
-    const a = moving ? Math.sin(phase * 0.55) * 0.42 : 0, br = Math.sin(performance.now() / 420) * 0.03, heal = healT > 0;
+    const a = moving ? Math.sin(phase * 0.55) * 0.42 : 0, br = Math.sin(performance.now() / 420) * 0.03, heal = healT > 0 && !other;
     h.inner.position.y = -0.44 + Math.abs(a) * 0.03; h.hips.rotation.set(-1.32 + br, a * 0.08, a * 0.06); h.torso.rotation.set(0.05, 0, 0); h.chest.rotation.set(0, a * 0.12, 0); h.head.rotation.set(heal ? -0.2 : 0.55 + br, 0, 0);
     for (const i of [0, 1]) { const s = i ? -a : a; h.legs[i].rotation.set(1.32 + s, 0, (i ? 1 : -1) * 0.05); h.knees[i].rotation.set(-1.5 - s * 0.6, 0, 0); h.feet[i].rotation.set(-0.9, 0, 0); h.arms[i].rotation.set(1.42 - s, 0, (i ? 1 : -1) * 0.1); h.elbows[i].rotation.set(0.16 + Math.max(0, -s) * 0.5, 0, 0); }
     if (heal) { h.arms[1].rotation.set(0.7, 0, -0.5); h.elbows[1].rotation.set(1.9, 0, 0); }
   }
-  return { heal: (v) => { healOn = v; }, down, update, pose, poseCop, progress, lose, get on() { return on; }, get failing() { return !el.fail.hidden; }, get left() { return t; }, rise };
+  return { raise: up, heal: (v) => { healOn = v; }, down, update, pose, poseCop, progress, lose, get on() { return on; }, get failing() { return !el.fail.hidden; }, get left() { return t; }, rise };
 }

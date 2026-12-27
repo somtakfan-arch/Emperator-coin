@@ -33,9 +33,15 @@ void main() {
     if (h.flow) return h.flow; const by = Object.fromEntries(h.bones.map((b) => [b.name, b])), L = []; for (const [a, to, rx, ry, rz] of BODY) { const b = by[a]; if (!b) continue; const v = to && by[to] ? by[to].position : null, l = v ? v.length() : 0, q = new THREE.Quaternion(); if (v && l > 0.02) q.setFromUnitVectors(Y, up.copy(v).divideScalar(l)); L.push([b, new THREE.Matrix4().compose(v ? new THREE.Vector3().copy(v).multiplyScalar(0.5) : new THREE.Vector3(0, a === "head" ? 0.1 : -0.06, 0), q, new THREE.Vector3(rx, l / 2 + ry, rz))]); }
     return (h.flow = L);
   }
+  // ствол в руках: коробка по его же размеру, иначе на бегу край автомата шёл лесенкой
+  const gunBox = new WeakMap(), inv = new THREE.Matrix4(), bb = new THREE.Box3(), one = new THREE.Box3(), bc = new THREE.Vector3(), bs = new THREE.Vector3();
+  function gun(q) {
+    let B = gunBox.get(q.g); if (!B) { inv.copy(q.g.matrixWorld).invert(); bb.makeEmpty(); q.g.traverse((o) => { if (!o.isMesh) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); bb.union(one.copy(o.geometry.boundingBox).applyMatrix4(A.multiplyMatrices(inv, o.matrixWorld))); }); if (bb.isEmpty()) return; bb.getCenter(bc); bb.getSize(bs); gunBox.set(q.g, (B = boxOf(bc.x, bc.y, bc.z, bs.x / 2 + 0.03, bs.y / 2 + 0.03, bs.z / 2 + 0.04))); }
+    put(q.g.matrixWorld, B, q.g);
+  }
   const at = new THREE.Matrix4(), res = { scene, mesh, mat, get n() { return n; },
     begin(eye) { n = 0; tick++; E[0] = eye.x; E[1] = eye.y; E[2] = eye.z; },
-    rig(h, close) { if (!close) { put(h.root.matrixWorld, MAN, h); return; } if (h.bag) put(h.chest.matrixWorld, PACK, h.bag); for (const [b, B] of bodyOf(h)) put(b.matrixWorld, B, b); },
+    rig(h, close) { if (!close) { put(h.root.matrixWorld, MAN, h); return; } if (h.bag) put(h.chest.matrixWorld, PACK, h.bag); if (h.held?.g?.parent && h.held.g.visible) gun(h.held); for (const [b, B] of bodyOf(h)) put(b.matrixWorld, B, b); },
     man(p) { const s = Math.sin(p.dir), c = Math.cos(p.dir), e = at.elements; e[0] = c; e[2] = -s; e[8] = s; e[10] = c; e[12] = p.x; e[13] = p.y || 0; e[14] = p.z; put(at, MAN, p); },
     car(c, D, top) { let B = cars.get(c.g); if (!B) cars.set(c.g, (B = boxOf(0, top / 2 + 0.09, 0, D.W / 2 + 0.14, top / 2 + 0.05, D.L / 2 + 0.16))); put(c.g.matrixWorld, B, c.g); },
     end() { geo.instanceCount = n; if (n) { buf.clearUpdateRanges(); buf.addUpdateRange(0, n * 24); buf.needsUpdate = true; } },

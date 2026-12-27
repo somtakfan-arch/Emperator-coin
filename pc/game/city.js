@@ -57,6 +57,7 @@ import { createStation, stationFacade } from "./station.js";
 import { createDots } from "./dots.js";
 import { canvasTex } from "./props.js";
 import { createOnline } from "./online.js";
+import { createLan } from "./lan.js";
 import { keyOf } from "./keys.js";
 import { createForest } from "./forest.js";
 import { solo } from "./slim.js";
@@ -862,6 +863,7 @@ export async function createCity(kit, api) {
   }
   // ушёл далеко от игрока — появляется снова где-то рядом
   function respawnNpc(n) {
+    if (n.net) return;
     if (n.bot) { bots.recycle(n); return; }
     if (n.doll) falls.drop(n);
     const D = n.gang ? placeNpc(n, n.home, 0, 90) : placeNpc(n, P, n.cop ? (districtAt(P.x, P.z).cops >= 1.5 ? 25 : 50) : 30, 120);
@@ -1903,7 +1905,7 @@ export async function createCity(kit, api) {
     if (c.valet || (c.lux && remove)) { crash.drop(c); scene.remove(c.g); return; }
     if (c.own && remove) { crash.drop(c); scene.remove(c.g); if (c === ownCar) ownCar = null; if (c === rentC) rentC = null; return; }
     P.cv = 0;
-    if (remove) c.cop ? resetPcar(c) : placeCar(c);
+    if (remove && !c.net) c.cop ? resetPcar(c) : placeCar(c);
     else { c.x = P.x; c.z = P.z; c.dir = P.dir; [P.x, P.z] = collide(P.x + Math.cos(P.dir) * 1.8, P.z - Math.sin(P.dir) * 1.8, 0.4, P); }
   }
   function stealCar(c) {
@@ -2691,7 +2693,7 @@ export async function createCity(kit, api) {
   const WR = [0, 9, 17, 24], WH = [6.2, 18.2, 21.2, 30.2];
   const warpH = (r) => { let k = 0; while (k < 2 && r >= WR[k + 1]) k++; return (WH[k] + (r - WR[k]) / (WR[k + 1] - WR[k]) * (WH[k + 1] - WH[k])) % 24; };
   const rawH = (h) => { if (h < WH[0]) h += 24; let k = 0; while (k < 2 && h >= WH[k + 1]) k++; return WR[k] + (h - WH[k]) / (WH[k + 1] - WH[k]) * (WR[k + 1] - WR[k]); };
-  const gameHour = () => (C.settings.time === "day" ? 13 : C.settings.time === "night" ? 23.5 : C.settings.time === "evening" ? 19.6 : warpH(((Date.now() + (C.clockShift || 0)) / 60000 + 10) % 24));
+  let lan = null; const gameHour = () => lan?.hour() ?? (C.settings.time === "day" ? 13 : C.settings.time === "night" ? 23.5 : C.settings.time === "evening" ? 19.6 : warpH(((Date.now() + (C.clockShift || 0)) / 60000 + 10) % 24));
   const clockText = () => { const h = gameHour(); return `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.floor((h % 1) * 60)).padStart(2, "0")}`; };
   let g3dAttrT = 0;
   // сменилось время года: другие деревья и другая толпа, районы вокруг собираем заново
@@ -2963,6 +2965,7 @@ export async function createCity(kit, api) {
   crowd = createCrowd(X);
   // воры и гангстеры, которые играют как живые люди
   const bots = X.bots = createBots(X, { block: (...a) => crash.block(...a), deck: (...a) => crash.deck(...a), collide, walkRoad, shown, shopCat, gesture, sew: (o) => kit.HUM.makeSteps(o), brands: () => kit.HUM.brands, mode: () => post.mode, mood: () => opts.mood, hub: () => HUB, snap: (n) => snapTo(n, walkRoad), carRoad, snapCar: (c) => { snapTo(c, carRoad); c.legs = 0; }, enter: (c) => enterCar(c) });
+  lan = X.lan = createLan(X, { bag: () => bagLook(), mask: () => masks?.look() || null, sew: (q) => kit.HUM.makeSteps(q), teleport: (x, z) => teleport(x, z), keyOf });
   crowdKit?.bake?.(); X.crowd = crowd; scene.add(things.samples(), signs.samples(), ...(crowdKit?.samples ? [crowdKit.samples()] : [])); cars3d.tick(scene, camera); post.more.push(probe.sheet);
   chores.add("шрифты", 0.9, (function* () { const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true }); for (const f of ['600 46px "Segoe UI", system-ui, sans-serif', '700 46px "Times New Roman", Georgia, serif', '700 40px "Golos Text", sans-serif']) { g.font = f; g.fillText("Ёлка №1 «Shop»", 0, 46); g.getImageData(0, 0, 1, 1); yield "шрифт"; } })());
   chores.add("машины", 3, (function* () { for (const id of ["police", "taxi", ...SHAPES, ...(C.garage || []), "lambo", "maybach", "ferrari", "porsche", "urus"]) if (CAR_SPECS[id]) yield* cars3d.prepare(CAR_SPECS[id]); })()); crowd.warm();
@@ -3167,7 +3170,7 @@ export async function createCity(kit, api) {
     warn() { api.toast("Горит! Прыгай из тачки", 2600); }, dead(c) { if (c === P.car && !c.fire) api.toast("Тачке конец, дальше пешком", 2200); },
     // въехал в чужую: мент включает мигалку, за сильный удар по другим растёт розыск
     blame(o, h) { if (shift?.kind === "cop" || o.zap) return; if (o.cop) { addHeat(o.state === "chase" ? 0.12 : 0.8); if (o.state !== "chase") { o.state = "chase"; o.cool = 0; o.path = null; api.toast("Протаранил ментов", 1500); } } else if (h.v > 6) addHeat(Math.min(0.5, h.v * 0.02)); },
-    blast(c, r) { if (P.car === c) { exitCar(false); } falls?.blast(c.x, c.z, r); },
+    blast(c, r) { lan?.boom(c); if (P.car === c) { exitCar(false); } falls?.blast(c.x, c.z, r); },
     thrown(c, h) { const b = c.body, v = [b.vx - h.nx * h.dv, 0, b.vz - h.nz * h.dv], s = Math.hypot(v[0], v[2]); tumble(c, [v[0] * 0.8, 2.2 + s * 0.1, v[2] * 0.8], (h.dv - 3) * 4.4, 0.45, "асфальт"); if (c.bike === "moto" && b) { b.upright = false; const q = (Math.random() < 0.5 ? -1 : 1) * 5; b.wx += b.R[6] * q; b.wy += rand(-2, 2); b.wz += b.R[8] * q; } },
   });
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -3196,7 +3199,7 @@ export async function createCity(kit, api) {
     if (keys.has("a") || keys.has("arrowleft") || keys.has("ф")) { steer -= 1; keyed = true; }
     if (keys.has("d") || keys.has("arrowright") || keys.has("в")) { steer += 1; keyed = true; }
     gas = Math.max(-1, Math.min(1, gas + (P.trig || 0))); steer = Math.max(-1, Math.min(1, steer));
-    P.px = P.x; P.pz = P.z; crash.drive(gas, steer, keys.has(" ") || P.brake, !keyed && steer !== 0);
+    if (P.car.net) return; P.px = P.x; P.pz = P.z; crash.drive(gas, steer, keys.has(" ") || P.brake, !keyed && steer !== 0);
   }
 
   let hideCrowd = false, hideToast = false;
@@ -3362,6 +3365,7 @@ export async function createCity(kit, api) {
     // прохожие, копы и банды
     bots.tick(dt);
     for (const n of npcs) {
+      if (n.net) continue; // живой игрок с сервера: им управляет lan.js
       n.cool = Math.max(0, n.cool - dt);
       const dp = Math.hypot(P.x - n.x, P.z - n.z);
       if (!n.gang && !n.bot && !n.thief && !n.goon && n.state !== "chase" && dp > 140 && !(n.post > 0)) { respawnNpc(n); continue; }
@@ -3556,7 +3560,7 @@ export async function createCity(kit, api) {
     }
     shops.outside(dt, near); market.outside(dt, near); hub.update(dt, near); meters.update(dt, near);
     life.update(dt, near);
-    online.update(dt, near);
+    online.update(dt, near); lan.frame(dt, near);
     falls.step(dt, near); X.spoils.step(dt, near); zap.step(dt, near); crowd.update(dt, near, now); masks.step(dt, near); if (P.doll) action = null;
     extras.update(dt, near, now);
     econ.update(dt, near);
@@ -3872,7 +3876,7 @@ export async function createCity(kit, api) {
     const tg = currentTarget();
     beacon.visible = !!tg;
     if (tg) beacon.position.set(tg.x, 20, tg.z);
-    guns.render(lastDt); bots.labels(camera, lastDt);
+    guns.render(lastDt); lan.render(now); bots.labels(camera, lastDt);
     // кадр: свечение и цвет зависят от времени суток, солнце у горизонта засвечивает объектив
     const dk = art.dusk, nt = art.night;
     LK.fx = fall; LK.sight = sight; LK.exposure = renderer.toneMappingExposure * (1 + dk * 0.12); LK.dusk = dk; LK.night = nt; LK.bloom = 0.28 + Math.max(dk * 0.22, nt * 0.34); LK.thr = 1.15 - nt * 0.25; LK.sat = 1.06 - dk * 0.1 - nt * 0.06; LK.ao = 0.75;
@@ -3927,7 +3931,7 @@ export async function createCity(kit, api) {
     enter, leave, update, render, resize,
     // улицы рядом с героем качаются заранее, пока открыто меню
     prepare: () => (chunks.size ? Promise.resolve() : G.ensure(P.x, P.z, 700)),
-    binds, get active() { return active; }, get busy() { return post.waiting || mapWait; }, doing: () => (chores.top[0] > 3 ? `${chores.top[1].trim()} ${chores.top[0].toFixed(0)}` : ""), get paused() { return paused; }, setPause: (v) => { paused = v; if (!v) api.resetClock(); }, menuView, menuTick, get menuOn() { return menu.on; }, setOptions, setScale: (k) => { if (Math.abs(post.scaleK - k) > 0.02) post.scaleK = k; }, padMove, padLook, padRun, padGun,
+    binds, lan, get active() { return active; }, get busy() { return post.waiting || mapWait; }, doing: () => (chores.top[0] > 3 ? `${chores.top[1].trim()} ${chores.top[0].toFixed(0)}` : ""), get paused() { return paused; }, setPause: (v) => { paused = v; if (!v) api.resetClock(); }, menuView, menuTick, get menuOn() { return menu.on; }, setOptions, setScale: (k) => { if (Math.abs(post.scaleK - k) > 0.02) post.scaleK = k; }, padMove, padLook, padRun, padGun,
     resetHero: refreshHero,
     _dbg: { fall, frost, crash, get falls() { return falls; }, get fx() { return fx; }, get smash() { return smash; }, sight, chores, gather, drive: driveUpdate, csm, stucco, signs, drifts, keys, setView, get fpv() { return fpv; }, cabs, probe, forest, grass, signals, glowMap, glowFrom, items2: () => ITEM_BY_ID.values(), dots, hero, get ownCar() { return ownCar; }, look, tp, post, neon, hud, knock, salon, get mapv() { return mapv; }, get hub() { return hub; }, kit, setBag, items, X, get guns() { return guns; }, get bag() { return bag; }, get shops() { return shops; }, get market() { return market; }, get ownCar() { return ownCar; }, hot: (k, v) => { X[k] = v; if (k === "shops") shops = v; else if (k === "market") market = v; }, get paused() { return paused; }, camera, openWardrobe, crowdKit, cars3d, makeHuman, pose, CAR_SPECS, TX, art, scene, applyGfx, setView, signs, life, online, crowd, extras, econ, stopped, exitCar, openBiz, openShop, openPrivate, ALLBIZ, get dlg() { return ui.dlg.hidden ? null : ui.dlgTitle.textContent; }, get inside() { return inside; }, get hero() { return hero; }, enterInterior, leaveInterior, useSpot, G, traffic, get fpv() { return fpv; }, renderer, phone, get ms() { return ms; }, mission, startMission, completeMission, addItem, useItem, openInventory, openGear, STORY, P, npcs, HOUSES, teleport, openMetro, openBigMap, markerOf, chunks, get curD() { return curD; }, openDealer, ownCarToggle, get shift() { return shift; }, startCop, startPost, startTaxi, pcars, cars, markers, enterCar, winFight: (n) => { n.state = "down"; n.t = 40; C.gang[n.gang].beaten++; event("fight"); }, setHeat: (v) => { heat = v; }, get heat() { return heat; }, C, get job() { return job; }, get action() { return action; } },
   };

@@ -1,6 +1,6 @@
 // Хапуга для компьютера: окно, полный экран, файлы игры, настройки запуска.
 const { app, BrowserWindow, protocol, ipcMain, shell, Menu, session, dialog } = require("electron");
-const path = require("node:path"), fs = require("node:fs"), { find } = require("./files.cjs");
+const path = require("node:path"), fs = require("node:fs"), { find } = require("./files.cjs"), upnp = require("./upnp.cjs");
 
 const HOST = "hapuga://game/";
 app.setName("Хапуга");
@@ -21,6 +21,7 @@ log(`Хапуга ${app.getVersion()}, Electron ${process.versions.electron}, ${
 
 app.commandLine.appendSwitch("force_high_performance_gpu"); // ноутбук с двумя видеокартами: берём мощную
 app.commandLine.appendSwitch("ignore-gpu-blocklist");
+app.commandLine.appendSwitch("disable-features", "WebRtcHideLocalIpsWithMdns"); // игроки в одной квартире находят друг друга напрямую
 // собранные шейдеры храним на диске: по умолчанию места 6 МБ, наши не помещались и собирались при каждом запуске
 app.commandLine.appendSwitch("gpu-program-cache-size-kb", "196608");
 app.commandLine.appendSwitch("gpu-disk-cache-size-kb", "393216");
@@ -73,6 +74,9 @@ app.whenReady().then(() => {
     const re = typeof o.vsync === "boolean" && o.vsync !== cfg.vsync; if (re) cfg.vsync = o.vsync;
     saveCfg(); return { ...cfg, restart: re };
   });
+  // игра с друзьями: порт на роутере открываем на время сервера и закрываем за собой
+  ipcMain.handle("net:open", (_e, port, ip) => upnp.openPort(Number(port) || 0, String(ip || "")).catch((e) => { log("роутер:", e.message); return null; }));
+  ipcMain.on("net:close", () => upnp.closePorts()); let bye = false; app.on("will-quit", (e) => { if (bye || !upnp.count) return; bye = true; e.preventDefault(); Promise.race([upnp.closePorts(), new Promise((ok) => setTimeout(ok, 1500))]).then(() => app.quit()); });
   ipcMain.on("window:quit", () => app.quit());
   ipcMain.on("log:note", (_e, t) => log(String(t)));
   ipcMain.on("log:show", () => shell.showItemInFolder(logFile()));

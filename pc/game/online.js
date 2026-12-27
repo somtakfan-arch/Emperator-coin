@@ -150,6 +150,8 @@ export function createOnline(X) {
     const w = {}; for (const [k, it] of Object.entries(o.wear || {})) if (it && ITEM_BY_ID.has(it.id)) w[k] = it.id;
     return { top: o.top, pants: o.pants, skin: o.skin, hair: o.hair, look: o.look, female: !!o.female, hat: o.hat, hatColor: o.hatColor, shoes: o.shoes, shoeLook: o.shoeLook, hairStyle: o.hairStyle || "short", beard: !!o.beard, w };
   }
+  // одежда другого игрока: чужим номерам вещей не верим на слово
+  function person(q, id) { const w = {}, f = !!q.female; for (const k of ["top", "pants", "shoes", "hat"]) { const it = ITEM_BY_ID.get(q.w?.[k]); if (it?.slot === k) w[k] = it; } return { ...q, w: undefined, wear: w, uid: "p" + id, ids: { top: modelOf(w.top, f), legs: modelOf(w.pants, f), feet: modelOf(w.shoes, f) }, lodDist: 90 }; }
   function sendLive(force) {
     const car = P.car ? (P.car.g?.userData?.shape || "sedan") : "";
     const moved = Math.hypot(P.x - lastSent.x, P.z - lastSent.z);
@@ -213,8 +215,7 @@ export function createOnline(X) {
         drop(o); o.lk = lk;
         if (d.car) { const { g } = X.buildCar(d.carColor || "#888", false, d.car, undefined, false, undefined, styleOf(d)); o.car = g; }
         else {
-          const q = d.look || {}, w = {}, f = !!q.female; for (const k of ["top", "pants", "shoes", "hat"]) { const it = ITEM_BY_ID.get(q.w?.[k]); if (it?.slot === k) w[k] = it; } // чужим номерам вещей не верим на слово
-          o.rig = X.makeHuman({ ...q, w: undefined, wear: w, uid: "p" + d.id, ids: { top: modelOf(w.top, f), legs: modelOf(w.pants, f), feet: modelOf(w.shoes, f) }, lodDist: 90 }); scene.add(o.rig.root);
+          o.rig = X.makeHuman(person(d.look || {}, d.id)); scene.add(o.rig.root);
         }
         o.label = nameTag((d.tag ? `[${d.tag}] ` : "") + d.nick, crew && d.tag === crew.tag ? "#7dffa8" : "#ffd23f");
         scene.add(o.label);
@@ -478,8 +479,8 @@ export function createOnline(X) {
   function update(dt, near) {
     if (status !== "on") return;
     const now = Date.now();
-    if (now >= liveAt) { liveAt = now + 2500; sendLive(false); watchLive(); }
-    renderOthers(dt);
+    if (X.lan?.on) { if (liveCells) hideLive(); } // на чужом или своём сервере видно только тех, кто на нём
+    else { if (now >= liveAt) { liveAt = now + 2500; sendLive(false); watchLive(); } renderOthers(dt); }
     const r = updateMyRaid(dt);
     defendTick();
     if (now >= turfAt) { turfAt = now + 30000; flushTurf(); }
@@ -501,11 +502,12 @@ export function createOnline(X) {
     return d ? { x: d.x, z: d.z } : null;
   }
   // ушёл из города в меню: пропасть с улиц, подписки на чужие точки оставить
-  function pause() { liveUnsub?.(); liveUnsub = null; liveCells = ""; for (const [, o] of others) drop(o); others.clear(); if (S && status === "on") S.del("hapuga_live", me()).catch(() => {}); }
-  function stop() { for (const u of unsub) u?.(); unsub = []; liveUnsub?.(); liveUnsub = null; liveCells = ""; for (const [, o] of others) drop(o); others.clear(); if (S && status === "on") S.del("hapuga_live", me()).catch(() => {}); }
+  function hideLive() { liveUnsub?.(); liveUnsub = null; liveCells = ""; for (const [, o] of others) drop(o); others.clear(); lastSent.t = 0; }
+  function pause() { liveUnsub?.(); liveUnsub = null; liveCells = ""; for (const [, o] of others) drop(o); others.clear(); if (!X.lan?.on && S && status === "on") S.del("hapuga_live", me()).catch(() => {}); }
+  function stop() { for (const u of unsub) u?.(); unsub = []; liveUnsub?.(); liveUnsub = null; liveCells = ""; for (const [, o] of others) drop(o); others.clear(); if (!X.lan?.on && S && status === "on") S.del("hapuga_live", me()).catch(() => {}); }
 
   return {
-    start, stop, pause, update, drawMap, hud, target,
+    start, stop, pause, update, drawMap, hud, target, look, person, styleOf,
     get status() { return status; },
     get failWhy() { return failWhy; }, get kind() { return S?.kind; },
     ownerOf, claim, release, startRaid, raidAmount, get myRaid() { return myRaid; },

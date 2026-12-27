@@ -408,7 +408,7 @@ export function createBots(X, Q) {
 
   // ───────── поза ─────────
   function pose(n, dt) {
-    const b = n.b, h = n.rig; b.live -= dt; h.root.position.set(n.x, b.y, n.z); h.root.rotation.set(0, n.dir, 0); h.twist = true; h.air = b.leap; const a = wrap(b.yaw - n.dir), k = 1 - Math.exp(-dt * 10); h.gaze = (h.gaze || 0) + (clamp(abs(a) > 1.9 ? 0 : a, -1.1, 1.1) - (h.gaze || 0)) * k; h.nod = 0;
+    const b = n.b, h = n.rig; b.live -= dt; h.root.position.set(n.x, b.y, n.z); h.root.rotation.set(0, n.dir, 0); h.twist = true; h.air = b.leap; const a = wrap(b.yaw - n.dir), k = 1 - Math.exp(-dt * 10); h.gaze = (h.gaze || 0) + (clamp(abs(a) > 1.9 ? 0 : a, -1.1, 1.1) - (h.gaze || 0)) * k; h.nod = 0; if (n.net?.low) { X.pose(h, n.phase, false, false, 0, 0); X.knock.pose(h, n.phase, b.go, true); return; }
     X.pose(h, n.phase, false, false, 0, b.go && b.sp > 0.3 ? (b.run ? 1 : 0.45) : 0); if (n.hands) { X.guns.handsUp(h); return; }
     if (b.emo) { b.emoT += dt; const long = b.emo === "squat" || b.emo === "dance"; if (b.go || b.fight > 0 || b.emoT > (long ? 9 : 2.6)) b.emo = null; else { X.guns.setHoldOf(n, null); Q.gesture(h, b.emo, b.emoT); return; } }
     const g = b.guns?.[b.cur], out = b.fight > 0 || b.goal?.k === "mug" || (b.tense = Math.max(0, (b.fight > 0 ? 6 : b.tense || 0) - dt)) > 0; X.guns.poseBot(n, g && out && b.swap <= 0.17 && !(b.ph === "dash" && b.bare && b.fight > 0 && b.rel <= 0) ? g.id : null, dt);
@@ -416,21 +416,22 @@ export function createBots(X, Q) {
 
   // ───────── ники над головами ─────────
   const box = document.createElement("div"); box.id = "c-tags"; box.setAttribute("aria-hidden", "true"); document.querySelector("#c-feed")?.parentElement.append(box);
+  const folk = () => (X.lan?.on ? [...list, ...npcs.filter((n) => n.net)] : list), crewOf = (r) => r.net || CREWS[r.crew]; // боты и живые игроки
   function labels(cam, dt) {
-    const on = X.active() && !X.inside() && !X.paused(); box.hidden = !on; if (!on) return; const L = []; if ((tagT -= dt) <= 0) { tagT = 0.2; for (const n of list) n.b.clear = n.b.d < 42 && (n.rig.root.visible || n.b.car) && (n.b.d < 3 || G.sees(P.x, P.z, n.x, n.z)); }
-    for (const n of list) if (n.b.clear && (n.rig.root.visible || n.b.car) && n.state !== "down") L.push(n); L.sort((a, b) => a.b.d - b.b.d); const w = innerWidth, h = innerHeight, put = []; let k = 0;
+    const on = X.active() && !X.inside() && !X.paused(); box.hidden = !on; if (!on) return; const L = []; if ((tagT -= dt) <= 0) { tagT = 0.2; for (const n of folk()) n.b.clear = n.b.d < 42 && (n.rig.root.visible || n.b.car) && (n.b.d < 3 || G.sees(P.x, P.z, n.x, n.z)); }
+    for (const n of folk()) if (n.b.clear && !(n.b.gone > 0) && !n.b.pass && (n.rig.root.visible || n.b.car) && n.state !== "down") L.push(n); L.sort((a, b) => a.b.d - b.b.d); const w = innerWidth, h = innerHeight, put = []; let k = 0;
     for (const n of L) {
       if (k >= 8) break; const b = n.b; V.set(n.x, b.car ? 1.85 : 1.98 + b.y, n.z).applyMatrix4(cam.matrixWorldInverse); if (V.z > -0.4) continue; V.applyMatrix4(cam.projectionMatrix); if (abs(V.x) > 1.05 || abs(V.y) > 1.05) continue;
       let t = tags[k]; if (!t) { t = tags[k] = document.createElement("div"); t.className = "btag"; t.append(document.createElement("b"), document.createElement("span"), document.createElement("i"), document.createElement("q"), document.createElement("em")); box.append(t); } k++; t.hidden = false;
-      if (t.n !== n) { t.n = n; const c = CREWS[b.r.crew]; t.children[0].textContent = c.tag ? `${c.tag}` : ""; t.children[0].hidden = !c.tag; t.children[1].textContent = b.r.nick; t.style.setProperty("--c", c.c); } const mad = b.foe === P; if (t.mad !== mad) { t.mad = mad; t.classList.toggle("mad", mad); } const hp = b.hurtT > 0 ? Math.round(clamp(b.hp / b.max, 0, 1) * 100) : -1; if (t.hp !== hp) { t.hp = hp; t.children[2].hidden = hp < 0; if (hp >= 0) t.children[2].style.setProperty("--p", hp + "%"); }
+      if (t.n !== n) { t.n = n; const c = crewOf(b.r); t.children[0].textContent = c.tag ? `${c.tag}` : ""; t.children[0].hidden = !c.tag; t.children[1].textContent = b.r.nick; t.style.setProperty("--c", c.c); } const mad = b.foe === P; if (t.mad !== mad) { t.mad = mad; t.classList.toggle("mad", mad); } const hp = b.hurtT > 0 ? Math.round(clamp(b.hp / b.max, 0, 1) * 100) : -1; if (t.hp !== hp) { t.hp = hp; t.children[2].hidden = hp < 0; if (hp >= 0) t.children[2].style.setProperty("--p", hp + "%"); }
       const ar = hp >= 0 && b.arm > 0 ? Math.round((b.arm / 150) * 100) : -1; if (t.ar !== ar) { t.ar = ar; t.children[4].hidden = ar < 0; if (ar >= 0) t.children[4].style.setProperty("--p", ar + "%"); }
       const say = b.sayT > 0 && b.d < 32 ? b.say : ""; if (t.say !== say) { t.say = say; t.children[3].textContent = say; t.children[3].hidden = !say; }
       // кто дальше, того ник поднимается над ближним, чтобы не налезали
-      const s = clamp(1.15 - b.d / 70, 0.6, 1), x = (V.x * 0.5 + 0.5) * w, W2 = ((b.r.nick.length + CREWS[b.r.crew].tag.length + 1) * 8.6 * s) / 2, H2 = 19 * s + (say ? 31 * s : 0); let y = (-V.y * 0.5 + 0.5) * h; for (let i = 0; i < put.length; i++) { const q = put[i]; if (abs(x - q.x) < W2 + q.w + 4 && y > q.y - q.h - 2 && y - H2 < q.y) { y = q.y - q.h - 3; i = -1; } } put.push({ x, y, w: Math.max(W2, say ? say.length * 4.6 * s : 0), h: H2 });
+      const s = clamp(1.15 - b.d / 70, 0.6, 1), x = (V.x * 0.5 + 0.5) * w, W2 = ((b.r.nick.length + crewOf(b.r).tag.length + 1) * 8.6 * s) / 2, H2 = 19 * s + (say ? 31 * s : 0); let y = (-V.y * 0.5 + 0.5) * h; for (let i = 0; i < put.length; i++) { const q = put[i]; if (abs(x - q.x) < W2 + q.w + 4 && y > q.y - q.h - 2 && y - H2 < q.y) { y = q.y - q.h - 3; i = -1; } } put.push({ x, y, w: Math.max(W2, say ? say.length * 4.6 * s : 0), h: H2 });
       t.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%) scale(${s.toFixed(2)})`; t.style.opacity = clamp(1.5 - b.d / 34, 0.35, 1).toFixed(2);
     }
     for (; k < tags.length; k++) if (!tags[k].hidden) { tags[k].hidden = true; tags[k].n = null; }
   }
-  const dot = (n) => (n.b.gone > 0 || n.state === "down" ? null : n.b.foe === P ? "#ff2f2c" : CREWS[n.b.r.crew].dot);
+  const dot = (n) => (n.b.gone > 0 || n.state === "down" ? null : n.b.foe === P ? "#ff2f2c" : crewOf(n.b.r).dot);
   return { list, stat, tick, step, police, settle, rides, pull, unseat: rides.unseat, patrol: rides.patrol, duel, run, evade, stand, hands, hurt, pose, labels, recycle, drop, dot, nick, anger, spawn: (i) => { const r = ROSTER[i]; if (r && !used.has(r.i)) { used.add(r.i); sewing++; X.chores.add("бот " + r.i, 0.1, sew(r, 0)); } }, CREWS, ROSTER, dressed, get T() { return T; }, set: (o) => { if ("hero" in o) heroT = T + o.hero; if ("fight" in o) fightT = T + o.fight; if ("shop" in o) shopT = T + o.shop; if ("mug" in o) mugT = T + o.mug; } };
 }

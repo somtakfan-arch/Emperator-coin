@@ -110,7 +110,7 @@ export function createGuns(X) {
   function targets(r = 130) {
     const I = X.inside(), L = [];
     if (I) { for (const p of I.shop?.people || []) if (!p.gone && p.state !== "down") L.push({ o: p, kind: "shop", x: p.x, z: p.z, h: p.state === "down" ? 0.4 : p.kneel && p.state === "scared" ? 1.35 : 1.8 }); return L; }
-    for (const n of X.npcs) if (!n.dead && n.state !== "down" && n.rig.root.visible && Math.abs(n.x - P.x) < r && Math.abs(n.z - P.z) < r) L.push({ o: n, kind: "npc", x: n.x, z: n.z, h: 1.8 });
+    for (const n of X.npcs) if (!n.dead && n.state !== "down" && n.rig.root.visible && Math.abs(n.x - P.x) < r && Math.abs(n.z - P.z) < r) L.push({ o: n, kind: "npc", x: n.x, z: n.z, h: n.net?.low ? 0.8 : 1.8 });
     for (const p of X.crowd?.list?.(P.x, P.z, 60) || []) L.push({ o: p, kind: "crowd", x: p.x, z: p.z, h: 1.75 });
     return L;
   }
@@ -135,7 +135,7 @@ export function createGuns(X) {
     let best = max, hit = { kind: "none" };
     const w = I ? X.roomShot(I.R, from.x, from.y, from.z, to.x, to.y, to.z) : Math.min(G.hit(from.x, from.z, to.x, to.z, from.y, to.y), dir.y < 0 ? -from.y / (dir.y * max) : 2);
     if (w < 1) { best = w * max; hit = { kind: "wall" }; }
-    if (!I) for (const L of [X.traffic, X.cars, X.pcars]) for (const c of L) { if (c.off || !c.g.visible || c === P.car || Math.abs(c.x - from.x) > max + 6 || Math.abs(c.z - from.z) > max + 6) continue; const s = rayCar(from, dir, c, pad); if (s !== null && s < best) { best = s; hit = { kind: "car", o: c }; } }
+    if (!I) for (const L of [X.traffic, X.cars, X.pcars, X.lan?.cars || []]) for (const c of L) { if (c.off || !c.g.visible || c === P.car || Math.abs(c.x - from.x) > max + 6 || Math.abs(c.z - from.z) > max + 6) continue; const s = rayCar(from, dir, c, pad); if (s !== null && s < best) { best = s; hit = { kind: "car", o: c }; } }
     let mt = null, ms = 1e9;
     for (const t of targets()) {
       const q = rayCyl(from, dir, t, 0.3);
@@ -155,7 +155,7 @@ export function createGuns(X) {
     hurtNpc(t.o, dmg, o);
   }
   function hurtNpc(n, dmg, o) {
-    if (n.state === "down" || n.dead) return; if (n.bot) { X.bots.hurt(n, dmg, o); return; }
+    if (n.state === "down" || n.dead) return; if (n.net) { X.lan.hit(n, dmg, o); return; } if (n.bot) { X.bots.hurt(n, dmg, o); return; }
     n.hp = (n.hp ?? maxHp(n)) - dmg; n.hurtT = 0.25;
     if (o.by) { // не герой стрелял: ему ни розыска, ни мести
       if (n.hp > 0) { if (n.cop || n.gang) { n.prey = o.by; n.preyL = 0; } return; } n.hp = null; n.looted = false; n.armed = false; n.prey = null; if (n.goon || n.thief) { n.hp = 20; return; }
@@ -204,12 +204,12 @@ export function createGuns(X) {
     // точка вылета луча — от героя вперёд, чтобы не цеплять то, что между камерой и спиной
     const me = X.me(), skip = Math.max(0, (me.x - cp.x) * cd.x + (me.z - cp.z) * cd.z + 0.35); cp.addScaledVector(cd, skip);
     const mz = muzzle(new V3()), n = w.pel || 1, base = (w.spr[0] + (w.spr[1] - w.spr[0]) * aimK) + spread;
-    let anyBody = false, down = false;
+    let anyBody = false, down = false; const ends = [];
     for (let i = 0; i < n; i++) {
       const sp = (base / R2D) * Math.sqrt(Math.random()), a = Math.random() * TAU, d = cd.clone();
       a1.crossVectors(cd, up).normalize(); a2.crossVectors(a1, cd); d.addScaledVector(a1, Math.cos(a) * sp).addScaledVector(a2, Math.sin(a) * sp).normalize();
       const h = cast(cp, d, w.rng * 1.25, touch() && i === 0 ? 0.28 : 0, w.stun ? 0.45 : 0);
-      if (i < 4) tracer(mz, h.p, w.cls === "taser" ? 0.006 : 0.012);
+      ends.push([h.p, h.kind === "body" ? 1 : h.kind === "car" ? 2 : h.kind === "wall" ? 3 : 0]); if (i < 4) tracer(mz, h.p, w.cls === "taser" ? 0.006 : 0.012);
       const fall = clamp(1.25 - h.s / w.rng, 0.25, 1);
       if (h.kind === "body") { anyBody = true; const was = h.t.o.state; hurtTarget(h.t, w.dmg * fall * (h.head ? (h.t.o.bot || h.t.o.cop || h.t.o.gang || h.t.o.goon ? 1.6 : 1.9) : 1) * rnd(0.9, 1.1), { stun: w.stun, head: h.head, at: h.p, dir: d, k: w.cls === "shot" ? 4.6 : w.cls === "pistol" ? 2.4 : 3.2 }); puff(h.p, "body"); if (h.t.o.state === "down" && was !== "down") down = true; }
       else if (h.kind === "car") { puff(h.p, "metal", d); if (!w.stun) hitCar(h.o, w.dmg); else if (X.zap.car(h.o, h.p)) anyBody = down = true; }
@@ -217,7 +217,7 @@ export function createGuns(X) {
     }
     if (anyBody) { ui.cross.classList.toggle("plate", plated > 0); plated = 0; ui.cross.classList.remove("hit", "kill"); void ui.cross.offsetWidth; ui.cross.classList.add(down ? "kill" : "hit"); api.sfx.tone?.(down ? 520 : 900, 0.05, "square", 0.05, 0, 0.03); }
     if (!w.quiet) flash(mz, w.cls === "shot" ? 1.5 : w.cls === "auto" ? 1.05 : 0.85, cd);
-    sound(w.stun ? "taser" : w.cls, 1);
+    sound(w.stun ? "taser" : w.cls, 1); X.lan?.shot(s.id, ends);
     kick = Math.min(1.6, kick + w.kick * 0.7); spread = Math.min(6, spread + w.kick * 0.55);
     look.pitch = Math.min(0.75, look.pitch + w.kick * 0.0085 * rnd(0.8, 1.2)); look.yaw += w.kick * 0.004 * rnd(-1, 1); X.shake(Math.min(0.3, w.kick * 0.07));
     if (!w.quiet) shotNoise(me);
@@ -236,6 +236,7 @@ export function createGuns(X) {
     X.alertCops(60);
   }
   function hitCar(c, dmg) {
+    if (c.net) { X.lan.hitCar(c, dmg); return; }
     if (c.zap) return; c.dmg = (c.dmg || 0) + dmg;
     if (X.pcars.includes(c)) { if (X.heat() < 3) X.addHeat(0.4, true); if (c.dmg > 260 && !c.dead) { c.dead = 25; api.toast("Патрулька встала", 1100); c.state = "patrol"; } }
     else if (c.speed && !c.panic && X.traffic.includes(c)) { c.panic = true; c.speed *= 1.6; setTimeout(() => { if (!c.panic) return; c.panic = false; c.speed /= 1.6; }, 9000); }
@@ -300,7 +301,7 @@ export function createGuns(X) {
     for (let i = 0; i < rays; i++) {
       const r = ((w.spr?.[1] || 1) / R2D) * Math.sqrt(Math.random()), q = Math.random() * TAU, a = yaw + Math.cos(q) * r, p = pitch + Math.sin(q) * r, c = Math.cos(p), max = w.rng; bD.set(-Math.sin(a) * c, Math.sin(p), -Math.cos(a) * c); bT.copy(bF).addScaledVector(bD, max);
       let best = max, hit = null, kind = "none"; const wl = Math.min(G.hit(bF.x, bF.z, bT.x, bT.z, bF.y, bT.y), bD.y < 0 ? -bF.y / (bD.y * max) : 2); if (wl < 1) { best = wl * max; kind = "wall"; }
-      for (const L of [X.traffic, X.cars, X.pcars]) for (const c2 of L) { if (c2.off || !c2.g.visible || c2 === P.car || Math.abs(c2.x - bF.x) > max + 6 || Math.abs(c2.z - bF.z) > max + 6) continue; const s = rayCar(bF, bD, c2); if (s !== null && s < best) { best = s; kind = "car"; hit = c2; } }
+      for (const L of [X.traffic, X.cars, X.pcars, X.lan?.cars || []]) for (const c2 of L) { if (c2.off || !c2.g.visible || c2 === P.car || Math.abs(c2.x - bF.x) > max + 6 || Math.abs(c2.z - bF.z) > max + 6) continue; const s = rayCar(bF, bD, c2); if (s !== null && s < best) { best = s; kind = "car"; hit = c2; } }
       const body = (o, x, z, y) => { at0.x = x; at0.z = z; bO.copy(bF); bO.y -= y; const s = rayCyl(bO, bD, at0, 0.31); if (s && s.s < best) { best = s.s; kind = "body"; hit = o; head = s.y > 1.5; } }; let head = false;
       for (const t of X.npcs) if (t !== n && solid(t) && Math.abs(t.x - n.x) < max && Math.abs(t.z - n.z) < max) body(t, t.x, t.z, t.b?.y || 0);
       if (!I && !P.doll && !P.knocked) { if (P.car) { const s = rayCar(bF, bD, P.car); if (s !== null && s < best) { best = s; kind = "ride"; hit = P; } } else body(P, P.x, P.z, P.y || 0); }
@@ -311,6 +312,11 @@ export function createGuns(X) {
       if (far < 130) { if (i < 3) tracer(mz, to); if (kind !== "none") puff(to, kind === "body" ? "body" : kind === "wall" ? "wall" : "metal", bD); }
     }
     if (far < 150) flash(mz, w.pel ? 1.4 : w.cls === "auto" ? 1.05 : 0.9, bD, far); sound(w.cls, 0.8, far);
+  }
+  // выстрелил другой игрок с сервера: рисуем и слышим, урон считает тот, в кого попали
+  function ghost(n, id, ends) {
+    const f = foe(n), w = WEAPONS[id], me = X.me(), far = Math.hypot(n.x - me.x, n.z - me.z); f.kick = 1; if (X.inside()) { sound(w.stun ? "taser" : w.cls, 0.25, far); return; } const mz = new V3(n.x, (n.b.y || 0) + 1.42, n.z); if (f.g?.parent && f.w && n.rig.root.visible) { f.g.updateWorldMatrix(true, false); mz.fromArray(f.w.muzzle).applyMatrix4(f.g.matrixWorld); }
+    ends.forEach(([p, k], i) => { bD.copy(p).sub(mz).normalize(); if (far > 150) return; if (i < 4) tracer(mz, p, w.cls === "taser" ? 0.006 : 0.012); if (k) puff(p, k === 1 ? "body" : k === 2 ? "metal" : "wall", bD); }); if (far < 150 && !w.quiet) flash(mz, w.pel ? 1.4 : w.cls === "auto" ? 1.05 : 0.9, bD, far); sound(w.stun ? "taser" : w.cls, 0.9, far); if (!w.quiet) X.crowd?.scare?.(n.x, n.z, 36);
   }
   // удар вблизи: нож, бита, кулак
   function blowBy(n, t, w) {
@@ -406,7 +412,7 @@ export function createGuns(X) {
   });
   window.addEventListener("blur", () => { fireDown = aimHold = false; });
 
-  return { arc, arcEnd, muzzle,
+  return { arc, arcEnd, muzzle, ghost, get now() { return { id: slot()?.id || "", aim: aiming(), load: reload > 0, swing: swing > 0 }; },
     update, render, plate, poseHero, poseNpc, poseBot, setHoldOf, shotBy, blowBy, npcShoot, armNpc, holdPose, handsUp, setHold, enemyShot, hurtPlayer, hurtNpc, hurtTarget, select, cycle, aiming, armed, isGun, startReload, puff, flash, tracer, sound, cast,
     get cur() { return cur; }, W, slot, get aimK() { return aimK; }, get kick() { return kick; }, get held() { return held; }, get dead() { return dead; },
     stopFire: () => { fireDown = aimHold = aimT = false; }, stopAim: () => { aimT = false; }, scoped: () => aimT || aimHold, press: (v) => { fireDown = v; fired = false; }, setAim: (v) => { aimT = v; },

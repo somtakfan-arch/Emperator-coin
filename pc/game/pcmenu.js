@@ -1,11 +1,12 @@
 // Меню ПК-версии: главный экран поверх живого двора, пауза на Esc, настройки, геймпад.
 // Старые кнопки меню остаются на странице и делают всю работу, здесь новый вид и новые возможности.
 import { decide } from "./tune.js";
+import { createServerMenu } from "./srvmenu.js";
 const $ = (s) => document.querySelector(s), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 export const DEF = { gfx: "high", res: 100, auto: true, fov: 52, sens: 100, invert: false, lock: true, helm: "norm", mood: "norm", vol: 80, fps: false, ui: 100, folk: 1 };
 const RANK = ["low", "mid", "high", "ultra"], over = (a, b) => RANK.indexOf(a) > RANK.indexOf(b);
 
-const KEYS = [["W A S D", "ходьба и руль"], ["Мышь", "куда смотришь, туда и вперёд"], ["Shift", "бег, за рулём закись, если стоит"], ["Пробел", "прыжок, в машине ручник"], ["B", "гудок"], ["C или колесо", "осмотреться на месте"], ["E", "действие"], ["ЛКМ", "выстрел, удар"], ["ПКМ", "прицел"], ["R", "перезарядка"], ["1 2 3 4", "оружие"], ["Q", "сменить оружие"], ["Tab", "сумка"], ["T", "телефон"], ["M", "карта"], ["X", "надеть или снять маску"], ["G", "жесты"], ["V", "вид от первого лица"], ["H", "аптечка в нокауте"], ["Esc", "пауза"], ["F11", "полный экран"]];
+const KEYS = [["W A S D", "ходьба и руль"], ["Мышь", "куда смотришь, туда и вперёд"], ["Shift", "бег, за рулём закись, если стоит"], ["Пробел", "прыжок, в машине ручник"], ["B", "гудок"], ["C или колесо", "осмотреться на месте"], ["E", "действие"], ["ЛКМ", "выстрел, удар"], ["ПКМ", "прицел"], ["R", "перезарядка"], ["1 2 3 4", "оружие"], ["Q", "сменить оружие"], ["Tab", "сумка"], ["T", "телефон"], ["M", "карта"], ["X", "надеть или снять маску"], ["G", "жесты"], ["V", "вид от первого лица"], ["H", "аптечка в нокауте"], ["Y", "чат на сервере"], ["Esc", "пауза"], ["F11", "полный экран"]];
 const PAD = [["Левый стик", "ходьба и руль"], ["Правый стик", "обзор"], ["Нажать левый стик", "бег"], ["A", "действие"], ["B", "прыжок, в машине ручник"], ["X", "перезарядка"], ["Y", "сменить оружие"], ["LT и RT", "прицел и выстрел, тормоз и газ"], ["LB", "сумка"], ["RB", "телефон"], ["Back", "карта"], ["Крестовина", "вещи с клавиш: вверх первая, вниз вторая"], ["Start", "пауза"]];
 
 // первый запуск: смотрим, какая видеокарта, и ставим графику по ней. Дальше игрок решает сам
@@ -28,7 +29,7 @@ export function createPcMenu({ tuner, save, persist, city, setVolume, toMenu, be
   const menu = $("#menu"), nav = el("nav", "pcm-nav"), item = (t, fn, cls = "") => { const b = el("button", "pcm-i " + cls, t); b.addEventListener("click", () => { beep(); fn(); }); b.addEventListener("pointerenter", () => mark(b)); return b; };
   const mark = (b) => { for (const x of b.parentElement.querySelectorAll(".pcm-i")) x.classList.toggle("sel", x === b); };
   const press = (id) => () => $(id).click();
-  nav.append(item("В город", press("#city-btn"), "sel"), item("Забег недели", press("#play-btn")), item("Магазин", press("#shop-btn")), item("Таблица недели", press("#board-btn")), item("Настройки", () => openSet()), item("Управление", () => openSet("keys")), item("Аккаунт", press("#acc-open-btn")), item("Код", press("#code-open-btn")));
+  nav.append(item("В город", press("#city-btn"), "sel"), item("Серверы", () => srv.open()), item("Забег недели", press("#play-btn")), item("Магазин", press("#shop-btn")), item("Таблица недели", press("#board-btn")), item("Настройки", () => openSet()), item("Управление", () => openSet("keys")), item("Аккаунт", press("#acc-open-btn")), item("Код", press("#code-open-btn")));
   if (window.pc) nav.append(item("Выйти", () => window.pc.quit()));
   menu.querySelector(".panel").classList.add("pcm-side"); menu.append(nav);
   const note = el("p", "pcm-note"); menu.append(note);
@@ -39,10 +40,13 @@ export function createPcMenu({ tuner, save, persist, city, setVolume, toMenu, be
 
   // ───────── пауза ─────────
   const pause = el("section", "pcm-pause"); pause.hidden = true; const pn = el("nav", "pcm-nav"); pause.append(el("h2", "", "Пауза"), pn);
-  pn.append(item("Дальше", () => resume(), "sel"), item("Настройки", () => openSet()), item("Управление", () => openSet("keys")), item("В главное меню", () => { pause.hidden = true; city()?.setPause(false); toMenu(); })); if (window.pc) pn.append(item("Выйти из игры", () => window.pc.quit())); document.body.append(pause);
+  pn.append(item("Дальше", () => resume(), "sel"), item("Серверы", () => srv.open()), item("Настройки", () => openSet()), item("Управление", () => openSet("keys")), item("В главное меню", () => { pause.hidden = true; city()?.setPause(false); toMenu(); })); if (window.pc) pn.append(item("Выйти из игры", () => window.pc.quit())); document.body.append(pause);
   let own = false;
   function openPause() { const c = city(); if (!c || !c.active || !pause.hidden || c.paused) return; own = true; c.setPause(true); pause.hidden = false; mark(pn.firstChild); document.exitPointerLock?.(); }
   function resume() { if (pause.hidden) return; pause.hidden = true; own = false; city()?.setPause(false); lock(); }
+
+  // ───────── серверы ─────────
+  const srv = createServerMenu({ S, persist, beep, city, play: press("#city-btn"), account: press("#acc-open-btn"), resume: () => resume() });
 
   // ───────── настройки ─────────
   const set = el("section", "pcs"); set.hidden = true; document.body.append(set); let tab = "gfx";
@@ -105,13 +109,14 @@ export function createPcMenu({ tuner, save, persist, city, setVolume, toMenu, be
 
   // ───────── мышь: в игре курсор спрятан, обзор без зажатой кнопки ─────────
   let esc = false; // игрок сам вышел из захвата: браузер отдаст мышь только после клика или клавиши
-  const cursor = () => { const c = city(); return !c?.active || c.paused || !pause.hidden || !set.hidden || !!document.querySelector(".screen:not([hidden])"); };
+  const cursor = () => { const c = city(); return !c?.active || c.paused || !pause.hidden || !set.hidden || !srv.hidden || !!city()?.lan?.typing || !!document.querySelector(".screen:not([hidden])"); };
   function lock() { if (cursor() || document.pointerLockElement || !document.hasFocus() || !matchMedia("(pointer: fine)").matches) return; try { const p = $("#game").requestPointerLock({ unadjustedMovement: true }); p?.catch?.(() => { try { $("#game").requestPointerLock()?.catch?.(() => {}); } catch { /* нужен клик */ } }); } catch { /* нужен клик */ } }
   setInterval(() => { if (document.pointerLockElement) { if (cursor()) document.exitPointerLock(); } else if (!esc || navigator.userActivation?.isActive) lock(); }, 120);
   let had = false;
   document.addEventListener("pointerlockchange", () => { if (document.pointerLockElement) { had = true; esc = false; return; } if (!had) return; had = false; if (!cursor()) { esc = true; setTimeout(() => { if (!cursor() && !document.pointerLockElement) openPause(); }, 60); } });
   addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && set.hidden) { const b = [...document.querySelectorAll(".back-btn")].find((q) => q.offsetParent); if (b) { e.preventDefault(); e.stopImmediatePropagation(); b.click(); return; } } // магазин, рекорды, код, аккаунт: Esc возвращает в меню
+    if (!srv.hidden) { if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); srv.hide(); } return; }
+    if (e.key === "Escape" && set.hidden && !city()?.lan?.typing) { const b = [...document.querySelectorAll(".back-btn")].find((q) => q.offsetParent); if (b) { e.preventDefault(); e.stopImmediatePropagation(); b.click(); return; } } // магазин, рекорды, код, аккаунт: Esc возвращает в меню
     if (e.target instanceof HTMLInputElement && e.target.type !== "range") return; const k2 = e.key, stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (!set.hidden) { if (k2 === "Escape") { stop(); closeSet(); } return; }
     const box = !pause.hidden ? pn : !menu.hidden ? nav : null;
@@ -130,5 +135,5 @@ export function createPcMenu({ tuner, save, persist, city, setVolume, toMenu, be
     const x = dz(g.axes[0] || 0), y = dz(g.axes[1] || 0); if (x || y || axis) { c.padMove(x, y); axis = !!(x || y); } const rx = dz(g.axes[2] || 0), ry = dz(g.axes[3] || 0); if (rx || ry) c.padLook(rx * Math.abs(rx) * dt * 1000, ry * Math.abs(ry) * dt * 700);
     for (const [i, code] of [[0, "e"], [2, "r"], [3, "q"], [4, "Tab"], [5, "t"], [8, "m"]]) { if (E[i]) key(code, true); if (was["u" + i]) key(code, false); } for (const [i, n] of [[12, 0], [13, 1], [14, 2], [15, 3]]) if (E[i]) c.binds?.nth(n); if (E[1]) c.padJump?.(); if (E[10]) c.padRun(); if (E[9]) openPause(); c.padGun(B(7), B(6)); c.padDrive?.(g.buttons[7]?.value || 0, g.buttons[6]?.value || 0, B(1));
   }
-  apply(); return { setLoad, entering, lower, frame, spent, openPause, resume, openSet, apply, S, note: (t) => { note.textContent = t; }, get pauseOpen() { return !pause.hidden; } };
+  apply(); return { srv, setLoad, entering, lower, frame, spent, openPause, resume, openSet, apply, S, note: (t) => { note.textContent = t; }, get pauseOpen() { return !pause.hidden; } };
 }

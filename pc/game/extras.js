@@ -61,7 +61,7 @@ export function createExtras(X) {
   // ═════════ погода ═════════
   const seasonKey = () => seasonOf(C.settings).key; // сами дождь и снег рисует fall.js
   function weatherNow() {
-    const forced = C.settings?.weather;
+    const forced = X.lan?.weather || C.settings?.weather; // на чужом сервере погода как у хозяина
     if (forced && forced !== "auto" && WEATHER[forced]) return forced;
     const seg = Math.floor(Date.now() / (8 * 60000));
     const list = SEASONS[seasonKey()];

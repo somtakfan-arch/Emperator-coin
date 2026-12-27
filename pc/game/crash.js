@@ -94,7 +94,7 @@ export function createCrash(THREE, Q) {
 
   // ───────── кадр ─────────
   function step(dt) {
-    T += dt; if ((listT -= dt) <= 0) { listT = 0.2; gather(); } if (P.car && !P.car.body) take(P.car); if (!live.size && !phys.bodies.length) { skid = 0; for (const c of list) if (c.fire || c.hp < 39) { fx?.car(c, dt); if (c.fire) burn(c, dt); } return; }
+    T += dt; if ((listT -= dt) <= 0) { listT = 0.2; gather(); } if (P.car && !P.car.body && !P.car.net) take(P.car); if (!live.size && !phys.bodies.length) { skid = 0; for (const c of list) if (c.fire || c.hp < 39) { fx?.car(c, dt); if (c.fire) burn(c, dt); } return; }
     for (let i = loose.length - 1; i >= 0; i--) if (hyp(loose[i].x - P.x, loose[i].z - P.z) > 170) forget(loose[i]);
     phys.step(dt); for (const c of loud) { if ((c.alarm -= dt) <= 0 || c.hp <= 0) { loud.delete(c); continue; } if ((c.beep = (c.beep || 0) - dt) <= 0) { c.beep = 0.56; c.tick = !c.tick; Q.alarm(c, c.tick); } }
     let sk = 0; for (const c of [...live]) { const b = c.body; if (!b) continue; sync(c); if (b.hits.size) hits(c, b, dt); if (c.fire) burn(c, dt); if (!b.asleep && fx) { const q = fx.tyres(c, b, dt, c === P.car) || 0; sk = Math.max(sk, q * clamp(1.15 - hyp(c.x - P.x, c.z - P.z) / 50, 0, 1)); } } skid += (sk - skid) * Math.min(1, dt * 12);

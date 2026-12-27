@@ -108,14 +108,14 @@ export function createFalls(THREE, Q) {
     T += dt; blood = Math.max(0, blood - dt * 0.12); winter = Q.winter(); gather(dt); let fast = false; for (const h of hulls) if (h.sp > 0.4) { fast = true; break; }
     if (fast) {
       for (const p of Q.crowd().people) { if (p.dead || p.doll || (p.y || 0) > 0.5 || p.y < -1) continue; const dx = p.x - P.x, dz = p.z - P.z; if (abs(dx) < 62 && abs(dz) < 62) check(p, dt); }
-      for (const n of npcs) if (!n.dead && !n.doll && n.state !== "down" && n.rig && !n.b?.car && !n.b?.pass && abs(n.x - P.x) < 62 && abs(n.z - P.z) < 62) check(n, dt); if (!P.car && !P.doll && !X.inside()) check(P, dt);
+      for (const n of npcs) if (!n.dead && !n.net && !n.doll && n.state !== "down" && n.rig && !n.b?.car && !n.b?.pass && abs(n.x - P.x) < 62 && abs(n.z - P.z) < 62) check(n, dt); if (!P.car && !P.doll && !X.inside()) check(P, dt);
     }
     if (!P.car && !P.doll && P.running && P.speed > 6.4) barge();
     let k = 0; for (const e of [...dolls]) { const w = e.w; if (w.dead && e.kind !== "hero") { end(e); continue; } if (e.st === "fall" && !e.d.asleep && e.kind !== "hero" && ++k > SOLVE) { e.d.v.fill(0); } move(e, dt); if (e.w.doll === e && near && !P.car && !P.doll && w.looted === false && e.st !== "rise") { const d = hyp(P.x - w.x, P.z - w.z); if (d < 16) Q.dots.add(w.x, 0.4, w.z, d, 14); if (d < 1.8) near(d, { title: Q.who(w), label: "Обыскать", fn: () => Q.frisk(w) }); } }
     LIVE.flush(Q.renderer);
   }
   // на полном бегу врезался в прохожего
-  function barge() { const v0 = hyp(P.vx || 0, P.vz || 0), fx = v0 > 1 ? P.vx / v0 : -Math.sin(P.dir), fz = v0 > 1 ? P.vz / v0 : -Math.cos(P.dir); for (const L of [Q.crowd().people, npcs]) for (const w of L) { if (w.dead || w.doll || w.state === "down" || (w.y || 0) > 0.5 || w.kind === "parade" || w.gang || w.goon || w.thief) continue; const dx = w.x - P.x, dz = w.z - P.z, d = hyp(dx, dz); if (d > 0.72 || (dx * fx + dz * fz) / (d || 1) < 0.72 || w.dodge > T) continue; w.dodge = T + 2.5; say(any("thud", 3), { v: 0.4, rate: 1.15, x: w.x, z: w.z, ref: 5 }); const e = down(w, { v: [fx * 3.4, 0.7, fz * 3.4], lie: rnd(0.3, 1), quick: 1.6, self: true }); if (e) { push(e, { x: w.x, y: 1.25, z: w.z, v: [fx * 2.4, 0.2, fz * 2.4], rest: 0 }); if (w.cop) { X.addHeat(0.7); w.back = "chase"; } } if (Math.random() < 0.5) voice(w, 0.6, true); else setTimeout(() => curse(w), 700); P.stamina = Math.max(0, P.stamina - 7); Q.jolt(0.12, { nx: fx, ny: 0, nz: fz }); return; } }
+  function barge() { const v0 = hyp(P.vx || 0, P.vz || 0), fx = v0 > 1 ? P.vx / v0 : -Math.sin(P.dir), fz = v0 > 1 ? P.vz / v0 : -Math.cos(P.dir); for (const L of [Q.crowd().people, npcs]) for (const w of L) { if (w.dead || w.doll || w.state === "down" || (w.y || 0) > 0.5 || w.kind === "parade" || w.gang || w.goon || w.thief || w.net) continue; const dx = w.x - P.x, dz = w.z - P.z, d = hyp(dx, dz); if (d > 0.72 || (dx * fx + dz * fz) / (d || 1) < 0.72 || w.dodge > T) continue; w.dodge = T + 2.5; say(any("thud", 3), { v: 0.4, rate: 1.15, x: w.x, z: w.z, ref: 5 }); const e = down(w, { v: [fx * 3.4, 0.7, fz * 3.4], lie: rnd(0.3, 1), quick: 1.6, self: true }); if (e) { push(e, { x: w.x, y: 1.25, z: w.z, v: [fx * 2.4, 0.2, fz * 2.4], rest: 0 }); if (w.cop) { X.addHeat(0.7); w.back = "chase"; } } if (Math.random() < 0.5) voice(w, 0.6, true); else setTimeout(() => curse(w), 700); P.stamina = Math.max(0, P.stamina - 7); Q.jolt(0.12, { nx: fx, ny: 0, nz: fz }); return; } }
   function move(e, dt) {
     const d = e.d, w = e.w; e.t += dt;
     if (e.st === "fall" || e.st === "lie") {
@@ -154,13 +154,13 @@ export function createFalls(THREE, Q) {
   function broke(e) { const w = e.w; console.warn("[hapuga] кукла сломалась"); if (e.kind === "crowd") Q.crowd().release(w); else { w.state = "walk"; w.hp = null; } end(e); }
   function sounds(e, q) { if (q.v < 2.2 || e.t - e.thud < 0.13) return; e.thud = e.t; const v = clamp(q.v / 11, 0.12, 1), l = q.part === 6 ? 1.15 : 1; say(any("thud", 3), { v: v * (q.kind === "ground" ? 0.7 : 0.9) * l, rate: rnd(0.92, 1.18), x: q.x, z: q.z, ref: 5 }); if (q.kind === "wall" && q.v > 6) say("bump0", { v: v * 0.5, x: q.x, z: q.z, ref: 5 }); }
   // летящее тело сбивает тех, кто на пути
-  function bowl(e) { const d = e.d, vx = d.v[0], vz = d.v[2]; for (const L of [Q.crowd().people, npcs]) for (const w of L) { if (w.dead || w.doll || w === e.w || w.state === "down" || (w.y || 0) > 0.5 || w.kind === "parade") continue; if (abs(w.x - d.x[0]) > 0.6 || abs(w.z - d.x[2]) > 0.6 || d.x[1] > 1.7) continue; w.dodge = T + 2; const n = down(w, { v: [vx * 0.45, 0.8, vz * 0.45], lie: rnd(1, 4), quick: 1.4 }); if (n) voice(w, 0.6, true); rag.kick(d, -vx * 0.25, 0, -vz * 0.25); return; } }
+  function bowl(e) { const d = e.d, vx = d.v[0], vz = d.v[2]; for (const L of [Q.crowd().people, npcs]) for (const w of L) { if (w.dead || w.net || w.doll || w === e.w || w.state === "down" || (w.y || 0) > 0.5 || w.kind === "parade") continue; if (abs(w.x - d.x[0]) > 0.6 || abs(w.z - d.x[2]) > 0.6 || d.x[1] > 1.7) continue; w.dodge = T + 2; const n = down(w, { v: [vx * 0.45, 0.8, vz * 0.45], lie: rnd(1, 4), quick: 1.4 }); if (n) voice(w, 0.6, true); rag.kick(d, -vx * 0.25, 0, -vz * 0.25); return; } }
   // поза куклы — в таблицу толпы
   function lay(e) { rag.skin(e.d, LIVE.data, LIVE.at(e.row), e.ox, e.oz); }
 
   // ───────── взрыв ─────────
   function blast(x, z, r = 8, power = 1) {
-    const all = [...Q.crowd().people.filter((p) => !p.dead && (p.y || 0) < 0.5), ...npcs.filter((n) => !n.dead)]; if (!P.car && !X.inside()) all.push(P); let n = 0;
+    const all = [...Q.crowd().people.filter((p) => !p.dead && (p.y || 0) < 0.5), ...npcs.filter((n) => !n.dead && !n.net)]; if (!P.car && !X.inside()) all.push(P); let n = 0;
     for (const w of all) { const dx = w.x - x, dz = w.z - z, d = Math.max(0.4, hyp(dx, dz)); if (d > r) continue; const k = (1 - d / r) * power, v = [(dx / d) * (3 + k * 10), 2.4 + k * 5, (dz / d) * (3 + k * 10)]; if (w === P) { const e = heroDown({ v }); if (e) { e.hurt = [18 + k * 90, x, z, "взрыв"]; rag.spin(e.d, (dz / d) * 3, rnd(-2, 2), (-dx / d) * 3); } continue; } if (w.doll) { rag.kick(w.doll.d, v[0] * 0.6, v[1] * 0.6, v[2] * 0.6); again(w.doll); continue; } if (n > 16) continue; const e = down(w, { v, lie: k > 0.35 ? rnd(40, 60) : rnd(4, 9), hard: k > 0.35 ? 2 : 1 }); if (e) { n++; rag.spin(e.d, (dz / d) * rnd(1, 4), rnd(-3, 3), (-dx / d) * rnd(1, 4)); } }
     fear(x, z, 2); X.crowd?.scare?.(x, z, 34); if (n) X.addHeat(Math.min(1.5, 0.4 + n * 0.25));
   }

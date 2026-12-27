@@ -15,7 +15,7 @@ for (const f of fs.readdirSync(path.join(APP, "locales"))) if (!/^(ru|en-US)\.pa
 
 const app = path.join(APP, "resources", "app"), copy = (from, to, skip) => fs.cpSync(from, path.join(app, to), { recursive: true, filter: (f) => !skip?.test(f) });
 fs.mkdirSync(app, { recursive: true });
-for (const f of ["package.json", "main.cjs", "preload.cjs", "files.cjs", "icon.png", "LICENSES.md"]) if (fs.existsSync(path.join(HERE, f))) fs.copyFileSync(path.join(HERE, f), path.join(app, f));
+for (const f of ["package.json", "main.cjs", "preload.cjs", "upnp.cjs", "files.cjs", "icon.png", "LICENSES.md"]) if (fs.existsSync(path.join(HERE, f))) fs.copyFileSync(path.join(HERE, f), path.join(app, f));
 copy(path.join(HERE, "vendor"), "vendor"); copy(path.join(HERE, "assets"), "assets");
 // карта Москвы и старые текстуры общие с версией для телефона, свои файлы поверх
 for (const d of ["map", "tex"]) copy(path.join(ROOT, "games", "hapuga", d), "game/" + d);
