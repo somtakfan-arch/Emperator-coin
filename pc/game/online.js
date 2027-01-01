@@ -243,8 +243,8 @@ export function createOnline(X) {
   }
   function release(kind, id) { if (status === "on" && props.get(pid(kind, id))?.owner === me()) { props.delete(pid(kind, id)); S.del("hapuga_props", pid(kind, id)).catch(() => {}); } }
   async function claimMine() {
-    for (const b of X.ALLBIZ) if (C.biz[b.id] && !props.get(pid("biz", b.id))) await claim("biz", b.id, b.name);
-    for (const h of X.HOUSES) if (C.houses[h.id] && !props.get(pid("house", h.id))) await claim("house", h.id, h.name);
+    for (const b of X.ALLBIZ) if (C.biz[b.id] && !X.give?.gifted("biz", b.id) && !props.get(pid("biz", b.id))) await claim("biz", b.id, b.name);
+    for (const h of X.HOUSES) if (C.houses[h.id] && !X.give?.gifted("house", h.id) && !props.get(pid("house", h.id))) await claim("house", h.id, h.name);
   }
 
   // ───────── налёт на кассу или дом игрока ─────────

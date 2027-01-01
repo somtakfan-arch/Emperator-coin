@@ -4,31 +4,31 @@
 import { createLink, WHY } from "./link.js";
 import { WEAPONS } from "./items.js";
 const SZ = 52, STATE = 1, PACK = 4, SHOT = 5, GUNS = ["", ...Object.keys(WEAPONS)], TAU = Math.PI * 2;
-const F = { go: 1, run: 2, aim: 4, air: 8, down: 16, up: 32, drive: 64, room: 128, load: 256, swing: 512, doll: 1024, pass: 2048, car: 4096, away: 8192 };
+const F = { go: 1, run: 2, aim: 4, air: 8, down: 16, up: 32, drive: 64, room: 128, load: 256, swing: 512, doll: 1024, pass: 2048, car: 4096, away: 8192, cop: 16384 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), hyp = Math.hypot, num = (v, m = 1e5) => (Number.isFinite(+v) ? clamp(+v, -m, m) : 0);
 const word = (v, n) => String(v ?? "").replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, " ").trim().slice(0, n), key = (v) => (/^[\w#.-]{1,24}$/.test(v) ? v : null);
 
 export function createLan(X, o) {
   const { P, C, G, api, npcs, scene, THREE } = X, players = new Map(), subs = new Set(), Q = new THREE.Quaternion(), Q1 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
-  let on = false, me = 0, info = {}, env = null, timer = 0, sentWho = "", sentCar = "", envT = 0, whoT = 0, last = null, jump = false, fin = 0, by = null, typing = false, state = "", welcome = null, seen = null;
+  let free = false, on = false, me = 0, info = {}, env = null, timer = 0, sentWho = "", sentCar = "", envT = 0, whoT = 0, last = null, jump = false, fin = 0, by = null, typing = false, state = "", welcome = null, seen = null;
   const tell = (t, k) => X.hud?.feed(t, k), fire = () => { for (const f of subs) f(); };
   const link = createLink({ state: (t) => { state = t; fire(); }, open: opened, gone, safe, fast });
   const host = () => link.role === "host", all = (m, but) => { const s = JSON.stringify(m); for (const p of link.peers.values()) if (p.id !== but) link.safe(p, s); }, send = (m) => { if (host()) all({ ...m, from: 0 }); else link.safe(link.peers.get(0), m); };
   const to = (id, m) => { m.to = id; if (host()) link.safe(link.peers.get(id), { ...m, from: 0 }); else link.safe(link.peers.get(0), m); };
 
   // ───────── кто я ─────────
-  const who = () => ({ nick: word(X.save.nick || "Игрок", 16), lvl: X.life?.level?.() || 1, look: X.online.look(), bag: o.bag(), mask: o.mask() });
+  const who = () => ({ nick: word(X.save.nick || "Игрок", 16), lvl: X.life?.level?.() || 1, look: X.online.look(), bag: o.bag(), mask: o.mask(), cop: X.patrol() });
   // своя тачка для остальных: та, за рулём которой сидит, или которую только что оставил рядом
   function mine() { const c = P.car; if (c?.net) return null; if (c) last = c; return last && last.g?.parent && !last.off && hyp(last.x - P.x, last.z - P.z) < 140 ? last : null; }
   function carOf(c) { const u = c.g.userData; return { n: c.g.id, shape: u.shape || "sedan", color: c.color || u.color || "#888", cop: !!c.cop, bike: c.bike || "", num: (c.own && C.plate?.[c.id]) || "", look: (c.own && c.look) || null }; }
   function write(v, a) {
-    const c = mine(), I = X.inside(), h = X.guns.now, fl = (P.moving ? F.go : 0) | (P.running ? F.run : 0) | (h.aim ? F.aim : 0) | (P.air ? F.air : 0) | (P.knocked ? F.down : 0) | (P.handsUp ? F.up : 0) | (P.car && !P.car.net ? F.drive : 0) | (I ? F.room : 0) | (h.load ? F.load : 0) | (h.swing ? F.swing : 0) | (P.doll ? F.doll : 0) | (P.car?.net ? F.pass : 0) | (c ? F.car : 0) | (X.active() ? 0 : F.away);
+    const c = mine(), I = X.inside(), h = X.guns.now, fl = (P.moving ? F.go : 0) | (P.running ? F.run : 0) | (h.aim ? F.aim : 0) | (P.air ? F.air : 0) | (P.knocked ? F.down : 0) | (P.handsUp ? F.up : 0) | (P.car && !P.car.net ? F.drive : 0) | (I ? F.room : 0) | (h.load ? F.load : 0) | (h.swing ? F.swing : 0) | (P.doll ? F.doll : 0) | (P.car?.net ? F.pass : 0) | (c ? F.car : 0) | (X.active() ? 0 : F.away) | (X.patrol() ? F.cop : 0);
     v.setUint32(a, performance.now() >>> 0); v.setUint16(a + 4, fl); v.setUint8(a + 6, Math.max(0, GUNS.indexOf(h.id || ""))); v.setUint8(a + 7, P.car?.net ? P.car.net.id : 0); v.setFloat32(a + 8, P.x); v.setFloat32(a + 12, P.z);
-    const i16 = (q, x, k) => v.setInt16(a + q, clamp(Math.round(x * k), -32767, 32767)); i16(16, P.y || 0, 100); i16(18, wrap(P.dir), 1e4); i16(20, wrap(X.look.yaw), 1e4); i16(22, X.look.pitch, 1e4); v.setUint8(a + 24, clamp(Math.round(C.hp), 0, 255)); v.setUint8(a + 25, clamp(Math.round((C.armor || 0) / 2), 0, 255)); v.setInt8(a + 27, clamp(Math.round((P.steer || 0) * 100), -127, 127));
+    const i16 = (q, x, k) => v.setInt16(a + q, clamp(Math.round(x * k), -32767, 32767)); i16(16, P.y || 0, 100); i16(18, wrap(P.dir), 1e4); i16(20, wrap(X.look.yaw), 1e4); i16(22, X.look.pitch, 1e4); v.setUint8(a + 24, clamp(Math.round(C.hp), 0, 255)); v.setUint8(a + 25, clamp(Math.round((C.armor || 0) / 2), 0, 255)); v.setUint8(a + 26, clamp(Math.round(X.heat() * 50), 0, 250)); v.setInt8(a + 27, clamp(Math.round((P.steer || 0) * 100), -127, 127));
     if (!c) return; const b = c.body; v.setFloat32(a + 28, c.x); v.setFloat32(a + 32, c.z); i16(36, b ? b.y - b.R[4] * b.ch : 0, 100); i16(38, b?.vx || 0, 100); i16(40, b?.vz || 0, 100); if (b) Q.set(b.qx, b.qy, b.qz, b.qw); else Q.setFromAxisAngle(UP, c.dir); i16(42, Q.x, 32000); i16(44, Q.y, 32000); i16(46, Q.z, 32000); i16(48, Q.w, 32000); v.setUint8(a + 50, clamp(Math.round(c.hp ?? 100), 0, 100));
   }
   function read(v, a) {
-    const i = (q, k) => v.getInt16(a + q) / k, s = { t: v.getUint32(a), fl: v.getUint16(a + 4), gun: GUNS[v.getUint8(a + 6)] || "", seat: v.getUint8(a + 7), x: v.getFloat32(a + 8), z: v.getFloat32(a + 12), y: i(16, 100), dir: i(18, 1e4), yaw: i(20, 1e4), pit: i(22, 1e4), hp: v.getUint8(a + 24), ar: v.getUint8(a + 25) * 2, steer: v.getInt8(a + 27) / 100, cx: v.getFloat32(a + 28), cz: v.getFloat32(a + 32), cy: i(36, 100), vx: i(38, 100), vz: i(40, 100), q: [i(42, 32000), i(44, 32000), i(46, 32000), i(48, 32000)], chp: v.getUint8(a + 50) };
+    const i = (q, k) => v.getInt16(a + q) / k, s = { t: v.getUint32(a), fl: v.getUint16(a + 4), gun: GUNS[v.getUint8(a + 6)] || "", seat: v.getUint8(a + 7), x: v.getFloat32(a + 8), z: v.getFloat32(a + 12), y: i(16, 100), dir: i(18, 1e4), yaw: i(20, 1e4), pit: i(22, 1e4), hp: v.getUint8(a + 24), ar: v.getUint8(a + 25) * 2, heat: v.getUint8(a + 26) / 50, steer: v.getInt8(a + 27) / 100, cx: v.getFloat32(a + 28), cz: v.getFloat32(a + 32), cy: i(36, 100), vx: i(38, 100), vz: i(40, 100), q: [i(42, 32000), i(44, 32000), i(46, 32000), i(48, 32000)], chp: v.getUint8(a + 50) };
     for (const k of ["x", "z", "cx", "cz"]) if (!(Math.abs(s[k]) < 1e5)) return null; return s;
   }
 
@@ -63,7 +63,7 @@ export function createLan(X, o) {
   function safe(p, m) {
     const from = host() ? p.id : m.from | 0;
     if (host()) { // пересылаем остальным, подписываем сами
-      if (m.to != null && m.to !== 0) { if (["hit", "up", "won"].includes(m.k)) link.safe(link.peers.get(m.to | 0), { ...m, from }); return; }
+      if (m.to != null && m.to !== 0) { if (["hit", "up", "won", "grab", "pull", "cuff", "bust"].includes(m.k)) link.safe(link.peers.get(m.to | 0), { ...m, from }); return; }
       if (["who", "car", "chat", "boom"].includes(m.k)) { if (m.k === "chat") { const t = performance.now(); if (t < (p.chatT || 0)) return; p.chatT = t + 400; m.t = word(m.t, 140); } all({ ...m, from }, from); }
     }
     const q = players.get(from);
@@ -75,18 +75,20 @@ export function createLan(X, o) {
     else if (m.k === "chat") heard(q, word(m.t, 140));
     else if (m.k === "hit") struck(q, m);
     else if (m.k === "up") { if (P.knocked && X.knock.on) { X.knock.raise(50); api.toast(`${q.who.nick} поднял тебя`, 1800); fin = 0; } }
-    else if (m.k === "won") { const v = clamp(Math.round(num(m.cash, 1e9)), 0, 1e9); C.cash += v; api.sfx.big?.(); api.toast(v ? `${q.who.nick} выбит, его нал у тебя: +${api.fmt?.(v) ?? X.fmt(v)}` : `${q.who.nick} выбит, но при нём пусто`, 2200); tell(`Ты выбил ${q.who.nick}`, "good"); api.persist(); }
+    else if (m.k === "won") { const v = clamp(Math.round(num(m.cash, 1e9)), 0, 1e9); C.cash += v; api.sfx.big?.(); api.toast(v ? `${q.who.nick} выбит, его нал у тебя: +${api.fmt?.(v) ?? X.fmt(v)}` : `${q.who.nick} выбит, но при нём пусто`, 2200); tell(`Ты выбил ${q.who.nick}`, "good"); if (!X.patrol()) X.addHeat(1.2, true); api.persist(); }
+    else if (m.k === "grab" || m.k === "pull" || m.k === "cuff") nabbed(q, m.k);
+    else if (m.k === "bust") { if (X.patrol() && q.nabT && performance.now() - q.nabT < 15000) { q.nabT = 0; X.copCaught(q.who.nick, clamp(num(m.h), 0.5, 5)); } }
     else if (m.k === "boom") { const c = q.car; if (c && !c.fire) X.crash.explode(c); }
   }
   function setEnv(e) { if (!e) return; env = { h: num(e.h, 24), r: e.r ? 1 : 0, w: key(e.w) || "", t: performance.now() }; }
 
   // ───────── появились и ушли ─────────
-  function clean(w) { w = w && typeof w === "object" ? w : {}; const L = w.look && typeof w.look === "object" ? w.look : {}, look = { w: {} }; for (const k of ["top", "pants", "skin", "hair", "look", "hat", "hatColor", "shoes", "shoeLook", "hairStyle"]) { const v = L[k]; if (typeof v === "string" && key(v)) look[k] = v; } look.female = !!L.female; look.beard = !!L.beard; for (const k of ["top", "pants", "shoes", "hat"]) { const v = L.w?.[k]; if (typeof v === "string" || typeof v === "number") look.w[k] = v; } return { nick: word(w.nick, 16) || "Игрок", lvl: clamp(num(w.lvl) | 0, 1, 99), look, bag: key(w.bag || ""), mask: key(w.mask || "") }; }
+  function clean(w) { w = w && typeof w === "object" ? w : {}; const L = w.look && typeof w.look === "object" ? w.look : {}, look = { w: {} }; for (const k of ["top", "pants", "skin", "hair", "look", "hat", "hatColor", "shoes", "shoeLook", "hairStyle"]) { const v = L[k]; if (typeof v === "string" && key(v)) look[k] = v; } look.female = !!L.female; look.beard = !!L.beard; for (const k of ["top", "pants", "shoes", "hat"]) { const v = L.w?.[k]; if (typeof v === "string" || typeof v === "number") look.w[k] = v; } return { nick: word(w.nick, 16) || "Игрок", lvl: clamp(num(w.lvl) | 0, 1, 99), look, bag: key(w.bag || ""), mask: key(w.mask || ""), cop: w.cop === true }; }
   function join1(id, w0) {
-    const w = clean(w0); let p = players.get(id); if (!p) players.set(id, (p = { id, buf: [], off: null, jit: 0, n: null, car: null, look: null, dx: 0, dz: 0 })); const s = JSON.stringify([w.look, w.bag, w.mask]); p.who = w; if (p.n) p.n.b.r.nick = w.nick; if (p.sew !== s) { p.sew = s; X.chores.add("игрок " + id, 0.05, sew(p, s)); } fire();
+    const w = clean(w0); let p = players.get(id); if (!p) players.set(id, (p = { id, buf: [], off: null, jit: 0, n: null, car: null, look: null, dx: 0, dz: 0 })); const s = JSON.stringify([w.look, w.bag, w.mask, w.cop]); p.who = w; if (p.n) p.n.b.r.nick = w.nick; if (p.sew !== s) { p.sew = s; X.chores.add("игрок " + id, 0.05, sew(p, s)); } fire();
   }
   function* sew(p, s) {
-    const w = p.who, q = X.online.person(w.look, "n" + p.id); let rig; try { rig = yield* o.sew({ ...q, bag: w.bag, mask: w.mask }); } catch (e) { console.warn("[сеть] одежда", e); rig = yield* o.sew({ uid: "pn" + p.id, lodDist: 90 }); }
+    const w = p.who, q = X.online.person(w.look, "n" + p.id); let rig; try { rig = yield* o.sew(w.cop ? { uid: q.uid + "c", lodDist: 90, skin: q.skin, hair: q.hair, hairStyle: q.hairStyle, female: q.female, beard: q.beard, ...X.uniform() } : { ...q, bag: w.bag, mask: w.mask }); } catch (e) { console.warn("[сеть] одежда", e); rig = yield* o.sew({ uid: "pn" + p.id, lodDist: 90 }); }
     if (players.get(p.id) !== p || p.sew !== s) { rig.dispose?.(); return; }
     if (p.n) { X.falls.drop(p.n); p.n.rig.root.parent?.remove(p.n.rig.root); p.n.rig.dispose?.(); p.n.rig = rig; scene.add(rig.root); return; }
     const n = (p.n = { type: "net", net: p, bot: true, cop: false, thief: false, goon: false, gang: null, dir: 0, phase: 0, speed: 1.4, state: "bot", t: 0, cool: 0, x: 0, z: -9e4, rig }), b = X.bots.hands(n); Object.assign(b, { r: { nick: w.nick, net: { tag: "", c: "#9fe8b8", dot: "#19c37d", n: "игрок" } }, max: 100, hp: 100, arm: 0, gone: 1, live: 1, guns: [{ id: "", mag: 0 }], cur: 0, d: 999 }); rig.root.visible = false; scene.add(rig.root); npcs.push(n);
@@ -108,7 +110,7 @@ export function createLan(X, o) {
   function frame(dt, near) {
     if (!on) return; if (jump && X.active() && !X.paused()) { const h = players.get(0)?.buf.at(-1); if (h) { jump = false; if (!(h.fl & F.away)) beside(h); } }
     if (P.car?.net) { const c = P.car, p = c.net; if (!p.s || !(p.s.fl & F.drive) || p.car !== c) X.exitCar(false); else { P.px = P.x; P.pz = P.z; P.x = c.x; P.z = c.z; P.dir = c.dir; P.cv = c.v; P.steer = p.s.steer; P.moving = Math.abs(c.v) > 0.3; } }
-    if (!P.knocked) fin = 0;
+    if (!P.knocked) fin = 0; if (cuffs) hold(dt);
     for (const p of players.values()) { const s = (p.s = sample(p)); if (!s) continue; if (p.car) drive(p, s, dt, near); if (p.n) walk(p, s, dt, near); }
   }
   function drive(p, s, dt, near) {
@@ -118,7 +120,7 @@ export function createLan(X, o) {
     else { // её толкнули здесь: пусть физика отыграет удар, а потом мягко вернём туда, где она у хозяина
       const ex = s.cx - b.x, ez = s.cz - b.z, k = 1 - Math.exp(-dt * 7), da = wrap(dir - b.dir); X.crash.phys.wakeUp(b); if (hyp(ex, ez) > 7) { X.crash.phys.put(b, s.cx, s.cz, dir); b.vx = s.vx; b.vz = s.vz; } else { b.vx += (s.vx + ex * 3.2 - b.vx) * k; b.vz += (s.vz + ez * 3.2 - b.vz) * k; if (b.up > 0.6) b.wy += (da * 4 - b.wy) * k; } c.free = (c.free || 0) + dt; if (c.free > 0.9 && hyp(ex, ez) < 0.4 && Math.abs(da) < 0.14 && b.up > 0.9) { X.crash.drop(c); c.free = 0; }
     }
-    if (!P.car && s.fl & F.drive && !c.bike && !X.inside()) { const d = hyp(P.x - c.x, P.z - c.z); if (d < 3 && Math.abs(sp) < 3.5) near(d + 0.2, { title: p.who.nick, label: "Сесть к нему", fn: () => { if (c.body) X.crash.drop(c); X.enterCar(c); } }); }
+    if (!P.car && s.fl & F.drive && !c.bike && !X.inside() && !prey(p, s)) { const d = hyp(P.x - c.x, P.z - c.z); if (d < 3 && Math.abs(sp) < 3.5) near(d + 0.2, { title: p.who.nick, label: "Сесть к нему", fn: () => { if (c.body) X.crash.drop(c); X.enterCar(c); } }); }
   }
   function walk(p, s, dt, near) {
     const n = p.n, b = n.b, fl = s.fl, has = (q) => !!(fl & q); n.cool = 0; b.live = 1; b.gone = has(F.room) || has(F.away) || s.old > 4000 ? 1 : 0; b.pass = has(F.pass) ? 1 : 0; b.car = has(F.drive) ? p.car || 1 : null;
@@ -128,7 +130,19 @@ export function createLan(X, o) {
     if (has(F.air)) { if (!b.leap?.on) b.leap = { on: true, n: (p.leaps = (p.leaps || 0) + 1), s: 0, run: b.sp > 3 ? 1 : 0 }; b.leap.s = Math.min(0.97, b.leap.s + dt * 1.35); } else if (b.leap) b.leap.on = false;
     const g = WEAPONS[s.gun] ? s.gun : ""; if (b.guns[0].id !== g) b.guns[0] = { id: g, mag: 0 }; b.fight = b.tense = g ? 1 : 0; b.aim += ((has(F.aim) ? 1 : 0) - b.aim) * (1 - Math.exp(-dt * 12)); b.rel = has(F.load) ? Math.max(0.05, (b.rel || WEAPONS[g]?.load || 1) - dt) : 0; b.swing = has(F.swing) ? Math.max(0.02, (b.swing || 1) - dt * 2.4) : 0; b.swap = 0; b.emo = null; b.foe = null;
     if (s.hp < b.hp - 0.5) b.hurtT = 5; b.hurtT = Math.max(0, (b.hurtT || 0) - dt); b.hp = s.hp; b.arm = s.ar; if (b.sayT > 0) b.sayT -= dt;
-    p.low = has(F.down); if (p.low && !b.gone && !P.car && !X.inside() && b.d < 1.9) near(b.d, { title: p.who.nick, label: "Поднять", fn: () => { to(p.id, { k: "up" }); api.toast(`Поднимаешь ${p.who.nick}`, 1200); } });
+    const cop = has(F.cop), st = s.heat >= 0.5 && !cop ? Math.ceil(s.heat) : 0, N = b.r.net; N.tag = cop ? "Мент" : "★".repeat(st); N.c = cop ? "#7fb2ff" : st ? "#ffb347" : "#9fe8b8"; N.dot = cop ? "#2f6bff" : st ? "#ff7a1a" : "#19c37d";
+    if (prey(p, s) && !b.gone && !P.car && !P.knocked && !X.inside() && cuffs?.p !== p) { const sit = has(F.drive) || has(F.pass), r = hyp(P.x - s.x, P.z - s.z); if (sit ? r < 3.6 && hyp(...p.v) < 4 : r < 2.3) near(r - 1, sit ? { title: p.who.nick, label: "Вытащить из тачки", fn: () => to(p.id, { k: "pull" }) } : { title: p.who.nick, label: "Задержать", fn: () => { cuffs = { p, t: 0 }; to(p.id, { k: "grab" }); api.toast(`Крутишь ${p.who.nick}, не отходи`, 1400); } }); }
+    p.low = has(F.down); if (p.low && !prey(p, s) && !b.gone && !P.car && !X.inside() && b.d < 1.9) near(b.d, { title: p.who.nick, label: "Поднять", fn: () => { to(p.id, { k: "up" }); api.toast(`Поднимаешь ${p.who.nick}`, 1200); } });
+  }
+  // ───────── служба: мент на смене задерживает живых игроков в розыске ─────────
+  let cuffs = null; const prey = (p, s) => X.patrol() && s.heat >= 0.5 && !(s.fl & F.cop);
+  function hold(dt) { const { p } = cuffs, s = p.s; if (!s || players.get(p.id) !== p || !prey(p, s) || P.knocked || P.car || X.inside()) { cuffs = null; return; } if (hyp(P.x - s.x, P.z - s.z) > 3.6 || s.fl & F.drive) { cuffs = null; api.toast(`${p.who.nick} вырвался`, 1400); return; } cuffs.t += dt * (s.fl & (F.down | F.up | F.doll) ? 3 : 1); if (cuffs.t >= 1.6) { cuffs = null; p.nabT = performance.now(); to(p.id, { k: "cuff" }); } }
+  // это со мной: проверяем у себя, что мент на смене, рядом, а мы и правда в розыске
+  function nabbed(q, k) {
+    const s = q.buf.at(-1); if (!s || !(s.fl & F.cop) || X.patrol() || X.heat() < 0.5 || !X.active() || X.inside() || hyp(s.x - P.x, s.z - P.z) > 7) return;
+    if (k === "grab") { api.sfx.hit?.(); api.toast(`${q.who.nick} крутит тебя. Беги!`, 1600); return; }
+    if (k === "pull") { if (!P.car || Math.abs(P.cv || 0) > 5) return; X.exitCar(false, true); X.falls.heroDown({ v: [0, 0.4, 0], lie: 1 }); api.toast(`${q.who.nick} вытащил тебя из тачки`, 1600); return; }
+    if (P.car || q.busy) return; q.busy = true; const t0 = performance.now(), go = () => { if (P.doll && performance.now() - t0 < 5000) { setTimeout(go, 120); return; } q.busy = false; const h = X.heat(); if (!on || h < 0.5) return; if (P.knocked) X.knock.raise(40); P.handsUp = false; to(q.id, { k: "bust", h: Math.round(h * 10) / 10 }); tell(`${q.who.nick} тебя задержал`, "bad"); X.arrest(); }; go();
   }
   // после того как расставлены все люди: ездок на мотоцикле держится за руль
   function render(now) { if (!on) return; for (const p of players.values()) { const c = p.car, n = p.n; if (!n) continue; const r = n.rig.root; if (c?.bike && c.sit && n.b.car === c && p.s) c.sit(n.rig, { v: c.v, steer: p.s.steer, now }); else if (r.parent !== scene) scene.add(r); } }
@@ -137,7 +151,7 @@ export function createLan(X, o) {
   function shot(id, ends) { if (!on || X.inside() || !ends.length) return; const L = ends.slice(0, 6), v = new DataView(new ArrayBuffer(4 + L.length * 13)); v.setUint8(0, SHOT); v.setUint8(1, me); v.setUint8(2, Math.max(0, GUNS.indexOf(id))); v.setUint8(3, L.length); L.forEach(([p, k], i) => { const a = 4 + i * 13; v.setFloat32(a, p.x); v.setFloat32(a + 4, p.y); v.setFloat32(a + 8, p.z); v.setUint8(a + 12, k); }); for (const p of link.peers.values()) link.fast(p, v.buffer); }
   function shotSeen(id, v) { const p = players.get(id), w = GUNS[v.getUint8(2)]; if (!p?.n || !w || !X.active() || X.paused()) return; const L = []; for (let i = 0, n = Math.min(6, v.getUint8(3)); i < n && 4 + i * 13 + 13 <= v.byteLength; i++) { const a = 4 + i * 13, q = new THREE.Vector3(v.getFloat32(a), v.getFloat32(a + 4), v.getFloat32(a + 8)); if (Number.isFinite(q.x + q.y + q.z) && hyp(q.x - p.n.x, q.z - p.n.z) < 600) L.push([q, v.getUint8(a + 12)]); } X.guns.ghost(p.n, w, L); }
   // ты попал в игрока: урон он посчитает у себя
-  let saidPvp = 0; function hit(n, dmg, a = {}) { const p = n.net; if (!on || !p || a.by) return; if (!info.pvp) { if (performance.now() > saidPvp) { saidPvp = performance.now() + 6000; api.toast("На этом сервере своих не бьют", 1400); } return; } n.b.hurtT = 5; const d = a.dir || { x: 0, z: 0 }; to(p.id, { k: "hit", d: Math.round(dmg * 10) / 10, s: a.stun ? 1 : 0, v: [+num(d.x, 1).toFixed(2), +num(d.z, 1).toFixed(2)] }); }
+  let saidPvp = 0; function hit(n, dmg, a = {}) { const p = n.net; if (!on || !p || a.by) return; if (!info.pvp) { if (performance.now() > saidPvp) { saidPvp = performance.now() + 6000; api.toast("На этом сервере своих не бьют", 1400); } return; } n.b.hurtT = 5; if (p.who.cop && !X.patrol()) X.addHeat(0.3, true); const d = a.dir || { x: 0, z: 0 }; to(p.id, { k: "hit", d: Math.round(dmg * 10) / 10, s: a.stun ? 1 : 0, v: [+num(d.x, 1).toFixed(2), +num(d.z, 1).toFixed(2)] }); }
   function hitCar(c, dmg) { const p = c.net; if (p?.n && p.s && p.s.fl & F.drive) hit(p.n, dmg * 0.6); }
   function zap(c) { const p = c.net; if (!p?.n || !p.s || !(p.s.fl & F.drive)) return false; hit(p.n, 4, { stun: 12 }); return info.pvp; }
   function struck(q, m) {
@@ -163,11 +177,12 @@ export function createLan(X, o) {
   async function open(q) { leave(); await link.host(q); me = 0; begin({ name: word(q.name, 32), pvp: q.pvp !== false, pass: q.pass, max: q.max }); }
   async function join(q) { leave(); for (const id of [...players.keys()]) out(id); const ok = new Promise((y, n) => { welcome = y; setTimeout(() => n(Object.assign(new Error(WHY.silent), { code: "silent" })), 21000); }); ok.catch(() => {}); try { await link.join(q); await ok; } catch (e) { link.stop(); welcome = null; for (const id of [...players.keys()]) out(id); state = ""; throw e; } welcome = null; begin({ ...info, pass: q.pass }); jump = true; }
   function end(text) { leave(); if (text) { seen?.(text); api.toast(text, 4200); tell(text, "bad"); } }
-  function leave() { const was = on; on = false; jump = false; clearInterval(timer); for (const id of [...players.keys()]) out(id); if (link.role) link.stop(); env = null; state = ""; if (typing) chat(false); if (was) fire(); }
+  function leave() { const was = on; on = false; jump = false; free = false; cuffs = null; clearInterval(timer); for (const id of [...players.keys()]) out(id); if (link.role) link.stop(); env = null; state = ""; if (typing) chat(false); if (was) fire(); }
   function beside(s) { if (P.car) X.exitCar(false); if (X.inside()) return; const h = G.nearestEdge(s.x, s.z, X.walkRoad, 60); let x = s.x + 2.5, z = s.z + 1.5; if (h) { const q = G.along(h.e, h.s); if (G.buildingAt(x, z, 0.6)) { x = q.x; z = q.z; } } o.teleport(x, z); }
   function go(id) { const p = players.get(id), s = p?.buf.at(-1); if (!s || s.fl & F.away) return "Он сейчас в меню"; if (P.knocked || X.heat() >= 2) return P.knocked ? "Сначала встань" : "Сбрось хвост, потом телепорт"; if (X.inside()) return "Сначала выйди на улицу"; beside(s); return ""; }
   return {
     open, join, leave, go, frame, render, shot, hit, hitCar, zap, lost, boom, players, link, kick: (id) => link.kick(id), sub: (f) => { subs.add(f); return () => subs.delete(f); }, set onEnd(f) { seen = f; },
+    get free() { return free && on && host(); }, set free(v) { free = !!v; }, wanted: () => [...players.values()].filter((p) => p.s && p.s.heat >= 0.5 && !(p.s.fl & (F.cop | F.away))).map((p) => p.who.nick),
     get on() { return on; }, get host() { return host(); }, get info() { return info; }, get state() { return state; }, get me() { return me; }, get typing() { return typing; },
     cars: { *[Symbol.iterator]() { if (on) for (const p of players.values()) if (p.car) yield p.car; } }, ping: (id) => Math.round((host() ? link.peers.get(id)?.rtt : link.peers.get(0)?.rtt) || 0),
     hour: () => (on && !host() && env ? (env.h + (env.r ? (performance.now() - env.t) / 60000 : 0)) % 24 : null), get weather() { return on && !host() && env ? env.w : ""; }, _t: { players, read, write, F, SZ, tick },

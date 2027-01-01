@@ -107,7 +107,7 @@ export function createStation(X) {
   function desk() {
     const heat = X.heat(), price = Math.round(150 + heat * 350), k = rank(), next = RANKS[k + 1];
     X.dialog({ title: "Дежурный Рамиль", text: heat >= 0.05 ? "Дежурный узнал тебя и молча кивнул на ящик стола." : `Ты у нас ${RANKS[k][1].toLowerCase()}, поймал ${got()}.${next ? ` До звания «${next[1]}» ещё ${next[0] - got()}.` : ""}`, options: [
-      onDuty() ? { label: "Сдать форму", main: true, fn: quit } : { label: "Начать службу", main: heat < 0.05, sub: heat >= 0.05 ? "с розыском в форму не пустят" : "поймай трёх воров за 150 с", disabled: heat >= 0.05 || X.busy(), fn: start },
+      onDuty() ? { label: "Сдать форму", main: true, fn: quit } : { label: "Начать службу", main: heat < 0.05, sub: heat >= 0.05 ? "с розыском в форму не пустят" : X.lan?.on ? "задерживай игроков в розыске, смена без срока" : "поймай трёх воров за 150 с", disabled: heat >= 0.05 || X.busy(), fn: start },
       ...(heat >= 0.05 ? [{ label: `Откупиться от розыска за ${fmt(price)}`, main: true, disabled: X.money() < price, fn: () => { if (X.pay(price)) { X.setHeat(0); api.toast("Тебя тут не было", 1400); } } }] : []),
       { label: "Получить зарплату", sub: C.police.due ? `в ведомости ${fmt(C.police.due)}` : "пока ничего не начислили", disabled: !C.police.due, fn: () => { const v = C.police.due; C.police.due = 0; C.cash += v; api.persist(); api.sfx.big(); api.toast(`Расписался и забрал ${fmt(v)}`, 1500); } },
       { label: "Жетоны и снаряжение", sub: `у тебя ${C.police.badges}`, keep: true, fn: shop },
