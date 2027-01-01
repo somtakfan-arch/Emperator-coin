@@ -33,7 +33,7 @@ export function createFalls(THREE, Q) {
   const loc = [0, 0]; const local = (h, x, z) => { const a = x - h.x, b = z - h.z; loc[0] = h.R[0] * a + h.R[2] * b; loc[1] = h.R[6] * a + h.R[8] * b; return loc; };
   function check(w, dt, d) {
     for (const h of hulls) {
-      if ((h.lane && w !== P) || h.sp < 0.4 || h.R[4] < 0.4) continue; const reach = h.L / 2 + 1 + h.sp * 0.95, ax = w.x - h.x, az = w.z - h.z; if (abs(ax) > reach || abs(az) > reach) continue; if (w === P && h.who === P.car) continue;
+      if ((h.lane && w !== P) || h.sp < 0.4 || h.R[4] < 0.4) continue; { const b = h.who?.body; if (b && b.F.cy - b.F.ey > 1.55 + (w === P ? P.y || 0 : 0)) continue; } // пролетела над головой const reach = h.L / 2 + 1 + h.sp * 0.95, ax = w.x - h.x, az = w.z - h.z; if (abs(ax) > reach || abs(az) > reach) continue; if (w === P && h.who === P.car) continue;
       if (w === P && P.y > 0.55) continue; const [u, v] = local(h, w.x, w.z), vu = h.R[0] * h.vx + h.R[2] * h.vz, vv = h.R[6] * h.vx + h.R[8] * h.vz, r = 0.2;
       const x0 = -h.hw - r + Math.min(0, vu * dt * 1.4), x1 = h.hw + r + Math.max(0, vu * dt * 1.4), y0 = -h.L / 2 - r + Math.min(0, vv * dt * 1.4), y1 = h.L / 2 + r + Math.max(0, vv * dt * 1.4);
       if (u > x0 && u < x1 && v > y0 && v < y1) {

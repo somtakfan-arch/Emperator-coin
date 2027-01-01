@@ -468,7 +468,7 @@ export async function loadGeo(base) {
     return out;
   };
   // Ноги на высоте y: над лавкой, клумбой, тумбой и оградкой по пояс проходят. Ямы переходов (pit) и дома не перепрыгнуть
-  G.over = (o, y) => y > 0.15 && !!o && !o.pit && (o.street || o.hub || o.pts || o.low) && o.h <= y + 0.38;
+  G.over = (o, y) => y > 0.15 && !!o && !o.pit && (o.street || o.hub || o.pts || o.low || y > 2.2) && o.h + (y > 2.2 ? (o.rh || 0) * 0.6 : 0) <= y + 0.38;
   // самое высокое из того, над чем сейчас проходят ноги
   G.crest = (x, z, y, r = 0.42) => {
     let h = 0; for (const s of G.segsNear(x, z, r)) { const o = s[4]; if (!G.over(o, y) || o.h <= h) continue; const dx = s[2] - s[0], dz = s[3] - s[1], t = Math.max(0, Math.min(1, ((x - s[0]) * dx + (z - s[1]) * dz) / (dx * dx + dz * dz || 1))), qx = x - s[0] - dx * t, qz = z - s[1] - dz * t; if (qx * qx + qz * qz < r * r) h = o.h; } return h;
@@ -478,6 +478,8 @@ export async function loadGeo(base) {
     let best = 0; const odd = new Map(); for (const s of G.segsNear(x, z, 3)) { const o = s[4]; if (!o || o.pts || o.basin || o.off || !G.over(o, y)) continue; if ((s[1] > z) !== (s[3] > z) && x < ((s[2] - s[0]) * (z - s[1])) / (s[3] - s[1]) + s[0]) odd.set(o, !odd.get(o)); }
     for (const [o, on] of odd) if (on) best = Math.max(best, o.sit ?? o.h); return best;
   };
+  // крыша дома под точкой: на неё можно приземлиться
+  G.roof = (x, z) => { const b = G.buildingAt(x, z, 0); return b && !(b.mh > 2.2) ? { h: b.h + (b.rh || 0) * 0.6, b } : null; };
   // толкаем круг радиуса r из стен; если упёрся в воду — не пускаем
   G.collide = (ox, oz, x, z, r, y = 0) => {
     for (let pass = 0; pass < 2; pass++) {

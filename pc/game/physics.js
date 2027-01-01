@@ -2,12 +2,15 @@
 // Город плоский, поэтому земля — это y = GY, а стены — отрезки из geo.js. Модуль не знает ни про three.js, ни про игру, поэтому целиком
 // проверяется отдельно: node pc/tools/physcheck.mjs
 
+import { surf } from "./ramps.js";
+
 const DT = 1 / 120, G9 = 11.5, GY = 0; // тяжесть чуть больше настоящей: прыжки короче, машина не парит
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), abs = Math.abs, hyp = Math.hypot;
 
 // W — что вокруг, всё по желанию:
 //   segs(x, z, r) → отрезки стен [x0, z0, x1, z1, { h, mh }]          round(x, z, r) → столбы и деревья { x, z, r, h, hard }
 //   near(b, r) → машины без тела рядом { x, z, dir }                   wake(c) → сделать такой машине тело
+//   ramps(x, z) → трамплины рядом, roof(x, z) → { h, b } крыша дома под точкой
 //   wet(x, z) → вода                                                   snap(o, b, v) → снесло столб: true, если он не держит
 export function createPhysics(W = {}) {
   const bodies = [];
@@ -66,18 +69,38 @@ export function createPhysics(W = {}) {
   // обратная «масса» точки вдоль направления
   function inv(b, nx, ny, nz, rx, ry, rz) { const J = b.J, tx = ry * nz - rz * ny, ty = rz * nx - rx * nz, tz = rx * ny - ry * nx; return b.im + tx * (J[0] * tx + J[1] * ty + J[2] * tz) + ty * (J[1] * tx + J[3] * ty + J[4] * tz) + tz * (J[2] * tx + J[4] * ty + J[5] * tz); }
 
+  // ───────── что под точкой: дорога, трамплин, крыша, дно ─────────
+  // y — докуда достаём: настил выше этого над нами, а не под нами
+  const SF = { h: 0, nx: 0, ny: 1, nz: 0, s: 0 }, S1 = { ...SF };
+  function lay(b, x, z, y) {
+    SF.h = b.sunk || b.overW ? (W.wet?.(x, z) ? -3 : GY) : GY; SF.nx = SF.nz = 0; SF.ny = 1;
+    if (b.roofs) { const q = W.roof(x, z); if (q && q.h <= y && q.h > SF.h) SF.h = q.h; }
+    if (b.rs) for (const r of b.rs) if (surf(r, x, z, S1) && S1.h <= y && S1.h > SF.h) Object.assign(SF, S1);
+    return SF;
+  }
+  const AIR = 9.81;
+  // полёт: настоящая тяжесть, воздух тормозит и ставит носом по ходу. Газ и тормоз качают нос, как маховик из колёс, руль чуть кренит. Газ, зажатый ещё с разгона, нос не трогает: его надо отпустить и нажать снова
+  function fly(b, h) {
+    b.vy += (G9 - AIR) * h; const sp = hyp(b.vx, b.vy, b.vz), R = b.R, k = Math.exp(-0.0004 * sp * h); b.vx *= k; b.vy *= k; b.vz *= k; if (sp < 2) return;
+    const fx = -R[6], fy = -R[7], fz = -R[8], q = Math.min(1.4, (sp / 32) ** 2) * 0.55 * h, x = b.vx / sp, y = b.vy / sp, z = b.vz / sp; b.wx += (fy * z - fz * y) * q; b.wy += (fz * x - fx * z) * q; b.wz += (fx * y - fy * x) * q;
+    const d = Math.exp(-0.22 * h); b.wx *= d; b.wy *= d; b.wz *= d; if (!b.car || b.dead) return;
+    if (b.air && !(b.gas > 0.1)) b.air.free = true; const p = (b.gas > 0 ? (b.air?.free ? b.gas * 0.9 : 0) : b.gas * 1.25) * h, l = -b.steer * 1.1 * h; if (abs(b.wx * R[0] + b.wy * R[1] + b.wz * R[2]) < 2.6) { b.wx += R[0] * p; b.wy += R[1] * p; b.wz += R[2] * p; } if (abs(b.wx * R[6] + b.wy * R[7] + b.wz * R[8]) < 2.6) { b.wx += R[6] * l; b.wy += R[7] * l; b.wz += R[8] * l; }
+  }
+
   // ───────── колёса: пружина, мотор, тормоз, занос ─────────
   const MU = 1.72;
   function roll(b, h) {
+    SF.h = GY; SF.nx = SF.nz = 0; SF.ny = 1;
     const R = b.R, ux = R[3], uy = R[4], uz = R[5]; let sum = 0, on = 0; const down = b.aero && b.on > 1 ? b.aero * Math.min(1, (b.vf * b.vf) / 1600) : 0; if (down) b.vy -= G9 * down * h; // прижим: на скорости воздух давит машину к дороге
     for (const w of b.wheels) {
-      const ax = R[0] * w.lx + R[3] * w.ly + R[6] * w.lz, ay = R[1] * w.lx + R[4] * w.ly + R[7] * w.lz, az = R[2] * w.lx + R[5] * w.ly + R[8] * w.lz, free = b.ray + b.sag; w.N = 0; w.on = false; let d = uy > 0.2 ? (b.y + ay - GY) / uy : 1e9;
+      const ax = R[0] * w.lx + R[3] * w.ly + R[6] * w.lz, ay = R[1] * w.lx + R[4] * w.ly + R[7] * w.lz, az = R[2] * w.lx + R[5] * w.ly + R[8] * w.lz, free = b.ray + b.sag; w.N = 0; w.on = false; if (b.gnd) lay(b, b.x + ax, b.z + az, b.y + ay); const { nx, ny, nz } = SF, un = ux * nx + uy * ny + uz * nz; let d = un > 0.2 ? ((b.y + ay - SF.h) * ny) / un : 1e9;
       if (d < free) {
-        d = Math.max(d, b.wr * 0.5); const rx = ax - ux * d, ry = ay - uy * d, rz = az - uz * d, x = free - d, vy = b.vy + b.wz * rx - b.wx * rz; let N = b.ks * x - b.cs * vy; if (x > 0.17) N += b.ks * 5 * (x - 0.17);
-        if (N > 0) { N = Math.min(N, b.m * G9 * 2.2); w.N = N; w.on = true; w.rx = rx; w.ry = ry; w.rz = rz; w.cx = b.x + rx; w.cz = b.z + rz; sum += N; on++; push(b, 0, N * h, 0, rx, ry, rz); }
+        d = Math.max(d, b.wr * 0.5); const rx = ax - ux * d, ry = ay - uy * d, rz = az - uz * d, x = free - d, vy = b.gnd ? (b.vx + b.wy * rz - b.wz * ry) * nx + (b.vy + b.wz * rx - b.wx * rz) * ny + (b.vz + b.wx * ry - b.wy * rx) * nz : b.vy + b.wz * rx - b.wx * rz; let N = b.ks * x - b.cs * vy; if (x > 0.17) N += b.ks * 5 * (x - 0.17);
+        if (N > 0) { N = Math.min(N, b.m * G9 * (b.gnd ? 3.4 : 2.2)); w.N = N; w.on = true; w.nx = nx; w.ny = ny; w.nz = nz; w.rx = rx; w.ry = ry; w.rz = rz; w.cx = b.x + rx; w.cz = b.z + rz; sum += N; on++; push(b, nx * N * h, ny * N * h, nz * N * h, rx, ry, rz); }
       } else d = free;
       w.y = b.wr + b.ray - d; // насколько колесо ушло в арку
     }
+    for (const w of b.wheels) w.hi = b.gnd && (b.overW || !!b.ramp || b.y - b.ch > 0.6);
     b.on = on; const F = b.F; b.vf = b.vx * F.fx + b.vz * F.fz; b.vr = b.vx * F.rx + b.vz * F.rz; const vf = b.vf, sp = hyp(b.vx, b.vz), gr = b.grip * (1 - b.loose * (b.firm ? 0.42 : 0.7)), mg = MU * gr * G9 * (1 + down); if (b.loose) b.loose = Math.max(0, b.loose - h * (b.firm ? 1.15 : 0.7));
     // куда сносит заднюю ось: ноль, пока колёса держат, и растёт в заносе. В обычном повороте кузов и так стоит под углом к пути, это не занос
     const rs = vf > 0 && sp > 3 ? Math.atan2(b.vr + b.wy * b.wheels[2].lz, vf) : 0, tk = Math.min(1, abs(b.steer));
@@ -103,7 +126,7 @@ export function createPhysics(W = {}) {
       w.spin = (w.spin + w.rate * h) % 6.2831853; w.slip = sl; if (sl > slipMax) slipMax = sl; w.dx = fx; w.dz = fz;
       w.jx = fx * jl; w.jz = fz * jl; w.kx = rx * js; w.kz = rz * js; sx += w.jx + w.kx; sz += w.jz + w.kz;
     }
-    for (const w of b.wheels) if (w.on) { push(b, w.jx, 0, w.jz, w.rx, w.ry * 0.85, w.rz); push(b, w.kx, 0, w.kz, w.rx, w.ry * 0.42, w.rz); }
+    for (const w of b.wheels) if (w.on) { push(b, w.jx, -(w.jx * w.nx + w.jz * w.nz) / w.ny, w.jz, w.rx, w.ry * 0.85, w.rz); push(b, w.kx, -(w.kx * w.nx + w.kz * w.nz) / w.ny, w.kz, w.rx, w.ry * 0.42, w.rz); } // на склоне тяга идёт вдоль склона
     b.slip = slipMax;
     // занос под контролем: в заносе держим угол, который просит руль, без ручника возвращаем зад на место. Волчком не закрутит
     if (sp > 3 && on > 2 && vf > 0.5) {
@@ -144,13 +167,14 @@ export function createPhysics(W = {}) {
 
   // земля: лёг на бок, на крышу или пробил подвеску
   function ground(b) {
-    const R = b.R; if (b.F.cy - b.F.ey - 0.25 > GY) return; const mu = b.car ? (b.up > 0.6 ? 0.3 : 0.5) : b.mu; for (const [lx, ly, lz] of b.Cr) { const y = b.y + R[1] * lx + R[4] * ly + R[7] * lz; if (y < GY) touch(b, null, b.x + R[0] * lx + R[3] * ly + R[6] * lz, y, b.z + R[2] * lx + R[5] * ly + R[8] * lz, 0, 1, 0, GY - y, mu, b.car ? 0.12 : b.e, null, "ground"); }
+    const R = b.R; if (b.gnd) return slope(b); if (b.F.cy - b.F.ey - 0.25 > GY) return; const mu = b.car ? (b.up > 0.6 ? 0.3 : 0.5) : b.mu; for (const [lx, ly, lz] of b.Cr) { const y = b.y + R[1] * lx + R[4] * ly + R[7] * lz; if (y < GY) touch(b, null, b.x + R[0] * lx + R[3] * ly + R[6] * lz, y, b.z + R[2] * lx + R[5] * ly + R[8] * lz, 0, 1, 0, GY - y, mu, b.car ? 0.12 : b.e, null, "ground"); }
   }
+  function slope(b) { const R = b.R, mu = b.car ? (b.up > 0.6 ? 0.3 : 0.5) : b.mu; for (const [lx, ly, lz] of b.Cr) { const x = b.x + R[0] * lx + R[3] * ly + R[6] * lz, y = b.y + R[1] * lx + R[4] * ly + R[7] * lz, z = b.z + R[2] * lx + R[5] * ly + R[8] * lz; lay(b, x, z, y + 0.75); if (y < SF.h) touch(b, null, x, y, z, SF.nx, SF.ny, SF.nz, (SF.h - y) * SF.ny, mu, b.car ? 0.1 : b.e, null, "ground"); } }
   const CU = [-1, 1, 1, -1], CV = [-1, -1, 1, 1];
   function walls(b) {
     const F = b.F, lo = F.cy - F.ey, hi = F.cy + F.ey, { ex, ez } = F;
     for (const s of b.walls) {
-      const o = s[4]; if (o && (o.off || (o.h ?? 3) + (o.rh || 0) < lo + 0.06 || (o.mh || 0) > hi)) continue;
+      const o = s[4]; if (o && ((o.ramp && (o.ramp === b.ramp || b.rampT > 0)) || (b.roofB && o === b.roofB)) ) continue; if (o && (o.off || (o.h ?? 3) + (o.rh || 0) < lo + 0.06 || (o.mh || 0) > hi)) continue;
       const au = (s[0] - F.cx) * F.rx + (s[1] - F.cz) * F.rz, av = (s[0] - F.cx) * F.fx + (s[1] - F.cz) * F.fz, bu = (s[2] - F.cx) * F.rx + (s[3] - F.cz) * F.rz, bv = (s[2] - F.cx) * F.fx + (s[3] - F.cz) * F.fz;
       if ((au < -ex && bu < -ex) || (au > ex && bu > ex) || (av < -ez && bv < -ez) || (av > ez && bv > ez)) continue; const du = bu - au, dv = bv - av, l = hyp(du, dv); if (l < 1e-4) continue; let nu = -dv / l, nv = du / l, s0 = -au * nu - av * nv; if (s0 < 0) { nu = -nu; nv = -nv; s0 = -s0; } if (s0 > ex * abs(nu) + ez * abs(nv)) continue;
       const top = o ? (o.h ?? 3) : 3, py = clamp(b.y - 0.06, lo + 0.04, Math.max(lo + 0.05, Math.min(top * 0.95, hi))); let n = 0;
@@ -172,7 +196,7 @@ export function createPhysics(W = {}) {
   }
   // вода и ямы: дальше края не пускает
   function shore(b) {
-    if (!b.wetNear) return; const F = b.F; for (let q = 0; q < 6; q++) { const cu = q < 4 ? CU[q] * F.ex : 0, cv = q < 4 ? CV[q] * F.ez : (q === 4 ? 1 : -1) * F.ez, x = F.cx + F.rx * cu + F.fx * cv, z = F.cz + F.rz * cu + F.fz * cv; if (!W.wet(x, z)) continue; let nx = 0, nz = 0; for (let k = 0; k < 8; k++) { const a = k * 0.7853982, c = Math.cos(a), s = Math.sin(a); if (!W.wet(x + c * 1.6, z + s * 1.6)) { nx += c; nz += s; } } let l = hyp(nx, nz); if (l < 0.3) { nx = b.x - x; nz = b.z - z; l = hyp(nx, nz) || 1; } touch(b, null, x, b.y - 0.06, z, nx / l, 0, nz / l, 0.06, 0.2, 0.1, null, "water"); }
+    if (!b.wetNear || b.overW || b.F.cy - b.F.ey > 0.5) return; const F = b.F; for (let q = 0; q < 6; q++) { const cu = q < 4 ? CU[q] * F.ex : 0, cv = q < 4 ? CV[q] * F.ez : (q === 4 ? 1 : -1) * F.ez, x = F.cx + F.rx * cu + F.fx * cv, z = F.cz + F.rz * cu + F.fz * cv; if (!W.wet(x, z)) continue; let nx = 0, nz = 0; for (let k = 0; k < 8; k++) { const a = k * 0.7853982, c = Math.cos(a), s = Math.sin(a); if (!W.wet(x + c * 1.6, z + s * 1.6)) { nx += c; nz += s; } } let l = hyp(nx, nz); if (l < 0.3) { nx = b.x - x; nz = b.z - z; l = hyp(nx, nz) || 1; } touch(b, null, x, b.y - 0.06, z, nx / l, 0, nz / l, 0.06, 0.2, 0.1, null, "water"); }
   }
   // прямоугольник о прямоугольник: ось наименьшего захода и углы, которые зашли
   const ov = { d: 0, x: 0, z: 0 };
@@ -194,10 +218,21 @@ export function createPhysics(W = {}) {
     if (!n) { const t = sa / (sa + sb || 1); touch(a, b, B.cx + (A.cx - B.cx) * t, py, B.cz + (A.cz - B.cz) * t, nx * k, lift * k, nz * k, dep, mu, e, null, "car"); }
   }
 
+  // мотоцикл держит седок: нос ходит вверх и вниз, набок не валится
+  function ride(b) { const R = b.R, rx = Math.cos(b.dir), rz = -Math.sin(b.dir), p = Math.asin(clamp(-R[7], -0.95, 0.95)), w = b.wx * rx + b.wz * rz; b.wx = rx * w; b.wz = rz * w; const s = Math.sin(p / 2), c = Math.cos(p / 2), S = Math.sin(b.dir / 2), K = Math.cos(b.dir / 2); b.qx = K * s; b.qy = S * c; b.qz = -S * s; b.qw = K * c; }
+  // где машина сейчас: на трамплине, в воздухе, над водой, в воде
+  function under(b, h) {
+    const lo = b.F.cy - b.F.ey, g = lay(b, b.x, b.z, b.y + 0.3).h; b.ramp = null; if (b.rs) for (const r of b.rs) if (surf(r, b.x, b.z, S1) && S1.h < b.y + 0.3) b.ramp = r; if (b.ramp) b.rampT = 0.35; else if (b.rampT > 0) b.rampT -= h;
+    b.roofB = null; if (b.roofs) { const q = W.roof(b.x, b.z); if (q && q.h < b.y + 0.3) b.roofB = q.b; }
+    b.overW = !!W.wet?.(b.x, b.z) && !b.ramp; if (b.overW && lo < -0.25) { if (!b.sunk) { b.sunk = 1e-3; W.splash?.(b); } } if (b.sunk) { b.sunk += h; const k = Math.exp(-2.6 * h); b.vx *= k; b.vz *= k; b.vy *= k; b.vy += G9 * 0.72 * h; b.wx *= k; b.wy *= k; b.wz *= k; }
+    const up = !b.on && lo - g > 0.12; if (up && !b.sunk) { if (!b.air) b.air = { t: 0, x: b.x, z: b.z, y0: lo, top: 0, flip: 0, spin: 0, roll: 0, v: hyp(b.vx, b.vz), from: b.lastR || null }; const a = b.air, R = b.R; a.t += h; a.top = Math.max(a.top, lo); a.vy = b.vy; a.flip += (b.wx * R[0] + b.wy * R[1] + b.wz * R[2]) * h; a.roll += (b.wx * R[6] + b.wy * R[7] + b.wz * R[8]) * h; a.spin += b.wy * h; fly(b, h); }
+    else if (b.air) { const a = b.air; if (b.sunk || (b.airE = (b.airE || 0) + h) > 0.05) { b.air = null; b.airE = 0; a.d = hyp(b.x - a.x, b.z - a.z); if (a.t > 0.25) { b.land = a; a.wet = !!b.sunk; } } } if (up) b.airE = 0; if (b.ramp) b.lastR = b.ramp; else if (b.on > 2) b.lastR = null;
+  }
+
   // ───────── шаг ─────────
   function sub(h) {
     nC = 0; for (const b of bodies) {
-      if (b.asleep || b.fixed) continue; b.vy -= G9 * h; if (b.wheels) roll(b, h); else { b.vx *= 1 - h * 0.05; b.vz *= 1 - h * 0.05; b.wx *= 1 - h * 0.3; b.wy *= 1 - h * 0.3; b.wz *= 1 - h * 0.3; }
+      if (b.asleep || b.fixed) continue; b.vy -= G9 * h; if (b.gnd) under(b, h); if (b.wheels) roll(b, h); else { b.vx *= 1 - h * 0.05; b.vz *= 1 - h * 0.05; b.wx *= 1 - h * 0.3; b.wy *= 1 - h * 0.3; b.wz *= 1 - h * 0.3; }
       // перевернулся: руль качает кузов, так можно встать на колёса
       if (b.wheels && b.on < 2 && b.up < 0.75 && b.steer) { const R = b.R, k = -b.steer * h * (b.up < -0.3 ? 19 : 12), w = -(b.wx * R[6] + b.wy * R[7] + b.wz * R[8]); if (abs(w) < 3.4 || w * b.steer < 0) { b.wx += R[6] * k; b.wy += R[7] * k; b.wz += R[8] * k; b.vy += h * 2.2 * abs(b.steer) * (b.F.cy - b.F.ey < GY + 0.1 ? 1 : 0); } }
     }
@@ -207,21 +242,22 @@ export function createPhysics(W = {}) {
     }
     if (nC) solve();
     for (const b of bodies) {
-      if (b.asleep || b.fixed) continue; const wl = hyp(b.wx, b.wy, b.wz), most = b.car ? 9 : 22; if (wl > most) { const k = most / wl; b.wx *= k; b.wy *= k; b.wz *= k; } if (b.upright) { b.wx = b.wz = 0; b.qx = b.qz = 0; } b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h;
+      if (b.asleep || b.fixed) continue; const wl = hyp(b.wx, b.wy, b.wz), most = b.car ? 9 : 22; if (wl > most) { const k = most / wl; b.wx *= k; b.wy *= k; b.wz *= k; } if (b.upright) { if (b.gnd) ride(b); else { b.wx = b.wz = 0; b.qx = b.qz = 0; } } b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h;
       const { qx, qy, qz, qw } = b, x = b.wx * h * 0.5, y = b.wy * h * 0.5, z = b.wz * h * 0.5; b.qx += x * qw + y * qz - z * qy; b.qy += y * qw + z * qx - x * qz; b.qz += z * qw + x * qy - y * qx; b.qw += -x * qx - y * qy - z * qz; const l = 1 / hyp(b.qx, b.qy, b.qz, b.qw); b.qx *= l; b.qy *= l; b.qz *= l; b.qw *= l; frame(b); foot(b);
     }
   }
   function step(dt) {
-    dt = Math.min(dt, 0.06); if (!(dt > 0)) return; const n = Math.max(1, Math.ceil(dt / DT - 0.01)), h = dt / n;
+    dt = Math.min(dt, 0.06); if (!(dt > 0)) return; let fast = 1; for (const b of bodies) if (!b.asleep && b.rs && hyp(b.vx, b.vz) > 26) fast = 2; const n = Math.max(1, Math.ceil(dt / DT - 0.01)) * fast, h = dt / n; // на быстром заезде шаг мельче, иначе нос проскочил бы настил
     for (const b of bodies) {
       b.hits.clear(); if (b.asleep || b.fixed) continue; const r = Math.max(b.F.ex, b.F.ez) * 1.42 + hyp(b.vx, b.vz) * dt + 0.6; b.good = [b.x, b.y, b.z, b.qx, b.qy, b.qz, b.qw];
       b.walls = W.segs ? [...W.segs(b.x, b.z, r)] : []; b.posts = W.round ? W.round(b.x, b.z, r) : null; b.wetNear = false; if (W.wet) for (let k = 0; k < 8 && !b.wetNear; k++) { const a = k * 0.7853982; b.wetNear = W.wet(b.x + Math.cos(a) * r, b.z + Math.sin(a) * r) || W.wet(b.x + Math.cos(a) * r * 0.6, b.z + Math.sin(a) * r * 0.6); }
+      const lo = b.F.cy - b.F.ey; b.rs = W.ramps?.(b.x, b.z) || null; b.roofs = !!W.roof && lo > 2.2; b.gnd = !!(b.rs || b.roofs || b.sunk || b.air || b.overW || lo > 0.35); if (!b.gnd) { b.ramp = b.roofB = b.lastR = null; b.rampT = 0; }
     }
-    for (let k = 0; k < n; k++) { if (W.near) for (let i = bodies.length - 1; i >= 0; i--) { const b = bodies[i]; if (b.asleep || b.fixed || (b.light && !b.heavy)) continue; for (const c of W.near(b, b.F.ex + b.F.ez + 3.2) || []) { const f = c.F || flat(c); if (overlap(b.F, grow(f, 0.03 + hyp(b.vx, b.vz) * h))) W.wake?.(c, b); } } sub(h); }
+    for (let k = 0; k < n; k++) { if (W.near) for (let i = bodies.length - 1; i >= 0; i--) { const b = bodies[i]; if (b.asleep || b.fixed || (b.light && !b.heavy) || b.F.cy - b.F.ey > 2.1) continue; for (const c of W.near(b, b.F.ex + b.F.ez + 3.2) || []) { const f = c.F || flat(c); if (overlap(b.F, grow(f, 0.03 + hyp(b.vx, b.vz) * h))) W.wake?.(c, b); } } sub(h); }
     for (const b of bodies) {
       if (b.asleep || b.fixed) continue; if (!Number.isFinite(b.x + b.y + b.z + b.qw + b.vx + b.wy)) { [b.x, b.y, b.z, b.qx, b.qy, b.qz, b.qw] = b.good; b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; frame(b); foot(b); }
       for (const q of b.hits.values()) { if (b.car && q.dv > (b.firm ? 2.5 : 1.2)) b.loose = Math.max(b.loose, Math.min(1, q.dv / (b.firm ? 11 : 6))); const k = 1 / (q.w || 1); q.x *= k; q.y *= k; q.z *= k; q.nx *= k; q.ny *= k; q.nz *= k; }
-      const quiet = hyp(b.vx, b.vy, b.vz) < 0.09 && hyp(b.wx, b.wy, b.wz) < 0.12 && !b.gas && !(b.steer && b.up < 0.75); b.still = quiet ? b.still + dt : 0; if (b.still > 0.8) { b.asleep = true; b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; b.slip = 0; for (const w of b.wheels || []) { w.slip = 0; w.rate = 0; } }
+      const quiet = !b.sunk && hyp(b.vx, b.vy, b.vz) < 0.09 && hyp(b.wx, b.wy, b.wz) < 0.12 && !b.gas && !(b.steer && b.up < 0.75); b.still = quiet ? b.still + dt : 0; if (b.still > 0.8) { b.asleep = true; b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; b.slip = 0; for (const w of b.wheels || []) { w.slip = 0; w.rate = 0; } }
     }
   }
   // машина, которая едет сама по полосе: её прямоугольник
@@ -229,8 +265,8 @@ export function createPhysics(W = {}) {
   const flat = (c) => { FL.cx = c.x; FL.cz = c.z; FL.fx = -Math.sin(c.dir); FL.fz = -Math.cos(c.dir); FL.rx = -FL.fz; FL.rz = FL.fx; FL.ex = (c.W || 1.8) / 2; FL.ez = (c.L || 4.5) / 2; return FL; };
   const grow = (f, e) => { Object.assign(GR, f); GR.ex += e; GR.ez += e; return GR; };
   // поставить на колёса
-  function right(b) { turnTo(b, b.dir); b.y = GY + b.ch + 0.25; b.wx = b.wy = b.wz = 0; b.vx *= 0.3; b.vy = 0; b.vz *= 0.3; wakeUp(b); frame(b); foot(b); }
-  function put(b, x, z, dir) { b.x = x; b.z = z; b.y = GY + b.ch; b.dir = dir; turnTo(b, dir); b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; b.st = 0; wakeUp(b); frame(b); foot(b); }
+  function right(b) { const g = b.gnd ? lay(b, b.x, b.z, b.y + 0.5).h : GY; turnTo(b, b.dir); b.y = g + b.ch + 0.25; b.air = null; b.wx = b.wy = b.wz = 0; b.vx *= 0.3; b.vy = 0; b.vz *= 0.3; wakeUp(b); frame(b); foot(b); }
+  function put(b, x, z, dir) { b.air = b.land = b.ramp = b.roofB = null; b.sunk = 0; b.overW = false; b.x = x; b.z = z; b.y = GY + b.ch; b.dir = dir; turnTo(b, dir); b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; b.st = 0; wakeUp(b); frame(b); foot(b); }
   // толчок в точке мира: взрыв, выстрел
   function kick(b, jx, jy, jz, x = b.x, y = b.y, z = b.z) { wakeUp(b); push(b, jx, jy, jz, x - b.x, y - b.y, z - b.z); }
   // точка мира → в осях кузова (начало на земле посередине) и обратно

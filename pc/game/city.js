@@ -10,6 +10,8 @@ import { seasonOf, holidays } from "./season.js";
 import { createFall } from "./fall.js";
 import { createFrost } from "./frost.js";
 import { createDrifts } from "./drifts.js";
+import { createRamps } from "./ramps.js";
+import { createRampart } from "./rampart.js";
 import { createSight } from "./sight.js";
 import { createProbe } from "./probe.js";
 import { createNeon } from "./neon.js";
@@ -898,7 +900,9 @@ export async function createCity(kit, api) {
   // ───────── состояние ─────────
   let life = null, online = null, crowd = null, extras = null, econ = null, guns = null, bag = null, shops = null, market = null, hub = null, meters = null; // модули города, создаются ниже
   let fogFar0 = 240;
-  let heat = 0, atm = null;
+  const ramps = createRamps(G); let heat = 0, atm = null, rampart = null;
+  // крыша под ногами: дом ищем, когда шагнул
+  const roofAt = { x: 1e9, z: 0, q: null }, roofUnder = (x, z, y) => { if (Math.hypot(x - roofAt.x, z - roofAt.z) > 0.15) { roofAt.x = x; roofAt.z = z; roofAt.q = G.roof(x, z); } const h = roofAt.q?.h || 0; return h <= y + 0.5 ? h : 0; };
   let paused = false;
   let lastDt = 0.016;
   let sprint = false;     // кнопка «Бег»
@@ -1914,6 +1918,7 @@ export async function createCity(kit, api) {
   function exitCar(remove, thrown) {
     const c = P.car;
     if (!c) return; look.yaw = (fpv ? P.dir : tp.yaw) + (look.carYaw || 0); look.carYaw = 0; look.base = look.ret = null; const b0 = c.body, sp0 = b0 && !remove && !thrown && !c.bike && !inside ? Math.hypot(b0.vx, b0.vz) : 0; if (sp0 > 5.5) { const e = tumble(c, [b0.vx * 0.86 + Math.cos(P.dir) * 1.4, 1.1, b0.vz * 0.86 - Math.sin(P.dir) * 1.4], (sp0 - 5) * 2.2, 0, "асфальт"); if (e) return; }
+    P.y = b0 ? Math.max(0, b0.F.cy - b0.F.ey) : 0; if (P.y < 0.3) P.y = 0; // вышел на трамплине, на крыше или в воздухе
     P.car = null; if (!c.bike) { api.snd?.play("carOpen", { v: 0.4 }); api.snd?.play("carShut", { v: 0.6, at: 0.45 }); }
     leaveCab(); if (hero.root.parent !== scene) scene.add(hero.root); if (c.bike === "moto") refreshHero(); hero.root.visible = true;
     if (c.body) { c.body.gas = c.body.steer = 0; c.body.hand = c.body.firm = false; c.body.wh = c.body.tc = c.body.aero = c.body.drift = 0; }
@@ -2963,6 +2968,7 @@ export async function createCity(kit, api) {
   shops = createShops(X); X.shops = shops;
   market = createMarket(X); X.market = market; items.bagOf = (k) => kit.bagModel(k);
   const armory = createArmory(X, { makeHuman, pose, look: lookOf, kit: { post, TX, cars3d }, setRender: (f) => { fitR = f; }, onOpen: () => { paused = true; }, onClose: () => { paused = false; api.resetClock?.(); } }); X.armory = armory; X.hasWay = () => !!waypoint; X.markXZ = (x, z, name) => { waypoint = { x, z, name }; api.toast(`Метка: ${name}`, 1600); };
+  rampart = X.rampart = createRampart(THREE, X, { ramps, scene, lift: 0.03, common: things.common, white: things.white, ui: $("#city-hud") }); X.ramps = ramps;
   atm = X.atm = createAtm(THREE, X, { things, dots, T: G.T, envMap: cars3d.envMap, log: bankLog }); Object.assign(X, { safeCap, bankLog, patrolCar, carArmor: (c) => crash.armor(c) });
   const station = createStation(X); X.station = station;
   Object.assign(X, { neon, cars3d, openPhone: (a) => phone.open(a), teleport });
@@ -3180,6 +3186,7 @@ export async function createCity(kit, api) {
   crash = createCrash(THREE, {
     still: () => piro.cars, unpark, repark(c) { const v = c.spot; if (!v) return; v.body = null; if (v.bar) v.bar.off = false; piro.touch(); },
     alarm: (c, hi) => beepAlarm(c, hi),
+    ramps, splash: (c) => { if (c === P.car || Math.hypot(c.x - P.x, c.z - P.z) < 60) api.snd?.play("crash", { v: 0.7, rate: 0.6, x: c.x, z: c.z, ref: 12 }); }, fished: (c) => { if (c === P.car) api.toast("Тачку вытащили из воды", 2200); }, landed(c, a, k) { rampart.land(a); if (!a.wet && a.t > 0.35) { api.snd?.play("bump" + (leaps++ % 3), { v: Math.min(1, 0.35 + k), rate: 0.75 }); if (k > 0.5) api.snd?.play("crash", { v: k * 0.6, rate: 0.8 }); } },
     P, G, api, cars3d, CAR_SPECS, cars, traffic, pcars, ownCar: () => ownCar, rentC: () => rentC, carRoad, aim, laneOff, resetTraffic, shown, carMul: () => (life ? life.carMul() : 1), tune: (c) => flex.tune(c, tuneOf(c && c === ownCar ? C : {}, c?.id)), dt: () => lastDt, nos: () => keys.has("shift"), helm: () => opts.helm || 1,
     whoosh: () => { api.snd?.play?.("whoosh", { v: 0.8, rate: 0.7 }); api.sfx.stash?.(); },
     // огонь из выхлопа: два коротких факела позади
@@ -3252,7 +3259,7 @@ export async function createCity(kit, api) {
   function hop(dt, room) {
     // тачка под ногами поехала: едем вместе с ней
     if (ride.c && !room && !P.air) { const c = ride.c, d = c.dir - ride.dir, dx = P.x - ride.x, dz = P.z - ride.z, s = Math.sin(d), k = Math.cos(d); if (Math.hypot(c.x - ride.x, c.z - ride.z) < 3) { P.x = c.x + dx * k + dz * s; P.z = c.z - dx * s + dz * k; look.yaw += d; P.dir += d; } }
-    P.ask = Math.max(0, P.ask - dt); const F = room ? null : crash.deck(P.x, P.z, P.y), top = room ? 0 : Math.max(F.y, P.y > 0.15 ? G.deck(P.x, P.z, P.y) : 0); ride.c = F && F.y > 0 && F.y >= top ? F.who : null; if (ride.c) { ride.x = ride.c.x; ride.z = ride.c.z; ride.dir = ride.c.dir; }
+    P.ask = Math.max(0, P.ask - dt); const F = room ? null : crash.deck(P.x, P.z, P.y), top = room ? 0 : Math.max(F.y, P.y > 0.15 ? G.deck(P.x, P.z, P.y) : 0, ramps.top(P.x, P.z, P.y), P.y > 2.2 ? roofUnder(P.x, P.z, P.y) : 0); ride.c = F && F.y > 0 && F.y >= top ? F.who : null; if (ride.c) { ride.x = ride.c.x; ride.z = ride.c.z; ride.dir = ride.c.dir; }
     if (!P.air) {
       if (top < P.y - 0.12) { P.air = { v: 0, t: 0 }; P.leap = { on: true, n: ++leaps, s: 0.55, run: Math.hypot(P.vx, P.vz) > 2.2 ? 1 : 0 }; } else P.y += (top - P.y) * Math.min(1, dt * 16); // сошёл с края или идёт по кузову
       P.rest = (P.rest || 0) + dt; if ((P.ask > 0 || (keys.has(" ") && P.rest > 0.3 && P.leap)) && canJump()) {
@@ -3285,7 +3292,7 @@ export async function createCity(kit, api) {
     if (keys.has("w") || keys.has("arrowup") || keys.has("ц")) mz -= 1;
     if (keys.has("s") || keys.has("arrowdown") || keys.has("ы")) mz += 1;
     if (falls.heroStep()) mx = mz = 0; lastDt = dt; things.update(P, dt); street.update(dt); festive.update(P, neon.lit); iconic.update(gameHour()); stucco.update(P, camera.position); under3d.update(P, Math.min(1, art.night * 1.6)); marks.update(P); monuments.update(P); forest.update(P, post.mode); grass.update(P, real3d || season.winter ? "low" : post.mode); drifts.update(P, season.winter && !real3d, post.mode === "low" ? 60 : 150);
-    atm.tick(dt); if (loadingMap) { if (loadReady) finishLoad(); else return; }
+    atm.tick(dt); rampart.update(dt); rampart.air(P.car?.body, dt); if (loadingMap) { if (loadReady) finishLoad(); else return; }
     // вперёд, назад и вбок — относительно того, куда смотрит камера, и на улице, и в помещении
     lookBack(dt);
     if (P.car) { driveUpdate(dt); mx = mz = 0; }
@@ -3689,7 +3696,7 @@ export async function createCity(kit, api) {
     mapv.arrow(c, S / 2, S / 2, P.car ? P.dir : look.yaw, 9 * q);
   }
   // свои и особые места на карте
-  const mapExtra = () => { const L = hub ? [{ kind: "bar", style: "mine", x: hub.door.x, z: hub.door.z, name: "Бар «Хапуга»", sub: "Свои люди, скупка, тачки", quick: "Бар" }] : []; if (ownCar && ownCar !== P.car) L.push({ kind: "taxi", style: "mine", x: ownCar.x, z: ownCar.z, name: ownCar.name, sub: "Твоя тачка", quick: "Тачка" }); if (C.drop) L.push({ kind: "drop", x: C.drop.x, z: C.drop.z, name: "Закладка", sub: "Забери заказ" }); if (extras.ny?.on) L.push({ kind: "tree", style: "ink", x: extras.ny.gate[0], z: extras.ny.gate[1], name: "Ёлка на Красной площади", sub: "Каток, ярмарка, карусель", quick: "Ёлка" }); L.push(...atm.map()); return L; };
+  const mapExtra = () => { const L = rampart.map().slice(); if (hub) L.unshift({ kind: "bar", style: "mine", x: hub.door.x, z: hub.door.z, name: "Бар «Хапуга»", sub: "Свои люди, скупка, тачки", quick: "Бар" }); if (ownCar && ownCar !== P.car) L.push({ kind: "taxi", style: "mine", x: ownCar.x, z: ownCar.z, name: ownCar.name, sub: "Твоя тачка", quick: "Тачка" }); if (C.drop) L.push({ kind: "drop", x: C.drop.x, z: C.drop.z, name: "Закладка", sub: "Забери заказ" }); if (extras.ny?.on) L.push({ kind: "tree", style: "ink", x: extras.ny.gate[0], z: extras.ny.gate[1], name: "Ёлка на Красной площади", sub: "Каток, ярмарка, карусель", quick: "Ёлка" }); L.push(...atm.map()); return L; };
 
   // все входы в метро; несколько спусков одной станции рядом — один значок
   let metroPts = null;
@@ -3807,7 +3814,8 @@ export async function createCity(kit, api) {
     peek += ((P.steer || 0) * Math.min(1, sp / 7) * (b && b.vf < 0 ? 0 : 0.13) - peek) * Math.min(1, dt * 3.2); // заглядывает в поворот
     tp.yaw = tp.dist ? turn(tp.yaw, slip, Math.min(1, dt * 5)) : P.dir;
     const yaw = tp.yaw - peek + (look.carYaw || 0), pitch = Math.min(0.1, look.pitch) - 0.1;
-    const want = (P.car.bike ? 4.4 : S.L * 0.5 + 4.3) + sp * 0.05 + (photo ? 3 : 0), py = (P.car.bike ? 1.4 : S.gc + S.H + 0.75);
+    const up = b ? Math.max(-0.6, b.y - b.ch) : 0; if (tp.fly === undefined || !tp.dist) tp.fly = up; const fk = up > tp.fly ? 9 : 14; tp.fly += (up + (b?.air ? b.vy / fk : 0) - tp.fly) * Math.min(1, dt * fk); // в полёте камера идёт следом и отъезжает
+    const want = (P.car.bike ? 4.4 : S.L * 0.5 + 4.3) + sp * 0.05 + (photo ? 3 : 0) + (b?.air ? Math.min(2.2, b.air.t * 2) : 0), py = (P.car.bike ? 1.4 : S.gc + S.H + 0.75) + tp.fly;
     const bx = Math.sin(yaw) * Math.cos(pitch), by = -Math.sin(pitch), bz = Math.cos(yaw) * Math.cos(pitch);
     const t = streetHit(P.x, py, P.z, P.x + bx * (want + 0.4), py + by * (want + 0.4), P.z + bz * (want + 0.4));
     const max = t < 1 ? Math.max(3.2, t * (want + 0.4) - 0.4) : want;

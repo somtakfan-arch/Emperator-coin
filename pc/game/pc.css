@@ -172,6 +172,10 @@ body:has(#map-wait:not([hidden], .still)) #city-hud { opacity: 0; }
 .arms .s-card img:not([src*="/masks/"]), .s-card.tune img { filter: brightness(0.8) contrast(1.3) saturate(1.15); }
 #c-kmh { position: absolute; right: 20px; bottom: 74px; font: 700 18px/1 var(--font-cond); color: #e6e6ea; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7); pointer-events: none; }
 #c-kmh[hidden] { display: none; }
+/* полёт с трамплина */
+#c-fly { position: absolute; left: 50%; top: 17%; transform: translateX(-50%); text-align: center; color: #e6e6ea; font: 700 18px/1.1 var(--font-cond); text-shadow: 0 1px 5px rgba(0, 0, 0, 0.75); pointer-events: none; white-space: nowrap; }
+#c-fly[hidden] { display: none; }
+#c-fly b { display: block; font: italic 800 54px/0.95 var(--font-cond); color: #fff; font-variant-numeric: tabular-nums; }
 #c-kmh b { font: italic 800 50px/0.9 var(--font-cond); color: #fff; font-variant-numeric: tabular-nums; }
 #c-kmh.fast b { color: var(--sodium); }
 /* пока студия собирается, за карточками ровный серый зал, а не улица */

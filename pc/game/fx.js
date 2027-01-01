@@ -121,7 +121,7 @@ void main() { float r = length(vQ), kd = vP.x, k = vP.y; if (r > 1.0 && kd < 2.5
   function tyres(c, b, dt, player) {
     if (Math.hypot(b.x - cam.x, b.z - cam.z) > 70) return; const sp = Math.hypot(b.vx, b.vz); let k = kick.get(b) || 0, any = 0;
     b.wheels.forEach((w, i) => {
-      if (!w.on || sp < 0.8) { mark(b, i, 0, 0, 0, 0); return; } const sl = clamp((w.slip - 0.3) * 1.5, 0, 1) * clamp(sp / 5, 0, 1), sn = winter > 0.35 ? 1 : 0, a = Math.max(sl * (sn ? 0.5 : 0.8), sn && player ? 0.22 * winter : 0); mark(b, i, w.cx, w.cz, 0.105, a, w.dx, w.dz, sn); if (sl > 0.25) any = Math.max(any, sl);
+      if (!w.on || w.hi || sp < 0.8) { mark(b, i, 0, 0, 0, 0); return; } const sl = clamp((w.slip - 0.3) * 1.5, 0, 1) * clamp(sp / 5, 0, 1), sn = winter > 0.35 ? 1 : 0, a = Math.max(sl * (sn ? 0.5 : 0.8), sn && player ? 0.22 * winter : 0); mark(b, i, w.cx, w.cz, 0.105, a, w.dx, w.dz, sn); if (sl > 0.25) any = Math.max(any, sl);
       if (sl > (player && c.puff ? 0.22 : 0.35) && Math.random() < dt * (player && c.puff ? 62 : 34) * sl) { const q = sn ? 0.97 : 0.8, C = player && c.puff ? c.puff : [q, q, q]; add(SMOKE, w.cx, 0.2, w.cz, b.vx * 0.3 + rnd(-0.6, 0.6), rnd(0.2, 0.9), b.vz * 0.3 + rnd(-0.6, 0.6), rnd(0.7, 1.7) * (player && c.puff ? 1.35 : 1), 0.2, rnd(0.8, 1.7) * (player && c.puff ? 1.2 : 1), (player && c.puff ? 0.55 : sn ? 0.4 : 0.26) * sl, ...C); if (sn && Math.random() < 0.8) for (let j = 0; j < 2; j++) add(BIT, w.cx, 0.12, w.cz, b.vx * 0.5 + rnd(-2, 2), rnd(0.8, 3.2), b.vz * 0.5 + rnd(-2, 2), rnd(0.4, 0.9), rnd(0.008, 0.02), 0, 0.9, 0.95); }
       if (sn && player && w.rear && sp > 7 && Math.random() < dt * sp * 0.9) add(SMOKE, w.cx, 0.15, w.cz, b.vx * 0.25, rnd(0.3, 0.8), b.vz * 0.25, rnd(0.5, 1.1), 0.12, rnd(0.5, 1), 0.16, 0.97);
     }); kick.set(b, k); return any;
@@ -132,5 +132,8 @@ void main() { float r = length(vQ), kd = vP.x, k = vP.y; if (r > 1.0 && kd < 2.5
     if (dirty) { for (const a of at) a.needsUpdate = true; geo.instanceCount = N; dirty = false; } mesh.visible = until > clock.value; if (!mesh.visible) used = head = 0;
   }
   const more = fall.also; fall.also = () => mesh.visible || dirty || !!more?.();
-  return { add, hit, scrape, shards, boom, car, tyres, debris, bit, shot, lit, update, flash, SMOKE, FIRE, SPARK, BIT, mats: [mat, bitM, trM], cols: { GLASS, BLACK, CHROME, RED, CLEAR }, get stat() { return { used, until, bits: B.filter((b) => b.on).length, marks: tn }; } };
+  // приземлился: пыль из-под колёс; упал в воду: столб брызг
+  function slam(b, k) { const q = winter > 0.3 ? 0.95 : 0.5; for (const w of b.wheels || []) for (let i = 0, n = Math.round(3 + k * 9); i < n; i++) { const a = rnd(0, TAU), s = rnd(0.6, 2.2 + k * 2.4); add(SMOKE, w.cx || b.x, Math.max(0.12, b.y - b.ch + 0.1), w.cz || b.z, Math.cos(a) * s + b.vx * 0.25, rnd(0.2, 0.9), Math.sin(a) * s + b.vz * 0.25, rnd(0.7, 1.5), 0.15, 0.7 + k * 0.9, 0.2 + k * 0.3, q, q * 0.98, q * 0.95); } if (k > 0.45) for (let i = 0; i < 26 * k; i++) add(SPARK, b.x + rnd(-0.8, 0.8), Math.max(0.1, b.y - b.ch + 0.08), b.z + rnd(-0.8, 0.8), b.vx * 0.5 + rnd(-3, 3), rnd(0.4, 3), b.vz * 0.5 + rnd(-3, 3), rnd(0.2, 0.6), 0.006, 0, 1); }
+  function plunge(x, z, v = 8) { for (let i = 0; i < 90; i++) { const a = rnd(0, TAU), s = rnd(0.4, 3.6), up = rnd(2, 4 + v * 0.5); add(SMOKE, x + Math.cos(a) * 1.2, 0.1, z + Math.sin(a) * 1.2, Math.cos(a) * s, up, Math.sin(a) * s, rnd(0.7, 1.7), 0.14, 0.9, 0.5, 0.86, 0.92, 0.96); } }
+  return { slam, plunge, add, hit, scrape, shards, boom, car, tyres, debris, bit, shot, lit, update, flash, SMOKE, FIRE, SPARK, BIT, mats: [mat, bitM, trM], cols: { GLASS, BLACK, CHROME, RED, CLEAR }, get stat() { return { used, until, bits: B.filter((b) => b.on).length, marks: tn }; } };
 }

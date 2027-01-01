@@ -128,5 +128,5 @@ export function createThings(THREE, scene, G, envMap) {
     for (const p of own) put(p.geo, p.mat, false); g.visible = false; g.userData.still = true; return g;
   }
   const common = (q) => { const m = same(new THREE.MeshStandardMaterial(q)); m.envMap = envMap; return m; }; // материал на общем шейдере
-  return { common, get busy() { return busy + (dirty ? 1 : 0) + [...ims.values()].filter((v) => !v).length; }, samples, load, make, place, atms, records, model, moved, tile, drop, front, update, show, define, alias, KIND, set on(v) { on = v; if (!v) for (const R of ims.values()) R?.forEach((q) => { for (const o of q.im) o.count = 0; }); dirty = true; } };
+  return { common, white: WHITE, get busy() { return busy + (dirty ? 1 : 0) + [...ims.values()].filter((v) => !v).length; }, samples, load, make, place, atms, records, model, moved, tile, drop, front, update, show, define, alias, KIND, set on(v) { on = v; if (!v) for (const R of ims.values()) R?.forEach((q) => { for (const o of q.im) o.count = 0; }); dirty = true; } };
 }

@@ -38,7 +38,7 @@ export function createCrash(THREE, Q) {
   const pick = [];
   function near(b, r) { pick.length = 0; for (const c of list) if (!c.body && abs(c.x - b.x) < r && abs(c.z - b.z) < r) pick.push(c); return pick; }
 
-  const phys = createPhysics({ segs: G.segsNear, round, near, wet: G.wet, wake: (c0, by) => { const c = real(c0); if (!c) return; const b = take(c, c.v ?? (c.cop ? 6 : 0)); if (c.spot || Q.cars.includes(c)) { c.alarm = rnd(6, 10); loud.add(c); } b.asleep = false; if (by.who === P.car) c.byMe = T; Q.woke?.(c); }, snap: (o, b, v) => (props ? props.snap(o, b, v) : false) });
+  const phys = createPhysics({ ramps: Q.ramps.near, roof: G.roof, splash: (b) => { const c = b.who; if (!c?.g) return; fx?.plunge(b.x, b.z, -b.vy); Q.splash?.(c); }, segs: G.segsNear, round, near, wet: G.wet, wake: (c0, by) => { const c = real(c0); if (!c) return; const b = take(c, c.v ?? (c.cop ? 6 : 0)); if (c.spot || Q.cars.includes(c)) { c.alarm = rnd(6, 10); loud.add(c); } b.asleep = false; if (by.who === P.car) c.byMe = T; Q.woke?.(c); }, snap: (o, b, v) => (props ? props.snap(o, b, v) : false) });
   const axes = new Map(), loud = new Set(), real = (c) => (c.still ? Q.unpark(c) : c); // нарисованную у тротуара машину меняем на настоящую
   function dims(S) { let q = axes.get(S.id); if (!q) { const F = cars3d.shape(S); axes.set(S.id, (q = { L: S.L, W: S.Wd, h: F.q.h, gc: S.gc, wr: S.wr, ax: [F.z(F.q.a[0]), F.z(F.q.a[1])], top: F.top, F })); } return q; }
   function take(c, v = 0) {
@@ -97,17 +97,23 @@ export function createCrash(THREE, Q) {
     T += dt; if ((listT -= dt) <= 0) { listT = 0.2; gather(); } if (P.car && !P.car.body && !P.car.net) take(P.car); if (!live.size && !phys.bodies.length) { skid = 0; for (const c of list) if (c.fire || c.hp < 39) { fx?.car(c, dt); if (c.fire) burn(c, dt); } return; }
     for (let i = loose.length - 1; i >= 0; i--) if (hyp(loose[i].x - P.x, loose[i].z - P.z) > 170) forget(loose[i]);
     phys.step(dt); for (const c of loud) { if ((c.alarm -= dt) <= 0 || c.hp <= 0) { loud.delete(c); continue; } if ((c.beep = (c.beep || 0) - dt) <= 0) { c.beep = 0.56; c.tick = !c.tick; Q.alarm(c, c.tick); } }
-    let sk = 0; for (const c of [...live]) { const b = c.body; if (!b) continue; sync(c); if (b.hits.size) hits(c, b, dt); if (c.fire) burn(c, dt); if (!b.asleep && fx) { const q = fx.tyres(c, b, dt, c === P.car) || 0; sk = Math.max(sk, q * clamp(1.15 - hyp(c.x - P.x, c.z - P.z) / 50, 0, 1)); } } skid += (sk - skid) * Math.min(1, dt * 12);
+    let sk = 0; for (const c of [...live]) { const b = c.body; if (!b) continue; sync(c); if (b.land) landed(c, b); if (b.sunk > 2.4) { fish(c, b); continue; } if (b.hits.size) hits(c, b, dt); if (c.fire) burn(c, dt); if (!b.asleep && fx) { const q = fx.tyres(c, b, dt, c === P.car) || 0; sk = Math.max(sk, q * clamp(1.15 - hyp(c.x - P.x, c.z - P.z) / 50, 0, 1)); } } skid += (sk - skid) * Math.min(1, dt * 12);
     if (P.car?.body) { const b = P.car.body; P.x = b.x; P.z = b.z; P.dir = b.dir; P.cv = b.vf; P.steer = (P.steer || 0) + (b.steer - (P.steer || 0)) * Math.min(1, dt * 14); P.moving = hyp(b.vx, b.vz) > 0.3; P.gas = Math.min(1, abs(b.gas)); was.x = P.x; was.z = P.z; was.cv = P.cv; } else was.c = null;
     for (const c of [...live]) {
       const b = c.body; if (!b || c === P.car) continue; b.firm = c.state === "chase"; const far = hyp(c.x - P.x, c.z - P.z); if (far > 170) { const was = c; if (Q.traffic.includes(c)) { forget(c); Q.resetTraffic(c); } else if (loose.includes(c)) forget(c); else drop(was); continue; }
       if (!b.asleep) continue; // спит и стоит на колёсах: тело больше не нужно
-      if (b.up > 0.996) { if (c.state === "chase") continue; if (Q.traffic.includes(c) && (c.hp > 0 && !c.fled)) continue; const w = c.hp <= 0 || c.fled; drop(c); if (w && (Q.traffic.includes(c) || extra.has(c))) c.wreck = 1; }
+      if (b.up > 0.996 && b.y - b.ch < 0.25) { if (c.state === "chase") continue; if (Q.traffic.includes(c) && (c.hp > 0 && !c.fled)) continue; const w = c.hp <= 0 || c.fled; drop(c); if (w && (Q.traffic.includes(c) || extra.has(c))) c.wreck = 1; }
     }
     if (fx) { for (const c of live) if (c.hp < 39 || c.fire) fx.car(c, dt); for (const c of list) if (!c.body && (c.hp < 39 || c.fire)) { fx.car(c, dt); if (c.fire) burn(c, dt); } }
     // разбитые исчезают, когда их никто не видит
     for (const c of Q.traffic) if ((c.wreck || c.lay > 14) && hyp(c.x - P.x, c.z - P.z) > 70 && !Q.shown(c.x, c.z, 3, 3)) { forget(c); c.lay = 0; Q.resetTraffic(c); }
   }
+
+  // ───────── полёт: приземление и вода ─────────
+  // мягко подвеска съедает сама, с большой высоты бьёт кузов
+  function landed(c, b) { const a = b.land, v = Math.max(0, -(a.vy || 0)), mine = c === P.car; b.land = null; if (a.wet) { if (mine) Q.landed?.(c, a); return; } const k = clamp((v - 2) / 16, 0, 1); fx?.slam(b, k); if (mine) { Q.jolt(k * 0.9, { nx: 0, ny: 1, nz: 0 }); Q.landed?.(c, a, k); } if (v > 9.5) hurt(c, { dv: v - 7.3 }, 1.3); }
+  // утонула: достаём и ставим на ближайшую дорогу
+  function fish(c, b) { const h = G.nearestEdge(b.x, b.z, Q.carRoad, 400); if (!h || (c !== P.car && !c.own)) { if (Q.traffic.includes(c)) { forget(c); Q.resetTraffic(c); } else { if (h) { const q = G.along(h.e, h.s); phys.put(b, q.x, q.z, Math.atan2(-q.dx, -q.dz)); } b.sunk = 0; c.hp = 0; } return; } const q = G.along(h.e, h.s); phys.put(b, q.x, q.z, Math.atan2(-q.dx, -q.dz)); sync(c); hurt(c, { dv: 14 }, 2); if (c === P.car) { P.x = b.x; P.z = b.z; P.dir = b.dir; P.cv = 0; was.x = P.x; was.z = P.z; was.cv = 0; } Q.fished?.(c); }
 
   // ───────── удары ─────────
   const beat = new Map(); let scr = 0;
@@ -148,7 +154,7 @@ export function createCrash(THREE, Q) {
   // высота кузова под точкой, если туда достают ноги (y — их высота). who — чья машина, u и v — место на ней
   const DECK = { y: 0, who: null };
   const topAt = (c, u, v) => { const S = dims(spec(c)); return abs(u) > S.W / 2 + 0.06 || abs(v) > S.L / 2 ? -1 : S.top(clamp(S.L / 2 - v, 0, S.L)) + LIFT; };
-  const flat = (c) => !c.bike && !c.off && c.g?.visible !== false && (!c.body || c.body.up > 0.9);
+  const flat = (c) => !(c.body && c.body.y - c.body.ch > 0.4) && !c.bike && !c.off && c.g?.visible !== false && (!c.body || c.body.up > 0.9);
   function deck(x, z, y) {
     DECK.y = 0; DECK.who = null; for (const L of [list, live]) for (const c of L) { if (c === P.car || (L === list && c.body) || !flat(c)) continue; const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz > 14) continue; const s = Math.sin(c.dir), k = Math.cos(c.dir), h = topAt(c, dx * k - dz * s, -dx * s - dz * k); if (h > DECK.y && h <= y + 0.34) { DECK.y = h; DECK.who = c; } } return DECK;
   }
