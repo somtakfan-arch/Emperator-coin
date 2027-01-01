@@ -75,6 +75,14 @@ export function createThings(THREE, scene, G, envMap) {
     // кондиционеры под окнами, со второго этажа: место считает stucco.js, поэтому рамы и балконы они не перекрывают
     for (const w of walls) if (w.l > 6 && w.top > 6 && R() < 0.6) for (let k = 0, n = 1 + Math.floor(R() * Math.min(5, w.l / 7)); k < n; k++) { if (++nb % 12 === 0) yield "кондиционеры"; const p = acSpot(w, R); if (p) add("exterior_aircon_unit", mat(p[0], p[1], p[2], p[3])); }
     yield "кондиционеры";
+    // банкоматы: в стене, лицом к улице, до трёх на квартал. Свой счёт случайностей, чтобы остальные вещи остались на местах
+    const RA = rng(seed ^ 0x5bd1e995), spots = []; let bn = 0;
+    for (const b of T.b) {
+      if (++bn % 6 === 0) yield "банкоматы"; if (b.flags & 1 || b.h < 6 || b.mh > 0.2 || b.st >= 20 || b.icon || b.kind) continue; const P = b.rings[0], n = P.length / 2; let ar = 0, best = null; for (let i = 0; i < n; i++) { const j = (i + 1) % n; ar += P[i * 2] * P[j * 2 + 1] - P[j * 2] * P[i * 2 + 1]; } const sg = ar > 0 ? 1 : -1;
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n, ax = P[i * 2], az = P[i * 2 + 1], dx = P[j * 2] - ax, dz = P[j * 2 + 1] - az, l = Math.hypot(dx, dz); if (l < 6) continue; const ux = dx / l, uz = dz / l, nx = uz * sg, nz = -ux * sg, s = 1.1 + RA() * (l - 2.2), x = ax + ux * s, z = az + uz * s, h = G.nearestEdge(x + nx * 6, z + nz * 6, road, 20); if (!h || h.d > 13) continue; const q = G.along(h.e, h.s), face = ((q.x - x) * nx + (q.z - z) * nz) / (Math.hypot(q.x - x, q.z - z) || 1); if (face < 0.55 || !free(x + nx * 0.9, z + nz * 0.9, 0.5, road) || (best && best.k > face)) continue; best = { k: face, x: x + nx * 0.02, z: z + nz * 0.02, ry: Math.atan2(nx, nz) }; }
+      if (best) spots.push(best);
+    }
+    for (let k = 0; k < 3 && spots.length; ) { const a = spots.splice(Math.floor(RA() * spots.length), 1)[0]; if (out.some((o) => o.id === "atm" && Math.hypot(o.x - a.x, o.z - a.z) < 45)) continue; add("atm", mat(a.x, 0, a.z, a.ry)); k++; }
     // люки на проезжей части
     const S = G.T, [ti, tj] = key.split(",").map(Number); for (let k = 0; k < 9; k++) { const h = G.nearestEdge((ti + R()) * S, (tj + R()) * S, road, 60); if (h && h.e.w > 5) { const p = G.along(h.e, h.s); add("water_manhole_cover", mat(p.x + (R() - 0.5) * h.e.w * 0.4, 0.05, p.z + (R() - 0.5) * h.e.w * 0.4, R() * 6)); } }
     for (const o of T.st?.items || []) { const id = "s" + o.k; o.rec = null; if (KIND[id]) { const r = add(id, mat(o.x, 0, o.z, o.a)); if (o.own) { r.own = o.own; o.rec = r; } } }
@@ -84,18 +92,18 @@ export function createThings(THREE, scene, G, envMap) {
   // свои модели в той же раскладке: define — из готовых частей, alias — другое имя для файла со своими пределами
   function define(id, parts, K) { const box = new THREE.Box3(new THREE.Vector3(), new THREE.Vector3()), L = parts.map((p) => { p.geo.computeBoundingSphere(); return { geo: p.geo, mat: (own.push(p), p.mat), ns: p.ns, m: new THREE.Matrix4(), lod: [p.geo, p.geo, p.geo], r: Math.max(0.3, p.geo.boundingSphere.radius) }; }); L.box = box; cache.set(id, Promise.resolve(L)); KIND[id] = K; }
   function alias(id, file, K) { KIND[id] = K; const mk0 = () => load(file); Object.defineProperty(KIND[id], "file", { value: file }); return mk0; }
-  const WALL = /aircon|camera|light|power_box/; // висят на стене: высоту не трогаем
+  const WALL = /^atm$|aircon|camera|light|power_box/; // висят на стене: высоту не трогаем
   async function mk(id) { const K = KIND[id], L = await load(K.file || id), use = L.filter((_, i) => K.part == null || K.part === i), B = new THREE.Box3(), b = new THREE.Box3(); for (const p of use) { if (!p.geo.boundingBox) p.geo.computeBoundingBox(); B.union(b.copy(p.geo.boundingBox).applyMatrix4(p.m)); }
     const y = WALL.test(id) ? 0 : L.box.min.y, R = use.map((p) => ({ im: [0, 1, 2, 2].map((k, i) => { const q = new THREE.InstancedMesh(solo(THREE, p.lod[k]), p.mat, K.n); q.count = 0; q.frustumCulled = false; q.castShadow = i === 3; q.receiveShadow = i < 3; if (i === 3) q.layers.set(3); q.userData.still = true; scene.add(q); return q; }), m: p.m.clone(), y: L.box.min.y, r: p.r, ns: p.ns })); R.rad = Math.hypot(Math.max(-B.min.x, B.max.x, -B.min.z, B.max.z), B.max.y - y) + 0.1; R.hi = Math.max(B.max.y - y, 0.1) + 0.1; R.lo = B.min.y - y - 0.1; R.box = B; R.y0 = y; return R; }
   let on = true;
   // smash.js: что стоит в квартале, размеры модели, вещь сдвинулась
-  const records = (key) => (tiles.get(key) || []).filter((o) => !WALL.test(o.id) && !o.gone), model = (id) => ims.get(id) || null;
+  const records = (key) => (tiles.get(key) || []).filter((o) => !WALL.test(o.id) && !o.gone), atms = (key) => (tiles.get(key) || []).filter((o) => o.id === "atm" && !o.gone), model = (id) => ims.get(id) || null;
   function moved(o, x, y, z, r) { const v = (o.see ||= { m: o.m, d: 0, on: false }); v.free = true; v.m = o.m; v.x0 = x - r; v.x1 = x + r; v.z0 = z - r; v.z1 = z + r; v.y0 = y - r; v.y1 = y + r; stale = true; }
   // что может понадобиться вокруг: список раз в пару шагов, а каждый кадр show() отдаёт видеокарте только то, что видно
   const cand = [], lists = new Map(); let stale = true;
   function update(P, dt) {
     t -= dt; if (t > 0 || !on) return; t = 0.4; if (!dirty && Math.hypot(P.x - lx, P.z - lz) < 2.5) return; dirty = false; lx = P.x; lz = P.z; const by = {}; cand.length = 0; lists.clear(); stale = true;
-    for (const A of tiles.values()) for (const o of A) { const d = Math.hypot(o.x - P.x, o.z - P.z); if (d < KIND[o.id].d) (by[o.id] ||= []).push([d, o]); }
+    for (const A of tiles.values()) for (const o of A) { const d = Math.hypot(o.x - P.x, o.z - P.z); if (d < (KIND[o.id]?.d || 0)) (by[o.id] ||= []).push([d, o]); }
     for (const id in KIND) {
       const l = (by[id] || []).sort((a, b) => a[0] - b[0]).slice(0, KIND[id].n); if (!ims.has(id)) { if (!l.length) continue; ims.set(id, null); mk(id).then((r) => { ims.set(id, r); dirty = true; }); continue; } const R = ims.get(id); if (!R) continue;
       lists.set(id, l.map(([d, o]) => { const e = o.m.elements, y = e[13], v = (o.see ||= ((s) => ({ m: o.m, d: 0, on: false, x0: o.x - R.rad * s, z0: o.z - R.rad * s, x1: o.x + R.rad * s, z1: o.z + R.rad * s, y0: y + R.lo * s, y1: y + R.hi * s }))(Math.hypot(e[0], e[1], e[2]))); v.d = d; cand.push(v); return v; }));
@@ -119,5 +127,6 @@ export function createThings(THREE, scene, G, envMap) {
     for (const o of [{}, { alphaTest: 0.5 }, { transparent: true, forceSinglePass: true, opacity: 0.4 }, { emissive: "#ffffff", emissiveMap: WHITE }]) { const { emissive, ...r } = o, m = same(new THREE.MeshStandardMaterial(emissive ? { ...r, emissive } : r)); if (o.forceSinglePass) m.forceSinglePass = true; m.envMap = envMap; put(geo, m); }
     for (const p of own) put(p.geo, p.mat, false); g.visible = false; g.userData.still = true; return g;
   }
-  return { get busy() { return busy + (dirty ? 1 : 0) + [...ims.values()].filter((v) => !v).length; }, samples, load, make, place, records, model, moved, tile, drop, front, update, show, define, alias, KIND, set on(v) { on = v; if (!v) for (const R of ims.values()) R?.forEach((q) => { for (const o of q.im) o.count = 0; }); dirty = true; } };
+  const common = (q) => { const m = same(new THREE.MeshStandardMaterial(q)); m.envMap = envMap; return m; }; // материал на общем шейдере
+  return { common, get busy() { return busy + (dirty ? 1 : 0) + [...ims.values()].filter((v) => !v).length; }, samples, load, make, place, atms, records, model, moved, tile, drop, front, update, show, define, alias, KIND, set on(v) { on = v; if (!v) for (const R of ims.values()) R?.forEach((q) => { for (const o of q.im) o.count = 0; }); dirty = true; } };
 }

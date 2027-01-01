@@ -51,8 +51,8 @@ export function createKnock(X, o) {
 
   // ───────── провал ─────────
   function lose() {
-    if (!on) return; const cash = C.cash, loot = X.bag.lootValue(); X.lan?.lost(cash); clear(); X.pause(true); document.exitPointerLock?.(); document.body.classList.add("failed"); el.fail.hidden = false; failT = 10; api.sfx.tone?.(60, 1.4, "sine", 0.16, -20);
-    el.why.textContent = `${by ? "Тебя уложил " + by + ". " : "Ты не встал. "}` + (cash > 0 || loot > 0 ? `Пропало ${[cash > 0 ? fmt(cash) + " налом" : "", loot ? "товара на " + fmt(loot) : ""].filter(Boolean).join(" и ")}. ` : "Терять при себе было нечего. ") + "Стволы, багажник, схрон и сейф целы.";
+    if (!on) return; const cash = C.cash, loot = X.bag.lootValue(); const left = X.lan?.lost() || false; clear(); X.pause(true); document.exitPointerLock?.(); document.body.classList.add("failed"); el.fail.hidden = false; failT = 10; api.sfx.tone?.(60, 1.4, "sine", 0.16, -20);
+    el.why.textContent = `${by ? "Тебя уложил " + by + ". " : "Ты не встал. "}` + (cash > 0 || loot > 0 ? `Пропало ${[cash > 0 ? fmt(cash) + " налом" : "", loot ? "товара на " + fmt(loot) : ""].filter(Boolean).join(" и ")}. ` : "Терять при себе было нечего. ") + (left ? "Рюкзак со всем, что внутри, остался лежать на улице. Стволы в руках," : "Стволы,")+ " багажник, схрон и сейф целы.";
     const L = o.places(); place = L[0];
     el.list.replaceChildren(...L.map((p) => { const b = document.createElement("button"); b.className = "fail-p" + (p === place ? " on" : ""); b.append(p.name); const s = document.createElement("small"); s.textContent = p.sub; b.append(s); b.addEventListener("click", () => { place = p; failT = 99; el.auto.textContent = "Время не ограничено"; [...el.list.children].forEach((q) => q.classList.toggle("on", q === b)); }); return b; }));
     tick();
@@ -81,5 +81,7 @@ export function createKnock(X, o) {
     for (const i of [0, 1]) { const s = i ? -a : a; h.legs[i].rotation.set(1.32 + s, 0, (i ? 1 : -1) * 0.05); h.knees[i].rotation.set(-1.5 - s * 0.6, 0, 0); h.feet[i].rotation.set(-0.9, 0, 0); h.arms[i].rotation.set(1.42 - s, 0, (i ? 1 : -1) * 0.1); h.elbows[i].rotation.set(0.16 + Math.max(0, -s) * 0.5, 0, 0); }
     if (heal) { h.arms[1].rotation.set(0.7, 0, -0.5); h.elbows[1].rotation.set(1.9, 0, 0); }
   }
-  return { raise: up, heal: (v) => { healOn = v; }, down, update, pose, poseCop, progress, lose, get on() { return on; }, get failing() { return !el.fail.hidden; }, get left() { return t; }, rise };
+  // руки в наручниках за спиной, ноги идут как обычно
+  function tied(h) { for (const i of [0, 1]) { const s = i ? 1 : -1; h.arms[i].rotation.set(-0.66, 0, -s * 0.2); h.elbows[i].rotation.set(0.5, -s * 0.9, 0); } h.head.rotation.x -= 0.2; }
+  return { tied, raise: up, heal: (v) => { healOn = v; }, down, update, pose, poseCop, progress, lose, get on() { return on; }, get failing() { return !el.fail.hidden; }, get left() { return t; }, rise };
 }

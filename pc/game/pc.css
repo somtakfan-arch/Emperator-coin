@@ -220,3 +220,10 @@ body:has(#map-wait:not([hidden], .still)) #city-hud { opacity: 0; }
 .feed p.chat { color: #bfe9ff; }
 .srv .pcs-box { max-height: 92vh; overflow-y: auto; } .srv-g { display: grid; gap: 14px; justify-items: start; } .srv-g > * { max-width: 100%; } .srv-g .pcs-c { flex-wrap: wrap; } .srv-g .srv-l { width: 100%; max-height: 30vh; } .srv-g .srv-l:empty { display: none; }
 .srv-in { grid-auto-rows: max-content; } .srv-r { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; } .srv-r input { flex: 1 1 200px; min-width: 0; padding: 10px 13px; border: 1px solid #3a3e49; border-radius: 5px; background: #111217; color: #fff; font: 600 18px/1.2 var(--font-body, system-ui, sans-serif); } .srv-r input:focus-visible { outline: 2px solid var(--sodium); outline-offset: 1px; }
+
+/* ввод суммы: банкомат, взятка, деньги игроку */
+.sum { display: grid; gap: 12px; margin: 4px 0 12px; }
+.sum input { width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 6px; background: rgba(0, 0, 0, 0.35); color: #f4f4f4; font: 700 26px/1.1 var(--font-cond); }
+.sum input:focus { outline: none; border-color: var(--sodium); }
+.sum-q { display: flex; flex-wrap: wrap; gap: 8px; }
+.s-arm input { background: linear-gradient(90deg, #4a4e55, #c6ff2e); }

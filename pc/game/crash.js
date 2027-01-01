@@ -60,7 +60,7 @@ export function createCrash(THREE, Q) {
   function drive(gas, steer, hand, soft) {
     const c = P.car, b = take(c), moved = was.c === c && (abs(P.x - was.x) + abs(P.z - was.z) > 0.03); if (was.c !== c) { b.asleep = false; was.c = c; b.wh = b.drift = 0; } else if (moved) { const v = b.vf, far = abs(P.x - was.x) + abs(P.z - was.z) > 6; phys.put(b, P.x, P.z, P.dir); if (!far && P.cv === was.cv) { b.vx = -Math.sin(P.dir) * v; b.vz = -Math.cos(P.dir) * v; } }
     if (P.cv !== was.cv) { const k = was.cv ? clamp(P.cv / was.cv, -1, 1) : 0; b.vx *= k; b.vz *= k; } // остановили снаружи: кортеж, перекрытый мост
-    b.firm = true; b.tc = 1; b.dead = c.hp <= 0; const T = Q.tune(c), K = handle(c.bike || spec(c).id, T, c.look), N = nitro(c, T, gas); b.aero = K.aero; stiff(b, T.stiff || 1); b.brk = T.brk; b.acc0 ??= b.acc; b.acc = b.acc0 * T.acc * (N ? 1.45 : 1); b.top = (c.speed || 15) * T.top * (N ? 1.15 : 1) * Q.carMul() * (c.hp < 25 ? 0.62 : c.hp < 50 ? 0.85 : 1); b.grip = winter(Q.grip()) * T.grip * K.grip * (c.flat ? 0.75 : 1); b.gas = gas; b.hand = hand; wheel(b, steer, Math.min(0.05, Q.dt()), K.h, soft, Q.helm()); if (gas || steer || hand) phys.wakeUp(b);
+    b.firm = true; b.tc = 1; b.dead = c.hp <= 0; const T = Q.tune(c), K = handle(c.bike || spec(c).id, T, c.look), N = nitro(c, T, gas); b.aero = K.aero; stiff(b, T.stiff || 1); b.brk = T.brk; b.acc0 ??= b.acc; b.acc = b.acc0 * T.acc * (N ? 1.45 : 1); b.top = (c.speed || 15) * T.top * (N ? 1.15 : 1) * Q.carMul() * (c.hp < 25 ? 0.62 : c.hp < 50 ? 0.85 : 1); b.grip = winter(Q.grip()) * T.grip * K.grip * (c.flat && !(T.armor >= 1) ? 0.75 : 1); b.gas = gas; b.hand = hand; wheel(b, steer, Math.min(0.05, Q.dt()), K.h, soft, Q.helm()); if (gas || steer || hand) phys.wakeUp(b);
   }
   function sync(c) { const b = c.body; c.x = b.x; c.z = b.z; c.dir = b.dir; c.v = b.vf; }
 
@@ -127,15 +127,18 @@ export function createCrash(THREE, Q) {
       if (mine && o && h.v > 2.5) blame(o, h); else if (o === P.car && h.v > 2.5 && c.byMe === T) blame(c, h); if (h.dv > 2 && !mine && c.state !== "chase") c.wait = Math.max(c.wait || 0, rnd(1.2, 2.2) + h.dv * 0.16);
     }
   }
-  function hurt(c, h, k) { const d = Math.max(0, h.dv - 2.2) * k; if (!d) return; const old = c.hp; c.hp = Math.max(0, c.hp - d); if (c.hp <= 0 && old > 0) Q.dead?.(c); if (c.hp < 12 && !c.fire && Math.random() < 0.75) ignite(c); }
-  function dent(c, b, h, k = 1) { const f = c.g.userData.dent; if (!f) return; const p = phys.local(b, h.x, h.y, h.z), n = phys.local(b, h.nx, h.ny, h.nz, true); f(p, n, h.dv * k, { post: h.kind === "post", wide: (h.kind === "wall" || h.kind === "car") && abs(n[2]) > 0.8 && h.dv > 5 }); if (h.dv > 8 && fx) fx.shards(c, b, h); }
+  // броня: 0 — обычное железо, 1 — не сломать ничем
+  const arm = (c) => c.arm ?? ((c.own || c === P.car) && !c.bike ? Q.tune(c).armor || 0 : 0);
+  function hurt(c, h, k) { const d = Math.max(0, h.dv - 2.2) * k * (1 - arm(c)); if (!d) return; const old = c.hp; c.hp = Math.max(0, c.hp - d); if (c.hp <= 0 && old > 0) Q.dead?.(c); if (c.hp < 12 && !c.fire && Math.random() < 0.75) ignite(c); }
+  function dent(c, b, h, k = 1) { const f = c.g.userData.dent; if (!f) return; k *= 1 - arm(c); if (h.dv * k < 0.6) return; const p = phys.local(b, h.x, h.y, h.z), n = phys.local(b, h.nx, h.ny, h.nz, true); f(p, n, h.dv * k, { post: h.kind === "post", wide: (h.kind === "wall" || h.kind === "car") && abs(n[2]) > 0.8 && h.dv > 5 }); if (h.dv > 8 && fx) fx.shards(c, b, h); }
   let blameT = 0;
   function blame(o, h) { if (T - blameT < 1.2 || o === P.car) return; blameT = T; Q.blame?.(o, h); }
 
   // ───────── огонь и взрыв ─────────
-  function ignite(c) { if (c.fire || c.bike) return; c.fire = 1; c.boom = rnd(5.5, 8); if (c === P.car) Q.warn?.(c); }
+  function ignite(c) { if (c.fire || c.bike || arm(c) >= 1) return; c.fire = 1; c.boom = rnd(5.5, 8); if (c === P.car) Q.warn?.(c); }
   function burn(c, dt) { if (c.boom === null) return; c.boom -= dt; if (c.boom > 0) return; c.boom = null; explode(c); }
   function explode(c) {
+    if (arm(c) >= 1) { c.fire = 0; c.boom = null; return; }
     c.hp = 0; c.fire = 2; const b = take(c); phys.kick(b, rnd(-1, 1) * b.m, 5.4 * b.m, rnd(-1, 1) * b.m, b.x + rnd(-0.6, 0.6), b.y, b.z + rnd(-0.9, 0.9)); c.g.userData.dent?.([0, 0.9, 0], [0, -1, 0], 12); c.g.userData.burnt?.();
     fx?.boom(c.x, 0.8, c.z); gather(); for (const o0 of [...list, ...live]) { if (o0 === c || (o0.still && o0.body) || abs(o0.x - c.x) > 9 || abs(o0.z - c.z) > 9) continue; const o = real(o0); if (!o) continue; const dx = o.x - c.x, dz = o.z - c.z, d = hyp(dx, dz); if (d > 9 || d < 0.1) continue; const q = take(o, o.v || 0), k = (1 - d / 9) * 7; phys.kick(q, (dx / d) * k * q.m, k * 0.45 * q.m, (dz / d) * k * q.m, q.x - dx / d, q.y - 0.2, q.z - dz / d); hurt(o, { dv: k * 2.4 }, 2.2); }
     props?.blast(c.x, c.z, 9); Q.blast?.(c, 7.5);
@@ -165,7 +168,7 @@ export function createCrash(THREE, Q) {
     const b = c.body, g = c.g; if (!b) { g.position.set(c.x, LIFT, c.z); g.rotation.set(0, c.dir, c.lean || 0); return; }
     const R = b.R; g.position.set(b.x - R[3] * b.ch, b.y - R[4] * b.ch + LIFT, b.z - R[5] * b.ch); g.quaternion.set(b.qx, b.qy, b.qz, b.qw); if (c.lean) g.rotateZ(c.lean);
   }
-  return {
+  return { armor: arm,
     phys, live, extra, loose, dims, spec, deck, topAt, take, drop, forget, drive, step, chase, open, halt, traffic, pose, block, posts, round, hurt, ignite, explode, gather,
     get scrape() { const v = scr; scr = 0; return v; }, get skid() { return skid; }, get list() { return list; }, wire(o) { if (o.fx) fx = o.fx; if (o.ped) ped = o.ped; if (o.props) props = o.props; }, get ped() { return ped; }, now: () => T,
   };

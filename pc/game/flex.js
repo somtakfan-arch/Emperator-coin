@@ -3,7 +3,7 @@
 //
 // createFlex(THREE, X, Q) → { dress(c, ride), cool(id), tune(c, T), horn(on), step(dt), lamp(light, night), aside(c, dt), flame(c, n, r), loud(), bass(), tinted() }
 // Q: { traffic, spec(c), alarm(c, hi), snow(), fire(x, y, z, vx, vy, vz, life, r), speed() }
-import { lookOf, swag, LAMPS, PUFFS } from "./carlook.js";
+import { withLook, lookOf, swag, LAMPS, PUFFS } from "./carlook.js";
 import { createHorn } from "./horn.js";
 const hyp = Math.hypot, rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -19,7 +19,7 @@ export function createFlex(THREE, X, Q) {
   const cool = (id = C.ride) => { const r = C.garage?.includes(id) && X.RIDES.find((q) => q.id === id); return r ? swag(r, lookOf(C, r)) : 0; };
   const mine = () => (P.car?.own && !P.car.rent && P.car.look ? P.car : null);
   // зубастая резина держит снег, спортивная и низкая подвеска меньше валится в поворотах, лифтованная больше
-  function tune(c, T) { const L = c?.look; if (!L) return T; const mud = L.rims === "mud", snow = Q.snow(); return { ...T, grip: T.grip * (mud ? 1 + 0.16 * snow - 0.03 * (1 - snow) : 1), stiff: { sport: 1.6, stance: 2, lift: 0.85, lift2: 0.75 }[L.drop] || 1 }; }
+  function tune(c, T) { const L = c?.look; if (!L) return T; T = withLook(T, L); const mud = L.rims === "mud", snow = Q.snow(); return { ...T, grip: T.grip * (mud ? 1 + 0.16 * snow - 0.03 * (1 - snow) : 1), stiff: { sport: 1.6, stance: 2, lift: 0.85, lift2: 0.75 }[L.drop] || 1 }; }
   // фары: свой цвет, с люстрой на крыше бьют вдвое дальше
   function lamp(L, n) { const c = P.car, led = c?.look?.top === "led"; L.color.copy(c?.lamp || white); L.distance = led ? 115 : 60; L.angle = led ? 0.68 : 0.55; L.intensity = n * (led ? 135 : 60); }
   // огонь из выхлопа: свои трубы знают, где они (carkit.js), у заводских берём углы бампера. У вертикальных бьёт вверх

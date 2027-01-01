@@ -1,9 +1,9 @@
 // Кастомизация: серая студия, слева карточки, справа тачка на круге. Витрина тачек, стайлинг (styling.js), тюнинг мотора и оружие.
 // Рисует тем же рендером, что и город: пока студия открыта, город стоит на паузе.
 import { WEAPONS, AMMO } from "./items.js";
-import { PARTS, tuneOf, partPrice } from "./tuning.js";
+import { armorPrice, PARTS, tuneOf, partPrice } from "./tuning.js";
 import { score } from "./handling.js";
-import { lookOf } from "./carlook.js";
+import { withLook, lookOf } from "./carlook.js";
 import { createStyling } from "./styling.js";
 import { half, tone } from "./fitting.js";
 
@@ -106,7 +106,7 @@ export function createSalon(X, o) {
     const G = C.garage, top = el("div", "s-who"), A = (t, d, n) => { const b = el("button", "", t); b.setAttribute("aria-label", n); b.addEventListener("click", () => pick(G[(G.indexOf(id) + d + G.length) % G.length])); return b; };
     top.append(el("h3", "", r.name)); if (G.length > 1 && own(r.id)) top.append(A("‹", -1, "Прошлая тачка"), A("›", 1, "Следующая тачка")); return top;
   }
-  function pick(k) { id = k; pre = null; dirty = true; if (tab === "style") sty.enter(ride()); draw(); }
+  function pick(k) { id = k; pre = null; arm = null; dirty = true; if (tab === "style") sty.enter(ride()); draw(); }
   const sendCar = (k) => { C.ride = k; api.persist(); close(); o.callCar(); };
   const sty = createStyling(X, { ui, el, btn, CAR_SPECS, photo, who, dirty: () => { dirty = true; }, recolor, refreshOwn: (k) => { thumbs.clear(); o.refreshOwn(k); }, sendCar, aim: (y) => { aim = y; } });
   function draw() {
@@ -123,7 +123,7 @@ export function createSalon(X, o) {
       const keep = ui.list.scrollTop, rest = RIDES.filter((q) => !own(q.id));
       group("Твои", RIDES.filter((q) => own(q.id)), carCard); group("Попроще", rest.filter((q) => q.price < 20000), carCard); group("Солидные", rest.filter((q) => q.price >= 20000 && q.price < 90000), carCard); group("Дорогие", rest.filter((q) => q.price >= 90000), carCard);
       ui.list.scrollTop = keep; const need = X.life.carLevel(r.price), lock = !mine && X.life.level() < need;
-      ui.card.append(el("h3", "", r.name), el("p", "", r.tag[0].toUpperCase() + r.tag.slice(1)), bar("Максималка", (r.speed * tuneOf(C, r.id).top) / 36, `${Math.round(kmh(r.speed * tuneOf(C, r.id).top))} км/ч`, 14.5 / 36), bar("Управляемость", turns(r, tuneOf(C, r.id)) / 100, turns(r, tuneOf(C, r.id))), bar("Багажник", o.trunkSize(r.id) / 26, o.trunkSize(r.id) + " слотов"));
+      ui.card.append(el("h3", "", r.name), el("p", "", r.tag[0].toUpperCase() + r.tag.slice(1)), bar("Максималка", (r.speed * full1(r, tuneOf(C, r.id)).top) / 36, `${Math.round(kmh(r.speed * full1(r, tuneOf(C, r.id)).top))} км/ч`, 14.5 / 36), bar("Управляемость", turns(r, tuneOf(C, r.id)) / 100, turns(r, tuneOf(C, r.id))), bar("Багажник", o.trunkSize(r.id) / 26, o.trunkSize(r.id) + " слотов"));
       const row = el("div", "map-row"); if (mine) row.append(btn("Подать сюда", () => sendCar(r.id), true), btn("Стайлинг", () => pickTab("style")), btn("Тюнинг", () => pickTab("tune")));
       else row.append(btn(lock ? `Откроется с ${need} уровня` : X.money() < r.price ? `Нужно ${fmt(r.price)}` : `Купить за ${fmt(r.price)}`, () => { if (o.buyCar(r)) { draw(); } }, true, lock || X.money() < r.price)); ui.card.append(row); return;
     }
@@ -135,19 +135,27 @@ export function createSalon(X, o) {
   // ───────── тюнинг: детали карточками, справа видно, что станет с тачкой ─────────
   const kmh = (v) => v * 3.6 * 1.9; // столько же показывает спидометр
   const turns = (r, T) => score(r.id, T, own(r.id) ? lookOf(C, r) : null); // управляемость из ста
+  let arm = null; // сколько процентов брони выбрано ползунком
+  const full1 = (r, T) => withLook(T, own(r.id) ? lookOf(C, r) : null);
   function drawTune(r) {
     const group = (name, L, make) => { ui.list.append(el("h3", "", name)); const g = el("div", "s-grid"); g.append(...L.map(make)); ui.list.append(g); };
-    const T = C.tune?.[id] || {}, keep = ui.list.scrollTop, cur = pre && pre.k ? pre : null, now = tuneOf(C, id), next = cur ? tuneOf(C, id, cur) : now; let full = true; for (const k in PARTS) if ((T[k] || 0) < PARTS[k].L.length) full = false;
+    const T = C.tune?.[id] || {}, keep = ui.list.scrollTop, cur = pre && pre.k ? pre : null, has0 = T.armor || 0, now = full1(r, tuneOf(C, id)); let full = true; for (const k in PARTS) if ((T[k] || 0) < PARTS[k].L.length) full = false;
     for (const [k, Q] of Object.entries(PARTS)) group(Q.n, Q.L.map((p, i) => [k, i + 1, p]), ([k, l, p]) => {
-      const has = T[k] || 0, b = el("button", "s-card tune" + (cur?.k === k && cur.l === l ? " on" : "")), im = el("img"); im.alt = ""; im.src = items.icon(Q.pic, 256); b.append(im, el("em", "", l), el("b", "", p[0]), el("span", has >= l ? "own" : "", has === l ? "стоит" : has > l ? "есть лучше" : fmt(partPrice(k, l, r)))); b.addEventListener("click", () => { pre = has >= l ? null : { k, l }; draw(); }); return b;
+      const has = T[k] || 0, b = el("button", "s-card tune" + (cur?.k === k && cur.l === l ? " on" : "")), im = el("img"); im.alt = ""; im.src = items.icon(Q.pic, 256); b.append(im, el("em", "", l), el("b", "", p[0]), el("span", has >= l ? "own" : "", has === l ? "стоит" : has > l ? "есть лучше" : fmt(partPrice(k, l, r)))); b.addEventListener("click", () => { pre = has >= l ? null : { k, l }; arm = null; draw(); }); return b;
     });
-    ui.list.scrollTop = keep; const pc = (v) => (v > 1.001 ? `+${Math.round((v - 1) * 100)}%` : "сток"), two = (a, b, f) => (Math.abs(a - b) > 0.001 ? `${f(a)} → ${f(b)}` : f(a)), V = (t) => kmh(r.speed * t.top), sp = (v) => `${Math.round(v)} км/ч`;
-    if (cur) ui.card.append(el("p", "", PARTS[cur.k].L[cur.l - 1][3])); else ui.card.append(el("p", "", full ? "Собрана по максимуму. Быстрее в Москве не найти." : "Выбери деталь слева, и здесь будет видно, что она даст."));
-    ui.card.append(bar("Максималка", V(now) / 400, two(V(now), V(next), sp), V(next) / 400), bar("Разгон", (now.acc - 0.6) / 1.5, two(now.acc, next.acc, pc), (next.acc - 0.6) / 1.5), bar("Сцепление", (now.grip - 0.6) / 0.7, two(now.grip, next.grip, pc), (next.grip - 0.6) / 0.7), bar("Управляемость", turns(r, now) / 100, two(turns(r, now), turns(r, next), (v) => v), turns(r, next) / 100), bar("Тормоза", (now.brk - 0.6) / 0.9, two(now.brk, next.brk, pc), (next.brk - 0.6) / 0.9), bar("Закись", now.nos / 8, two(now.nos, next.nos, (v) => (v ? `${v} с` : "нет")), next.nos / 8));
-    const put = (L, sum) => { if (!X.pay(sum)) { api.toast("Не хватает денег", 1200); return; } const Q = ((C.tune ||= {})[id] ||= {}); for (const [k, l] of L) Q[k] = l; pre = null; api.persist(); api.sfx.big(); draw(); }, row = el("div", "map-row");
+    if (arm != null && arm <= has0) arm = null; const am = el("div", "s-mix s-arm"), al = el("label", "", ""), ar = el("input"), say = () => { al.firstChild.textContent = arm ? `Поставить ${arm}%` : has0 ? `Стоит ${has0}%` : "Брони нет"; };
+    al.append("", ar); ar.type = "range"; ar.min = 0; ar.max = 100; ar.step = 1; ar.value = arm ?? has0; ar.setAttribute("aria-label", "Броня в процентах"); am.append(al); say();
+    ar.addEventListener("input", () => { const v = Number(ar.value); if (v < has0) ar.value = has0; arm = v > has0 ? v : null; if (pre) { pre = null; for (const b of ui.list.querySelectorAll(".s-card.tune.on")) b.classList.remove("on"); } say(); ui.card.replaceChildren(who(r)); card(); });
+    ui.list.prepend(el("h3", "", "Броня"), am, el("p", "s-note", "100% не сломать ничем: ни удары, ни взрывы. Каркас из «Стайлинга» добавляет сверху."));
+    const card = () => { const cur = pre?.k ? pre : null, next = cur || arm ? full1(r, tuneOf(C, id, { ...cur, ...(arm ? { armor: arm } : {}) })) : now;
+    const pc = (v) => (v > 1.001 ? `+${Math.round((v - 1) * 100)}%` : "сток"), two = (a, b, f) => (Math.abs(a - b) > 0.001 ? `${f(a)} → ${f(b)}` : f(a)), V = (t) => kmh(r.speed * t.top), sp = (v) => `${Math.round(v)} км/ч`;
+    if (cur) ui.card.append(el("p", "", PARTS[cur.k].L[cur.l - 1][3])); else if (arm) ui.card.append(el("p", "", arm === 100 ? "Танк. Царапины не останется." : arm > 60 ? "Листы в дверях и в полу. В стену можно не тормозить." : "Усилит кузов: вмятин и дыма станет меньше.")); else ui.card.append(el("p", "", full ? "Собрана по максимуму. Быстрее в Москве не найти." : "Выбери деталь слева, и здесь будет видно, что она даст."));
+    ui.card.append(bar("Максималка", V(now) / 400, two(V(now), V(next), sp), V(next) / 400), bar("Разгон", (now.acc - 0.6) / 1.5, two(now.acc, next.acc, pc), (next.acc - 0.6) / 1.5), bar("Сцепление", (now.grip - 0.6) / 0.7, two(now.grip, next.grip, pc), (next.grip - 0.6) / 0.7), bar("Управляемость", turns(r, now) / 100, two(turns(r, now), turns(r, next), (v) => v), turns(r, next) / 100), bar("Тормоза", (now.brk - 0.6) / 0.9, two(now.brk, next.brk, pc), (next.brk - 0.6) / 0.9), bar("Закись", now.nos / 8, two(now.nos, next.nos, (v) => (v ? `${v} с` : "нет")), next.nos / 8), bar("Броня", now.armor, two(now.armor, next.armor, (v) => (v ? `${Math.round(v * 100)}%` : "нет")), next.armor));
+    const put = (L, sum) => { if (!X.pay(sum)) { api.toast("Не хватает денег", 1200); return; } const Q = ((C.tune ||= {})[id] ||= {}); for (const [k, l] of L) Q[k] = l; pre = null; arm = null; api.persist(); api.sfx.big(); draw(); }, row = el("div", "map-row");
     if (cur) { const p = partPrice(cur.k, cur.l, r); row.append(btn(X.money() < p ? `Нужно ${fmt(p)}` : `Поставить за ${fmt(p)}`, () => put([[cur.k, cur.l]], p), true, X.money() < p)); }
-    if (!full) { const L = Object.keys(PARTS).filter((k) => (T[k] || 0) < PARTS[k].L.length).map((k) => [k, PARTS[k].L.length]), sum = L.reduce((a, [k, l]) => a + partPrice(k, l, r), 0); row.append(btn(`Всё лучшее за ${fmt(sum)}`, () => put(L, sum), !cur, X.money() < sum)); } else row.append(btn("Подать сюда", () => sendCar(id), true));
-    ui.card.append(row);
+    if (arm) { const p = armorPrice(has0, arm, r), v = arm; row.append(btn(X.money() < p ? `Нужно ${fmt(p)}` : `Броня ${v}% за ${fmt(p)}`, () => put([["armor", v]], p), true, X.money() < p)); }
+    if (!full) { const L = Object.keys(PARTS).filter((k) => (T[k] || 0) < PARTS[k].L.length).map((k) => [k, PARTS[k].L.length]), sum = L.reduce((a, [k, l]) => a + partPrice(k, l, r), 0); row.append(btn(`Всё лучшее за ${fmt(sum)}`, () => put(L, sum), !cur && !arm, X.money() < sum)); } else row.append(btn("Подать сюда", () => sendCar(id), !arm));
+    ui.card.append(row); }; card(); ui.list.scrollTop = keep;
   }
   function drawGuns() {
     const L = [...new Set([...C.hands.filter(Boolean).map((h) => h.id), ...X.bag.bagSlots().filter((s) => s && WEAPONS[s.id]).map((s) => s.id)])];

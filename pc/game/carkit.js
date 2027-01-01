@@ -131,6 +131,19 @@ export function createCarKit(THREE, K) {
     if (kit === "carbon") { lip(0.07, CAR, STEEL); skirts(0.05, CAR); diffuser(7, CAR, true); canards([[gc + 0.24, 0.1, 0.6, 0.05, 0.07]], CAR); }
     if (kit === "wide") { lip(0.05, BLK); skirts(0.05, BLK); diffuser(7, BLK, true); arches(paint, 0.056, "#fff", true); out.wide = 0.048; }
     if (kit === "race") { lip(0.105, CAR, STEEL); skirts(0.07, CAR); diffuser(9, CAR, true); canards([[gc + 0.19, 0.08, 0.56, 0.062, 0.08], [gc + 0.33, 0.12, 0.58, 0.05, 0.07]], CAR); arches(hard, 0.064, CAR, true); out.wide = 0.056; }
+    if (kit === "armor") { // броня: листы на бортах, дуги от капота до кормы, силовой бампер, решётка на лобовом
+      arches(hard, 0.066, RAW, true); out.wide = 0.05; const PL = ["#3a3e44", SATIN], zf = -L / 2, y = gc + 0.13, rx = Math.max(0.3, F.plan((w1 + w2) / 2) * F.kb - q.tum * 0.9 - 0.03), ry = q.h + 0.055;
+      both(hard, (B) => {
+        const a = q.a[0] + R + 0.1, b = q.a[1] - R - 0.1, n = 3, s = (b - a) / n, h = Math.max(0.24, F.belt((a + b) / 2) - gc - 0.2);
+        for (let i = 0; i < n; i++) { const d = a + s * (i + 0.5), yy = gc + 0.1 + h / 2, x = X(d, yy) + 0.03; put(B, PR.rbox, T(x, yy, z(d), 0.05, h, s - 0.03), PL); for (const u of [-1, 1]) for (const v of [-1, 1]) put(B, PR.sph, T(x + 0.027, yy + v * (h / 2 - 0.05), z(d) + u * (s / 2 - 0.07), 0.009, 0.015, 0.015), STEEL); }
+        const xa = F.plan(w0) * F.kb - 0.05, xb = F.plan(w3) * F.kb - 0.05, ya = F.belt(w0), yb = F.belt(w3);
+        pipe(B, [V(xa, ya - 0.06, z(w0) - 0.16), V(xa - 0.01, ya + 0.06, z(w0) - 0.02), V(rx + 0.03, ry - 0.05, z(w1) - 0.05), V(rx, ry, z(w1) + 0.12), V(rx, ry, z(w2) - 0.12), V(rx + 0.03, ry - 0.06, z(w2) + 0.06), V(xb - 0.01, yb + 0.06, z(w3) + 0.02), V(xb, yb - 0.06, z(w3) + 0.1)], 0.03, RAW, 44);
+        pipe(B, [V(hw * 0.5, y + 0.12, zf - 0.1), V(hw * 0.5, y + 0.34, zf - 0.13), V(hw * 0.34, y + 0.42, zf - 0.12), V(0, y + 0.43, zf - 0.12)], 0.028, RAW, 22);
+        put(B, PR.rbox, T(hw * 0.5, y, zf - 0.07, hw * 0.94, 0.24, 0.16), PL); for (let i = 0; i < 4; i++) put(B, PR.sph, T(hw * (0.16 + i * 0.22), y + 0.07, zf - 0.152, 0.015, 0.015, 0.009), STEEL);
+      });
+      for (const t of [0.12, 0.5, 0.88]) put(hard, PR.cyl, T(0, ry, mix(z(w1) + 0.1, z(w2) - 0.1, t), 0.024, rx * 2, 0.024, 0, 0, Math.PI / 2), RAW);
+      for (const t of [0.34, 0.68]) { const yy = mix(F.belt(w0) + 0.05, ry - 0.05, t), zz = mix(z(w0) - 0.05, z(w1) - 0.06, t); put(hard, PR.cyl, T(0, yy, zz, 0.012, mix(F.plan(w0) * F.kb - 0.05, rx, t) * 2, 0.012, 0, 0, Math.PI / 2), RAW); }
+    }
     if (kit === "trail") { // внедорожный: чёрные арки, силовой бампер с лебёдкой, пороги-трубы, шноркель
       arches(hard, 0.07, RAW, true); out.wide = 0.05; const y = gc + 0.1, zf = -L / 2; both(hard, (B) => { const a = q.a[0] + R + 0.06, b = q.a[1] - R - 0.06, x = X((a + b) / 2, gc + 0.1) + 0.055; pipe(B, [V(x - 0.1, gc + 0.03, z(a) + 0.02), V(x, gc + 0.03, z(a) + 0.12), V(x, gc + 0.03, z((a + b) / 2)), V(x, gc + 0.03, z(b) - 0.12), V(x - 0.1, gc + 0.03, z(b) - 0.02)], 0.032, RAW, 18); });
       put(hard, PR.rbox, T(0, y + 0.08, zf - 0.05, hw * 1.62, 0.2, 0.2), RAW); put(hard, PR.cyl, T(0, y + 0.1, zf - 0.13, 0.055, 0.3, 0.055, 0, 0, Math.PI / 2), STEEL); put(hard, PR.rbox, T(0, y + 0.1, zf - 0.17, 0.24, 0.07, 0.03), ["#26282c", SATIN]); put(hard, PR.box, T(0, y + 0.03, zf - 0.19, 0.035, 0.06, 0.03), ["#c81e14", GLOSS]);
@@ -156,6 +169,13 @@ export function createCarKit(THREE, K) {
     }
 
     // ── капот: воздухозаборник
+    if (look.hood === "turbo") { // улитка из капота: компрессор с раструбом вперёд, горячая часть и труба вбок
+      const d = w0 * 0.6, y = F.top(d), zz = z(d), r = 0.105, HOT = ["#6b5148", MET], ring = (k, zc, rr, col) => { const P = []; for (let i = 0; i <= 14; i++) { const a = (i / 14) * Math.PI * 1.92; P.push(V(Math.cos(a) * r * k, y + 0.1 + Math.sin(a) * r * k, zc)); } pipe(hard, P, rr, col, 30); };
+      put(hard, PR.rbox, T(0, y + 0.005, zz + 0.03, 0.46, 0.05, 0.5), BLK); ring(1, zz - 0.06, 0.05, STEEL); ring(0.95, zz + 0.14, 0.047, HOT); put(hard, PR.cyl, T(0, y + 0.1, zz + 0.04, 0.065, 0.3, 0.065, Math.PI / 2, 0, 0), ["#2b2e33", SATIN]);
+      const g = Bucket(); turn(g, [[0.062, 0], [0.066, 0.05], [0.1, 0.13], [0.108, 0.135], [0.1, 0.14], [0.055, 0.05], [0, 0.03]], STEEL, 32); put(hard, toGeo(g), T(0, y + 0.1, zz - 0.08, 1, 1, 1, 0, Math.PI / 2, 0), "own");
+      for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; put(hard, PR.box, T(Math.cos(a) * 0.03, y + 0.1 + Math.sin(a) * 0.03, zz - 0.135, 0.046, 0.008, 0.02, 0.5, 0, a), CHROME); } put(hard, PR.sph, T(0, y + 0.1, zz - 0.145, 0.014, 0.014, 0.02), ["#d9b45a", MET]);
+      pipe(hard, [V(0.1, y + 0.05, zz - 0.06), V(0.22, y + 0.07, zz - 0.02), V(0.3, y + 0.03, zz + 0.1), V(0.31, y - 0.06, zz + 0.16)], 0.04, STEEL, 18); pipe(hard, [V(-0.09, y + 0.1, zz + 0.14), V(-0.2, y + 0.13, zz + 0.15), V(-0.3, y + 0.17, zz + 0.2), V(-0.36, y + 0.24, zz + 0.27)], 0.038, HOT, 18);
+    }
     if (look.hood === "scoop" || look.hood === "scoopc") { const d0 = w0 * 0.42, d1 = w0 * 0.9, W = hw * 0.36, H = 0.078, G = [], n = 12, B2 = look.hood === "scoopc" ? hard : paint, col = look.hood === "scoopc" ? CAR : "#fff", inner = []; for (let i = 0; i <= n; i++) { const t = i / n, d = mix(d0, d1, t), y = F.top(d) + 0, h = H * Math.pow(1 - t, 0.75) * (0.86 + 0.14 * Math.min(1, t * 6)), w = W * (0.86 + 0.14 * t), P = [], zz = z(d) + F.rake(y, d) - (t === 0 ? 0.03 : 0); for (let k = 0; k <= 12; k++) { const a = (k / 12) * Math.PI, c = Math.cos(a), s = Math.sin(a), sx = Math.sign(c) * Math.pow(Math.abs(c), 0.42); P.push(V(sx * w, y - 0.035 * (sx * sx) * (w / hw) * 1.4 + h * Math.pow(s, 0.5) - 0.006, zz)); } if (i === 0) inner.push(...P); G.push([P, [P[12], V(-w, y - 0.09, zz), V(w, y - 0.09, zz), P[0]]]); } loft(B2, G, col, false); { const y = F.top(d0), zz = inner[0].z + 0.02, m = inner.map((v) => V(v.x * 0.95, Math.max(y - 0.03, v.y - 0.01), zz)); loft(hard, [[[...m, m[0]]], [[...m, m[0]].map((v) => V(v.x, v.y, zz + 0.05))]], ["#060607", 0]); for (let k = 1; k < 4; k++) { const t = k / 4.4 + 0.08; put(hard, PR.box, T(0, y - 0.012 + H * 0.86 * t, zz - 0.004, W * 1.62 * Math.pow(1 - t ** 4, 0.21), 0.004, 0.004), ["#3a3e44", SATIN]); } } }
 
     // ── на крышу

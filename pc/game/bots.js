@@ -408,7 +408,7 @@ export function createBots(X, Q) {
 
   // ───────── поза ─────────
   function pose(n, dt) {
-    const b = n.b, h = n.rig; b.live -= dt; h.root.position.set(n.x, b.y, n.z); h.root.rotation.set(0, n.dir, 0); h.twist = true; h.air = b.leap; const a = wrap(b.yaw - n.dir), k = 1 - Math.exp(-dt * 10); h.gaze = (h.gaze || 0) + (clamp(abs(a) > 1.9 ? 0 : a, -1.1, 1.1) - (h.gaze || 0)) * k; h.nod = 0; if (n.net?.low) { X.pose(h, n.phase, false, false, 0, 0); X.knock.pose(h, n.phase, b.go, true); return; }
+    const b = n.b, h = n.rig; b.live -= dt; h.root.position.set(n.x, b.y, n.z); h.root.rotation.set(0, n.dir, 0); h.twist = true; h.air = b.leap; const a = wrap(b.yaw - n.dir), k = 1 - Math.exp(-dt * 10); h.gaze = (h.gaze || 0) + (clamp(abs(a) > 1.9 ? 0 : a, -1.1, 1.1) - (h.gaze || 0)) * k; h.nod = 0; if (n.net?.tied) { X.pose(h, n.phase, false, false, 0, b.go && b.sp > 0.3 ? (b.run ? 1 : 0.45) : 0); X.knock.tied(h); return; } if (n.net?.low) { X.pose(h, n.phase, false, false, 0, 0); X.knock.pose(h, n.phase, b.go, true); return; }
     X.pose(h, n.phase, false, false, 0, b.go && b.sp > 0.3 ? (b.run ? 1 : 0.45) : 0); if (n.hands) { X.guns.handsUp(h); return; }
     if (b.emo) { b.emoT += dt; const long = b.emo === "squat" || b.emo === "dance"; if (b.go || b.fight > 0 || b.emoT > (long ? 9 : 2.6)) b.emo = null; else { X.guns.setHoldOf(n, null); Q.gesture(h, b.emo, b.emoT); return; } }
     const g = b.guns?.[b.cur], out = b.fight > 0 || b.goal?.k === "mug" || (b.tense = Math.max(0, (b.fight > 0 ? 6 : b.tense || 0) - dt)) > 0; X.guns.poseBot(n, g && out && b.swap <= 0.17 && !(b.ph === "dash" && b.bare && b.fight > 0 && b.rel <= 0) ? g.id : null, dt);

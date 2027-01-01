@@ -100,6 +100,8 @@ export function createSpoils(THREE, X, Q) {
     for (const q of r.bits) toss({ type: "bit", id: q.id, n: q.n, rec: r }, n.x, n.z, v); return r;
   }
 
+  // рюкзак убитого игрока: открыть можно, только если сервер отдал его тебе (claim)
+  function lay2({ who, kind, slots, x, z, claim }) { const r = { n: null, who, sub: "", kind, slots, gun: null, bits: [], x, z, t: 0, seen: true, worn: true, claim }; list.push(r); toss({ type: "bag", id: kind, rec: r }, x, z); return r; }
   // ───────── забрать ─────────
   const better = (k) => rank(k) > rank(bagKind(C));
   const spare = (k) => { if (!k || k === "pockets") return; C.spare ||= {}; C.spare[k] = (C.spare[k] || 0) + 1; };
@@ -118,7 +120,7 @@ export function createSpoils(THREE, X, Q) {
   function collect(o) { const k = X.bag.grab({ id: o.id, n: o.n }); if (!k) { o.t = -4; return; } kill(o); got ||= { t: 0, cash: 0, ammo: 0 }; got.t = 0.35; if (o.id === "cash") got.cash += k; else got.ammo += k; if (o.id === "cash") api.sfx.coin?.(); else api.snd?.play("item", { v: 0.4 }); }
 
   function open(r) {
-    if (!r) return; if (!r.seen) { r.seen = true; X.addHeat(r.n?.cop ? 0.3 : 0.15); C.stats.looted = (C.stats.looted || 0) + 1; X.event("loot"); } api.snd?.play("zip", { v: 0.5 });
+    if (!r) return; if (r.claim) { r.claim(); return; } if (!r.seen) { r.seen = true; X.addHeat(r.n?.cop ? 0.3 : 0.15); C.stats.looted = (C.stats.looted || 0) + 1; X.event("loot"); } api.snd?.play("zip", { v: 0.5 });
     const p = r.kind === "pockets"; X.bag.open({ title: p ? `Карманы: ${r.who}` : `${BAGS[r.kind].n}: ${r.who}`, sub: r.sub, slots: () => r.slots, takeOnly: true, pack: { get kind() { return p || r.worn ? null : r.kind; }, up: () => better(r.kind), wear: () => wear(r) }, onClose: () => shut(r) });
   }
   function shut(r) { if (r.slots.some(Boolean)) return; if (r.n?.sp === r) r.n.looted = true; r.empty = true; if (r.kind === "pockets" || r.worn) { if (!things.some((o) => o.rec === r)) gone(r); } }
@@ -160,5 +162,5 @@ export function createSpoils(THREE, X, Q) {
     if (got && (got.t -= dt) <= 0) { api.toast([got.cash ? `+${fmt(got.cash)}` : "", got.ammo ? `патроны +${got.ammo}` : ""].filter(Boolean).join(", "), 1000); got = null; api.persist(); }
   }
   function clear() { for (const r of [...list]) gone(r); for (const o of [...things]) kill(o); }
-  return { spill, frisk, step, rob, back, rose, forget, clear, stock, title, list, things, open, cap, wear, POOL };
+  return { lay: lay2, gone, spill, frisk, step, rob, back, rose, forget, clear, stock, title, list, things, open, cap, wear, POOL };
 }

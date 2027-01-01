@@ -708,12 +708,16 @@ export function createPhone(x) {
       const room = Math.max(0, cap - x.save.coins);
       const income = x.ALLBIZ.reduce((a, b) => a + (C.biz[b.id] ? x.bizRate(b, C.biz[b.id]) : 0), 0) + x.HOUSES.reduce((a, h) => a + (C.houses[h.id] ? h.rate : 0), 0);
       body.append(card(`Всего ${fmt(x.money())}`, `Налом ${fmt(C.cash)} · в сейфе ${fmt(x.save.coins)} из ${fmt(cap)} · пассивный доход ${fmt(income)} в минуту`));
-      body.append(note("Налик можно потерять: его отбирают копы и банды. Перевод в сейф из любой точки, комиссия 3%."));
-      const put = Math.min(C.cash, Math.floor(room / 0.97));
+      body.append(note(`Налик можно потерять: его отбирают копы и банды. Класть можно только нал, который пролежал у тебя 3 минуты. Отсюда комиссия 3%, в банкомате её нет. ${x.atm.note()}`));
+      const put = Math.min(x.atm.clean(), Math.floor(room / 0.97)), bm = x.atm.nearest();
       body.append(row(btn(`Положить в сейф ${fmt(put * 0.97)}`, () => { x.bank(put, 0.03, "в сейф"); refresh(); }, { main: true, disabled: put < 1 })));
       body.append(row(
         btn("Снять 1 000", () => { x.bank(-1000, 0, "из сейфа"); refresh(); }, { disabled: x.save.coins < 1000 }),
         btn("Снять 10 000", () => { x.bank(-10000, 0, "из сейфа"); refresh(); }, { disabled: x.save.coins < 10000 }),
+      ));
+      body.append(row(
+        btn("Показать банкомат", () => leaveTo(() => x.markXZ(bm.x, bm.z, "Банкомат")), { disabled: !bm }),
+        btn("Перевести игроку", () => leaveTo(() => x.atm.send(() => {})), { disabled: !x.lanOn() || x.save.coins < 1 }),
       ));
       const log = (C.bankLog || []).slice(-12).reverse();
       if (log.length) { body.append(el("h4", "ph-h", "Операции")); for (const l of log) body.append(el("div", "ph-line", l)); }

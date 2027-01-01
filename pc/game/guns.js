@@ -22,6 +22,7 @@ export function createGuns(X) {
   const isGun = () => { const w = W(); return !!w && w.cls !== "melee"; };
   const aiming = () => isGun() && !P.car && !X.paused() && (aimT || aimHold || fireDown || lastShot < 0.7);
   function select(i) {
+    if (P.cuffed) i = -1;
     if (i >= 0 && i < 3 && !C.hands[i]) i = -1;
     cur = i; reload = 0; swing = 0; aimT = false; spread = 0;
     setHold(hero, i >= 0 && i < 3 ? C.hands[i].id : i === 3 ? "fists" : null);
@@ -181,7 +182,7 @@ export function createGuns(X) {
   // ───────── игрок получает ─────────
   let hurtAt = 99, dead = false;
   function hurtPlayer(dmg, fx0, fz0, who) {
-    if (dead || P.knocked || X.paused()) return;
+    if (dead || P.knocked || P.cuffed || X.paused()) return;
     if (P.car) dmg *= 0.5;
     const ar = Math.min(C.armor || 0, dmg * 0.7); C.armor = Math.max(0, (C.armor || 0) - ar); dmg -= ar;
     C.hp = Math.max(0, C.hp - dmg); hurtAt = 0; X.shake(0.25);

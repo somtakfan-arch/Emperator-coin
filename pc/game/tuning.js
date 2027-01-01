@@ -35,12 +35,14 @@ export const PARTS = {
     ["Два баллона", 22000, { nos: 5 }, "Пять секунд на Shift. Из выхлопа бьёт огонь."],
     ["Гоночная система", 52000, { nos: 8 }, "Восемь секунд на Shift. На прямой тебя не догонит никто."]] },
 };
-const ONE = { top: 1, acc: 1, grip: 1, brk: 1, nos: 0, hnd: 0, aero: 0 };
+const ONE = { top: 1, acc: 1, grip: 1, brk: 1, nos: 0, hnd: 0, aero: 0, armor: 0 };
 // что стоит на тачке; over: { k, l } — примерка детали до оплаты
 export function tuneOf(C, id, over) {
-  const T = C.tune?.[id]; if (!T && !over) return ONE; const r = { ...ONE };
+  const T = C.tune?.[id]; if (!T && !over) return ONE; const r = { ...ONE }; r.armor = Math.max(0, Math.min(100, over?.armor ?? (T?.armor || 0))) / 100;
   for (const k in PARTS) { const l = over?.k === k ? over.l : T?.[k] || 0, e = PARTS[k].L[l - 1]?.[2]; if (e) for (const q in e) if (q === "nos") r.nos = e.nos; else if (q === "hnd" || q === "aero") r[q] += e[q]; else r[q] *= 1 + e[q]; }
   return r;
 }
+// броня в процентах: каждый следующий процент дороже, доплата только за разницу
+export const armorPrice = (a, b, r) => { const f = (p) => 110 * p ** 1.5 * Math.max(0.5, Math.min(3, r.price / 110000)); return Math.max(100, Math.round((f(b) - f(a)) / 100) * 100); };
 // дорогой тачке и детали дороже
 export const partPrice = (k, l, r) => Math.round((PARTS[k].L[l - 1][1] * Math.max(0.5, Math.min(3, r.price / 110000))) / 100) * 100;

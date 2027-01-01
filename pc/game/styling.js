@@ -3,7 +3,7 @@
 //
 // createStyling(X, H) → { enter(ride, cat), draw(), view(), tick(dt, S), step(), look, paint, num, dark }
 // H: { ui, el, btn, CAR_SPECS, photo, who(ride), dirty(), recolor(), refreshOwn(id), sendCar(id), aim(yaw) }
-import { LOOK, CATS, KEYS, NAMES, WRAPS, LAMPS, PUFFS, PAINTS, GLOWS, FLAT, cleanPlate, fits, lookPrice, hasPart, cleanLook, lookOf, swag } from "./carlook.js";
+import { perkText, LOOK, CATS, KEYS, NAMES, WRAPS, LAMPS, PUFFS, PAINTS, GLOWS, FLAT, cleanPlate, fits, lookPrice, hasPart, cleanLook, lookOf, swag } from "./carlook.js";
 
 const SW = new Set(["rimc", "line", "cal", "lamp", "puff"]); // это выбирают по цвету, остальное по фото
 const PW = 360, PH = 226, MUTE = ["puff", "horn"]; // дым и гудок на фото не видно
@@ -94,7 +94,7 @@ export function createStyling(X, H) {
   const swatch = (bg, n, on, fn) => { const b = el("button", "s-sw" + (on ? " on" : "")), i = el("i"); if (bg) i.style.background = bg; else i.className = "none"; b.append(i, el("span", "", n)); b.addEventListener("click", fn); return b; };
   const grid = (L, c = "s-grid") => { const g = el("div", c); g.append(...L); ui.list.append(g); return g; };
   function set(k, v) {
-    put(draft, k, v); note = v ? LOOK[k]?.[v]?.d || "" : ""; if (k === "horn") X.horn?.play(v); else if (k === "puff" && v) api.snd?.play("skid", { v: 0.16 }); else api.snd?.play("ui", { v: 0.3 }); H.dirty(); draw();
+    put(draft, k, v); note = v ? [LOOK[k]?.[v]?.d || "", perkText(k, v)].filter(Boolean).join(" ") : ""; if (k === "horn") X.horn?.play(v); else if (k === "puff" && v) api.snd?.play("skid", { v: 0.16 }); else api.snd?.play("ui", { v: 0.3 }); H.dirty(); draw();
   }
   function section(k, t, stock) {
     if ((k === "rimc" || k === "line") && !draft.rims) return; const a = now(), L = Object.keys(LOOK[k]).filter((v) => fits(k, v, r)), on = draft[k] || "";

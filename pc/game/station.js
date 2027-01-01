@@ -111,8 +111,10 @@ export function createStation(X) {
       ...(heat >= 0.05 ? [{ label: `Откупиться от розыска за ${fmt(price)}`, main: true, disabled: X.money() < price, fn: () => { if (X.pay(price)) { X.setHeat(0); api.toast("Тебя тут не было", 1400); } } }] : []),
       { label: "Получить зарплату", sub: C.police.due ? `в ведомости ${fmt(C.police.due)}` : "пока ничего не начислили", disabled: !C.police.due, fn: () => { const v = C.police.due; C.police.due = 0; C.cash += v; api.persist(); api.sfx.big(); api.toast(`Расписался и забрал ${fmt(v)}`, 1500); } },
       { label: "Жетоны и снаряжение", sub: `у тебя ${C.police.badges}`, keep: true, fn: shop },
+      ...(onDuty() ? [{ label: "Взять патрульную тачку", sub: "обычная, Ламба или Бугатти", keep: true, fn: garage }] : []),
       { label: "Поговорить", keep: true, fn: talk }, { label: "Уйти" }] });
   }
+  function garage() { X.dialog({ title: "Гараж отделения", text: "Ключи на стойке. Сдашь вместе с формой.", options: [["sedan", "Патрулька", "обычный седан"], ["lambo", "Патрульная Ламба", "для погонь по кольцу"], ["bugatti", "Патрульная Бугатти", "быстрее в городе нет"]].map(([k, n, s]) => ({ label: n, sub: s, main: k === "bugatti", fn: () => X.patrolCar(k) })).concat({ label: "Назад", keep: true, fn: desk }) }); }
   const nameOf = (id) => (GEAR[id] || WEAPONS[id]).n;
   function shop() {
     X.dialog({ title: "Снаряжение за жетоны", text: `Один пойманный вор, один жетон. У тебя ${C.police.badges}.`, options: [...SHOP.map(([id, n]) => ({ label: nameOf(id), sub: `${n} ${n === 1 ? "жетон" : n < 5 ? "жетона" : "жетонов"}`, keep: true, disabled: C.police.badges < n, fn: () => {
