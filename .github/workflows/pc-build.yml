@@ -35,36 +35,3 @@ jobs:
           compression-level: 0
           retention-days: 30
           if-no-files-found: error
-
-  # Тот же файл на страницу игры. Ключ лежит в секретах репозитория; пока его нет, шаг падает, и после добавления ключа его можно перезапустить отдельно.
-  itch:
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      PAGE: somtakfan-arch/hapyga:windows
-    steps:
-      - name: Есть ли ключ
-        env:
-          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-        run: |
-          if [ -z "$BUTLER_API_KEY" ]; then echo "::error::Нет секрета BUTLER_API_KEY"; exit 1; fi
-      - uses: actions/download-artifact@v4
-        with:
-          name: Hapuga-setup
-          path: game
-      - name: Программа itch.io
-        run: |
-          curl -fsSL --retry 3 -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
-          unzip -q butler.zip -d butler
-          chmod +x butler/butler
-          butler/butler -V
-      - name: Загрузка
-        env:
-          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
-        run: |
-          ls -la game
-          V=$(ls game | sed -n 's/^Hapuga-setup-\(.*\)\.exe$/\1/p')
-          test -n "$V"
-          butler/butler push game "$PAGE" --userversion "$V"
-          butler/butler status "$PAGE"
